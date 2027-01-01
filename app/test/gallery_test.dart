@@ -3,6 +3,7 @@
 // What docs/screenshots shows. `sh tool/screenshots.sh` draws the pictures;
 // AGENTS.md says how to add one.
 import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/home/chat_list.dart';
 import 'package:app/src/lanes/lanes_controller.dart';
 import 'package:app/src/mail/mail_accounts_dialog.dart';
 import 'package:app/src/media/chosen_files.dart';
@@ -12,6 +13,7 @@ import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/testing_vault.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show CustomScrollView;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
@@ -218,6 +220,33 @@ void main() {
     'Mails stand between the chats, with one conversation for each person.',
     places: [onPhone],
     prepare: (app, story) => app.mail = storyMail(story),
+  );
+
+  picture(
+    'end-of-list',
+    Topic.chats,
+    'What you seldom need waits in a row of its own, below everything else.',
+    places: [onPhone, onPhone.dark],
+    prepare: (app, story) {
+      for (final (i, id) in ['choir', 'house', 'books', 'lena'].indexed) {
+        story.account.kept[KeptPlace.end]![id] = i << 20;
+      }
+      story.account.chats = story.account.chats;
+      final mail = app.mail = storyMail(story);
+      mail.stored.last.endOrder = 1;
+    },
+    act: (at) async {
+      final list = at.tester
+          .widget<CustomScrollView>(
+            find.descendant(
+              of: find.byType(ChatList),
+              matching: find.byWidgetPredicate((w) => w is CustomScrollView),
+            ),
+          )
+          .controller!;
+      list.jumpTo(list.position.maxScrollExtent);
+      await at.settle();
+    },
   );
 
   picture(
