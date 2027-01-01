@@ -12,6 +12,7 @@ import 'package:matrix/matrix.dart' show EventTypes;
 
 import '../support/disk_search.dart';
 import '../support/homeserver.dart';
+import '../support/pinning.dart';
 import '../support/shared_devices.dart';
 import '../support/storage.dart';
 import '../support/waiting.dart';

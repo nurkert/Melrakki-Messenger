@@ -50,8 +50,14 @@ class ChatToastView extends ConsumerWidget {
           ChatNote.muted => texts.toastMuted,
           ChatNote.unmuted => texts.toastUnmuted,
           ChatNote.onlyMentions => texts.toastUnmutedMentions,
-          ChatNote.pinned => texts.toastPinned,
-          ChatNote.unpinned => texts.toastUnpinned,
+          ChatNote.pinned => switch (toast.kept) {
+            KeptPlace.top => texts.toastPinned,
+            KeptPlace.end => texts.toastAtEnd,
+          },
+          ChatNote.unpinned => switch (toast.kept) {
+            KeptPlace.top => texts.toastUnpinned,
+            KeptPlace.end => texts.toastNotAtEnd,
+          },
           ChatNote.quiet => switch (toast.chat!.bridge?.name) {
             final service? => texts.toastQuietOf(foreignName(service)),
             null => texts.toastQuiet,
@@ -61,7 +67,10 @@ class ChatToastView extends ConsumerWidget {
             toast.place!.place,
             toast.place!.count,
           ),
-          ChatNote.pinsFull => texts.toastPinsFull(mostPins),
+          ChatNote.pinsFull => switch (toast.kept) {
+            KeptPlace.top => texts.toastPinsFull(mostPins),
+            KeptPlace.end => texts.toastEndsFull(mostPins),
+          },
           ChatNote.declined => texts.toastDeclined,
           ChatNote.ignored => texts.toastIgnored(person),
           ChatNote.notDeleted => texts.deleteFailed,

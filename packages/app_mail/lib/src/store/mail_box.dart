@@ -12,6 +12,7 @@ import '../content/mail_reader.dart';
 import '../content/stored_content.dart';
 import '../talks/filing.dart';
 import '../talks/filing_rules.dart';
+import '../talks/kept_talks.dart';
 import '../talks/mail_conversations.dart';
 import 'mail_checks.dart';
 import 'mail_entries.dart';
@@ -61,6 +62,9 @@ final class MailBox {
 
   /// The mails by the people and lists they are from, instead of by folders.
   late final conversations = MailConversations(_read, _write, () => _own);
+
+  /// Those that the user keeps at the top or at the end of the list.
+  late final kept = KeptTalks(_read, _write);
 
   /// Which mails wait for a look at their sender, and whom the user knows.
   late final checks = MailChecks(_read, _write, () => _own);

@@ -47,6 +47,7 @@ Chat chat(
   bool isMarkedUnread = false,
   ChatNotices notices = ChatNotices.all,
   int? pinOrder,
+  int? endOrder,
   bool isQuiet = false,
   String? goesOnIn,
   Message? last,
@@ -69,6 +70,7 @@ Chat chat(
   isMarkedUnread: isMarkedUnread,
   notices: notices,
   pinOrder: pinOrder,
+  endOrder: endOrder,
   isQuiet: isQuiet,
   goesOnIn: goesOnIn,
   lastMessage: last,
@@ -88,17 +90,25 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
     for (final MapEntry(:key, :value) in messages.entries) {
       timelines[key] = FakeTimeline(value);
     }
-    pins = [
-      for (final chat in [
-        ..._chats.where((c) => c.isPinned),
-      ]..sort((a, b) => a.pinOrder!.compareTo(b.pinOrder!)))
-        chat.id,
-    ];
+    for (final place in KeptPlace.values) {
+      kept[place] = {
+        for (final chat in _chats)
+          if (chat.orderAt(place) case final number?) chat.id: number,
+      };
+    }
   }
 
-  /// The IDs of the chats at the top, in their order. A chat that comes later
-  /// takes its place among them.
-  late List<String> pins;
+  /// The numbers of the chats at each place. A chat that comes later takes its
+  /// place among them.
+  final kept = {for (final place in KeptPlace.values) place: <String, int>{}};
+
+  /// The IDs of the chats at the top, in their order.
+  List<String> get pins => orderAt(KeptPlace.top).ids;
+  set pins(List<String> ids) =>
+      kept[KeptPlace.top] = {for (final (i, id) in ids.indexed) id: i << 20};
+
+  /// Those at the end.
+  List<String> get ends => orderAt(KeptPlace.end).ids;
 
   AccountState _state;
   List<Chat> _chats;
@@ -166,7 +176,9 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
   set state(AccountState value) {
     if (value == AccountState.signedOut) {
       storedDrafts.clear();
-      pins = [];
+      for (final numbers in kept.values) {
+        numbers.clear();
+      }
       directory.entries = Entries();
       ignoredPeople = const {};
     }
@@ -186,31 +198,37 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
   set chats(List<Chat> value) {
     _chats = [
       for (final c in value)
-        _copy(c, pinOrder: pins.contains(c.id) ? pins.indexOf(c.id) : null),
+        _copy(
+          c,
+          pinOrder: kept[KeptPlace.top]![c.id],
+          endOrder: kept[KeptPlace.end]![c.id],
+        ),
     ];
     if (!_updates.isClosed) _updates.add(_chats);
   }
 
-  static Chat _copy(Chat c, {required int? pinOrder}) => chat(
-    c.id,
-    name: c.name,
-    people: c.people,
-    isDirect: c.isDirect,
-    contactId: c.contactId,
-    pictureId: c.pictureId,
-    isEncrypted: c.isEncrypted,
-    unread: c.unread,
-    mentions: c.mentions,
-    isMarkedUnread: c.isMarkedUnread,
-    notices: c.notices,
-    pinOrder: pinOrder,
-    isQuiet: c.isQuiet,
-    goesOnIn: c.goesOnIn,
-    last: c.lastMessage,
-    bridge: c.bridge,
-    isWithBot: c.isWithBot,
-    isLastUnknown: c.isLastUnknown,
-  );
+  static Chat _copy(Chat c, {required int? pinOrder, required int? endOrder}) =>
+      chat(
+        c.id,
+        name: c.name,
+        people: c.people,
+        isDirect: c.isDirect,
+        contactId: c.contactId,
+        pictureId: c.pictureId,
+        isEncrypted: c.isEncrypted,
+        unread: c.unread,
+        mentions: c.mentions,
+        isMarkedUnread: c.isMarkedUnread,
+        notices: c.notices,
+        pinOrder: pinOrder,
+        endOrder: endOrder,
+        isQuiet: c.isQuiet,
+        goesOnIn: c.goesOnIn,
+        last: c.lastMessage,
+        bridge: c.bridge,
+        isWithBot: c.isWithBot,
+        isLastUnknown: c.isLastUnknown,
+      );
 
   /// What the chats are once somebody has changed [hidesBots].
   List<Chat> Function({required bool hides})? onHidesBots;
@@ -242,24 +260,47 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
   }
 
   @override
-  Future<void> pin(String chatId, {required String? after}) async {
-    await call('pin $chatId $after');
-    _chat(chatId);
-    final others = [...pins]..remove(chatId);
-    if (after != null && !others.contains(after)) {
-      throw const AccountException(AccountFailure.wrongState);
+  PinOrder orderAt(KeptPlace place) => PinOrder.of(kept[place]!, place: place);
+
+  @override
+  Future<void> keep(KeptPlace place, Map<String, int> numbers) async {
+    final before = {
+      for (final MapEntry(:key, :value) in kept.entries) key: {...value},
+    };
+    for (final MapEntry(key: id, value: number) in numbers.entries) {
+      _chat(id);
+      for (final one in KeptPlace.values) {
+        one == place ? kept[one]![id] = number : kept[one]!.remove(id);
+      }
     }
-    pins = others
-      ..insert(after == null ? 0 : others.indexOf(after) + 1, chatId);
+    final ids = orderAt(place).ids;
     chats = _chats;
+    try {
+      for (final id in numbers.keys) {
+        final at = ids.indexOf(id);
+        final word = place == KeptPlace.top ? 'pin' : 'end';
+        await call('$word $id ${at == 0 ? null : ids[at - 1]}');
+      }
+    } on AccountException {
+      kept.addAll(before);
+      chats = _chats;
+      rethrow;
+    }
   }
 
   @override
-  Future<void> unpin(String chatId) async {
+  Future<void> letGo(String chatId) async {
     await call('unpin $chatId');
-    pins = [...pins]..remove(chatId);
+    for (final numbers in kept.values) {
+      numbers.remove(chatId);
+    }
     chats = _chats;
   }
+
+  /// As another device does it, where nothing but chats is kept.
+  Future<void> pin(String chatId, {required String? after}) =>
+      keep(KeptPlace.top, orderAt(KeptPlace.top).place(chatId, after: after));
+  Future<void> unpin(String chatId) => letGo(chatId);
 
   @override
   Stream<List<Chat>> get chatUpdates => _updates.stream;

@@ -35,6 +35,7 @@ AppIconData iconOf(AppAction action) => switch (action) {
   AppAction.finishLane => AppIcons.check,
   AppAction.openPins || AppAction.pinMessage => AppIcons.pin,
   AppAction.pinChat => AppIcons.top,
+  AppAction.endChat => AppIcons.bottom,
   AppAction.pinnedChatForward => AppIcons.above,
   AppAction.pinnedChatBack => AppIcons.below,
   AppAction.markUnread => AppIcons.unread,

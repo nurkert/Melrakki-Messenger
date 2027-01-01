@@ -209,13 +209,75 @@ final _presentChatsProvider = Provider<List<Chat>>((ref) {
       );
 });
 
+/// A conversation that the user keeps at a place of the list.
+final class KeptRow {
+  const KeptRow(this.row, {required this.keptAs, required this.number});
+
+  /// A [Chat] or a [MailTalk].
+  final Object row;
+
+  /// What is kept there: of a person with several chats one of those, otherwise
+  /// the same as [id].
+  final String keptAs;
+
+  /// See [Chat.pinOrder].
+  final int number;
+
+  String get id => rowId(row);
+
+  /// Whether it is or stands for the conversation [id].
+  bool holds(String? id) => switch (row) {
+    final Chat chat => chat.holds(id),
+    _ => this.id == id,
+  };
+}
+
+/// The ID of a chat or of a conversation by mail.
+String rowId(Object row) => switch (row) {
+  Chat(:final id) || MailTalk(:final id) => id,
+  _ => throw ArgumentError.value(row),
+};
+
+/// What the user keeps at a place, chats and mail in one order, that of the
+/// user.
+final keptRowsProvider = Provider.family<List<KeptRow>, KeptPlace>((
+  ref,
+  place,
+) {
+  KeptRow rowOf(Chat line) {
+    final (number, id) = [
+      for (final chat in line.all)
+        if (chat.orderAt(place) case final number?) (number, chat.id),
+    ].reduce((a, b) => compareKept(a, b) <= 0 ? a : b);
+    return KeptRow(line, keptAs: id, number: number);
+  }
+
+  return [
+    for (final chat in ref.watch(_presentChatsProvider))
+      if (chat.kept == place) rowOf(chat),
+    for (final talk in ref.watch(mailTalksProvider))
+      if (talk.kept == place)
+        KeptRow(talk, keptAs: talk.id, number: talk.orderAt(place)!),
+  ]..sort((a, b) => compareKept((a.number, a.keptAs), (b.number, b.keptAs)));
+});
+
+/// The conversations by mail that stand between the ordinary chats.
+final listedMailProvider = Provider<List<MailTalk>>(
+  (ref) => [
+    for (final talk in ref.watch(mailTalksProvider))
+      if (talk.kept == null) talk,
+  ],
+);
+
 /// The chats that the user keeps at the top, in the order of the user.
 final pinnedChatsProvider = Provider<List<Chat>>(
-  (ref) => [
-    for (final chat in ref.watch(_presentChatsProvider))
-      if (chat.isPinned) chat,
-  ]..sort((a, b) => a.pinOrder!.compareTo(b.pinOrder!)),
+  (ref) => _keptChats(ref, KeptPlace.top),
 );
+
+List<Chat> _keptChats(Ref ref, KeptPlace place) => [
+  for (final kept in ref.watch(keptRowsProvider(place)))
+    if (kept.row case final Chat chat) chat,
+];
 
 /// The chats that are folded away at the end of the list, see [Chat.isFolded].
 final quietChatsProvider = Provider<List<Chat>>(
@@ -238,21 +300,42 @@ final class QuietOpen extends Notifier<bool> {
   void toggle() => state = !state;
 }
 
-/// As the list shows them: first the pinned ones, and the quiet ones last, if
-/// they are unfolded. The open one is always there, or it would go in the moment
+/// As the list shows them: first those at the top, then the ordinary ones, the
+/// quiet ones if they are unfolded, and last those that are kept at the end. The open one is always there, or it would go in the moment
 /// in which it is read, and the keyboard would start again at the top.
 final listedChatsProvider = Provider<List<Chat>>(
   (ref) => [
     ...ref.watch(pinnedChatsProvider),
     for (final chat in ref.watch(_presentChatsProvider))
-      if (!chat.isPinned && !chat.isFolded) chat,
+      if (chat.kept == null && !chat.isFolded) chat,
     ...ref.watch(quietOpenProvider)
         ? ref.watch(quietChatsProvider)
         : ref
               .watch(quietChatsProvider)
               .where((chat) => chat.holds(ref.watch(openChatProvider))),
+    ..._keptChats(ref, KeptPlace.end),
   ],
 );
+
+/// The IDs of all conversations of the list, from its beginning to its end.
+final listedIdsProvider = Provider<List<String>>((ref) {
+  final chats = ref.watch(listedChatsProvider);
+  return [
+    for (final kept in ref.watch(keptRowsProvider(KeptPlace.top))) kept.id,
+    for (final row in mixMail(
+      [
+        for (final chat in chats)
+          if (chat.kept == null && !chat.isFolded) chat,
+      ],
+      ref.watch(listedMailProvider),
+      (row) => row is Chat ? row.lastMessage?.time : null,
+    ))
+      rowId(row),
+    for (final chat in chats)
+      if (chat.isFolded) chat.id,
+    for (final kept in ref.watch(keptRowsProvider(KeptPlace.end))) kept.id,
+  ];
+});
 
 /// What was typed into the search field above the list.
 final chatSearchProvider = NotifierProvider<ChatSearch, String>(ChatSearch.new);
@@ -328,34 +411,22 @@ final class OpenChat extends Notifier<String?> {
 
   /// In the order of the list. What a search finds has no mail yet.
   List<String> _shownIds() {
-    final chats = ref.read(shownChatsProvider);
-    if (ref.read(chatSearchProvider).trim().isNotEmpty) {
-      return [for (final chat in chats) chat.id];
+    if (ref.read(chatSearchProvider).trim().isEmpty) {
+      return _list.read(listedIdsProvider);
     }
-    final mixed = mixMail(
-      [
-        for (final chat in chats)
-          if (!chat.isPinned && !chat.isFolded) chat,
-      ],
-      ref.read(mailTalksProvider),
-      (row) => row is Chat ? row.lastMessage?.time : null,
-    );
-    return [
-      for (final chat in chats)
-        if (chat.isPinned) chat.id,
-      for (final row in mixed)
-        if (row case Chat(:final id) || MailTalk(:final id)) id,
-      for (final chat in chats)
-        if (!chat.isPinned && chat.isFolded) chat.id,
-    ];
+    return [for (final chat in _list.read(shownChatsProvider)) chat.id];
   }
+
+  /// For reading the list. A quiet chat can be in it only because it is open,
+  /// which `ref` would take for a circle.
+  ProviderContainer get _list => ref.container;
 
   /// Opens the chat [by] places further down the list, without going round.
   void move(int by) {
     final ids = _shownIds();
     if (ids.isEmpty) return;
     // A person with several chats is one line, whichever of them is open.
-    final open = ref
+    final open = _list
         .read(shownChatsProvider)
         .where((chat) => chat.holds(state))
         .firstOrNull;

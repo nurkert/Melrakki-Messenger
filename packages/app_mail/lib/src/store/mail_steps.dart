@@ -13,6 +13,7 @@ abstract final class MailSteps {
     _createBox,
     _createConversations,
     _createChecks,
+    _createKept,
   ];
 
   /// The bytes of its mails, in a file of their own.
@@ -332,6 +333,13 @@ abstract final class MailSteps {
       );
     }
   }
+
+  /// Where the user holds a conversation in the list, see `KeptTalks`.
+  static Future<void> _createKept(Transaction t) => t.execute(
+    'CREATE TABLE kept (conversation_id INTEGER PRIMARY KEY '
+    'REFERENCES conversations (id), place TEXT NOT NULL, '
+    'number INTEGER NOT NULL)',
+  );
 
   static Future<void> _createRaw(Transaction t) async {
     await t.execute('CREATE TABLE owner (account_id TEXT NOT NULL)');

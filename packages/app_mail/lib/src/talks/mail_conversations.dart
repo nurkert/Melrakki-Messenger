@@ -634,7 +634,8 @@ final class MailConversations {
         if (name != null) return;
         // Only the name had kept it.
         await t.rawDelete(
-          'DELETE FROM conversations WHERE id = ? AND NOT EXISTS '
+          'DELETE FROM conversations WHERE id = ? '
+          'AND id NOT IN (SELECT conversation_id FROM kept) AND NOT EXISTS '
           '(SELECT 1 FROM filed WHERE conversation_id = conversations.id)',
           [id],
         );

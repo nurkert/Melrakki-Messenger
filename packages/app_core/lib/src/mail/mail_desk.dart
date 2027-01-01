@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:typed_data';
 
+import '../chat/chat.dart';
+import '../chat/pins.dart';
 import '../notices/news.dart';
 import 'mail_words.dart';
 
@@ -183,6 +185,8 @@ final class MailTalk {
     required this.count,
     required this.unread,
     required this.newest,
+    this.pinOrder,
+    this.endOrder,
   });
 
   /// Stays the same on this device for as long as the conversation has a mail,
@@ -204,6 +208,35 @@ final class MailTalk {
   final int count;
   final int unread;
   final MailItem newest;
+
+  /// See [Chat.pinOrder] and [Chat.endOrder]: chats and mail have one order.
+  /// Only in the vault of this device; no server learns of it.
+  final int? pinOrder;
+  final int? endOrder;
+
+  /// The same conversation with [number] at [place], or in the ordinary list.
+  MailTalk keptAt(KeptPlace? place, int? number) => MailTalk(
+    id: id,
+    accountId: accountId,
+    kind: kind,
+    address: address,
+    name: name,
+    count: count,
+    unread: unread,
+    newest: newest,
+    pinOrder: place == KeptPlace.top ? number : null,
+    endOrder: place == KeptPlace.end ? number : null,
+  );
+
+  KeptPlace? get kept => pinOrder != null
+      ? KeptPlace.top
+      : endOrder != null
+      ? KeptPlace.end
+      : null;
+  int? orderAt(KeptPlace place) => switch (place) {
+    KeptPlace.top => pinOrder,
+    KeptPlace.end => endOrder,
+  };
 }
 
 /// What became of a mail of the user.
@@ -400,7 +433,8 @@ abstract interface class MailDesk {
   /// In the order in which they were added.
   List<OwnMailAccount> get accounts;
 
-  /// The newest first, from all accounts. Without those that show no mail.
+  /// The newest first, from all accounts. Without those that show no mail. What
+  /// the user keeps at a place of the list is always there, however old it is.
   List<MailTalk> get talks;
 
   /// Whether the vault has more than [talks], see [loadMoreTalks].
@@ -446,6 +480,14 @@ abstract interface class MailDesk {
   Iterable<String> get knownDomains;
 
   Future<void> loadMoreTalks();
+
+  /// Keeps conversations at [place] of the list with these [numbers], and
+  /// nowhere else. Also moves them there. [talks] change at once. If another
+  /// conversation takes one in, the place goes along.
+  Future<void> keep(KeptPlace place, Map<String, int> numbers);
+
+  /// The conversation goes back into the ordinary list.
+  Future<void> letGo(String talkId);
 
   /// The conversation with [address] in an account, if there is one.
   Future<MailTalk?> talkWith(String accountId, String address);

@@ -190,7 +190,7 @@ void main() {
           'knots',
           'filed',
           'joined', //
-          'loans', 'topics', 'conversations', 'links',
+          'loans', 'topics', 'kept', 'conversations', 'links',
         ]) {
           await db.execute('DROP TABLE $table');
         }

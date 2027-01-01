@@ -170,7 +170,9 @@ const Map<String, Map<String, MailTable>> mailTables = {
     ),
     'conversations': (
       why: 'with whom there are mails',
-      goes: 'with the last mail, unless the user has named it',
+      goes:
+          'with the last mail, unless the user has named it or keeps it at a '
+          'place',
       goesAtWork: 'with the last mail, with its name',
       columns: {
         'id': 'of this row, never given again',
@@ -178,6 +180,16 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'key': 'the address of the person or the ID of the list',
         'domain': 'of its owner, for suggestions',
         'name': 'chosen by the user',
+      },
+    ),
+    'kept': (
+      why: 'the conversations at the top and at the end of the list',
+      goes: 'when the user takes it from there, or with the account',
+      goesAtWork: 'with the last mail; the app has no mail there',
+      columns: {
+        'conversation_id': 'which one',
+        'place': 'the top or the end',
+        'number': 'its order among the chats and conversations there',
       },
     ),
     'topics': (

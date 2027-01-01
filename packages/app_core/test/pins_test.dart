@@ -152,6 +152,29 @@ void main() {
     expect(-most + 1000000 * (1 << 20), isNegative);
   });
 
+  test('at the end the numbers stay within what Matrix can order', () {
+    final random = math.Random(4);
+    final most = KeptPlace.end.most;
+    for (var run = 0; run < 1000; run++) {
+      final base = [0, -most, most - 6][random.nextInt(3)];
+      final numbers = {
+        for (var i = 0; i < 2 + random.nextInt(5); i++)
+          'c$i': base + random.nextInt(7),
+      };
+      final order = PinOrder.of(numbers, place: KeptPlace.end);
+      final id = 'c${random.nextInt(numbers.length + 1)}';
+      final others = [...order.ids]..remove(id);
+      final at = random.nextInt(others.length + 1);
+      final changes = order.place(id, after: at == 0 ? null : others[at - 1]);
+      expect(changes.values, everyElement(inInclusiveRange(-most, most)));
+      expect(
+        PinOrder.of({...numbers, ...changes}, place: KeptPlace.end).ids,
+        others..insert(at, id),
+        reason: '$numbers $id to $at',
+      );
+    }
+  });
+
   group('two devices that were apart', () {
     const anna = 'PHONE';
     const mac = 'MAC';
