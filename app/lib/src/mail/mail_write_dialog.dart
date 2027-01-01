@@ -11,6 +11,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../start/local_store.dart';
 import 'mail_accounts_dialog.dart';
+import 'mail_files.dart';
 import 'mail_providers.dart';
 import 'mail_texts.dart';
 
@@ -26,11 +27,15 @@ Future<void> writeMail(
     await openMailAccounts(context);
     if (!context.mounted || desk.accounts.isEmpty) return;
   }
+  final waiting = ref.read(waitingFilesProvider);
   await showAppDialog<void>(
     context,
     closeLabel: AppLocalizations.of(context).close,
     builder: (_) => MailWriteDialog(address: address),
   );
+  // Somebody has closed it. When a phone covers the app this never comes, and
+  // the files bring the dialog back.
+  if (waiting.value?.chatId == newMailFiles) waiting.clear();
 }
 
 /// In the dialog for a new chat, once a mail address is typed: the way to write
@@ -95,7 +100,11 @@ class MailWriteDialog extends ConsumerStatefulWidget {
   ConsumerState<MailWriteDialog> createState() => _MailWriteDialogState();
 }
 
-class _MailWriteDialogState extends ConsumerState<MailWriteDialog> {
+class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
+    with MailFiles {
+  @override
+  String get filesFor => newMailFiles;
+
   late final _input = NewMailInput(ref.read(localStoreProvider));
   late final _kept = _input.typed;
   late final _to = TextEditingController(
@@ -142,7 +151,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog> {
 
   Future<void> _send() async {
     final to = mailAddressIn(_to.text);
-    if (_isBusy) return;
+    if (_isBusy || areFilesTooLarge) return;
     if (to == null || _text.text.trim().isEmpty) {
       return setState(() => _isChecked = true);
     }
@@ -155,6 +164,8 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog> {
       _failure = null;
     });
     try {
+      final files = await preparedFiles();
+      if (!mounted) return;
       final id = await ref
           .read(mailDeskProvider)!
           .write(
@@ -162,11 +173,15 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog> {
             to: to,
             subject: _subject.text.trim(),
             text: _text.text.trim(),
+            files: files,
           );
       if (!mounted) return;
       _input.keep('', '', '');
+      if (files.isNotEmpty) waiting.clear();
       ref.read(openChatProvider.notifier).open(id);
       Navigator.pop(context);
+    } on FileUnready {
+      if (mounted) setState(() => _isBusy = false);
     } on MailException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -247,6 +262,33 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog> {
             capitalization: TextCapitalization.sentences,
             onChanged: (_) => _typed(),
           ),
+          const SizedBox(height: 10),
+          for (final row in fileRows(texts))
+            Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 8), child: row),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Builder(
+              builder: (button) => AppButton(
+                label: texts.attachButton,
+                icon: AppIcon(AppIcons.clip),
+                kind: AppButtonKind.quiet,
+                onPressed: _isBusy
+                    ? null
+                    : () {
+                        final box = button.findRenderObject()! as RenderBox;
+                        attach(box.localToGlobal(Offset.zero) & box.size);
+                      },
+              ),
+            ),
+          ),
+          if (fileProblem(texts) case final problem?) ...[
+            const SizedBox(height: 8),
+            AppNotice(
+              icon: AppIcon(AppIcons.warning),
+              tone: AppNoticeTone.warning,
+              text: problem,
+            ),
+          ],
           if (_failure case final failure?) ...[
             const SizedBox(height: 14),
             AppNotice(

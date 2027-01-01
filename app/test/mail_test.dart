@@ -763,12 +763,55 @@ void main() {
       await app.until(() => _said('Hello Ben').evaluate().isNotEmpty);
     });
 
+    testWidgets('takes files, and comes back with them after the chooser', (
+      tester,
+    ) async {
+      final desk = _desk();
+      final app = await _start(tester, desk);
+      final content = (app.phase as Unlocked).content;
+      final waiting = content.read(waitingFilesProvider);
+      void choose() => waiting.put(
+        content.read(userIdProvider)!,
+        'mail:new',
+        PickedFiles([ChosenFile.ofBytes('plan.pdf', Uint8List(2000))]),
+      );
+      choose();
+      // As when somebody comes back to the app.
+      content.read(openChatProvider.notifier).open(_lea);
+      await app.run(AppAction.newConversation);
+      await app.settle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await app.settle();
+      expect(find.byType(MailWriteDialog), findsOneWidget);
+      expect(find.text('plan.pdf'), findsOneWidget);
+      // Closed by hand it stays closed.
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await app.settle();
+      expect(find.byType(MailWriteDialog), findsNothing);
+      expect(waiting.value, isNull);
+
+      await app.run(AppAction.newConversation);
+      await app.settle();
+      await tester.tap(find.widgetWithText(AppRow, 'Write a mail'));
+      await app.settle();
+      choose();
+      await app.settle();
+      await tester.enterText(_field('To'), 'ben@example.org');
+      await tester.enterText(_field('Subject'), 'Plan');
+      await tester.enterText(_field('Text'), 'Here it is');
+      await tester.ensureVisible(find.text('Send mail'));
+      await tester.tap(find.text('Send mail'));
+      await app.until(() => desk.said.join().contains('write'));
+      expect(desk.said.first, 'file plan.pdf application/octet-stream');
+      expect(waiting.value, isNull);
+    });
+
     testWidgets('is kept when everything closes', (tester) async {
       final app = await _start(tester, _desk());
       Future<void> begin() async {
         await app.run(AppAction.newConversation);
         await app.settle();
-        await tester.tap(find.text('Write a mail'));
+        await tester.tap(find.widgetWithText(AppRow, 'Write a mail'));
         await app.settle();
       }
 

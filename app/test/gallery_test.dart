@@ -466,6 +466,33 @@ void main() {
   );
 
   picture(
+    'one-person',
+    Topic.people,
+    'Somebody you reach in several ways is one line in the list, and above the '
+        'chat you see where you write.',
+    places: [onPhone, onComputer.dark],
+    prepare: (app, story) async {
+      story.addMiraElsewhere();
+      await app.account.joins.join([mira, '@signal_mira:example.org']);
+    },
+    act: (at) => at.open(Story.miraElsewhere),
+  );
+
+  picture(
+    'same-person',
+    Topic.people,
+    'Who is the same person is for you to say. Equal names only come first.',
+    places: [onPhone],
+    prepare: (app, story) => story.addMiraElsewhere(),
+    act: (at) async {
+      await at.open('mira');
+      await at.run(AppAction.chatDetails);
+      await at.tap(find.text('Same person'));
+      await at.tap(find.text('Mira Y.').last);
+    },
+  );
+
+  picture(
     'service-names',
     Topic.people,
     'People from another service by name or number, and never by an ID.',

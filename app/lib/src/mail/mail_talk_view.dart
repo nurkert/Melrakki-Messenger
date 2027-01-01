@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
-import 'dart:io' show FileSystemException;
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
-import 'package:app_matrix/pictures.dart' show preparedPicture, typeOfPrepared;
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -13,24 +10,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
-import '../media/attachment_texts.dart';
 import '../media/chosen_files.dart';
-import '../media/system_files.dart';
 import '../shared/action_button.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
-import '../shared/failure_text.dart';
 import '../start/local_store.dart';
+import 'mail_files.dart';
 import 'mail_item_view.dart';
 import 'mail_providers.dart';
 import 'mail_texts.dart';
 import 'mail_tile.dart';
-
-final class _Unready implements Exception {
-  const _Unready(this.name);
-
-  final String name;
-}
 
 /// A conversation by mail. It looks like a chat and says at every moment that it
 /// is none: below the name, and above the field.
@@ -43,7 +32,10 @@ class MailTalkView extends ConsumerStatefulWidget {
   ConsumerState<MailTalkView> createState() => _MailTalkViewState();
 }
 
-class _MailTalkViewState extends ConsumerState<MailTalkView> {
+class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
+  @override
+  String get filesFor => widget.talkId;
+
   late final LocalStore _store = ref.read(localStoreProvider);
   late final _text = TextEditingController(
     text: _store[mailDraftName(widget.talkId)],
@@ -77,17 +69,12 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> {
   /// The files of what was sent from here, for whoever takes it back.
   final _sent = <String, ChosenFiles>{};
 
-  /// The file that could not be read or cleaned.
-  String? _unready;
-  late final WaitingFiles _waiting = ref.read(waitingFilesProvider);
-  late final SystemFiles _system = ref.read(systemFilesProvider);
   bool _isToAll = false;
 
   @override
   void initState() {
     super.initState();
     _text.addListener(_onText);
-    _waiting.addListener(_onFiles);
     _lifecycle = AppLifecycleListener(
       onStateChange: (state) {
         _isInFront = state == AppLifecycleState.resumed;
@@ -101,7 +88,6 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> {
   void dispose() {
     unawaited(_updates?.cancel());
     unawaited(_open?.close());
-    _waiting.removeListener(_onFiles);
     _lifecycle.dispose();
     _text.dispose();
     _focus.dispose();
@@ -188,93 +174,6 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> {
     });
   }
 
-  ChosenFiles? get _files =>
-      _waiting.of(ref.read(userIdProvider), widget.talkId);
-
-  void _onFiles() {
-    if (mounted) setState(() => _unready = null);
-  }
-
-  void _attach(Rect place) {
-    final texts = AppLocalizations.of(context);
-    final sources = _system.sources;
-    if (sources.length == 1) return unawaited(_pick(sources.single));
-    unawaited(
-      showAppContextMenu(
-        context,
-        place: place,
-        label: texts.attachButton,
-        closeLabel: texts.close,
-        entries: [
-          for (final source in sources)
-            switch (source) {
-              FileSource.photos => AppContextMenuEntry(
-                texts.attachPhotos,
-                AppIcons.picture,
-                () => unawaited(_pick(source)),
-              ),
-              FileSource.camera => AppContextMenuEntry(
-                texts.attachCamera,
-                AppIcons.camera,
-                () => unawaited(_pick(source)),
-              ),
-              FileSource.files => AppContextMenuEntry(
-                texts.attachFilesEntry,
-                AppIcons.file,
-                () => unawaited(_pick(source)),
-              ),
-            },
-        ],
-      ),
-    );
-  }
-
-  /// On phones this view is gone until the choice comes back, so the files wait
-  /// outside of it.
-  Future<void> _pick(FileSource source) async {
-    final (waiting, userId) = (_waiting, ref.read(userIdProvider));
-    final talkId = widget.talkId;
-    try {
-      final picked = await _system.pick(source);
-      if (userId != null) waiting.put(userId, talkId, picked);
-    } on SourceException {
-      if (mounted) {
-        ref.read(mailToastProvider.notifier).failed(MailFailure.unexpected);
-      }
-    }
-  }
-
-  /// As in a chat: a picture is drawn again, without the place, the device and
-  /// the author that can be in it. One where that fails never goes out.
-  static Future<MailFileToSend> _prepared(ChosenFile file) async {
-    try {
-      final bytes = await file.readAll();
-      if (file.kind != AttachmentKind.picture) {
-        return MailFileToSend(
-          name: file.name,
-          type: file.type ?? 'application/octet-stream',
-          bytes: bytes,
-        );
-      }
-      final picture = await preparedPicture(bytes, name: file.name);
-      final all = BytesBuilder(copy: false);
-      await picture.bytes.forEach(all.add);
-      return MailFileToSend(
-        name: picture.name,
-        type: typeOfPrepared(picture),
-        bytes: all.takeBytes(),
-      );
-    } on AccountException {
-      throw _Unready(file.name);
-    } on FileSystemException {
-      // Somebody has moved or deleted it since.
-      throw _Unready(file.name);
-    }
-  }
-
-  static int _sizeOf(ChosenFiles? files) =>
-      (files?.files ?? const []).fold(0, (all, file) => all + file.size);
-
   MailItem? _answered(List<MailItem> mails) =>
       mails.where((mail) => mail.id == _target).firstOrNull ??
       mails.firstOrNull;
@@ -285,12 +184,9 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> {
     final text = _text.text.trim();
     if (answered == null || _isSending || text.isEmpty) return;
     setState(() => _isSending = true);
-    final files = _files;
+    final files = chosen;
     try {
-      final going = [
-        for (final file in files?.files ?? const <ChosenFile>[])
-          await _prepared(file),
-      ];
+      final going = await preparedFiles();
       await open!.answer(
         answered.id,
         text,
@@ -300,7 +196,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> {
       if (!mounted) return;
       if (files != null) {
         if (open.mails.firstOrNull case final sent?) _sent[sent.id] = files;
-        _waiting.clear();
+        waiting.clear();
       }
       _text.clear();
       _scroll.toNewest();
@@ -310,8 +206,8 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> {
       });
     } on MailException catch (e) {
       if (mounted) ref.read(mailToastProvider.notifier).failed(e.failure);
-    } on _Unready catch (e) {
-      if (mounted) setState(() => _unready = e.name);
+    } on FileUnready {
+      // Said in the bar.
     } finally {
       if (mounted) setState(() => _isSending = false);
     }
@@ -339,8 +235,8 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> {
       final now = _text.text.trim();
       _text.text = now.isEmpty ? text : '$text\n\n$now';
       // Its files too, unless others have been chosen since.
-      if (_sent.remove(mail.id) case final files? when _files == null) {
-        _waiting.change(files);
+      if (_sent.remove(mail.id) case final files? when chosen == null) {
+        waiting.change(files);
       }
       _focus.requestFocus();
     } on MailException catch (e) {
@@ -582,8 +478,6 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> {
     final isToAll = _isToAll && others > 0;
     final address = shownAddress(to.address);
     final isNewest = answered.id == mails.first.id;
-    final files = _files;
-    final isTooLarge = _sizeOf(files) > MailFileToSend.most;
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: most),
       child: Column(
@@ -598,39 +492,10 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> {
                     ? texts.mailToMany(address, others)
                     : texts.mailTo(address),
                 subject: texts.mailSubject(answered.subject),
-                warning: isTooLarge
-                    ? texts.mailFilesTooLarge(
-                        texts.fileSize(MailFileToSend.most),
-                      )
-                    : _unready != null
-                    ? texts.mailFileUnready(foreignName(_unready!))
-                    : isElsewhere
-                    ? texts.mailAnswerOther
-                    : null,
-                files: [
-                  for (final file in files?.files ?? const <ChosenFile>[])
-                    AppFileRow(
-                      icon: attachmentIcon(file.kind),
-                      name: file.name,
-                      text: texts.fileSize(file.size),
-                      action: AppFileAction(
-                        AppIcons.close,
-                        texts.sendRemove(file.name),
-                        () => _waiting.change(_files!.remove(file)),
-                      ),
-                    ),
-                  if (files?.files.any(
-                        (file) => file.kind == AttachmentKind.picture,
-                      ) ??
-                      false)
-                    Text(
-                      texts.sendCleaned,
-                      style: AppTheme.of(context).text(
-                        AppTextSizes.small,
-                        color: AppTheme.of(context).colors.textMuted,
-                      ),
-                    ),
-                ],
+                warning:
+                    fileProblem(texts) ??
+                    (isElsewhere ? texts.mailAnswerOther : null),
+                files: fileRows(texts),
                 toAllLabel: others > 0 ? texts.mailToAll : null,
                 isToAll: isToAll,
                 onToAll: others > 0
@@ -651,10 +516,10 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> {
               focusNode: _focus,
               label: texts.mailWrite,
               sendLabel: texts.mailSendNow,
-              onSend: _isSending || isTooLarge
+              onSend: _isSending || areFilesTooLarge
                   ? null
                   : () => unawaited(_send()),
-              onAttach: _isSending ? null : _attach,
+              onAttach: _isSending ? null : attach,
               attachLabel: texts.attachButton,
             ),
           ),

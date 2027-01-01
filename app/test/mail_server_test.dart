@@ -146,10 +146,9 @@ void main() {
             final session = await imap(user);
             try {
               final opened = await session.select(folder);
-              final heads = await session.heads(
-                await session.uidsBetween(1, opened.uidNext),
-                longest: 100000,
-              );
+              final uids = await session.uidsBetween(1, opened.uidNext);
+              if (uids.isEmpty) return const <String>[];
+              final heads = await session.heads(uids, longest: 100000);
               return [for (final one in heads.values) utf8.decode(one)];
             } finally {
               session.close();

@@ -58,6 +58,29 @@ final class MessageRow {
   /// How long nobody had written before this, if that was [longSilence] or more.
   /// Null above the oldest message that is loaded: there could be more.
   final Duration? silence;
+
+  /// The same between other neighbours, see `mergeWays`.
+  MessageRow among({
+    required bool startsDay,
+    required bool startsBlock,
+    required bool endsBlock,
+  }) =>
+      startsDay == this.startsDay &&
+          (!startsBlock || isFirst) &&
+          (!endsBlock || isLast)
+      ? this
+      : MessageRow(
+          message,
+          album: album,
+          startsDay: startsDay,
+          isFirst: isFirst || startsBlock,
+          isLast: isLast || endsBlock,
+          joinsOlder: joinsOlder && !startsBlock,
+          joinsNewer: joinsNewer && !endsBlock,
+          silence: silence,
+          startsBackup: startsBackup,
+          isLoneBackup: isLoneBackup,
+        );
 }
 
 /// Lanes are dashed where nobody wrote in any of them for so long.
@@ -66,7 +89,8 @@ const longSilence = Duration(hours: 6);
 /// Messages of one person within this time belong together.
 const _together = Duration(minutes: 5);
 
-bool _isSameDay(Message a, Message b) {
+/// By the clock of this device.
+bool isSameDay(Message a, Message b) {
   final (x, y) = (a.time.toLocal(), b.time.toLocal());
   return x.year == y.year && x.month == y.month && x.day == y.day;
 }
@@ -104,7 +128,7 @@ Protection? _doubt(Message message) => switch (message.protection) {
 bool _belong(Message older, Message newer) =>
     older.senderId == newer.senderId &&
     older.threadId == newer.threadId &&
-    _isSameDay(older, newer) &&
+    isSameDay(older, newer) &&
     newer.time.difference(older.time).abs() <= _together &&
     _doubt(older) == _doubt(newer) &&
     older.isBridgeUnsigned == newer.isBridgeUnsigned &&
@@ -164,7 +188,7 @@ MessageRow _row(List<Message> messages, List<_Backup> backups, int i) {
   bool hasBubble(Message m) => m.content is! StickerContent;
   return MessageRow(
     message,
-    startsDay: older == null || !_isSameDay(older, message),
+    startsDay: older == null || !isSameDay(older, message),
     isFirst: isFirst,
     isLast: isLast,
     joinsOlder: !isFirst && hasBubble(message) && hasBubble(older),
@@ -192,7 +216,7 @@ bool _joins(Message older, Message newer) =>
     older.isBridgeUnsigned == newer.isBridgeUnsigned &&
     older.unreached == newer.unreached &&
     older.report == newer.report &&
-    _isSameDay(older, newer);
+    isSameDay(older, newer);
 
 /// Whether both cannot be read, so that one line says it for them, whoever wrote
 /// them and on whichever day. What came since the device is there never stands in
