@@ -52,13 +52,19 @@ void main() {
     return;
   }
   late MailStorage storage;
+
+  /// How far the clock of the store has been put forward, so that no test waits
+  /// for a pause.
+  var ahead = Duration.zero;
+  DateTime now() => DateTime.now().add(ahead);
   setUp(() async {
+    ahead = Duration.zero;
     storage = await MailStorage.temporary();
     addTearDown(storage.dispose);
   });
 
   Future<(MailStore, MailBox)> openBox(String user) async {
-    final store = await storage.openStore();
+    final store = await storage.openStore(now: now);
     addTearDown(store.close);
     final account =
         (await store.accounts()).firstOrNull ??
@@ -656,6 +662,127 @@ void main() {
       expect(await desk.takeBackMail(account.id, mail), 'Words\nof mine');
       expect(await desk.countUnsent(account.id), 0);
       await comes('nothing left', () => desk.talks.isEmpty);
+    });
+  });
+
+  group('the copy of a sent mail', () {
+    /// Sends one and returns what is left to do with it.
+    Future<int> send(
+      MailBox box,
+      QueueRunner queue,
+      String user,
+      String id, {
+      DateTime? at,
+    }) async {
+      final bytes = inventedMail(from: user, to: user, subject: id, id: id);
+      final head = bytes.sublist(
+        0,
+        String.fromCharCodes(bytes).indexOf('\r\n\r\n') + 4,
+      );
+      final [read] = await readHeads([head]);
+      final sent = await box.send(
+        read!.toNewMail(
+          head: head,
+          size: bytes.length,
+          received: at ?? DateTime.now(),
+        ),
+        Stream.value(bytes),
+        SendWork(sender: user, recipients: [user]),
+      );
+      final session = await smtp(user);
+      await queue.send(session, sent.entryId);
+      session.close();
+      final [entry] = await box.entries(mailId: sent.mailId);
+      expect(entry.work, isA<UploadWork>());
+      return sent.mailId;
+    }
+
+    test('is there once, wherever putting it there was cut', () async {
+      final user = someone('copy');
+      await makeFolders(user, ['Sent']);
+      final (store, box) = await openBox(user);
+      final account = (await store.accounts()).single;
+      final app = MailAccount(
+        id: account.id,
+        address: user,
+        userName: user,
+        incoming: account.incoming,
+        outgoing: account.outgoing,
+        sentCopy: SentCopy.app,
+      );
+      final queue = QueueRunner(box, () async => app, now: now);
+      final proxy = await Fault.open({'to': 'imaps'});
+      addTearDown(proxy.shut);
+      final random = Random(11);
+      final clean = await imap(user);
+      addTearDown(clean.close);
+      await inboxOf(box, clean);
+      final ends = <EntryState?>{};
+      for (var i = 0; i < 20; i++) {
+        final mail = await send(box, queue, user, 'copy$i@example.org');
+        await proxy.change({
+          'to': 'imaps',
+          if (i.isEven)
+            'cutUp': 250 + random.nextInt(900)
+          else
+            'cutDown': 900 + random.nextInt(900),
+          'how': ['close', 'reset'][random.nextInt(2)],
+        });
+        try {
+          final session = await imap(user, at: serverAt(proxy.port));
+          addTearDown(session.close);
+          await queue.doNext(session);
+          session.close();
+        } on MailFault {
+          // Cut. The next connection finds out how far it came.
+        }
+        ends.add((await box.entries(mailId: mail)).firstOrNull?.state);
+        await queue.resolve(clean);
+        ahead += const Duration(hours: 1);
+        await queue.doNext(clean);
+        expect(await box.entries(mailId: mail), isEmpty);
+        expect(await stateOf(user, 'Sent'), hasLength(i + 1));
+      }
+      expect(ends, containsAll(<EntryState?>[null, EntryState.unknown]));
+    });
+
+    test('is left to a server that keeps one, unless it does not', () async {
+      final user = someone('kept');
+      await makeFolders(user, ['Sent']);
+      final (_, box) = await openBox(user);
+      final session = await imap(user);
+      addTearDown(session.close);
+      await inboxOf(box, session);
+      final account = MailAccount(
+        address: user,
+        userName: user,
+        incoming: server('IMAPS'),
+        outgoing: server('SMTPS'),
+      );
+      final queue = QueueRunner(box, () async => account, now: now);
+      // The server puts it there a moment later, with a line of its own.
+      final kept = await send(box, queue, user, 'kept@example.org');
+      await queue.doNext(session);
+      expect(await box.entries(mailId: kept), hasLength(1));
+      expect(await stateOf(user, 'Sent'), isEmpty);
+      await deliver(user, [
+        inventedMail(subject: 'kept@example.org', id: 'kept@example.org'),
+      ], folder: 'Sent');
+      ahead += const Duration(seconds: 21);
+      await queue.doNext(session);
+      expect(await box.entries(mailId: kept), isEmpty);
+      expect(await stateOf(user, 'Sent'), hasLength(1));
+      // This one it forgets.
+      final lost = await send(
+        box,
+        queue,
+        user,
+        'lost@example.org',
+        at: now().subtract(QueueRunner.copyTime),
+      );
+      await queue.doNext(session);
+      expect(await box.entries(mailId: lost), isEmpty);
+      expect(await stateOf(user, 'Sent'), hasLength(2));
     });
   });
 
