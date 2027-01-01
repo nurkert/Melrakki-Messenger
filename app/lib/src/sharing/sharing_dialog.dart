@@ -65,6 +65,7 @@ extension SharingTexts on AppLocalizations {
             SharedKind.drafts => sharedDrafts,
             SharedKind.pins => pinnedChats,
             SharedKind.shortcuts => sharedShortcuts,
+            SharedKind.services => sharedServices,
           },
     ];
     final last = names.removeLast();

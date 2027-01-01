@@ -76,15 +76,17 @@ abstract final class BridgeQuestion {
     if (one.nameState == NameState.refused &&
         !one.evidence.contains(Evidence.markedRoom))
       ServiceDoubt.notSaid,
-    for (final warning in one.warnings)
-      switch (warning) {
-        CandidateWarning.ordinaryAccount => ServiceDoubt.ordinaryAccount,
-        CandidateWarning.severalForService => ServiceDoubt.several,
-        CandidateWarning.otherService => ServiceDoubt.otherService,
-        CandidateWarning.identityChanged => ServiceDoubt.otherIdentity,
-        CandidateWarning.otherServer => ServiceDoubt.otherServer,
-        CandidateWarning.notFound => ServiceDoubt.unusualName,
-      },
+    for (final warning in one.warnings) doubtFor(warning),
+  };
+
+  /// What [warning] is called where the user reads it.
+  static ServiceDoubt doubtFor(CandidateWarning warning) => switch (warning) {
+    CandidateWarning.ordinaryAccount => ServiceDoubt.ordinaryAccount,
+    CandidateWarning.severalForService => ServiceDoubt.several,
+    CandidateWarning.otherService => ServiceDoubt.otherService,
+    CandidateWarning.identityChanged => ServiceDoubt.otherIdentity,
+    CandidateWarning.otherServer => ServiceDoubt.otherServer,
+    CandidateWarning.notFound => ServiceDoubt.unusualName,
   };
 
   /// How [one] is shown to the user.

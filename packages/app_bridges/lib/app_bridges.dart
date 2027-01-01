@@ -32,6 +32,8 @@ export 'src/bridge_registry.dart'
         ShownBridge;
 export 'src/bridge_search.dart';
 export 'src/bridge_settings.dart';
+export 'src/bridge_shares.dart'
+    show BridgePair, BridgeShares, SharedBridges, SharedStop, SharedYes;
 export 'src/bridge_sources.dart';
 export 'src/bridge_starts.dart';
 export 'src/bridge_text.dart';
