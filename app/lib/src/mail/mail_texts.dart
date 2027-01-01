@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app_core/app_core.dart';
-import 'package:app_mail/app_mail.dart' show hiddenSender;
+import 'package:app_mail/app_mail.dart' show hiddenSender, realName;
 
 import '../../l10n/generated/app_localizations.dart';
 import '../shared/failure_text.dart';
@@ -109,9 +109,17 @@ extension MailWords on AppLocalizations {
     ].join(' · ');
   }
 
-  String mailPerson(MailContact person) => person.name.trim().isEmpty
-      ? shownAddress(person.address)
-      : foreignName(person.name);
+  String mailPerson(MailContact person) => switch (realName(person.name)) {
+    null => readableAddress(person.address),
+    final name => foreignName(name),
+  };
+
+  /// The same with the address, without that of a relay. An office without a name
+  /// is called by its domain, which the address has already.
+  String mailNoticeSender(MailContact person) => [
+    if (realName(person.name) case final name?) foreignName(name),
+    readableAddress(person.address),
+  ].join(' ');
 
   /// The name never stands without the address.
   String mailSender(MailContact person) => person.name.trim().isEmpty

@@ -108,6 +108,12 @@ One press unsubscribes from a newsletter, and says before who learns what.
 <a href="mail-unsubscribe-computer-dark.webp"><img src="small/mail-unsubscribe-computer-dark.webp" width="520" alt="One press unsubscribes from a newsletter, and says before who learns what. (computer, dark)"></a>
 </p>
 
+Mail that belongs together becomes one line with one press. What is probably the same stands first.
+
+<p>
+<a href="mail-join-phone.webp"><img src="small/mail-join-phone.webp" width="250" alt="Mail that belongs together becomes one line with one press. What is probably the same stands first. (phone)"></a>
+</p>
+
 A picture grows out of its place in the conversation and fills the screen.
 
 <p>

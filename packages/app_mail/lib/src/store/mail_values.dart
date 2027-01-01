@@ -244,6 +244,7 @@ final class MailLinks {
     String? listId,
     String listName = '',
     Iterable<String> answersTo = const [],
+    this.isMachineMade = false,
   }) : references = List.unmodifiable(_few(references)),
        listId = nameOrNull(listId, 255),
        listName = cleanName(listName),
@@ -256,14 +257,19 @@ final class MailLinks {
     : references = const [],
       listId = null,
       listName = '',
-      answersTo = const [];
+      answersTo = const [],
+      isMachineMade = false;
 
   /// Message IDs of earlier mails: `References`, then `In-Reply-To`.
   final List<String> references;
 
-  /// `List-Id`, in small letters.
+  /// `List-Id`, in small letters. Null of a newsletter, see
+  /// `MailList.isForMany`.
   final String? listId;
   final String listName;
+
+  /// See `MailHead.isMachineMade`.
+  final bool isMachineMade;
 
   /// Where answers go besides the sender: `Reply-To`, and the address of the
   /// list. For writing only, never to tell who somebody is.

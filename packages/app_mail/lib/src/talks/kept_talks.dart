@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app_core/app_core.dart';
+import 'package:sqflite_common/sqlite_api.dart';
 
 import 'mail_conversations.dart';
 
@@ -23,7 +24,9 @@ final class KeptTalks {
     (db) async => shown([
       // Where several conversations are one in the list, `shown` is that one.
       for (final row in await db.rawQuery(
-        'SELECT conversation_id AS shown, place, number FROM kept',
+        'SELECT ifnull(c.talk_id, k.conversation_id) AS shown, k.place, '
+        'k.number FROM kept k '
+        'LEFT JOIN conversations c ON c.id = k.conversation_id',
       ))
         if (KeptPlace.values.asNameMap()[row['place']] case final place?)
           (
@@ -56,6 +59,7 @@ final class KeptTalks {
   Future<void> keep(KeptPlace place, Map<int, int> numbers) =>
       _write((t, changes) async {
         for (final MapEntry(key: id, value: number) in numbers.entries) {
+          await _leave(t, id);
           await t.rawInsert(
             'INSERT OR REPLACE INTO kept (conversation_id, place, number) '
             'SELECT id, ?, ? FROM conversations WHERE id = ?',
@@ -65,11 +69,20 @@ final class KeptTalks {
         }
       });
 
+  /// Also the places of others that are one with [id] in the list.
+  static Future<void> _leave(Transaction t, int id) => t.rawDelete(
+    'DELETE FROM kept WHERE conversation_id = ?1 OR conversation_id IN '
+    '(SELECT id FROM conversations WHERE talk_id = '
+    '(SELECT talk_id FROM conversations WHERE id = ?1))',
+    [id],
+  );
+
   Future<void> letGo(int id) => _write((t, changes) async {
-    await t.delete('kept', where: 'conversation_id = ?', whereArgs: [id]);
+    await _leave(t, id);
     // Perhaps only its place had kept it.
     await t.rawDelete(
       'DELETE FROM conversations WHERE id = ? AND name IS NULL '
+      'AND side IS NULL '
       'AND NOT EXISTS (SELECT 1 FROM filed '
       'WHERE conversation_id = conversations.id) '
       'AND NOT EXISTS (SELECT 1 FROM topics '

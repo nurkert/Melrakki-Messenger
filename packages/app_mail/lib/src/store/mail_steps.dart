@@ -17,6 +17,7 @@ abstract final class MailSteps {
     _createUnsubscribed,
     _createLogos,
     _createKept,
+    _createTalks,
   ];
 
   /// The bytes of its mails, in a file of their own.
@@ -383,6 +384,101 @@ abstract final class MailSteps {
     'REFERENCES conversations (id), place TEXT NOT NULL, '
     'number INTEGER NOT NULL)',
   );
+
+  /// Several addresses as one conversation, see `Together`.
+  static Future<void> _createTalks(Transaction t) async {
+    await t.execute(
+      'ALTER TABLE links ADD COLUMN is_machine_made INTEGER NOT NULL DEFAULT 0',
+    );
+    // By which name its sender calls itself, and whether a person may have sent
+    // it. Null until the mail is filed by these rules.
+    await t.execute('ALTER TABLE filed ADD COLUMN caller TEXT');
+    await t.execute('ALTER TABLE filed ADD COLUMN is_plain INTEGER');
+    await t.execute(
+      'CREATE INDEX filed_by_caller ON filed (conversation_id, caller) '
+      'WHERE state = 0 AND is_own = 0',
+    );
+    await t.execute(
+      'CREATE INDEX filed_plain ON filed (conversation_id) '
+      'WHERE state = 0 AND is_own = 0 AND is_plain = 1',
+    );
+    await t.execute(
+      'CREATE INDEX filed_before ON filed (mail_id) WHERE is_plain IS NULL',
+    );
+    for (final column in [
+      // Chosen by the user.
+      'side INTEGER',
+      // Derived from here on. The last one is never null after a step.
+      'bond TEXT',
+      'caller TEXT',
+      'together TEXT',
+      'talk_id INTEGER',
+    ]) {
+      await t.execute('ALTER TABLE conversations ADD COLUMN $column');
+    }
+    await t.execute('UPDATE conversations SET talk_id = id');
+    for (final column in ['bond', 'caller']) {
+      await t.execute(
+        'CREATE INDEX conversations_by_$column ON conversations ($column) '
+        'WHERE $column IS NOT NULL',
+      );
+    }
+    await t.execute(
+      'CREATE INDEX conversations_by_talk ON conversations (talk_id)',
+    );
+    await t.execute(
+      'CREATE INDEX conversations_together ON conversations (together, talk_id) '
+      'WHERE together IS NOT NULL',
+    );
+    // What the user wants of all that have a bond: where they belong, or null
+    // if each stands alone.
+    await t.execute(
+      'CREATE TABLE hands (bond TEXT PRIMARY KEY, side INTEGER) WITHOUT ROWID',
+    );
+    await t.execute('CREATE INDEX hands_by_side ON hands (side)');
+    await t.execute(
+      'CREATE TABLE talk_counts (talk_id INTEGER PRIMARY KEY, '
+      'mails INTEGER NOT NULL, unread INTEGER NOT NULL, '
+      'newest_at INTEGER NOT NULL, newest_id INTEGER NOT NULL)',
+    );
+    await t.execute(
+      'INSERT INTO talk_counts SELECT conversation_id, mails, unread, '
+      'newest_at, newest_id FROM conversation_counts',
+    );
+    await t.execute(
+      'CREATE INDEX talk_counts_by_time ON talk_counts (newest_at, talk_id)',
+    );
+    // Whose mails have changed in this step. Empty after it.
+    await t.execute(
+      'CREATE TABLE unsettled (conversation_id INTEGER PRIMARY KEY)',
+    );
+    String note(String row) =>
+        'INSERT INTO unsettled SELECT $row.conversation_id WHERE NOT EXISTS '
+        '(SELECT 1 FROM unsettled WHERE conversation_id = $row.conversation_id);';
+    await t.execute(
+      'CREATE TRIGGER filed_added AFTER INSERT ON filed '
+      'BEGIN ${note('new')} END',
+    );
+    await t.execute(
+      'CREATE TRIGGER filed_removed AFTER DELETE ON filed '
+      'BEGIN ${note('old')} END',
+    );
+    await t.execute(
+      'CREATE TRIGGER filed_changed AFTER UPDATE ON filed WHEN '
+      'old.conversation_id <> new.conversation_id OR old.state <> new.state '
+      'OR old.received_at <> new.received_at '
+      'OR old.is_unread <> new.is_unread OR old.is_own <> new.is_own '
+      'OR old.caller IS NOT new.caller OR old.is_plain IS NOT new.is_plain '
+      'BEGIN ${note('old')} ${note('new')} END',
+    );
+    // If it stood for others, one of those brings all of them along.
+    await t.execute(
+      'CREATE TRIGGER conversation_gone AFTER DELETE ON conversations BEGIN '
+      'DELETE FROM talk_counts WHERE talk_id = old.id; '
+      'INSERT OR IGNORE INTO unsettled SELECT id FROM conversations '
+      'WHERE together = old.together ORDER BY id LIMIT 1; END',
+    );
+  }
 
   static Future<void> _createRaw(Transaction t) async {
     await t.execute('CREATE TABLE owner (account_id TEXT NOT NULL)');

@@ -28,6 +28,7 @@ import '../sync/account_line.dart';
 import '../sync/mail_lines.dart';
 import '../talks/conversation_values.dart';
 import '../talks/kept_talks.dart';
+import '../talks/together.dart' show HandsBefore;
 import '../unsubscribe/one_click.dart';
 import '../web/logo_finder.dart';
 import 'failures.dart';
@@ -755,6 +756,59 @@ final class VaultMailDesk implements MailDesk {
         ? null
         : await _account(talk.accountId).box.logos.picture(domain);
   });
+
+  (HeldAccount, int) _talk(String talkId) =>
+      switch (TalkItems.partsOf(talkId)) {
+        null => throw const MailException(MailFailure.gone),
+        (final accountId, final id) => (_account(accountId), id),
+      };
+
+  @override
+  Future<MailCandidates> candidatesFor(String talkId, {String query = ''}) =>
+      _guard(() async {
+        final (held, id) = _talk(talkId);
+        final found = await held.box.conversations.candidates(id, query: query);
+        Future<List<MailTalk>> items(List<MailConversation> some) async => [
+          for (final one in some) ?await held.items.talk(one, sends: const {}),
+        ];
+        return (
+          likely: await items(found.likely),
+          others: await items(found.others),
+        );
+      });
+
+  @override
+  Future<Future<void> Function()> joinTalks(String talkId, String otherId) =>
+      _guard(() async {
+        final (held, id) = _talk(talkId);
+        final (otherHeld, other) = _talk(otherId);
+        if (held != otherHeld) throw const MailException(MailFailure.refused);
+        return _decided(held, await held.box.conversations.join(id, other));
+      });
+
+  @override
+  Future<Future<void> Function()> separateTalk(String talkId) =>
+      _guard(() async {
+        final (held, id) = _talk(talkId);
+        return _decided(held, await held.box.conversations.separate(id));
+      });
+
+  /// Shows what the user has joined or separated. Returns the way back.
+  Future<Future<void> Function()> _decided(
+    HeldAccount held,
+    HandsBefore before,
+  ) async {
+    Future<void> show() async {
+      await _read();
+      _tell();
+    }
+
+    await show();
+    return () => _guard(() async {
+      await held.box.conversations.restore(before);
+      await show();
+    });
+  }
 
   // Writing
 

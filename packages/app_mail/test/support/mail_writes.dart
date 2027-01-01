@@ -63,6 +63,11 @@ Future<void> prepare(MailStorage storage) async {
   await box.applyNews(
     FolderNews(folderId: inbox, uidValidity: 1, gone: [(8, 8)], uidNext: 9),
   );
+  // Two addresses as one conversation.
+  await box.arrive(inbox + 1, {
+    for (final (i, local) in ['info', 'news'].indexed)
+      i + 1: inventedMail(30 + i, sender: '$local@example.com'),
+  });
   await store.close();
   await storage.closeAll();
 }
@@ -169,5 +174,19 @@ final mailWrites = <String, MailWrite>{
   'nameLane': (_, box) => box.conversations.nameLane(1, 'X'),
   'joinLanes': (_, box) => box.conversations.joinLanes(1, 3),
   'separateLanes': (_, box) => box.conversations.separateLanes(4),
+  'join': (_, box) async {
+    final [one, other, ...] = (await box.conversations.page()).conversations;
+    await box.conversations.join(one.id, other.id);
+  },
+  'separate': (_, box) async => box.conversations.separate(
+    (await box.conversations.page()).conversations
+        .firstWhere((one) => one.addresses.length > 1)
+        .id,
+  ),
+  'restore': (_, box) async {
+    final [one, other, ...] = (await box.conversations.page()).conversations;
+    final before = await box.conversations.join(one.id, other.id);
+    await box.conversations.restore(before);
+  },
   'rebuildConversations': (_, box) => box.conversations.rebuildConversations(),
 };

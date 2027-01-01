@@ -42,7 +42,8 @@ Row rowOfMail(NewMail mail, int received) => {
 ///
 /// 1. An address can be longer, and a `From` need not be written well to say
 ///    whose the mail is.
-const headRules = 1;
+/// 2. A newsletter is from its sender and no list, and programs are known.
+const headRules = 2;
 
 Row rowOfLinks(int mailId, MailLinks links) => {
   'read_with': headRules,
@@ -51,6 +52,7 @@ Row rowOfLinks(int mailId, MailLinks links) => {
   'list_id': links.listId,
   'list_name': links.listName,
   'answers_to': jsonEncode(links.answersTo),
+  'is_machine_made': links.isMachineMade ? 1 : 0,
 };
 
 /// A list of texts, as it is in the columns `refs` and `answers_to`.

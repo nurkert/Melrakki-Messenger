@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../chats/session_providers.dart';
+import 'mail_texts.dart' show readableAddress;
 
 /// The mail of the user. Null where there is none, such as on a device at work.
 /// Exists only in the container of an open vault, as the account for chats.
@@ -71,12 +72,29 @@ final shownMailProvider = Provider<List<MailTalk>>((ref) {
   if (words.isEmpty) return const [];
   return [
     for (final talk in ref.watch(mailTalksProvider))
-      if ('${talk.name ?? ''} ${talk.address} ${talk.newest.subject}'
+      if ('${talk.name ?? ''} ${readableAddress(talk.address)} '
+              '${talk.addresses.take(20).join(' ')} ${talk.address} '
+              '${talk.newest.subject}'
           case final said
           when words.every(SearchText.fold(said).contains) ||
               query.matches(said))
         talk,
   ];
+});
+
+/// The conversations by mail that have the name of another one, so that the
+/// address has to stand below it.
+final mailNamesakesProvider = Provider<Set<String>>((ref) {
+  final byName = <String, List<String>>{};
+  for (final talk in ref.watch(mailTalksProvider)) {
+    if (talk.name case final name? when talk.address.isNotEmpty) {
+      (byName[SearchText.fold(name)] ??= []).add(talk.id);
+    }
+  }
+  return {
+    for (final ids in byName.values)
+      if (ids.length > 1) ...ids,
+  };
 });
 
 /// [rows] of the list with [talks] between them, by when something happened
@@ -102,23 +120,54 @@ List<Object> mixMail(
 /// What was just done with mails, and the way back.
 @immutable
 final class MailToast {
-  const MailToast.moved(this.shelf, MailStep this.step)
+  MailToast.moved(this.shelf, MailStep step)
     : failure = null,
-      unsubscribed = null;
+      joined = null,
+      unsubscribed = null,
+      step = null,
+      count = step.count,
+      undo = step.takeBack;
   const MailToast.failed(MailFailure this.failure)
     : shelf = null,
+      joined = null,
+      unsubscribed = null,
       step = null,
-      unsubscribed = null;
+      count = 0,
+      undo = null;
+
+  /// [joined] is the conversation that is one now.
+  const MailToast.joined(MailTalk this.joined, this.undo)
+    : shelf = null,
+      failure = null,
+      unsubscribed = null,
+      step = null,
+      count = 1;
+
+  /// [joined] is the one that was.
+  const MailToast.separated(MailTalk this.joined, this.undo)
+    : shelf = null,
+      failure = null,
+      unsubscribed = null,
+      step = null,
+      count = 0;
 
   /// With [step] a mail for it waits to go out.
   const MailToast.unsubscribed(MailTalk this.unsubscribed, this.step)
     : shelf = null,
-      failure = null;
+      failure = null,
+      joined = null,
+      count = 0,
+      undo = null;
 
   final MailShelf? shelf;
-  final MailStep? step;
+
+  /// So many mails were moved. Of [joined] whether they are one now.
+  final int count;
+  final MailTalk? joined;
+  final Future<void> Function()? undo;
   final MailFailure? failure;
   final MailTalk? unsubscribed;
+  final MailStep? step;
 }
 
 final mailToastProvider = NotifierProvider<MailToasts, MailToast?>(
@@ -197,13 +246,63 @@ final class MailToasts extends Notifier<MailToast?> {
     }
   }
 
+  /// Makes one of two conversations. Says whether it went well.
+  Future<bool> join(MailTalk talk, MailTalk other) =>
+      _decide((desk) => desk.joinTalks(talk.id, other.id), (back, desk) {
+        final ids = [talk.id, other.id];
+        final now =
+            desk.talks.where((one) => ids.contains(one.id)).firstOrNull ?? talk;
+        _follow(ids, now.id);
+        return MailToast.joined(now, back);
+      });
+
+  /// The number of one of them is that of both now. What was written there and
+  /// not sent yet goes along, and so does who reads it.
+  void _follow(List<String> ids, String now) {
+    final store = ref.read(localStoreProvider);
+    for (final id in ids) {
+      if (id == now) continue;
+      final draft = store[mailDraftName(id)];
+      if (draft != null && store[mailDraftName(now)] == null) {
+        store[mailDraftName(now)] = draft;
+        store[mailDraftName(id)] = null;
+      }
+      if (ref.read(openChatProvider) == id) {
+        ref.read(openChatProvider.notifier).open(now);
+      }
+    }
+  }
+
+  /// Takes back what was joined. Says whether it went well.
+  Future<bool> separate(MailTalk talk) => _decide(
+    (desk) => desk.separateTalk(talk.id),
+    (back, _) => MailToast.separated(talk, back),
+  );
+
+  Future<bool> _decide(
+    Future<Future<void> Function()> Function(MailDesk desk) work,
+    MailToast Function(Future<void> Function() back, MailDesk desk) toast,
+  ) async {
+    final desk = ref.read(mailDeskProvider);
+    if (desk == null) return false;
+    try {
+      final back = await work(desk);
+      if (!ref.mounted) return false;
+      _show(toast(back, desk));
+      return true;
+    } on MailException catch (e) {
+      if (ref.mounted) failed(e.failure);
+      return false;
+    }
+  }
+
   Future<void> undo() async {
-    final step = state?.step;
+    final back = state?.undo;
     _timer?.cancel();
     state = null;
-    if (step == null) return;
+    if (back == null) return;
     try {
-      await step.takeBack();
+      await back();
     } on MailException catch (e) {
       if (ref.mounted) failed(e.failure);
     }

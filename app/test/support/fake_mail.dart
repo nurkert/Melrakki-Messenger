@@ -98,7 +98,8 @@ final class FakeMailTalk {
     this.logo,
     this.pinOrder,
     this.endOrder,
-  });
+    List<String>? addresses,
+  }) : addresses = addresses ?? [address];
 
   /// Whose logo it may have, and the one that is here.
   final String? logoDomain;
@@ -109,6 +110,9 @@ final class FakeMailTalk {
   final String? name;
   final ConversationKind kind;
   final String accountId;
+
+  /// All that are one in it.
+  List<String> addresses;
 
   /// The newest first.
   List<FakeMailItem> mails;
@@ -251,6 +255,7 @@ final class FakeMailDesk implements MailDesk {
           accountId: talk.accountId,
           kind: talk.kind,
           address: talk.address,
+          addresses: talk.addresses,
           name: talk.name,
           count: talk.mails.length,
           unread: talk.mails.where((mail) => mail.isUnread).length,
@@ -401,6 +406,85 @@ final class FakeMailDesk implements MailDesk {
     final open = FakeOpenTalk._(this, talk);
     opened.add(open);
     return open;
+  }
+
+  /// What the next call of [joinTalks] or [separateTalk] fails with.
+  MailFailure? joinFailure;
+
+  FakeMailTalk _stored(String id) => stored.firstWhere(
+    (one) => one.id == id,
+    orElse: () => throw const MailException(MailFailure.gone),
+  );
+
+  @override
+  Future<MailCandidates> candidatesFor(
+    String talkId, {
+    String query = '',
+  }) async {
+    final talk = _stored(talkId);
+    final found = [
+      for (final one in talks)
+        if (one.id != talkId &&
+            one.accountId == talk.accountId &&
+            one.kind != ConversationKind.unclear &&
+            '${one.name} ${one.address}'.toLowerCase().contains(
+              query.trim().toLowerCase(),
+            ))
+          one,
+    ];
+    return (
+      likely: [
+        for (final one in found)
+          if (one.name == talk.name) one,
+      ],
+      others: [
+        for (final one in found)
+          if (one.name != talk.name) one,
+      ],
+    );
+  }
+
+  @override
+  Future<Future<void> Function()> joinTalks(
+    String talkId,
+    String otherId,
+  ) async {
+    if (joinFailure case final failure?) throw MailException(failure);
+    said.add('join $talkId $otherId');
+    final [one, other] = [_stored(talkId), _stored(otherId)]
+      ..sort((a, b) => a.id.compareTo(b.id));
+    final before = (stored, one.mails, one.addresses);
+    one
+      ..mails = ([...one.mails, ...other.mails]
+        ..sort((a, b) => b.time.compareTo(a.time)))
+      ..addresses = [...one.addresses, ...other.addresses];
+    stored = [
+      for (final talk in stored)
+        if (talk != other) talk,
+    ];
+    tell();
+    return () async {
+      stored = before.$1;
+      one
+        ..mails = before.$2
+        ..addresses = before.$3;
+      tell();
+    };
+  }
+
+  /// Without the mails of the others, which the test does not ask for.
+  @override
+  Future<Future<void> Function()> separateTalk(String talkId) async {
+    if (joinFailure case final failure?) throw MailException(failure);
+    said.add('separate $talkId');
+    final talk = _stored(talkId);
+    final before = talk.addresses;
+    talk.addresses = [talk.address];
+    tell();
+    return () async {
+      talk.addresses = before;
+      tell();
+    };
   }
 
   FakeMailItem _own(String text, String subject, String lane) => FakeMailItem(

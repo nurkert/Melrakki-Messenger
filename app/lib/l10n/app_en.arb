@@ -6126,6 +6126,33 @@
       }
     }
   },
+  "mailJoin": "Join with …",
+  "mailJoinText": "Does another conversation belong to {name}? Both become one line in the list.",
+  "@mailJoinText": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mailJoinSearch": "What belongs to it?",
+  "mailJoinAlike": "Same name or same domain. That proves nothing.",
+  "mailMoreAddresses": "{count, plural, =1{and 1 more address} other{and {count} more addresses}}",
+  "@mailMoreAddresses": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailSeparated": "{name} is separated again.",
+  "@mailSeparated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "samePerson": "Same person",
   "samePersonHint": "Put chats from several services into one",
   "samePersonText": "Is {name} somebody you also write with elsewhere? Both become one line in the list, and above the chat you choose where you write.",

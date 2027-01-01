@@ -389,7 +389,7 @@ extension NoticeTexts on AppLocalizations {
       // The address always stands beside the name that somebody has chosen.
       MailNotice(:final count, mail: MailItem(:final from?, :final subject)) =>
         (
-          _counted(mailSender(from), count),
+          _counted(mailNoticeSender(from), count),
           mailSubject(cleanName(subject, longest: 200)),
         ),
       MailNotice() => (plain, ''),

@@ -44,7 +44,7 @@ final class _HeadReader {
     final to = _people('to');
     final cc = _people('cc');
     final sender = _sender(from.people, from.count);
-    final list = _list();
+    final list = _list([...to.people, ...cc.people]);
     final unsubscribe = _unsubscribe();
     if (_structure.headerCount > _headers.length) {
       _warnings.add(MailWarning.moreInHead);
@@ -73,6 +73,7 @@ final class _HeadReader {
       references: _ids('references'),
       list: list,
       unsubscribe: unsubscribe,
+      isMachineMade: list != null || unsubscribe != null || _isAutomatic(),
       warnings: _warnings,
     );
   }
@@ -142,6 +143,14 @@ final class _HeadReader {
       MailWarning.brokenFrom,
     };
     return _warnings.any(unclear.contains) ? null : people.single;
+  }
+
+  bool _isAutomatic() {
+    final submitted = _text('auto-submitted').trim().toLowerCase();
+    // That of somebody who is away is from a person, whatever else it says.
+    if (submitted.startsWith('auto-replied')) return false;
+    return submitted.startsWith('auto-generated') ||
+        _bulk.hasMatch(_text('precedence'));
   }
 
   /// The only address in the `From` that is there, however oddly it is written.
@@ -258,13 +267,26 @@ final class _HeadReader {
         : [ids.first, ...ids.skip(ids.length - most + 1)];
   }
 
-  MailList? _list() {
+  MailList? _list(List<MailPerson> received) {
     final written = _text('list-id');
     final match = _inBrackets.allMatches(written).lastOrNull;
     final id = (match?[1] ?? written).trim().toLowerCase();
     if (id.isEmpty || id.length > 255 || _notInIds.hasMatch(id)) return null;
     final name = match == null ? '' : written.substring(0, match.start);
-    return MailList(id, cleanName(name.replaceAll('"', '')), post: _post());
+    final post = _post();
+    return MailList(
+      id,
+      cleanName(name.replaceAll('"', '')),
+      post: post,
+      // One that has no `List-Post` is at least written to.
+      isForMany:
+          post != null ||
+          received.any(
+            (one) =>
+                one.isValid &&
+                one.address.toLowerCase().replaceFirst('@', '.') == id,
+          ),
+    );
   }
 
   /// `List-Post` with one address, not the `NO` of a list to which nobody writes.
@@ -333,6 +355,7 @@ final _lastInBrackets = RegExp(
 final _alone = RegExp(
   '^\\s*(?:[^<>@:;,"]*:)?\\s*([^\\s<>(),:;]+)(?:\\s*$_anyComment)?\\s*[,;]?\\s*\$',
 );
+final _bulk = RegExp(r'^\s*(bulk|list|junk)\s*$', caseSensitive: false);
 final _quoted = RegExp(r'^"((?:[^"\\]|\\.)*)"$');
 final _escaped = RegExp(r'\\(.)');
 

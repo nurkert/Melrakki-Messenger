@@ -32,6 +32,12 @@ void main() {
       'news',
       'example.com',
     ),
+    // The last part has letters too.
+    (
+      'mail_at_example_org_z8jba119cabcd_51qx1998@icloud.com',
+      'mail',
+      'example.org',
+    ),
     // Whoever writes from an address like this one is found, not what it holds.
     (
       'news_at_example_com_${random}_${hex}_at_example_net_${random}_$hex'
@@ -53,6 +59,7 @@ void main() {
     'support_at_example_org@icloud.com',
     'support_at_example_org_$hex@icloud.com',
     'support_at_example_org_${random}_1dc45c3@icloud.com',
+    'support_at_example_org_${random}_1dc45c315@icloud.com',
     'support_at_example_org@privaterelay.appleid.com',
     'abc123def@privaterelay.appleid.com',
     // Short enough for an alias that somebody has chosen.

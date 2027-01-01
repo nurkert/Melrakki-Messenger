@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'package:sqflite_common/sqlite_api.dart';
+
+/// Takes back what the steps behind [version] have made in the file of an
+/// account, so that it is as an app of that time has left it. Not before 3.
+Future<void> asOfVersion(Database db, int version) async {
+  assert(version >= 3, 'the steps before that are not taken back here');
+  if (version < 5) {
+    for (final trigger in [
+      'filed_added', 'filed_removed', 'filed_changed', 'conversation_gone', //
+    ]) {
+      await db.execute('DROP TRIGGER $trigger');
+    }
+    for (final index in [
+      'filed_by_caller', 'filed_plain', 'filed_before', //
+      'conversations_by_bond', 'conversations_by_caller',
+      'conversations_by_talk', 'conversations_together',
+    ]) {
+      await db.execute('DROP INDEX $index');
+    }
+    for (final table in ['hands', 'talk_counts', 'unsettled']) {
+      await db.execute('DROP TABLE $table');
+    }
+    for (final (table, column) in [
+      ('links', 'is_machine_made'),
+      ('filed', 'caller'),
+      ('filed', 'is_plain'),
+      ('conversations', 'side'),
+      ('conversations', 'bond'),
+      ('conversations', 'caller'),
+      ('conversations', 'together'),
+      ('conversations', 'talk_id'),
+    ]) {
+      await db.execute('ALTER TABLE $table DROP COLUMN $column');
+    }
+  }
+  if (version < 4) await db.execute('ALTER TABLE links DROP COLUMN read_with');
+  await db.execute('PRAGMA user_version = $version');
+}

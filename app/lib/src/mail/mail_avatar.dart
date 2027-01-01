@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'mail_providers.dart';
+import 'mail_texts.dart';
 import 'sender_logos.dart';
 
 /// The logo or the letters of whoever a conversation by mail is with, and the
@@ -129,7 +130,9 @@ class _MailAvatarState extends ConsumerState<MailAvatar> {
     final MailAvatar(:talk, :size, :isEnd) = widget;
     return AppAvatar(
       id: talk.address.isEmpty ? talk.kind.name : talk.address.toLowerCase(),
-      name: (talk.name ?? '').trim().isEmpty ? talk.address : talk.name!,
+      name: (talk.name ?? '').trim().isEmpty
+          ? readableAddress(talk.address)
+          : talk.name!,
       service: ServiceLook.mail,
       picture: _picture,
       isLogo: _picture != null,

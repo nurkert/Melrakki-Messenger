@@ -171,6 +171,21 @@ final class _SteppedBatch implements Batch {
       _to.rawUpdate(sql, arguments);
 
   @override
+  void update(
+    String table,
+    Map<String, Object?> values, {
+    String? where,
+    List<Object?>? whereArgs,
+    ConflictAlgorithm? conflictAlgorithm,
+  }) => _to.update(
+    table,
+    values,
+    where: where,
+    whereArgs: whereArgs,
+    conflictAlgorithm: conflictAlgorithm,
+  );
+
+  @override
   void rawDelete(String sql, [List<Object?>? arguments]) =>
       _to.rawDelete(sql, arguments);
 

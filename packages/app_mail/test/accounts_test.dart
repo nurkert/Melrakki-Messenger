@@ -121,7 +121,8 @@ void main() {
               reason: '$kind.$table',
             );
           }
-          if (table == 'unfinished') continue;
+          // Only while something is going on.
+          if (const {'unfinished', 'unsettled'}.contains(table)) continue;
           expect(
             await storage.opened[kind.replaceFirst('N', '$number')]!.query(
               table,
