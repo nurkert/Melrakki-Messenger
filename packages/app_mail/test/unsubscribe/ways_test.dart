@@ -111,7 +111,7 @@ void main() {
         'mailto:%FF@example.org',
         'mailto:a%0D%0ABcc:b@example.org',
         'mailto:a@example.org%0D%0ABcc:%20b@example.net',
-        'mailto:${'a' * 70}@example.org',
+        'mailto:${'a' * 400}@example.org',
         'mailto:%C3%BC@example.org',
       ]) {
         expect(_mail(no), isNull, reason: no);

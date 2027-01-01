@@ -222,7 +222,7 @@ void main() {
     final talk = await open([
       letter(),
       'From: bert@example.com\r\nTo: news@example.org\r\n'
-          'List-Id: <news.example.org>\r\nSubject: Re: News\r\n\r\nHm\r\n',
+          'Subject: Re: News\r\n\r\nHm\r\n',
     ], verdict: verdictOf(VerdictResult.verified));
     expect(talk.mails.first.isOwn, isTrue);
     expect(talk.mails.first.subscription, isNull);

@@ -5,7 +5,7 @@ import 'package:sqflite_common/sqlite_api.dart';
 /// account, so that it is as an app of that time has left it. Not before 3.
 Future<void> asOfVersion(Database db, int version) async {
   assert(version >= 3, 'the steps before that are not taken back here');
-  if (version < 5) {
+  if (version < 8) {
     for (final trigger in [
       'filed_added', 'filed_removed', 'filed_changed', 'conversation_gone', //
     ]) {
@@ -34,6 +34,16 @@ Future<void> asOfVersion(Database db, int version) async {
       await db.execute('ALTER TABLE $table DROP COLUMN $column');
     }
   }
+  if (version < 7) await db.execute('DROP TABLE kept');
+  if (version < 6) {
+    for (final trigger in ['logo_talks_left', 'logos_left']) {
+      await db.execute('DROP TRIGGER $trigger');
+    }
+    for (final table in ['logo_talks', 'logos']) {
+      await db.execute('DROP TABLE $table');
+    }
+  }
+  if (version < 5) await db.execute('DROP TABLE unsubscribed');
   if (version < 4) await db.execute('ALTER TABLE links DROP COLUMN read_with');
   await db.execute('PRAGMA user_version = $version');
 }

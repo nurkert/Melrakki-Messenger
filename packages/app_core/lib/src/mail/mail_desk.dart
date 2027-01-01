@@ -237,6 +237,7 @@ final class MailTalk {
     accountId: accountId,
     kind: kind,
     address: address,
+    addresses: addresses,
     name: name,
     count: count,
     unread: unread,
