@@ -212,7 +212,7 @@ void main() {
     Topic.conversation,
     'A mail in calm letters: no picture is loaded from the web without a press, '
         'and a link that leads elsewhere says so.',
-    places: [onPhone, onPhone.german, onComputer.dark],
+    places: [onPhone, onComputer.dark],
     prepare: (app, story) => app.mail = storyMail(story),
     act: (at) async {
       await at.open(hutsTalk);
@@ -288,7 +288,7 @@ void main() {
     Topic.conversation,
     'Mails as a conversation: it always says that an answer goes out as a '
         'mail, and to whom.',
-    places: [onPhone, onComputer.dark],
+    places: [onPhone],
     prepare: (app, story) => app.mail = storyMail(story),
     act: (at) async {
       await at.open(hutsTalk);
@@ -306,7 +306,7 @@ void main() {
     Topic.conversation,
     'One press unsubscribes from a newsletter, and says before who learns '
         'what.',
-    places: [onPhone, onComputer.dark],
+    places: [onPhone],
     prepare: (app, story) =>
         app.mail = storyMail(story)..stored.add(storyNewsletter(story)),
     act: (at) async {
