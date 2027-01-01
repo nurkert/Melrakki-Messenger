@@ -549,7 +549,7 @@ Bcc recipients get separate copies. WKD is asked once per new recipient and can 
 - **Calendar:** an invitation appears as a card with title, local time, place and organizer; the file can be handed to the system calendar.
 - **S/MIME:** signed mails are readable with the note "signature not checked"; encrypted ones say they cannot be opened. `winmail.dat` is named as such.
 - **Spam:** the provider's junk folder comes first and gives no notices. Melrakki's own probability comes with the classifiers in stage 4 and is not part of the stage 3a acceptance; it only adds a mark and mutes the notice. "Spam" and "Not spam" move the mail on the server after a click. Nothing is deleted automatically.
-- **Unsubscribe:** only for verified mail outside spam and only after a click. One-click requests (RFC 8058) are sent only if a valid DKIM signature covers both unsubscribe headers, without cookies or redirects. Otherwise Melrakki prepares a mail or shows the link's target and opens the browser.
+- **Unsubscribe:** only for verified mail outside spam and only after a click. One-click requests (RFC 8058) are sent only if a valid DKIM signature covers both unsubscribe headers, without cookies or redirects. Otherwise Melrakki sends a mail, which can be taken back for a few seconds, or shows the link's target and opens the browser. If nobody has checked the sender yet, the click is the consent to do so. Of `mailto:` only the address, the subject and the text count. A mail that came through "Hide My Email" is never answered past the relay. The vault keeps from which sender and list the user has unsubscribed, and when.
 
 Each item has a test against the test mail server.
 

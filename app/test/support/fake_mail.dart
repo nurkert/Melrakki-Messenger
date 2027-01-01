@@ -51,6 +51,9 @@ final class FakeMailItem {
     this.sending = MailSendState.sent,
     this.problem,
     this.size,
+    this.ways = const [],
+    this.doubt,
+    this.ended,
     Map<String, List<int>> files = const {},
   }) : raw = raw ?? plainMail(text, subject: subject, files: files);
 
@@ -73,6 +76,11 @@ final class FakeMailItem {
   MailFailure? problem;
   DateTime? sendsAt;
   final int? size;
+
+  /// How to unsubscribe, or why nothing is offered though the mail names a way.
+  final List<UnsubscribeWay> ways;
+  final UnsubscribeDoubt? doubt;
+  DateTime? ended;
   late String id;
 }
 
@@ -127,6 +135,7 @@ final class FakeMailDesk implements MailDesk {
 
   /// What the next call of these fails with.
   MailFailure? addFailure, sendFailure, sourceFailure, openFailure;
+  MailFailure? lookFailure, unsubscribeFailure;
   List<MailSettingsProposal> proposals = const [];
   List<MailSettingsProposal> published = const [];
 
@@ -215,6 +224,9 @@ final class FakeMailDesk implements MailDesk {
       sending: mail.sending,
       sendingProblem: mail.problem,
       sendsAt: mail.sendsAt,
+      subscription: mail.ways.isEmpty && mail.doubt == null
+          ? null
+          : MailSubscription(mail.id, ended: mail.ended),
     );
   }
 
@@ -232,6 +244,10 @@ final class FakeMailDesk implements MailDesk {
           count: talk.mails.length,
           unread: talk.mails.where((mail) => mail.isUnread).length,
           newest: itemOf(talk, talk.mails.first),
+          subscription: switch (talk.mails.where((one) => !one.isOwn)) {
+            final got when got.isEmpty => null,
+            final got => itemOf(talk, got.first).subscription,
+          },
         );
 
   @override
@@ -475,6 +491,41 @@ final class FakeOpenTalk implements OpenMailTalk {
         : 'Re: ${answered.subject}';
     _talk.mails = [_desk._own(text, subject, answered.lane), ..._talk.mails];
     _desk.tell();
+  }
+
+  @override
+  Future<UnsubscribeOffer> unsubscribeWays(String mailId) async {
+    _desk.said.add('look');
+    if (_desk.lookFailure case final failure?) throw MailException(failure);
+    final mail = _desk._find(mailId).$2;
+    return switch (mail.doubt) {
+      final doubt? => UnsubscribeOffer.doubtful(doubt),
+      null => UnsubscribeOffer(mail.ways),
+    };
+  }
+
+  @override
+  Future<MailStep?> unsubscribe(String mailId, UnsubscribeWay way) async {
+    _desk.said.add(
+      'unsubscribe ${switch (way) {
+        UnsubscribeByClick(:final address) => 'at ${address.host}',
+        UnsubscribeByMail(:final address) => 'by $address',
+        UnsubscribeOnPage(:final page) => 'on ${page.host}',
+      }}',
+    );
+    if (_desk.unsubscribeFailure case final failure?) {
+      throw MailException(failure);
+    }
+    final mail = _desk._find(mailId).$2..ended = _desk.now();
+    _desk.tell();
+    return way is! UnsubscribeByMail
+        ? null
+        : _FakeStep(1, _desk.now(), () {
+            mail.ended = null;
+            _desk
+              ..said.add('taken back')
+              ..tell();
+          });
   }
 
   @override

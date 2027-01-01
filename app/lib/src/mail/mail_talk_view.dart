@@ -21,6 +21,7 @@ import 'mail_item_view.dart';
 import 'mail_providers.dart';
 import 'mail_texts.dart';
 import 'mail_tile.dart';
+import 'mail_unsubscribe.dart';
 import 'mail_write_dialog.dart';
 
 /// A conversation by mail. It looks like a chat and says at every moment that it
@@ -345,6 +346,9 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
           AppIcons.unread,
           () => unawaited(_markUnread(mail)),
         ),
+      if (unsubscribeEntry(texts, ref, talk, mail.subscription)
+          case final entry?)
+        (entry.label, entry.icon, entry.onPressed),
       if (isOut) ...[
         (
           texts.mailArchive,
@@ -449,6 +453,10 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
     final focused = _open?.mails
         .where((mail) => mail.id == _focused)
         .firstOrNull;
+    final leaves = switch (focused?.subscription) {
+      final own? => (talkId: widget.talkId, subscription: own),
+      null => ref.watch(unsubscribeTargetProvider),
+    };
     VoidCallback? about(void Function(MailItem mail) go) =>
         isCovered || focused == null ? null : () => go(focused);
     return AppActions(
@@ -463,6 +471,9 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
         AppAction.reply: about(
           (mail) => mail.answersTo == null ? null : _choose(mail),
         ),
+        AppAction.unsubscribe: isCovered || leaves == null
+            ? null
+            : () => openUnsubscribe(ref, leaves),
         AppAction.copyMessage: about((mail) => unawaited(_copy(mail))),
         AppAction.openAttachment: about(
           (mail) => openMailPage(context, mail, _read!, () => _check(mail)),

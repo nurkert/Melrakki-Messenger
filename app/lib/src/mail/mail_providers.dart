@@ -102,12 +102,23 @@ List<Object> mixMail(
 /// What was just done with mails, and the way back.
 @immutable
 final class MailToast {
-  const MailToast.moved(this.shelf, MailStep this.step) : failure = null;
-  const MailToast.failed(MailFailure this.failure) : shelf = null, step = null;
+  const MailToast.moved(this.shelf, MailStep this.step)
+    : failure = null,
+      unsubscribed = null;
+  const MailToast.failed(MailFailure this.failure)
+    : shelf = null,
+      step = null,
+      unsubscribed = null;
+
+  /// With [step] a mail for it waits to go out.
+  const MailToast.unsubscribed(MailTalk this.unsubscribed, this.step)
+    : shelf = null,
+      failure = null;
 
   final MailShelf? shelf;
   final MailStep? step;
   final MailFailure? failure;
+  final MailTalk? unsubscribed;
 }
 
 final mailToastProvider = NotifierProvider<MailToasts, MailToast?>(
@@ -134,6 +145,9 @@ final class MailToasts extends Notifier<MailToast?> {
   }
 
   void failed(MailFailure failure) => _show(MailToast.failed(failure));
+
+  void unsubscribed(MailTalk talk, MailStep? step) =>
+      _show(MailToast.unsubscribed(talk, step));
 
   /// Puts away one mail or the whole conversation. What was open closes with
   /// its last mail.

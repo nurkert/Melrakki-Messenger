@@ -165,11 +165,21 @@ final class OpenTalk implements OpenMailTalk {
 
   @override
   Future<UnsubscribeOffer> unsubscribeWays(String mailId) =>
-      _guard(() => _unsubscriber.offer(_mail(mailId).mail.id, asks: true));
+      _guard(() async => _unsubscriber.offer(await _one(mailId), asks: true));
 
   @override
   Future<MailStep?> unsubscribe(String mailId, UnsubscribeWay way) =>
-      _guard(() => _unsubscriber.go(_mail(mailId).mail.id, way));
+      _guard(() async => _unsubscriber.go(await _one(mailId), way));
+
+  /// A mail of this conversation, also one that is not in [mails].
+  Future<int> _one(String mailId) async {
+    final id = int.tryParse(mailId);
+    final filed = id == null ? null : await _held.box.conversations.mail(id);
+    if (filed?.conversationId != _id) {
+      throw const MailException(MailFailure.gone);
+    }
+    return id!;
+  }
 
   @override
   Future<void> answer(

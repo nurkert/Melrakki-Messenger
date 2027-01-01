@@ -87,6 +87,7 @@ const _conversation = [
     AppAction.muteChat,
     AppAction.quietChat,
     AppAction.leaveChat,
+    AppAction.unsubscribe,
   ],
 ];
 const _message = [

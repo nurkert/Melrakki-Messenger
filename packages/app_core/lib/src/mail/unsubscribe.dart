@@ -44,7 +44,11 @@ final class UnsubscribeByClick extends UnsubscribeWay {
 
 /// A mail to an address of the sender.
 final class UnsubscribeByMail extends UnsubscribeWay {
-  const UnsubscribeByMail(this.address, {required this.subject, this.text = ''});
+  const UnsubscribeByMail(
+    this.address, {
+    required this.subject,
+    this.text = '',
+  });
 
   final String address;
 
