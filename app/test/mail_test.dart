@@ -596,6 +596,26 @@ void main() {
       expect(find.byType(MailTile), findsNothing);
     });
 
+    testWidgets('the last one goes, however long its files take', (
+      tester,
+    ) async {
+      final isDone = Completer<void>();
+      final desk = _desk()..removing = () => isDone.future;
+      final app = await _start(tester, desk);
+      await openAccounts(app);
+      await tester.tap(find.textContaining(ownMail).last);
+      await app.settle();
+      await tester.tap(find.text('Remove account'));
+      await app.settle();
+      await tester.tap(find.text('Remove account').last);
+      await app.settle();
+      expect(tester.takeException(), isNull);
+      isDone.complete();
+      await app.settle();
+      expect(find.text('Add mail account'), findsWidgets);
+      expect(find.byType(MailAccountsDialog), findsOneWidget);
+    });
+
     testWidgets('without mail nothing of it is there', (tester) async {
       final app = await _start(tester, null);
       await app.run(AppAction.openAccount);
@@ -784,6 +804,28 @@ void main() {
       expect(tester.widget<EditableText>(_composer).controller.text, isEmpty);
       expect(find.text('Goes out in a moment'), findsOneWidget);
       await tester.tap(find.text('Take back'));
+      await app.settle();
+      expect(
+        tester.widget<EditableText>(_composer).controller.text,
+        'See you there',
+      );
+      expect(find.byType(AppMailCard), findsNWidgets(3));
+    });
+
+    testWidgets('taken back in the same moment the text is there once', (
+      tester,
+    ) async {
+      final isDone = Completer<void>();
+      final desk = _desk()..answering = () => isDone.future;
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'See you on Friday');
+      await tester.enterText(_composer, 'See you there');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await app.settle();
+      // It is shown, and the field has not heard yet that it is sent.
+      await tester.tap(find.text('Take back'));
+      await app.settle();
+      isDone.complete();
       await app.settle();
       expect(
         tester.widget<EditableText>(_composer).controller.text,

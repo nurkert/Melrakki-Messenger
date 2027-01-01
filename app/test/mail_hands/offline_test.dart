@@ -124,7 +124,7 @@ void main() {
       await hands.comes('Ben', () => hands.row('Ben') != null);
       await hands.real(line.refuse);
       await hands.openAccounts();
-      await hands.shows('does not accept address and password');
+      await hands.shows('Address or password is wrong');
       await hands.pressText(hands.me);
       await hands.pressText('Enter the password again');
       await tester.enterText(field('Password'), 'wrong');

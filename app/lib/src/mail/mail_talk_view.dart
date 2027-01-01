@@ -530,6 +530,9 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
       mails.where((mail) => mail.id == _target).firstOrNull ??
       _lanes.shown.firstOrNull;
 
+  /// An answer that is being stored. It is shown before this ends.
+  Future<void>? _sending;
+
   Future<void> _send() async {
     final open = _open;
     final answered = open == null ? null : _answered(open.mails);
@@ -572,8 +575,10 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
   }
 
   Future<void> _takeBack(MailItem mail) async {
+    // Otherwise the field would be emptied of what comes back.
+    await _sending;
     final (talk, open) = (_talk, _open);
-    if (talk == null || open == null) return;
+    if (!mounted || talk == null || open == null) return;
     // Its conversation goes with it, and the field here too.
     final isOnly = open.mails.length == 1 && !open.hasOlder;
     try {
@@ -1100,7 +1105,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
         sendLabel: texts.mailSendNow,
         onSend: _isSending || areFilesTooLarge
             ? null
-            : () => unawaited(_send()),
+            : () => unawaited(_sending = _send()),
         onAttach: _isSending ? null : attach,
         attachLabel: texts.attachButton,
         head: AppMailBar(

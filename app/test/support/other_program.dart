@@ -20,11 +20,11 @@ final class OtherProgram {
     );
   }
 
-  static Future<OtherProgram> open(String user) async {
+  static Future<OtherProgram> open(String user, {String at = 'IMAPS'}) async {
     final program = OtherProgram._(
       await SecureSocket.connect(
         'localhost',
-        server('IMAPS').port,
+        server(at).port,
         context: trusted,
       ),
     );
