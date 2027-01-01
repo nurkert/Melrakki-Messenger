@@ -422,7 +422,10 @@ class MessageView extends ConsumerWidget {
     final readers = [
       for (final receipt in messages.expand((m) => m.readBy))
         if (receipt.person.id != message.senderId &&
-            (isMine || !(chat?.isDirect ?? false)))
+            (isMine ||
+                !(chat?.looksDirect ?? false) ||
+                chat!.isUnexpected(receipt.person.id)) &&
+            (showsReaders || (chat?.isUnexpected(receipt.person.id) ?? false)))
           receipt,
     ];
     final read = texts.readBy(
@@ -524,14 +527,15 @@ class MessageView extends ConsumerWidget {
                 : AppBubbleSign.sent
           : null,
     );
-    final isGroup = chat != null && !chat.isDirect;
+    final isGroup = chat != null && !chat.looksDirect;
     final sender =
         chat != null && texts.namesSender(chat, message) && !isMine && isFirst
         ? texts.nameInBubble(chat, message)
         : null;
     // What a bridge calls theirs has no page of its own.
     final leadsToSender =
-        isGroup &&
+        chat != null &&
+        !chat.isDirect &&
         sender != null &&
         !(chat.bridge?.own.contains(message.senderId) ?? false);
     final silence = beside == null || this.silence == null
@@ -648,7 +652,7 @@ class MessageView extends ConsumerWidget {
             corner: corner,
             gapAbove: isFirst ? theme.space(_gap) : _near,
             isInGroup: isGroup,
-            readers: readers.isEmpty || isGone || !showsReaders
+            readers: readers.isEmpty || isGone
                 ? null
                 : AppReaders(
                     people: [

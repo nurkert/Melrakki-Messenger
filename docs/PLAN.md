@@ -305,6 +305,8 @@ The Matrix SDK does not evaluate the necessary markers, so our own `Conversation
 - Ghosts are known by the Matrix IDs the bridge returns, or by the ghost ID pattern on the bridge's own homeserver, which comes from the profile and is confirmed together with the bot. A member from another homeserver is never a ghost. If the pattern is unknown, everybody is shown.
 - `io.element.functional_members` alone never hides anyone.
 - A private chat needs `com.beeper.room_type.v2` = `dm`. The older `com.beeper.room_type` is also `dm` for groups and counts only when exactly one ghost remains.
+- **Before everybody is known** a private chat already looks like one (wish of the maintainer, 2027-01-01): the bridge itself calls it private, one person of it is known, and the server counts nobody more than them, the bot and the user at the service. Then messages need no name, and the chat is called after that person. Nobody is hidden for it: the details name everybody, and encryption, deleting and joining wait for the people (`Chat.likelyId`, beside `isDirect`). Whoever else writes has their name, and with them, with one more who joins and with one more who is counted all names are back.
+- Older messages say nothing about who is there now. A membership that comes with a page of them never replaces a newer one.
 - The user's own ghost comes from the bridge's reply for the user's own identifier, from what the bridge wrote into a private chat, or is confirmed once, never guessed from the name. Until then it is shown. What it writes is called "You" and is not counted as unread.
 - The word of the bridge counts in a private chat only if the confirmed bot itself wrote the service members, names the ghost before itself there, made the room for one account at the service (`fi.mau.receiver`), and nobody but the bridge's own people and the user was ever in it. Behind itself the framework names assistants of the service, who are not the user. Somebody else on the server could have invited the user into a chat of their own. "This is not me" stands above the word of the bridge.
 - Hide management rooms and the bot's join messages. A management room is one without a marker in which nobody but the user and the bot has ever been, and which one of the two has made; whoever invites the bot into a chat and leaves must not hide it.
@@ -664,6 +666,14 @@ Tests: changed WhatsApp IDs, room replacement, two strangers with one name, undo
 | Android | The system's contacts |
 | Linux | No common interface. GNOME's contacts where present, otherwise an imported vCard file |
 | Windows | Checked at the start of stage 7, otherwise an imported vCard file |
+
+**Built on 2027-01-01** for iPhone, iPad and Mac, with a small channel of our own (`SystemContacts.swift`) and no package:
+
+- **Where a number comes from:** the ID of somebody at WhatsApp, if the profile knows it as a number and not as an internal one (`lid-`), and the topic of a private chat at Signal, if the bot itself has written it (on by default in its settings). Telegram, Instagram, Messenger, LinkedIn and Discord name none. What the API of a bridge says of its contacts would close the gap at WhatsApp; it is not asked yet.
+- **Without a number** the user chooses the entry by hand, and one of the same name comes first. That choice stays on this device. Somebody who is joined has the entry in all ways that one of them leads to.
+- **Numbers without a country** get the one of the region of the device only where a zero before them or ten digits in North America make that sure. Everything else fits nobody. This is the place for an established library, which needs the maintainer's yes.
+- **The copy** has names, numbers and addresses. Pictures are asked of the system each time and not stored. Notices do not use the entry.
+- **Open:** Android, Linux, Windows and the import of a vCard; entries in the search for a new chat; mail and chats of one entry in one line.
 
 The way for each system, above all inside the Mac and Flatpak sandboxes, is tried out at the start of stage 2. Import of a vCard file works everywhere as the fallback.
 

@@ -43,6 +43,35 @@ bool hasZeroTooMany(String typed) {
 bool isLikeNumber(String typed) =>
     RegExp(r'^\+?[0-9]{5,20}$').hasMatch(_withoutFillers(typed));
 
+/// The code of each country in which a number is dialled with one zero that goes
+/// when it is called from abroad. Only such a number is surely one without its
+/// country, and not one without the code of a town.
+const _dialledWithZero = {
+  'AT': '43', 'AU': '61', 'BE': '32', 'CH': '41', 'DE': '49', 'FI': '358', //
+  'FR': '33', 'GB': '44', 'IE': '353', 'NL': '31', 'NZ': '64', 'SE': '46',
+};
+
+/// The same as [numberToSend], also for a number that somebody in [region], as
+/// "DE", has written down without the country. Null wherever more than one
+/// number could be meant.
+///
+/// Only to compare a number with one that is known in full. None made here may
+/// be dialled or sent.
+String? numberToCompare(String written, {String? region}) {
+  final whole = numberToSend(written);
+  if (whole != null) return whole;
+  final digits = _withoutFillers(written);
+  if (region == 'US' || region == 'CA') {
+    return RegExp(r'^1?[2-9][0-9]{2}[2-9][0-9]{6}$').hasMatch(digits)
+        ? '+1${digits.substring(digits.length - 10)}'
+        : null;
+  }
+  final code = _dialledWithZero[region];
+  return code != null && RegExp(r'^0[1-9][0-9]{6,12}$').hasMatch(digits)
+      ? numberToSend('+$code${digits.substring(1)}')
+      : null;
+}
+
 String _withoutFillers(String typed) {
   final number = typed
       // The zero that is only dialled within the country.

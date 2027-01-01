@@ -1379,7 +1379,9 @@ final class _Content {
   /// happens.
   Future<void> preparePictures() async {
     if (_isLeft) return;
-    await container.read(avatarStoreProvider).prepareFirst(_account.chats);
+    await container
+        .read(avatarStoreProvider)
+        .prepareFirst(container.read(chatsProvider));
   }
 
   /// Without a parent: nothing in it can be kept by the rest of the app.

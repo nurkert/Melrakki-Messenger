@@ -173,7 +173,12 @@ final class BotSigns {
 
 /// How a bridge calls the people of its service, see `PersonNames`.
 final class PeopleRules {
-  const PeopleRules({this.ids, this.endings = const {}, this.nameless});
+  const PeopleRules({
+    this.ids,
+    this.endings = const {},
+    this.nameless,
+    this.topic,
+  });
 
   /// Describes the first part of the Matrix ID of one of them. Its part `phone`
   /// is a telephone number with the country code, without a sign, and
@@ -186,6 +191,10 @@ final class PeopleRules {
 
   /// Describes what it says of somebody without a name.
   final SafePattern? nameless;
+
+  /// Describes the topic that the bot gives a private chat. Its part `phone` is
+  /// the telephone number of the person there, as in [ids].
+  final SafePattern? topic;
 }
 
 enum RiskLevel { low, normal, raised, high }

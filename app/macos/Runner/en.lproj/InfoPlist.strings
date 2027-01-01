@@ -1,0 +1,3 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+"NSContactsUsageDescription" = "Names, numbers and mail addresses stay on this device. They only give chats the names and pictures that you know.";
+"NSMicrophoneUsageDescription" = "For voice messages that you record.";

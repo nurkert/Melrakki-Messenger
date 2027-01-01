@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'address_book.dart';
 import 'message.dart';
 import 'names.dart';
 import 'pins.dart';
@@ -24,6 +25,9 @@ final class Chat {
     this.isMarkedUnread = false,
     this.notices = ChatNotices.all,
     this.contactId,
+    this.likelyId,
+    this.number,
+    this.entry,
     this.pictureId,
     this.pinOrder,
     this.endOrder,
@@ -58,8 +62,12 @@ final class Chat {
       nameless: lead.nameless,
       contactMark: lead.contactMark,
       count: first.count,
-      isDirect: true,
+      isDirect: chats.every((chat) => chat.isDirect),
       contactId: first.contactId,
+      // One of them can still wait for its people.
+      likelyId: chats.every((chat) => chat.isDirect) ? null : first.personId,
+      number: first.number,
+      entry: lead.entry ?? chats.map((c) => c.entry).nonNulls.firstOrNull,
       pictureId:
           lead.pictureId ?? chats.map((c) => c.pictureId).nonNulls.firstOrNull,
       isEncrypted: chats.every((chat) => chat.isEncrypted),
@@ -83,6 +91,36 @@ final class Chat {
     );
   }
 
+  /// The same chat with somebody who stands in the address book of this device.
+  Chat inBook(BookEntry entry) => Chat(
+    id: id,
+    name: name,
+    people: people,
+    nameless: nameless,
+    contactMark: contactMark,
+    count: count,
+    isDirect: isDirect,
+    isEncrypted: isEncrypted,
+    unread: unread,
+    lastMessage: lastMessage,
+    mentions: mentions,
+    isMarkedUnread: isMarkedUnread,
+    notices: notices,
+    contactId: contactId,
+    likelyId: likelyId,
+    number: number,
+    entry: entry,
+    pictureId: entry.pictureId ?? pictureId,
+    pinOrder: pinOrder,
+    endOrder: endOrder,
+    isQuiet: isQuiet,
+    goesOnIn: goesOnIn,
+    bridge: bridge,
+    isWithBot: isWithBot,
+    isLastUnknown: isLastUnknown,
+    joined: joined,
+  );
+
   final String id;
 
   /// The name somebody gave the chat. Otherwise [people] name it.
@@ -94,7 +132,7 @@ final class Chat {
   /// What stands for those of them who have no name.
   final List<PersonMark> nameless;
 
-  /// See [Person.mark], for the person of [contactId].
+  /// See [Person.mark], for the person of [personId].
   final PersonMark? contactMark;
 
   /// How many are in it with the user, without those who are hidden. Null if the
@@ -107,6 +145,28 @@ final class Chat {
   /// The ID of that person. Somebody else can have written there before, so a
   /// message by neither of the two needs the name of its sender.
   final String? contactId;
+
+  /// The person with whom a chat of a bridge most probably is, while nobody can
+  /// say yet who else is in it. It decides how the chat looks and is called, so
+  /// that it does not change while somebody reads it. Whatever is said about
+  /// encryption and about who can read, and whatever cannot be taken back, goes
+  /// by [isDirect] alone.
+  final String? likelyId;
+
+  /// Whom the chat is shown to be with. Null where everybody is named.
+  String? get personId => contactId ?? likelyId;
+
+  /// Whether the chat looks like one with one person, see [likelyId].
+  bool get looksDirect => isDirect || likelyId != null;
+
+  /// The telephone number of that person with its country, such as +4915550100.
+  /// Only where a confirmed bridge itself knows it, never from a name.
+  final String? number;
+
+  /// That person in the address book of this device, if it says something about
+  /// them. It gives them the name and the picture, and proves nothing. Nothing
+  /// of it may leave the device.
+  final BookEntry? entry;
 
   /// The picture that stands for the chat, see `ProfilePictures`: in a chat with
   /// one person that of the person, otherwise that of the chat. Null without
@@ -205,9 +265,21 @@ final class Chat {
       this.id == id || joined.any((chat) => chat.id == id);
 
   /// Whether a message needs the name of its sender. In a chat with one person
-  /// it does not, unless somebody else wrote it, who has left since, or a bot.
-  bool namesSenderOf(Message message) =>
-      !isDirect || contactId != null && message.senderId != contactId;
+  /// it does not, unless somebody else wrote it, who has left since, or a bot,
+  /// or somebody of whom nobody knew, see [likelyId].
+  bool namesSenderOf(Message message) => namesPerson(message.senderId);
+
+  /// The same for whatever else [userId] does there, such as writing.
+  bool namesPerson(String userId) =>
+      !looksDirect || personId != null && userId != personId;
+
+  /// Whether [userId] speaks against [likelyId]: neither that person nor the
+  /// bot or the user at the service. What they do is never left out.
+  bool isUnexpected(String userId) =>
+      likelyId != null &&
+      userId != likelyId &&
+      userId != bridge?.bot.id &&
+      !(bridge?.own.contains(userId) ?? false);
 
   /// Whether the user is told of [message] outside the app, here and by push.
   /// Not of what the hidden bot says, and not of what they have written at the

@@ -743,4 +743,56 @@ void main() {
       expect(await found(), 'Lena (WA)');
     },
   );
+
+  test('a number is known from the bridge alone, also after a start', () async {
+    const signalBot = '@signalbot:example.test';
+    const person = '@signal_0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9:example.test';
+    Map<String, Object?> topic(String sender, String number) => event(
+      'm.room.topic',
+      {'topic': 'Signal private chat with $number'},
+      sender: sender,
+      stateKey: '',
+    );
+    List<Map<String, Object?>> marks(String by, String number) => [
+      markBy(signalBot, names: signalBot, protocol: 'signal', key: 's'),
+      topic(by, number),
+    ];
+    const forged = '!forged:example.test';
+    const lid = '!lid:example.test';
+    await start({
+      _dm: world.room(_dm, others: [bot, _phone], name: null),
+      lid: world.room(lid, others: [bot, _lid], name: null),
+      _group: world.room(
+        _group,
+        others: [signalBot, person],
+        creator: signalBot,
+        marks: marks(signalBot, '+4915550100200'),
+      ),
+      forged: world.room(
+        forged,
+        others: [signalBot, person.replaceFirst('0a', '0b')],
+        creator: signalBot,
+        marks: marks(person, '+4915550100200'),
+      ),
+    });
+    expect(account.chat(_group)!.number, isNull, reason: 'no yes yet');
+    await account.confirm(bot: signalBot, service: const ServiceId('signal'));
+    Future<void> check() async {
+      await account.looks(_group, (chat) => chat.number == '+4915550100200');
+      final whatsApp = await account.looks(_dm, (chat) => chat.number != null);
+      expect(whatsApp.number, '+491713920012');
+      expect(account.chat(forged)!.isDirect, isTrue);
+      expect(account.chat(forged)!.number, isNull);
+      expect(account.chat(lid)!.isDirect, isTrue);
+      expect(account.chat(lid)!.number, isNull);
+    }
+
+    await check();
+    await account.close();
+    account = await storage.openAccount(
+      httpClient: server,
+      loadProfiles: () async => profiles,
+    );
+    await check();
+  });
 }

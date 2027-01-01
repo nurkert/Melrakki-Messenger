@@ -267,6 +267,6 @@ final _handle = RegExp(r'^@|[_\d]|\p{L}\.\p{L}', unicode: true);
 
 /// Pictures, and the letters that are drawn as ornaments.
 final _ornament = RegExp(
-  r'[\p{Extended_Pictographic}\p{So}\u{1D400}-\u{1D7FF}]',
+  r'[\p{So}\u{1D400}-\u{1D7FF}\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]',
   unicode: true,
 );

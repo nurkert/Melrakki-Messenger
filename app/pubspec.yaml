@@ -29,6 +29,10 @@ dependencies:
   # The system's window for any file, and for where to save one. From the
   # Flutter team, BSD-3-Clause.
   file_selector: 1.1.0
+  # Reads the contacts of the system on iPhone, iPad, Mac and Android. From Quis,
+  # MIT. It can write too: only SystemContacts uses it, and the app has no right
+  # to change any.
+  flutter_contacts: 2.6.4
   # Named in section 2 of the plan. 3.5.0 would bring the Material widgets along.
   flutter_riverpod: 3.4.3
   # Lets somebody choose a picture with the system's own window. From the

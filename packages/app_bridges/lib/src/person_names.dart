@@ -98,6 +98,33 @@ final class PersonNames {
     );
   }
 
+  /// The telephone number of [user] with its country, as [numberToSend] writes
+  /// it. Null where nobody but the person says it, such as in a name.
+  ///
+  /// Only what the program itself has made counts: the ID, where the profile
+  /// knows that it is a number, and the [topic] that the bot has given the
+  /// private chat with them. An internal number of a service is none.
+  String? numberOf(
+    String user, {
+    ConfirmedBridge? madeBy,
+    ({String sender, Object? text})? topic,
+  }) {
+    final bridge = _bridgeOf(user, madeBy);
+    if (bridge == null) return null;
+    final rules = _registry.profileOf(bridge)!.people;
+    final first = partsOfUserId(user)!.name;
+    final digits =
+        rules.ids?.read(first)?['phone'] ??
+        switch (topic) {
+          (:final sender, :final String text)
+              when sender == bridge.bot &&
+                  (rules.ids?.matches(first) ?? false) =>
+            rules.topic?.read(text)?['phone'],
+          _ => null,
+        };
+    return digits == null ? null : numberToSend('+$digits');
+  }
+
   static final _separators = RegExp(r'[ ().\-]');
 
   /// Only a whole one with its country, as the programs write it.

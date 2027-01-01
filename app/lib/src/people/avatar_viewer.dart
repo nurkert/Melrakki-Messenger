@@ -10,7 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
-import '../chats/session_providers.dart';
+import '../address_book/book_pictures.dart';
 
 /// Makes the picture of a person or chat a button that shows it large.
 class AvatarButton extends StatefulWidget {
@@ -88,7 +88,7 @@ class AvatarViewer extends ConsumerStatefulWidget {
 
 class _AvatarViewerState extends ConsumerState<AvatarViewer> {
   final _controller = AppViewerController();
-  late final ProfilePictures _pictures = ref.read(accountProvider).pictures;
+  late final ProfilePictures _pictures = ref.read(shownPicturesProvider);
   late final ProfileWish _wish = _pictures.load(
     widget.pictureId,
     ProfileSize.large,

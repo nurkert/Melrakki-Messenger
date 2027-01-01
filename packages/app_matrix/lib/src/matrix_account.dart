@@ -689,7 +689,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     if (_client?.isAboutPeople(update) ?? false) {
       return _bridged.onSync(update, isAnswer: true);
     }
-    _bridged.onSync(update);
+    _bridged.onSync(update, isHistory: _client?.isHistory(update) ?? false);
     _logins?.onSync(update);
     _arriving
       ..onSync(update)
@@ -1149,20 +1149,25 @@ final class MatrixAccount implements ChatAccount, HasConnections {
   Chat _toChat(MatrixClient client, Room room, {required int? pinOrder}) {
     final contact = client.contactIn(room);
     final look = _bridged[room.id];
+    // How it is called and looks does not wait until everybody is known.
+    final likely = client.likelyIn(room);
+    final person = contact ?? likely;
     final people = [
       for (final id
           in look != null && look.isResolved
               ? look.people.take(_mostNamed)
+              : likely != null
+              ? [likely]
               : {?room.directChatMatrixID, ...?room.summary.mHeroes})
         if (id != client.userID) _personIn(client, room, id),
     ];
     // The name that a bridge gives a private chat is that of the person, who has
     // one of their own here.
-    final name = contact != null && look != null && client.isNamedByBridge(room)
+    final name = person != null && look != null && client.isNamedByBridge(room)
         ? ''
         : switch (cleanName(room.name)) {
             // As if it were the number of the person.
-            final number when contact != null && isNumberLike(number) =>
+            final number when person != null && isNumberLike(number) =>
               statedNumber(number),
             final name => name,
           };
@@ -1178,11 +1183,13 @@ final class MatrixAccount implements ChatAccount, HasConnections {
         for (final person in people)
           if (person.name.isEmpty) ?person.mark,
       ],
-      contactMark: people.where((p) => p.id == contact).firstOrNull?.mark,
+      contactMark: people.where((p) => p.id == person).firstOrNull?.mark,
       count: _countIn(room, look),
       isDirect: contact != null,
       contactId: contact,
-      pictureId: client.pictureOfChat(room, contactId: contact),
+      likelyId: likely,
+      pictureId: client.pictureOfChat(room, contactId: person),
+      number: contact == null ? null : _bridged.numberIn(room, contact),
       isEncrypted: client.isEncrypted(room),
       unread: isWithBot ? 0 : _overviews!.unread(room),
       mentions: isWithBot ? 0 : _overviews!.mentions(room),

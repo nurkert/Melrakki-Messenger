@@ -101,6 +101,12 @@ const List<Kept> keptOnWorkplaceDevice = [
     goes: 'with the chat, or when not seen for the chosen days',
   ),
   (
+    feature: 'Contacts of the system',
+    offered: 'no, and the system is not asked',
+    stored: 'nothing',
+    goes: '',
+  ),
+  (
     feature: 'Rule of the account for previews of media',
     offered: 'respected',
     stored: 'account data m.media_preview_config',
@@ -1025,6 +1031,9 @@ const Map<String, Map<String, String>> keptKinds = {
     'matrix_sign': 'whether chats of Matrix have a sign',
     'sender_logos': 'never here: a workplace device has no mail',
     'mail_tidy_closed': 'the same',
+    'contacts': 'never here: a workplace device does not read the contacts',
+    'contacts_chosen': 'the same',
+    'contacts_refused': 'the same',
     'notice_level': 'how much a notice shows',
     'notice_asked': 'whether the user was asked',
     'notice_ids': 'numbers of shown notices and their chats',

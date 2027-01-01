@@ -24,7 +24,8 @@ extension WhoseName on MatrixClient {
           room.getState(EventTypes.RoomMember, userId)?.content['displayname'],
       // After a start only few people are in the memory of the SDK.
       bridged?.nameIn(room.id, userId),
-      if (bridged?[room.id]?.contact == userId && isNamedByBridge(room))
+      if (bridged?[room.id] case final look?
+          when (look.contact ?? look.likely) == userId && isNamedByBridge(room))
         room.name,
     ],
     chatId: room.id,

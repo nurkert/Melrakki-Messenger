@@ -16,18 +16,32 @@ final class EndPlaces {
   /// What the server was not told yet, by the chat. It holds here at once, or a
   /// tile that was let go would jump back for a moment.
   final _wanted = <String, _Wish>{};
+
+  /// What the server has taken and no sync has told yet. An answer that was on
+  /// its way meanwhile can still bring the tags from before, and the chat would
+  /// leave its place for a moment. After a while the server is right.
+  final _told = <String, ({_Wish wish, BasicEvent? noted, Stopwatch since})>{};
+  static const _patience = Duration(seconds: 5);
   Future<void> _turn = Future.value();
 
   /// The number of [room] in the [PinOrder] of this place. Null if it is not
   /// kept there.
-  int? orderOf(Room room) => switch (_wanted[room.id]) {
-    final wish? => wish.order,
-    null => switch (room.tags[tag]) {
+  int? orderOf(Room room) {
+    if (_wanted[room.id] case final wish?) return wish.order;
+    final now = switch (room.tags[tag]) {
       null => null,
       // One without a readable order comes last, as in every app.
       Tag(:final order) => order == null ? _most : numberOf(order),
-    },
-  };
+    };
+    if (_told[room.id] case (:final wish, :final noted, :final since)?) {
+      final isOurs = identical(room.roomAccountData[_type], noted);
+      if (isOurs || now != wish.order && since.elapsed < _patience) {
+        return wish.order;
+      }
+      _told.remove(room.id);
+    }
+    return now;
+  }
 
   static final _most = KeptPlace.end.most;
 
@@ -50,7 +64,13 @@ final class EndPlaces {
       try {
         for (final MapEntry(key: room, value: wish) in wishes.entries) {
           // Another one has come after it.
-          if (_wanted[room.id] == wish) await _tell(room, wish.order);
+          if (_wanted[room.id] != wish) continue;
+          final noted = await _tell(room, wish.order);
+          _told[room.id] = (
+            wish: wish,
+            noted: noted,
+            since: Stopwatch()..start(),
+          );
         }
       } finally {
         for (final MapEntry(key: room, value: wish) in wishes.entries) {
@@ -63,18 +83,19 @@ final class EndPlaces {
     return done;
   }
 
-  Future<void> _tell(Room room, int? order) async {
+  /// Returns what was noted here, or null if a sync was faster.
+  Future<BasicEvent?> _tell(Room room, int? order) async {
     final before = room.roomAccountData[_type];
     await (order == null
         ? room.removeTag(tag)
         : room.addTag(tag, order: shareOf(order)));
     // The sync tells it again. Until then it is known here.
-    if (!identical(room.roomAccountData[_type], before)) return;
+    if (!identical(room.roomAccountData[_type], before)) return null;
     final tags = switch (before?.content['tags']) {
       final Map<Object?, Object?> tags => {...tags},
       _ => <Object?, Object?>{},
     }..remove(tag);
-    room.roomAccountData[_type] = BasicEvent(
+    return room.roomAccountData[_type] = BasicEvent(
       type: _type,
       content: {
         'tags': <String, Object?>{

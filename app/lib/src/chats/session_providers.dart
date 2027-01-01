@@ -6,6 +6,7 @@ import 'package:app_core/app_core.dart';
 import 'package:app_player/app_player.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../address_book/address_book.dart';
 import '../commands/recent_commands.dart';
 import '../mail/mail_providers.dart';
 import '../media/chosen_files.dart';
@@ -93,16 +94,30 @@ final userIdProvider = Provider<String?>((ref) {
   return ref.watch(accountProvider).identity?.userId;
 });
 
-/// Newest activity first.
-final chatsProvider = NotifierProvider<_Chats, List<Chat>>(_Chats.new);
+/// Newest activity first. Whoever stands in the address book of this device is
+/// called and looks as there.
+final chatsProvider = NotifierProvider<_Chats, List<Chat>>(
+  () => _Chats(isBooked: true),
+);
+
+/// The same without the address book, for what leaves the app, such as notices.
+final serviceChatsProvider = NotifierProvider<_Chats, List<Chat>>(
+  () => _Chats(isBooked: false),
+);
 
 final class _Chats extends Notifier<List<Chat>> {
+  _Chats({required this.isBooked});
+
+  final bool isBooked;
+
   @override
   List<Chat> build() {
     final account = ref.watch(accountProvider);
-    final updates = account.chatUpdates.listen((next) => state = next);
+    final people = isBooked ? ref.watch(bookedPeopleProvider) : null;
+    List<Chat> named(List<Chat> chats) => people?.nameIn(chats) ?? chats;
+    final updates = account.chatUpdates.listen((next) => state = named(next));
     ref.onDispose(updates.cancel);
-    return account.chats;
+    return named(account.chats);
   }
 }
 
@@ -198,7 +213,7 @@ final class OpenWaysKeeper extends Notifier<OpenWays?> {
   ) {
     if (now.holds(id)) return true;
     final chat = chats.where((chat) => chat.id == id).firstOrNull;
-    final person = people.of(chat?.contactId);
+    final person = people.of(chat?.personId);
     return person != null &&
         now.ways.any((way) => identical(people.of(_contacts[way.id]), person));
   }
@@ -208,7 +223,7 @@ final class OpenWaysKeeper extends Notifier<OpenWays?> {
     final chat = chats.where((chat) => chat.id == id).firstOrNull;
     final ways = chat == null ? const <Chat>[] : people.chatsWith(chat, chats);
     for (final way in ways) {
-      if (way.contactId case final contact?) _contacts[way.id] = contact;
+      if (way.personId case final contact?) _contacts[way.id] = contact;
     }
     return OpenWays(id, ways);
   }
@@ -221,7 +236,7 @@ final class OpenWaysKeeper extends Notifier<OpenWays?> {
   ) {
     final byId = {for (final chat in chats) chat.id: chat};
     // It can have been opened before it was known with whom it is.
-    final contact = _contacts[id] ?? byId[id]?.contactId;
+    final contact = _contacts[id] ?? byId[id]?.personId;
     final person = people.of(contact);
     final ways = <Chat>[
       for (final way in now.ways)
@@ -233,7 +248,7 @@ final class OpenWaysKeeper extends Notifier<OpenWays?> {
     if (person != null) {
       for (final chat in chats) {
         if (here.contains(chat.id) ||
-            !identical(people.of(chat.contactId), person) ||
+            !identical(people.of(chat.personId), person) ||
             people.chatsWith(chat, chats).length < 2) {
           continue;
         }
@@ -243,7 +258,7 @@ final class OpenWaysKeeper extends Notifier<OpenWays?> {
       if (byId[id] case final chat?) ways.add(chat);
     }
     for (final way in ways) {
-      if (way.contactId case final contact?) _contacts[way.id] = contact;
+      if (way.personId case final contact?) _contacts[way.id] = contact;
     }
     final isSame =
         ways.length == now.ways.length &&
@@ -256,8 +271,8 @@ final class OpenWaysKeeper extends Notifier<OpenWays?> {
     if (next == null) return way;
     if (isAlone) return next;
     final isLess =
-        !next.isDirect ||
-        next.contactId != _contacts[way.id] ||
+        !next.looksDirect ||
+        next.personId != _contacts[way.id] ||
         next.bridge == null && way.bridge != null;
     return isLess ? way : next;
   }
@@ -520,9 +535,7 @@ final shownChatsProvider = Provider<List<Chat>>((ref) {
         if (!leaving.containsKey(chat.id)) chat,
     ]))
       // Each way has its own name for the person.
-      if ([
-            for (final one in chat.all) ...[?one.name, ...one.people],
-          ].join(' ')
+      if ([for (final one in chat.all) ...one.allNames].join(' ')
           case final names
           when words.every(SearchText.fold(names).contains) ||
               query.matches(names))
@@ -790,6 +803,11 @@ String _nameToCompare(Chat chat) {
 /// by the ID of the chat.
 final namesakesProvider = Provider<Map<String, Apart>>(
   (ref) => _namesakesAmong(ref.watch(chatsProvider)),
+);
+
+/// The same for notices, which know nothing of the address book.
+final serviceNamesakesProvider = Provider<Map<String, Apart>>(
+  (ref) => _namesakesAmong(ref.watch(serviceChatsProvider)),
 );
 
 /// The same for the lines of the list, where the ways of one person need no
