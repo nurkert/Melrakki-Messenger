@@ -83,6 +83,12 @@ class ChatToastView extends ConsumerWidget {
             },
             if (toast.hasScheduled) texts.hiddenScheduled,
           ].join(' '),
+          ChatNote.joined => texts.toastJoined(
+            texts.shortChatName(toast.chat!),
+          ),
+          ChatNote.separated => texts.toastSeparated(
+            texts.shortChatName(toast.chat!),
+          ),
           ChatNote.notPossible => texts.notPossible,
           ChatNote.failed => texts.problem(toast.problem!),
         },

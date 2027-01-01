@@ -182,6 +182,19 @@ A chat from another service looks like any other. How it gets there is said open
 <a href="service-chat-phone.webp"><img src="small/service-chat-phone.webp" width="250" alt="A chat from another service looks like any other. How it gets there is said openly. (phone)"></a>
 </p>
 
+Somebody you reach in several ways is one line in the list, and above the chat you see where you write.
+
+<p>
+<a href="one-person-phone.webp"><img src="small/one-person-phone.webp" width="250" alt="Somebody you reach in several ways is one line in the list, and above the chat you see where you write. (phone)"></a>
+<a href="one-person-computer-dark.webp"><img src="small/one-person-computer-dark.webp" width="520" alt="Somebody you reach in several ways is one line in the list, and above the chat you see where you write. (computer, dark)"></a>
+</p>
+
+Who is the same person is for you to say. Equal names only come first.
+
+<p>
+<a href="same-person-phone.webp"><img src="small/same-person-phone.webp" width="250" alt="Who is the same person is for you to say. Equal names only come first. (phone)"></a>
+</p>
+
 People from another service by name or number, and never by an ID.
 
 <p>

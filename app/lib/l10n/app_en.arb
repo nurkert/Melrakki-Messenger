@@ -2790,7 +2790,7 @@
   "laneMainPrevious": "Previous message in the conversation",
   "laneNoMore": "There is no other message there.",
   "sharingTitle": "Shared between devices",
-  "sharingText": "Sharing keeps drafts, the chats at the top, shortcuts and your connections to other services the same on all your devices. Shortcuts hold on devices of one kind: a Mac and a Linux computer keep their own. Everything is encrypted before it leaves this device.",
+  "sharingText": "Sharing keeps drafts, the chats at the top, shortcuts, your connections to other services and who is the same person the same on all your devices. Shortcuts hold on devices of one kind: a Mac and a Linux computer keep their own. Everything is encrypted before it leaves this device.",
   "sharingServer": "Your server sees when drafts, the chats at the top or shortcuts change and roughly how much, but not what is in them.",
   "sharingUnknown": "Not known yet",
   "sharingUnknownText": "Your server has not answered yet. Until then, what you write stays on this device.",
@@ -5612,5 +5612,49 @@
     }
   },
   "startExpired": "This link is not valid any more.",
-  "startNoAnswer": "The connection did not answer in time."
+  "startNoAnswer": "The connection did not answer in time.",
+  "samePerson": "Same person",
+  "samePersonHint": "Put chats from several services into one",
+  "samePersonText": "Is {name} somebody you also write with elsewhere? Both become one line in the list, and above the chat you choose where you write.",
+  "@samePersonText": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "samePersonSearch": "Who is the same person?",
+  "sameNameOnly": "Has the same name. That proves nothing.",
+  "separatePerson": "Separate",
+  "joinPersonTitle": "Is this one person?",
+  "joinPerson": "Put together",
+  "joinPersonText": "Only you see this, and you can separate them again at any time. No message moves, and what you write goes only where you write it.",
+  "wayMatrix": "Matrix",
+  "toastJoined": "{name} has one line in the list now.",
+  "@toastJoined": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "toastSeparated": "{name} has a line of their own again.",
+  "@toastSeparated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sharedPeople": "who is the same person",
+  "waysTogether": "Messages from all services together",
+  "wayOpen": "Go on in this service",
+  "wayWritesIn": "You write in {way}",
+  "@wayWritesIn": {
+    "placeholders": {
+      "way": {
+        "type": "String"
+      }
+    }
+  }
 }

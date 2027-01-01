@@ -47,6 +47,7 @@ void main() {
         'org.example.app.shared.pins',
         'org.example.app.shared.shortcuts',
         'org.example.app.shared.services',
+        'org.example.app.shared.people',
       ],
     );
     expect(types.isOurs(types.key), isTrue);
