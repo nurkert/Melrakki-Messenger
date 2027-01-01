@@ -165,8 +165,13 @@ final class MatrixClient extends Client with IdentityGuard {
       isStoringNews =
           update.status == SyncStatus.processing &&
           (update.progress == null || isStoringNews);
+      // The same answer comes again.
+      if (update.status == SyncStatus.error) _unsettled.remove(_answer);
     });
-    onSync.stream.listen((_) => isStoringNews = false);
+    onSync.stream.listen((update) {
+      isStoringNews = false;
+      _stored[update] = true;
+    });
     line
       ..token = _usableToken
       ..refuses = limits?.refuses;
@@ -2733,7 +2738,13 @@ final class MatrixClient extends Client with IdentityGuard {
     }
     await _dropSecondCopies(sync);
     _countNews(sync);
-    await super.handleSync(sync, direction: direction);
+    if (direction != Direction.b) _unsettle(sync);
+    try {
+      await super.handleSync(sync, direction: direction);
+    } catch (_) {
+      _unsettled.remove(sync);
+      rethrow;
+    }
     await _forgetLeft(sync);
   }
 
@@ -2805,6 +2816,36 @@ final class MatrixClient extends Client with IdentityGuard {
     }
   });
 
+  /// By update, the chats that are new with it or begin anew after a gap. While
+  /// it is stored they have no name for a moment, or a time that says nothing.
+  final _unsettled = Map<SyncUpdate, Set<String>>.identity();
+  final _stored = Expando<bool>();
+
+  /// The last answer to a sync.
+  SyncUpdate? _answer;
+
+  void _unsettle(SyncUpdate update) {
+    final chats = {
+      for (final MapEntry(key: id, value: room)
+          in (update.rooms?.join ?? const <String, JoinedRoomUpdate>{}).entries)
+        if ((room.timeline?.limited ?? false) ||
+            getRoomById(RoomId(id))?.membership != Membership.join)
+          id,
+    };
+    if (chats.isNotEmpty) _unsettled[update] = chats;
+  }
+
+  /// Whether what is known of [chatId] is from the middle of an update, so that
+  /// no list may go by it. Ends with [settle].
+  bool isUnsettled(String chatId) =>
+      _unsettled.values.any((chats) => chats.contains(chatId));
+
+  /// All of [update] is stored. Without one, all whose update was
+  /// stored before anybody listened.
+  void settle([SyncUpdate? update]) => update == null
+      ? _unsettled.removeWhere((update, _) => _stored[update] ?? false)
+      : _unsettled.remove(update);
+
   /// Before the SDK handles a sync, which does not go through [handleSync].
   ///
   /// The SDK would keep what the inviter said about a chat wherever the chat
@@ -2825,6 +2866,9 @@ final class MatrixClient extends Client with IdentityGuard {
       await store.transaction(() => store.forgetRoom(RoomId(id)));
       rooms.remove(room);
     }
+    if (_stopped) return;
+    _unsettled.remove(_answer);
+    _unsettle(_answer = sync);
   }
 
   void _checkRooms(SyncUpdate sync) => sync.rooms?.join?.forEach((id, update) {
