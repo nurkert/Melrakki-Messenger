@@ -219,10 +219,10 @@ Somebody you reach in several ways is one conversation, with a line for each ser
 <a href="one-person-phone.webp"><img src="small/one-person-phone.webp" width="250" alt="Somebody you reach in several ways is one conversation, with a line for each service. The tab says where you write. (phone)"></a>
 </p>
 
-Who is the same person is for you to say. Equal names only come first.
+Who is the same person is for you to say. Whoever is likely comes first, with the reason.
 
 <p>
-<a href="same-person-phone.webp"><img src="small/same-person-phone.webp" width="250" alt="Who is the same person is for you to say. Equal names only come first. (phone)"></a>
+<a href="same-person-phone.webp"><img src="small/same-person-phone.webp" width="250" alt="Who is the same person is for you to say. Whoever is likely comes first, with the reason. (phone)"></a>
 </p>
 
 People from another service by name or number, and never by an ID.
