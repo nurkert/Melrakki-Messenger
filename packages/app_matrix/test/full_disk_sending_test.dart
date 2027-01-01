@@ -57,8 +57,8 @@ void main() {
       final timeline = await account.openTimeline(roomId);
       await timeline.send('one');
       await comes('the full disk', () => refused > 0);
-    // More than one thing wants to note the answer.
-    await comesToRest(() => refused);
+      // More than one thing wants to note the answer.
+      await comesToRest(() => refused);
       isFull = false;
       await timeline.send('two');
       await timeline.send('three');
