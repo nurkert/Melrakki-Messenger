@@ -3,12 +3,10 @@ import 'package:app/l10n/generated/app_localizations_en.dart';
 import 'package:app/src/address_book/address_book.dart';
 import 'package:app/src/address_book/book_pictures.dart';
 import 'package:app/src/address_book/contacts_dialog.dart';
-import 'package:app/src/address_book/system_contacts.dart';
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/start/local_store.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -95,7 +93,7 @@ void main() {
       ];
   });
 
-  final onApple = TargetPlatformVariant({
+  final onApple = const TargetPlatformVariant({
     TargetPlatform.iOS,
     TargetPlatform.macOS,
   });
@@ -115,7 +113,7 @@ void main() {
     // Our own sentence stands there first, and only the press asks.
     expect(find.text(en.contactsPrivate), findsOneWidget);
     expect(contacts.calls.toSet(), {'access'});
-    await app.tap(find.byType(AppSwitchRow));
+    await app.tap(find.widgetWithText(AppSwitchRow, en.contactsUse));
     expect(contacts.calls, containsAllInOrder(['ask', 'access', 'read']));
     expect(named(app, 'wa').entry!.name, 'Lena Brandt');
     expect(find.text('Lena Brandt'), findsWidgets);
@@ -238,8 +236,8 @@ void main() {
     await tester.pump(NoticeKeeper.pause);
     await app.settle();
     expect(app.notices.shown, isNotEmpty);
-    for (final notice in app.notices.shown) {
-      expect('$notice', isNot(contains('Brandt')));
+    for (final notice in app.notices.lines) {
+      expect(notice, isNot(contains('Brandt')));
     }
   }, variant: onIPhone);
 
@@ -277,14 +275,16 @@ void main() {
     final app = await open(tester, isOn: false);
     await app.run(AppAction.openAccount);
     await app.tap(find.text(en.contacts));
-    await app.tap(find.byType(AppSwitchRow));
+    await app.tap(find.widgetWithText(AppSwitchRow, en.contactsUse));
     expect(find.text(en.contactsDeniedTitle), findsOneWidget);
     expect(contacts.calls, isNot(contains('read')));
     expect(inside(tester).read(addressBookProvider)!.isOn, isFalse);
     await app.press(en.noticesOpenSettings);
     expect(contacts.calls, contains('settings'));
-    await app.tap(find.bySemanticsLabel(en.close).last);
-    await app.tap(find.bySemanticsLabel(en.close).last);
+    for (var i = 0; i < 2; i++) {
+      Navigator.pop(tester.element(find.byType(AppDialog).last));
+      await app.settle();
+    }
     await openPerson(app, 'insta');
     expect(find.text(en.contactsUse), findsNothing);
   }, variant: onIPhone);
@@ -335,7 +335,7 @@ void main() {
       expect(find.text(en.contactsHint), findsNothing);
       expect(contacts.calls, isEmpty);
     },
-    variant: TargetPlatformVariant({
+    variant: const TargetPlatformVariant({
       TargetPlatform.linux,
       TargetPlatform.windows,
     }),

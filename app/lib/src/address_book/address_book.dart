@@ -103,6 +103,7 @@ final class AddressBookKeeper extends Notifier<BookState?> {
 
   /// Looks what the system allows, without asking anybody.
   Future<void> look() async {
+    if (state == null) return;
     final turn = _turn;
     final access = await _system.access();
     if (_isStale(turn)) return;
