@@ -461,6 +461,74 @@ void main() {
     expect({for (final call in sent()) call.path}, hasLength(2));
   });
 
+  for (final wasHere in [false, true]) {
+    test(
+      'a deletion that is faster than what it deletes${wasHere ? ', which was here before a gap' : ''}',
+      () async {
+        const bob = '@bob:example.test';
+        final gone = text('a secret', sender: bob);
+        final liked = text('liked', sender: bob);
+        final like = reaction(liked['event_id'], '👍', sender: bob);
+        final answer = Completer<void>();
+        addTearDown(() {
+          if (!answer.isCompleted) answer.complete();
+        });
+        var timeline = await chat(state: [member(bob)]);
+        if (wasHere) {
+          server.pushRoom(timeline: [gone, liked, like]);
+          await timeline.message('liked');
+          server.pushRoom(
+            timeline: [text('after the gap', sender: bob)],
+            gapFrom: 'gap',
+          );
+          await comes('the gap', () => timeline.state.messages.length == 1);
+        }
+        server.overrides['/rooms/'] = (call) async {
+          if (!call.path.endsWith('/messages')) return null;
+          // The server has looked before the deletions.
+          await answer.future;
+          return (
+            200,
+            {
+              'start': 'before',
+              'end': 'the beginning',
+              'chunk': [like, liked, gone],
+            },
+          );
+        };
+        final loading = timeline.loadOlder();
+        await comes(
+          'the question',
+          () => server.calls.any((c) => c.path.endsWith('/messages')),
+        );
+        server.pushRoom(
+          timeline: [
+            redaction(gone['event_id'], sender: bob),
+            redaction(like['event_id'], sender: bob),
+            text('after it', sender: bob),
+          ],
+        );
+        await timeline.message('after it');
+        answer.complete();
+        await loading;
+        void isRight() {
+          final found = {for (final m in timeline.state.messages) m.id: m};
+          expect(found[gone['event_id']]!.content, isA<RedactedContent>());
+          expect(found[liked['event_id']]!.reactions, isEmpty);
+          expect(found, hasLength(4));
+        }
+
+        await timeline.message('liked');
+        isRight();
+        // Nor is it kept on the device.
+        await close();
+        timeline = await (await open()).openTimeline(roomId);
+        await timeline.message('liked');
+        isRight();
+      },
+    );
+  }
+
   group('while an own message is on its way', () {
     const bob = '@bob:example.test';
     late Completer<void> answer;
@@ -524,6 +592,23 @@ void main() {
       await staysSo(shown, [
         'deleted',
         'first',
+      ], time: const Duration(milliseconds: 500));
+    });
+
+    test('it does not come back when a gap has dropped it meanwhile', () async {
+      server.pushRoom(timeline: [own]);
+      await comes(
+        'the own one',
+        () => timeline.state.messages.first.delivery == Delivery.sent,
+      );
+      server.pushRoom(
+        timeline: [text('much later', sender: bob)],
+        gapFrom: 'gap',
+      );
+      await comes('the gap', () => shown().length == 1);
+      answer.complete();
+      await staysSo(shown, [
+        'much later',
       ], time: const Duration(milliseconds: 500));
     });
   });

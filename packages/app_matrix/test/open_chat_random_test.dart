@@ -294,7 +294,9 @@ void main() {
       // one says that this is over.
       final last = model.add(text('the last words', sender: bob));
       tell();
-      await timeline.shows((s) => s.messages.first.id == last['event_id']);
+      await timeline.shows(
+        (s) => s.messages.firstOrNull?.id == last['event_id'],
+      );
       await agrees('the end');
       for (var tries = 0; timeline.state.hasOlder; tries++) {
         if (tries == 100) fail('there is always something older');

@@ -391,8 +391,16 @@ class Timeline {
   void _removeEventsNotInThisSync(SyncUpdate sync) {
     final newSyncEvents = sync.rooms?.join?[room.id]?.timeline?.events ?? [];
     final keepEventIds = newSyncEvents.map((e) => e.eventId);
+    _leftOut.addAll(
+      events
+          .where((e) => e.status.isSynced && e.senderId == room.client.userID)
+          .map((e) => e.eventId),
+    );
     events.removeWhere((e) => !keepEventIds.contains(e.eventId));
   }
+
+  /// Own events from before a gap.
+  final _leftOut = <EventId>{};
 
   /// Don't forget to call this before you dismiss this object!
   void cancelSubscriptions() {
@@ -767,6 +775,9 @@ class Timeline {
             events.indexWhere((e) => e.eventId == event.eventId) != -1) {
           return;
         }
+        // The answer to sending it can come after a gap that has dropped it
+        // again. It would stand below everything that is newer.
+        if (!status.isSynced && _leftOut.contains(event.eventId)) return;
         var index = events.length;
         if (type == EventUpdateType.history) {
           events.add(event);
