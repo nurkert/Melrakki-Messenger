@@ -101,6 +101,11 @@ void main() {
     );
     final inbox = await imap(leave);
     addTearDown(inbox.close);
+    // The server for sending takes a mail before it is in the inbox.
+    await comes(
+      'the mail there',
+      () async => (await stateOf(leave, 'INBOX')).isNotEmpty,
+    );
     expect((await inbox.select('INBOX')).count, 1);
     final mail = await readMail((await inbox.bytes(1))!) as MailContent;
     expect((mail.head.subject, mail.plain!.trim()), ('out 7', 'Bye'));
