@@ -5,6 +5,7 @@
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/lanes/lanes_controller.dart';
 import 'package:app/src/mail/mail_accounts_dialog.dart';
+import 'package:app/src/mail/mail_tile.dart';
 import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/start/start_record.dart';
 import 'package:app_bridges/app_bridges.dart' show LoginState;
@@ -235,6 +236,21 @@ void main() {
             .evaluate()
             .isNotEmpty,
       );
+    },
+  );
+
+  picture(
+    'mail-join',
+    Topic.conversation,
+    'Mail that belongs together becomes one line with one press. What is '
+        'probably the same stands first.',
+    places: [onPhone, onPhone.german.dark],
+    prepare: (app, story) => app.mail = storyMail(story, hasMore: true),
+    act: (at) async {
+      await at.openMenu(
+        find.byWidgetPredicate((w) => w is MailTile && w.talk.id == hutsTalk),
+      );
+      await at.tap(find.text(at.story.t('Join with …', 'Zusammenlegen mit …')));
     },
   );
 

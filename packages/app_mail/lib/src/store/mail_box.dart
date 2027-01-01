@@ -231,7 +231,6 @@ final class MailBox {
 
   /// Completes when all mails are filed by the rules of now, or the box closes.
   /// Nothing waits for it: until then they stand as before.
-  @visibleForTesting
   late final Future<void> regrouped;
 
   /// Brings mails of an older version of the app to where they belong now, a few

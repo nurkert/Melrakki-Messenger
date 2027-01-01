@@ -10,7 +10,6 @@ library;
 import 'dart:async';
 import 'dart:io';
 
-import 'package:app_mail/app_mail.dart';
 import 'package:test/test.dart';
 
 import '../test/support/invented.dart';

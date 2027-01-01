@@ -63,12 +63,17 @@ final class TalkItems {
       kind: conversation.kind,
       address: address,
       addresses: conversation.addresses,
-      name: name == address ? null : name,
+      name: name == address || name == _readable(address) ? null : name,
       count: conversation.count,
       unread: conversation.unread,
       newest: item,
     );
   }
+
+  static String? _readable(String address) => switch (hiddenSender(address)) {
+    null => null,
+    (:final local, :final domain) => '$local@$domain',
+  };
 
   static String? _nameOf(MailConversation talk, MailAddress? newest) {
     final MailConversation(:name, :claimedNames, :address, :key) = talk;

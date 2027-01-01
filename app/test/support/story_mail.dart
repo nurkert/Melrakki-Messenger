@@ -9,7 +9,9 @@ import 'story.dart';
 const hutsTalk = 'mail:one:1';
 
 /// The mails of Anna, as part of the one story.
-FakeMailDesk storyMail(Story story) {
+///
+/// With [hasMore] the huts write from a second house, and somebody else does.
+FakeMailDesk storyMail(Story story, {bool hasMore = false}) {
   final t = story.t;
   DateTime at(int daysAgo, int hour, int minute) => DateTime(
     storyNow.year,
@@ -86,6 +88,38 @@ FakeMailDesk storyMail(Story story) {
           ),
         ],
       ),
+      if (hasMore) ...[
+        FakeMailTalk(
+          'mail:one:3',
+          'booking@harz-huts.example.net',
+          name: t('Harz Huts', 'Harzer Hütten'),
+          mails: [
+            FakeMailItem(
+              t(
+                'We have received your booking.',
+                'Wir haben deine Buchung erhalten.',
+              ),
+              subject: t('Your booking', 'Deine Buchung'),
+              time: at(12, 10, 3),
+            ),
+          ],
+        ),
+        FakeMailTalk(
+          'mail:one:4',
+          'paul@example.net',
+          name: 'Paul Ritter',
+          mails: [
+            FakeMailItem(
+              t(
+                'Shall I bring the songbooks?',
+                'Soll ich die Noten mitbringen?',
+              ),
+              subject: t('Songbooks', 'Noten'),
+              time: at(13, 19, 40),
+            ),
+          ],
+        ),
+      ],
     ],
   );
 }

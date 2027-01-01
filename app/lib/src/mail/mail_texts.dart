@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app_core/app_core.dart';
-import 'package:app_mail/app_mail.dart' show hiddenSender;
+import 'package:app_mail/app_mail.dart' show hiddenSender, realName, talkName;
 
 import '../../l10n/generated/app_localizations.dart';
 import '../shared/failure_text.dart';
@@ -109,9 +109,19 @@ extension MailWords on AppLocalizations {
     ].join(' · ');
   }
 
-  String mailPerson(MailContact person) => person.name.trim().isEmpty
-      ? shownAddress(person.address)
-      : foreignName(person.name);
+  String mailPerson(MailContact person) => switch (realName(person.name)) {
+    null => readableAddress(person.address),
+    final name => foreignName(name),
+  };
+
+  /// As the conversation is called, with the address if that is not the name.
+  String mailNoticeSender(MailContact person) {
+    final address = readableAddress(person.address);
+    final name = talkName(names: [person.name], address: person.address);
+    return shownAddress(name) == address
+        ? address
+        : '${foreignName(name)} $address';
+  }
 
   /// The name never stands without the address.
   String mailSender(MailContact person) => person.name.trim().isEmpty
