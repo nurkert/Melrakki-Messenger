@@ -860,6 +860,29 @@ void main() {
     expect(atNewest.last, isTrue);
   });
 
+  testWidgets('counts down also where nothing at all was seen before', (
+    tester,
+  ) async {
+    seen.clear();
+    await pump(tester, newestFirst(1, 100), startAt: '1');
+    await tester.pumpAndSettle();
+    String left() => tester
+        .widgetList<Text>(find.textContaining(RegExp(r'^\d+ new$')))
+        .single
+        .data!;
+    final before = left();
+    expect(before, '${100 - int.parse(seen.last)} new');
+    await tester.drag(find.byType(AppTimelineView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(left(), isNot(before));
+    expect(left(), '${100 - int.parse(seen.last)} new');
+    // What is loaded above is not new.
+    final now = left();
+    update(() => ids = newestFirst(-20, 100));
+    await tester.pumpAndSettle();
+    expect(left(), now);
+  });
+
   testWidgets('starts at the newest if everything below fits', (tester) async {
     atNewest.clear();
     await pump(tester, newestFirst(1, 100), startAt: '98');
