@@ -621,7 +621,13 @@ final class FakeMailDesk implements MailDesk {
   }
 
   @override
-  Future<void> refresh() async => said.add('refresh');
+  Future<void> refresh() async {
+    said.add('refresh');
+    await looks?.future;
+  }
+
+  /// Holds [refresh] until it is completed.
+  Completer<void>? looks;
 
   @override
   Future<void> close() async {

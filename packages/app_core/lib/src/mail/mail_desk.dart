@@ -647,7 +647,8 @@ abstract interface class MailDesk {
     bool mayRepeat = false,
   });
 
-  /// Looks for new mail now, such as when the app comes to the front.
+  /// Looks for new mail now, such as when the app comes to the front. Ends once
+  /// every account has looked, or cannot.
   Future<void> refresh();
 
   /// Ends all connections and closes every [OpenMailTalk].

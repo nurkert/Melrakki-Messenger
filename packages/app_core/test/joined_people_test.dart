@@ -14,6 +14,8 @@ Chat _chat(
   ChatNotices notices = ChatNotices.all,
   bool isQuiet = false,
   String? goesOnIn,
+  ChatBridge? bridge,
+  Message? last,
 }) => Chat(
   id: id,
   name: name,
@@ -22,12 +24,28 @@ Chat _chat(
   contactId: contact,
   isEncrypted: true,
   unread: unread,
-  lastMessage: null,
+  bridge: bridge,
+  lastMessage: last,
   pinOrder: pinOrder,
   endOrder: endOrder,
   notices: notices,
   isQuiet: isQuiet,
   goesOnIn: goesOnIn,
+);
+
+final _bridge = ChatBridge(
+  service: 'whatsapp',
+  name: 'WhatsApp',
+  bot: const Person('@bot:example.org', 'Bot'),
+);
+
+final _message = Message(
+  id: 'm',
+  senderId: 'lena@w',
+  senderName: 'Lena',
+  time: DateTime(2026),
+  content: const TextContent('Hi'),
+  protection: Protection.confirmed,
 );
 
 JoinedPeople _people(Map<String, List<Object?>> values) => JoinedPeople({
@@ -62,6 +80,37 @@ void main() {
     ]);
     expect(people.chatsWith(chats[0], chats), [chats[0]]);
     expect(JoinedPeople.none.join(chats), same(chats));
+  });
+
+  test('a way in which nobody has written does not hide the others', () {
+    final people = _people({
+      'p': ['lena@w', 'lena@i'],
+    });
+    // A bridge has just made the first one, so it stands before the other.
+    final blank = _chat('instagram', contact: 'lena@i', bridge: _bridge);
+    final written = _chat(
+      'whatsapp',
+      contact: 'lena@w',
+      bridge: _bridge,
+      last: _message,
+    );
+    expect(blank.isFolded, isTrue);
+    for (final chats in [
+      [blank, _chat('other'), written],
+      [written, _chat('other'), blank],
+    ]) {
+      final lines = people.join(chats);
+      final lena = lines.singleWhere((line) => line.holds('whatsapp'));
+      expect(lena.holds('instagram'), isTrue);
+      expect(lena.isFolded, isFalse);
+      expect(lena.id, 'whatsapp');
+      expect(lena.lastMessage, _message);
+      // Its place is that of what was written.
+      expect(lines.indexOf(lena), chats.first == written ? 0 : 1);
+    }
+    // Where nobody has written anywhere the line is folded away as before.
+    final other = _chat('whatsapp', contact: 'lena@w', bridge: _bridge);
+    expect(people.join([blank, other]).single.isFolded, isTrue);
   });
 
   test('a line is quiet or muted only if all of its ways are', () {
