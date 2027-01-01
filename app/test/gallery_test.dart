@@ -226,7 +226,7 @@ void main() {
     'end-of-list',
     Topic.chats,
     'What you seldom need waits in a row of its own, below everything else.',
-    places: [onPhone, onPhone.dark],
+    places: [onPhone],
     prepare: (app, story) {
       for (final (i, id) in ['choir', 'house', 'books', 'lena'].indexed) {
         story.account.kept[KeptPlace.end]![id] = i << 20;

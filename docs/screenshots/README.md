@@ -31,6 +31,12 @@ Mails stand between the chats, with one conversation for each person.
 <a href="mail-list-phone.webp"><img src="small/mail-list-phone.webp" width="250" alt="Mails stand between the chats, with one conversation for each person. (phone)"></a>
 </p>
 
+What you seldom need waits in a row of its own, below everything else.
+
+<p>
+<a href="end-of-list-phone.webp"><img src="small/end-of-list-phone.webp" width="250" alt="What you seldom need waits in a row of its own, below everything else. (phone)"></a>
+</p>
+
 ## A conversation
 
 The evening before a trip, with everything a group needs in one place.
