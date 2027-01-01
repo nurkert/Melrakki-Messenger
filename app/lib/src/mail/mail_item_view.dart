@@ -103,7 +103,7 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     if (left == null || left.isNegative) return;
     // A timer counts in whole milliseconds and could be a little early.
     _sends = Timer(
-      left + const Duration(milliseconds: 1),
+      Duration(microseconds: left.inMicroseconds + 1000),
       () => setState(() {}),
     );
   }

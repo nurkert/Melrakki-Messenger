@@ -41,11 +41,16 @@ final class RealTimeDesk implements MailDesk {
   Iterable<String> get knownDomains => _desk.knownDomains;
 
   @override
-  Future<List<MailSettingsProposal>> proposeSettings(
+  Future<MailProviderHint> hintFor(String address) =>
+      _time.run(() => _desk.hintFor(address));
+
+  @override
+  Future<MailServersFound> findServers(
     String address, {
-    bool asksProvider = false,
+    String? incoming,
+    String? outgoing,
   }) => _time.run(
-    () => _desk.proposeSettings(address, asksProvider: asksProvider),
+    () => _desk.findServers(address, incoming: incoming, outgoing: outgoing),
   );
 
   @override
@@ -53,15 +58,30 @@ final class RealTimeDesk implements MailDesk {
     required String address,
     required String password,
     required MailSettings settings,
+    Set<String> confirmed = const {},
     String name = '',
   }) => _time.run(
     () => _desk.addAccount(
       address: address,
       password: password,
       settings: settings,
+      confirmed: confirmed,
       name: name,
     ),
   );
+
+  @override
+  Future<void> changeServers(
+    String accountId,
+    MailSettings settings, {
+    Set<String> confirmed = const {},
+  }) => _time.run(
+    () => _desk.changeServers(accountId, settings, confirmed: confirmed),
+  );
+
+  @override
+  Future<void> rename(String accountId, String name) =>
+      _time.run(() => _desk.rename(accountId, name));
 
   @override
   Future<void> renewPassword(String accountId, String password) =>
@@ -103,20 +123,35 @@ final class RealTimeDesk implements MailDesk {
   Future<MailCandidates> candidatesFor(String talkId, {String query = ''}) =>
       _time.run(() => _desk.candidatesFor(talkId, query: query));
 
-  @override
-  Future<Future<void> Function()> joinTalks(
-    String talkId,
-    String otherId,
+  Future<Future<void> Function()> _withBack(
+    Future<Future<void> Function()> Function() work,
   ) async {
-    final back = await _time.run(() => _desk.joinTalks(talkId, otherId));
+    final back = await _time.run(work);
     return () => _time.run(back);
   }
 
   @override
-  Future<Future<void> Function()> separateTalk(String talkId) async {
-    final back = await _time.run(() => _desk.separateTalk(talkId));
-    return () => _time.run(back);
-  }
+  Future<Future<void> Function()> joinTalks(
+    List<String> talkIds, {
+    String? name,
+  }) => _withBack(() => _desk.joinTalks(talkIds, name: name));
+
+  @override
+  Future<Future<void> Function()> renameTalk(String talkId, String? name) =>
+      _withBack(() => _desk.renameTalk(talkId, name));
+
+  @override
+  Future<List<MailGroup>> groupsToTidy() => _time.run(_desk.groupsToTidy);
+
+  @override
+  Future<Future<void> Function()> keepApart(MailGroup group) =>
+      _withBack(() => _desk.keepApart(group));
+
+  @override
+  Future<Future<void> Function()> separateTalk(
+    String talkId, {
+    String? address,
+  }) => _withBack(() => _desk.separateTalk(talkId, address: address));
 
   @override
   Future<String> write({
@@ -192,7 +227,10 @@ final class _RealTimeTalk implements OpenMailTalk {
   }) => _time.run(() => _talk.answer(mailId, text, toAll: toAll, files: files));
 
   @override
-  Future<void> markRead() => _time.run(_talk.markRead);
+  Future<void> markRead({
+    String? upTo,
+    bool Function(MailContact? from)? whose,
+  }) => _time.run(() => _talk.markRead(upTo: upTo, whose: whose));
 
   @override
   Future<void> markUnread({String? mailId}) =>
