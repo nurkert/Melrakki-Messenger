@@ -217,6 +217,11 @@ void main() {
     expect(MailTalk.isIdOf(id), isTrue);
     final talk = await desk.openTalk(id);
     await comes('sent', () => talk.mails.single.sending == MailSendState.sent);
+    // Sent means that the server has taken it. It brings it there afterwards.
+    await comes(
+      'the mail in the other inbox',
+      () async => (await stateOf(other, 'INBOX')).isNotEmpty,
+    );
     final inbox = await imap(other);
     addTearDown(inbox.close);
     final opened = await inbox.select('INBOX');
