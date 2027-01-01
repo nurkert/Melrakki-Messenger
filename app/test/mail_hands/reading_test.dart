@@ -135,12 +135,7 @@ void main() {
       expect(onPage('3 pictures'), findsOneWidget);
       expect(words('That did not work. Try again.'), findsNothing);
 
-      await hands.press(
-        find.ancestor(
-          of: words('plan.pdf'),
-          matching: find.byType(AppPressable),
-        ),
-      );
+      await hands.press(words('plan.pdf'));
       await hands.comes('it is saved', () => hands.app.files.calls.isNotEmpty);
       expect(hands.app.files.calls.single, contains('plan.pdf'));
       await hands.closeDialogs();
