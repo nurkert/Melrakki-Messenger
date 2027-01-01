@@ -663,6 +663,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     _setState(AccountState.connecting);
     // The first list that is seen has its order already.
     await _overviews?.settleFirst(client.rooms).onError((_, _) {});
+    client.settle();
     _publishChats();
     _look([...client.rooms]);
     _arriving.attach(client);
@@ -685,7 +686,8 @@ final class MatrixAccount implements ChatAccount, HasConnections {
   void _onSync(SyncUpdate update) {
     _client
       ?..dropOthers()
-      ..recallNamedIn(update);
+      ..recallNamedIn(update)
+      ..settle(update);
     if (_client?.isAboutPeople(update) ?? false) {
       return _bridged.onSync(update, isAnswer: true);
     }
@@ -959,17 +961,9 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     final all = <({Chat chat, DateTime time})>[
       if (client != null)
         for (final room in client.rooms)
-          if (_isListed(room))
-            if (_toChat(client, room, pinOrder: pins[room.id]) case final chat)
-              (
-                chat: chat,
-                time: _cameAt(
-                  room,
-                  chat.lastMessage?.id,
-                  chat.lastMessage?.time ?? _beginOf(client, room),
-                ),
-              ),
+          if (_isListed(room)) ?_lineOf(client, room, pinOrder: pins[room.id]),
     ];
+    _lines = {for (final line in all) line.chat.id: line};
     // The newest activity first: that of the message which the list shows. The
     // order of the SDK also goes by marks of other apps, such as a favourite, by
     // edits and by whatever else has come last. So it does not decide between
@@ -982,6 +976,42 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     _chatUpdates.add(chats);
     directory.refresh(client);
     _lastMessages.onList(chats);
+  }
+
+  /// The list as it was shown last, by chat.
+  var _lines = const <String, ({Chat chat, DateTime time})>{};
+
+  /// What the list shows of [room], and the time that gives it its place. While
+  /// something of it is still to be read, a chat keeps its message and its
+  /// place, and a new one is not there yet: nothing is shown where it would not
+  /// stay.
+  ({Chat chat, DateTime time})? _lineOf(
+    MatrixClient client,
+    Room room, {
+    required int? pinOrder,
+  }) {
+    final last = _lines[room.id];
+    final isUnsettled = client.isUnsettled(room.id);
+    if (isUnsettled && last == null) return null;
+    final keeps =
+        last != null &&
+        (isUnsettled || (_overviews?.awaitsLook(room) ?? false));
+    final chat = _toChat(
+      client,
+      room,
+      pinOrder: pinOrder,
+      kept: keeps ? last.chat : null,
+    );
+    return (
+      chat: chat,
+      time: keeps
+          ? last.time
+          : _cameAt(
+              room,
+              chat.lastMessage?.id,
+              chat.lastMessage?.time ?? _beginOf(client, room),
+            ),
+    );
   }
 
   /// How far ahead the clocks of others may be.
@@ -1146,7 +1176,13 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     });
   }
 
-  Chat _toChat(MatrixClient client, Room room, {required int? pinOrder}) {
+  /// With [kept] its last message is that of before, see [_lineOf].
+  Chat _toChat(
+    MatrixClient client,
+    Room room, {
+    required int? pinOrder,
+    Chat? kept,
+  }) {
     final contact = client.contactIn(room);
     final look = _bridged[room.id];
     // How it is called and looks does not wait until everybody is known.
@@ -1199,8 +1235,12 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       endOrder: isWithBot ? null : _ends.orderOf(room),
       goesOnIn: isWithBot ? null : _successorOf(client, room),
       isQuiet: !isWithBot && room.tags.containsKey(TagType.lowPriority),
-      lastMessage: isWithBot ? null : _overviews!.lastMessage(room),
-      isLastUnknown: LastEvent.isUnknown(room),
+      lastMessage: isWithBot
+          ? null
+          : kept != null
+          ? kept.lastMessage
+          : _overviews!.lastMessage(room),
+      isLastUnknown: kept?.isLastUnknown ?? LastEvent.isUnknown(room),
       isWithBot: isWithBot,
       bridge: look == null
           ? null

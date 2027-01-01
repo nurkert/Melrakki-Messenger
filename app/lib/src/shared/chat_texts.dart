@@ -312,10 +312,12 @@ extension ChatTexts on AppLocalizations {
   }) {
     final symbol = _symbol(reaction.symbol);
     final others = personNames(
-      reaction.people.where((p) => p.id != ownId),
+      reaction.people.where(
+        (p) => p.id != ownId && !reaction.ownAtService.contains(p.id),
+      ),
       shared: shared,
     );
-    return !reaction.isMine
+    return !reaction.isOwn
         ? reactionTheirs(others, symbol)
         : others.isEmpty
         ? reactionOnlyMine(symbol)
@@ -328,9 +330,9 @@ extension ChatTexts on AppLocalizations {
     required String? ownId,
     Set<String> shared = const {},
   }) => [
-    if (reaction.isMine) you,
+    if (reaction.isOwn) you,
     ...reaction.people
-        .where((p) => p.id != ownId)
+        .where((p) => p.id != ownId && !reaction.ownAtService.contains(p.id))
         .take(12)
         .map((p) => personName(p, shared: shared)),
     if (reaction.count > 13) '+${reaction.count - 13}',
