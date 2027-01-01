@@ -260,7 +260,9 @@ void main() {
     await app.tap(
       inDialog(find.widgetWithText(AppRow, '\u2068Photos\u2069')).first,
     );
+    await app.picture('signed out hide');
     await app.tap(inDialog(find.text('Hide 2 chats')));
+    await app.picture('signed out show');
     expect(listed(tester), {'chat-3', 'chat-4', 'plain'});
     await app.tap(inDialog(find.text('Show 2 hidden chats again')));
     expect(listed(tester), hasLength(5));
@@ -273,6 +275,7 @@ void main() {
     final app = await open(tester);
     await app.tap(find.text('Person 1'));
     await app.run(AppAction.chatDetails);
+    await app.picture('signed out chat info');
     await app.tap(inDialog(find.text('Your account at \u2068Photos\u2069')));
     expect(
       inDialog(find.text('To sign out, open the account.')),

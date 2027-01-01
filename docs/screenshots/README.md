@@ -297,6 +297,12 @@ A service has signed the user out: one page, one button, and the chats stay.
 <a href="service-signed-out-computer-dark.webp"><img src="small/service-signed-out-computer-dark.webp" width="520" alt="A service has signed the user out: one page, one button, and the chats stay. (computer, dark)"></a>
 </p>
 
+The chats of a service can go out of the list until you sign in there again.
+
+<p>
+<a href="chats-signed-out-phone.webp"><img src="small/chats-signed-out-phone.webp" width="250" alt="The chats of a service can go out of the list until you sign in there again. (phone)"></a>
+</p>
+
 All devices of an account, and which of them are confirmed.
 
 <p>

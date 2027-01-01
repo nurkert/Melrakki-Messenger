@@ -742,7 +742,7 @@ void main() {
     Topic.settings,
     'The chats of a service can go out of the list until you sign in there '
         'again.',
-    places: [onPhone, onPhone.dark.german, onComputer],
+    places: [onPhone],
     prepare: (app, story) => story.account.services
       ..shown = const [
         ShownService(
