@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
+import '../home/bottom_heights.dart';
 import '../lanes/lane_choice.dart';
 import '../media/chosen_files.dart';
 import '../shared/action_button.dart';
@@ -57,7 +58,15 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
   }
 
   final _scroll = AppTimelineController();
-  final _bottom = ValueNotifier(120.0);
+  late final _bottom = ValueNotifier(
+    ref
+        .read(bottomHeightsProvider)
+        .of(widget.talkId, usual: 44, others: MailTalk.isIdOf),
+  );
+  void _onBottom(double height) {
+    _bottom.value = height;
+    ref.read(bottomHeightsProvider).note(widget.talkId, height);
+  }
 
   /// How many lanes have room is decided when the conversation is opened.
   late final _lanes = MailLanes(places: AppSplit.isNarrow(context) ? 3 : 4);
@@ -903,7 +912,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
                 right: safe.right + 14,
                 bottom: 12 + media.viewInsets.bottom + safe.bottom,
                 child: AppMeasured(
-                  onHeight: (height) => _bottom.value = height,
+                  onHeight: _onBottom,
                   onLayout: _toTabs.moved,
                   child: _bottomOf(
                     texts,

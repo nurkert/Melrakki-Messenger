@@ -40,6 +40,7 @@ import 'message_index.dart' show MessageIndex, newsTypes;
 import 'oauth.dart';
 import 'old_keys.dart';
 import 'quiet.dart' show waitAfter;
+import 'room_people.dart';
 import 'scheduled_store.dart' show Recipients;
 import 'search_notes.dart' show rowKey;
 import 'secure_http.dart';
@@ -3091,6 +3092,7 @@ final class MatrixClient extends Client with IdentityGuard {
         if (known?.originServerTs?.isBefore(event.originServerTs) == false) {
           continue;
         }
+        event.unsigned = {...?event.unsigned, KnownPeople.ofHistory: true};
       }
       result.add(event);
     }
