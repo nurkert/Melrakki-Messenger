@@ -802,7 +802,11 @@ void main() {
       await tester.ensureVisible(find.text('Send mail'));
       await tester.tap(find.text('Send mail'));
       await app.until(() => desk.said.join().contains('write'));
-      expect(desk.said.first, 'file plan.pdf application/octet-stream');
+      // The conversation behind it reads its mails meanwhile.
+      expect(desk.said.where((one) => one != 'source'), [
+        'file plan.pdf application/octet-stream',
+        contains('write ben'),
+      ]);
       expect(waiting.value, isNull);
     });
 
