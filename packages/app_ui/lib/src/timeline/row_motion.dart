@@ -265,6 +265,8 @@ final class RowMotion extends ChangeNotifier {
       final way = _height - down.map((row) => row.place.top).reduce(math.min);
       _leaving.addAll([for (final row in down) _Leaving(row, way: way)]);
     }
+    // What reaches over the next one lies on it, also on their way out.
+    _leaving.sort((a, b) => b.row.place.top.compareTo(a.row.place.top));
   }
 
   double get _at => _time.value * _span;
@@ -286,14 +288,37 @@ final class RowMotion extends ChangeNotifier {
   double _opacityOf(_Leaving gone) =>
       gone.way == 0 ? gone.opacity * out : gone.opacity;
 
+  /// Other rows are there now, but not because of a [begin]: something has
+  /// arrived meanwhile.
+  void follow(List<String> ids) {
+    if (_isRunning) _ids = ids;
+  }
+
+  /// A row that came into view on the way moves with the closest one, so that it
+  /// never lies on others.
+  (Offset, double) _join(String id) {
+    final at = _ids.indexOf(id);
+    if (at < 0) return (Offset.zero, 1);
+    for (var by = 1; by < _ids.length; by++) {
+      for (final i in [at - by, at + by]) {
+        if (i < 0 || i >= _ids.length) continue;
+        if (_from[_ids[i]] case (final from, _)) return (Offset(0, from.dy), 1);
+      }
+    }
+    return (Offset.zero, 1);
+  }
+
+  (Offset, double)? _startOf(String id) =>
+      _isRunning && _isSettled ? _from[id] ??= _join(id) : null;
+
   /// Where the row is painted, from its place.
-  Offset shiftOf(String id) => switch (_from[id]) {
-    (final from, _) when _isRunning => from * (1 - _moved),
+  Offset shiftOf(String id) => switch (_startOf(id)) {
+    (final from, _) => from * (1 - _moved),
     _ => Offset.zero,
   };
 
-  double opacityOf(String id) => switch (_from[id]) {
-    (_, final from) when _isRunning && (from < 1 || _coming.contains(id)) =>
+  double opacityOf(String id) => switch (_startOf(id)) {
+    (_, final from) when from < 1 || _coming.contains(id) =>
       from + (1 - from) * (_coming.contains(id) ? come : 1 - out),
     _ => 1,
   };

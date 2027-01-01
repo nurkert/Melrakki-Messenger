@@ -567,6 +567,12 @@ class _AppTimelineViewState extends State<AppTimelineView>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppTheme.of(context).reduceMotion) _motion.stop();
+  }
+
+  @override
   void didUpdateWidget(AppTimelineView old) {
     super.didUpdateWidget(old);
     if (old.controller != widget.controller) {
@@ -585,6 +591,7 @@ class _AppTimelineViewState extends State<AppTimelineView>
       _scroll.position.correctBy(grown);
       _glide?.move(grown);
     }
+    _motion.follow(widget.ids);
     if (_goesToNewest || (_holdable?.isNotEmpty ?? false)) {
       if (_before case final before?) {
         _before = null;
@@ -1493,11 +1500,14 @@ class _RenderMessages extends RenderSliverList implements LitPlane, ReachPlane {
       isDown ? mainAxisPosition : geometry!.paintExtent - mainAxisPosition,
     );
     final isMoving = _motion.isRunning;
-    var isHit = false;
+    final parts = <_RenderMessages>[];
     parent!.visitChildren((part) {
-      if (part is! _RenderMessages) return;
+      if (part is _RenderMessages) parts.add(part);
+    });
+    final box = BoxHitTestResult.wrap(result);
+    for (final part in parts) {
       for (final thing in part._reaching) {
-        if (isHit || !thing.hasSize) continue;
+        if (!thing.hasSize) continue;
         var shift = Offset.zero;
         if (isMoving) {
           final child = part._childWith(thing);
@@ -1506,14 +1516,15 @@ class _RenderMessages extends RenderSliverList implements LitPlane, ReachPlane {
           if (opacity < 0.5) continue;
           shift = beside;
         }
-        isHit = BoxHitTestResult.wrap(result).addWithPaintTransform(
+        if (box.addWithPaintTransform(
           transform: thing.getTransformTo(this),
           position: at - shift,
           hitTest: thing.hitDrawn,
-        );
+        )) {
+          return true;
+        }
       }
-    });
-    if (isHit) return true;
+    }
     if (!isMoving) {
       return super.hitTestChildren(
         result,
@@ -1521,17 +1532,21 @@ class _RenderMessages extends RenderSliverList implements LitPlane, ReachPlane {
         crossAxisPosition: crossAxisPosition,
       );
     }
-    final box = BoxHitTestResult.wrap(result);
-    for (var child = lastChild; child != null; child = childBefore(child)) {
-      final (shift, opacity) = _motionOf(child);
-      if (opacity < 0.5) continue;
-      if (hitTestBoxChild(
-        box,
-        child,
-        mainAxisPosition: mainAxisPosition - (isDown ? shift.dy : -shift.dy),
-        crossAxisPosition: crossAxisPosition - shift.dx,
-      )) {
-        return true;
+    // On its way a row can be where the other part is at rest.
+    for (final part in parts.reversed) {
+      var child = part.lastChild;
+      for (; child != null; child = part.childBefore(child)) {
+        final (shift, opacity) = part._motionOf(child);
+        if (opacity < 0.5) continue;
+        final row = child;
+        if (box.addWithPaintTransform(
+          transform: row.getTransformTo(this),
+          position: at - shift,
+          hitTest: (result, position) =>
+              row.hitTest(result, position: position),
+        )) {
+          return true;
+        }
       }
     }
     return false;
@@ -1581,7 +1596,8 @@ class _RenderMessages extends RenderSliverList implements LitPlane, ReachPlane {
           ? above.add(child)
           : draw(child);
     }
-    above.forEach(draw);
+    // Each of them lies on the one below it.
+    (_isDown ? above.reversed : above).forEach(draw);
     highest.forEach(draw);
   }
 
@@ -1599,6 +1615,13 @@ class _RenderMessages extends RenderSliverList implements LitPlane, ReachPlane {
       i++
     ) {
       super.performLayout();
+    }
+    // Rows on their way can be where nothing is at rest.
+    final extent = geometry!;
+    if (extent.visible && extent.scrollOffsetCorrection == null) {
+      geometry = extent.copyWith(
+        hitTestExtent: constraints.remainingPaintExtent,
+      );
     }
   }
 }
