@@ -9,6 +9,7 @@ import 'package:app/src/mail/mail_providers.dart';
 import 'package:app/src/mail/mail_texts.dart';
 import 'package:app/src/mail/mail_tile.dart';
 import 'package:app/src/mail/mail_write_dialog.dart';
+import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -374,6 +375,42 @@ void main() {
         'See you there',
       );
       expect(find.byType(AppMailCard), findsNWidgets(3));
+    });
+
+    testWidgets('files go with an answer, and come back with it', (
+      tester,
+    ) async {
+      final desk = _desk();
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'See you on Friday');
+      final content = (app.phase as Unlocked).content;
+      final files = [
+        ChosenFile.ofBytes('plan.pdf', Uint8List(2000)),
+        ChosenFile.ofBytes('huge.bin', Uint8List(MailFileToSend.most)),
+      ];
+      content
+          .read(waitingFilesProvider)
+          .put(content.read(userIdProvider)!, _lea, PickedFiles(files));
+      await app.settle();
+      expect(find.byType(AppFileRow), findsNWidgets(2));
+      expect(find.textContaining('are too large'), findsOneWidget);
+      await tester.enterText(_composer, 'The plan');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await app.settle();
+      expect(desk.said.join(), isNot(contains('answer')));
+      await tester.tap(find.bySemanticsLabel('Remove huge.bin'));
+      await app.settle();
+      await tester.tap(_composer);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await app.until(() => desk.said.join().contains('answer'));
+      expect(desk.said, contains('file plan.pdf application/octet-stream'));
+      expect(content.read(waitingFilesProvider).value, isNull);
+      await tester.tap(find.text('Take back'));
+      await app.settle();
+      expect(
+        content.read(waitingFilesProvider).value!.files.single.name,
+        'plan.pdf',
+      );
     });
 
     testWidgets('what arrives does not change where a text goes', (
