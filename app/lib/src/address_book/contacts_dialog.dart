@@ -13,6 +13,7 @@ import '../chats/session_providers.dart';
 import '../mail/mail_avatar.dart';
 import '../mail/mail_providers.dart';
 import '../mail/mail_texts.dart';
+import '../media/system_files.dart';
 import '../people/same_person_dialog.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_names.dart';
@@ -90,6 +91,9 @@ class _ContactsDialogState extends ConsumerState<ContactsDialog> {
   /// Those of the same name whom the user has chosen.
   final _taken = <String>{};
   bool _isBusy = false;
+
+  /// The file that was chosen has no contacts.
+  bool _isNoFile = false;
   AccountException? _problem;
   MailFailure? _mailProblem;
 
@@ -182,7 +186,9 @@ class _ContactsDialogState extends ConsumerState<ContactsDialog> {
             _words(texts.contactsPrivate, isQuiet: true),
             const SizedBox(height: 14),
           ],
-          if (state != null) ...[
+          if (state != null && SystemContacts.takesFile)
+            ..._file(texts, state)
+          else if (state != null) ...[
             AppSwitchRow(
               label: texts.contactsUse,
               value: isOn,
@@ -221,6 +227,61 @@ class _ContactsDialogState extends ConsumerState<ContactsDialog> {
         ],
       ),
     );
+  }
+
+  /// Where the system has no contacts for apps: a file with them, and the switch
+  /// only to delete the copy.
+  List<Widget> _file(AppLocalizations texts, BookState state) => [
+    if (state.isOn)
+      AppSwitchRow(
+        label: texts.contactsUse,
+        value: true,
+        onChanged: (_) => unawaited(_keeper.turnOff()),
+      ),
+    ?_access(texts, state),
+    if (_isNoFile)
+      Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Semantics(
+          liveRegion: true,
+          child: AppNotice(
+            icon: AppIcon(AppIcons.warning),
+            tone: AppNoticeTone.warning,
+            text: texts.contactsNoFile,
+          ),
+        ),
+      ),
+    Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: AppButton(
+          label: state.isOn ? texts.contactsOtherFile : texts.contactsFile,
+          kind: state.isOn ? AppButtonKind.secondary : AppButtonKind.primary,
+          busy: state.isReading,
+          onPressed: () => unawaited(_chooseFile()),
+        ),
+      ),
+    ),
+  ];
+
+  /// So large is no file with contacts, even with their pictures.
+  static const _mostBytes = 100 * 1000 * 1000;
+
+  Future<void> _chooseFile() async {
+    var isTaken = false;
+    try {
+      final picked = await ref.read(systemFilesProvider).pick(FileSource.files);
+      if (picked.isNothing) return;
+      final file = picked.files.firstOrNull;
+      isTaken =
+          file != null &&
+          file.size <= _mostBytes &&
+          await _keeper.takeFile(await file.readAll());
+    } on Exception {
+      isTaken = false; // it is gone, or nobody may read it
+    }
+    if (mounted) setState(() => _isNoFile = !isTaken);
   }
 
   Widget _words(String text, {bool isQuiet = false}) {

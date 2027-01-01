@@ -7,6 +7,7 @@ import 'package:app/src/address_book/book_pictures.dart';
 import 'package:app/src/address_book/contacts_dialog.dart';
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/mail/mail_providers.dart';
+import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/start/local_store.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -452,13 +453,47 @@ void main() {
   }, variant: onIPhone);
 
   testWidgets(
-    'elsewhere there is no switch that does nothing',
+    'a file takes the place of the contacts where the system has none',
     (tester) async {
       final app = await open(tester, isOn: false, size: desktop);
-      expect(inside(tester).read(addressBookProvider), isNull);
+      Future<void> choose(String text) async {
+        app.files.chosen = PickedFiles([
+          ChosenFile.ofBytes('people.vcf', utf8.encode(text)),
+        ]);
+        await app.tap(
+          find.widgetWithText(
+            AppButton,
+            inside(tester).read(addressBookProvider)!.isOn
+                ? en.contactsOtherFile
+                : en.contactsFile,
+          ),
+        );
+        await app.until(
+          () => !inside(tester).read(addressBookProvider)!.isReading,
+        );
+        await app.settle();
+      }
+
       await app.run(AppAction.openAccount);
-      expect(find.text(en.contactsHint), findsNothing);
+      await app.tap(find.text(en.contacts));
+      expect(find.byType(AppSwitchRow), findsWidgets);
+      await choose('no contacts in here');
+      expect(find.text(en.contactsNoFile), findsOneWidget);
+      expect(inside(tester).read(addressBookProvider)!.isOn, isFalse);
+      await choose(
+        'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Lena Brandt\r\n'
+        'TEL;TYPE=CELL:+49 1555 0100200\r\nEMAIL:lena@example.org\r\n'
+        'NOTE:secret\r\nEND:VCARD\r\n',
+      );
+      expect(find.text(en.contactsNoFile), findsNothing);
+      expect(named(app, 'wa').entry!.name, 'Lena Brandt');
+      final store = inside(tester).read(localStoreProvider);
+      expect(store['contacts'], isNot(contains('secret')));
+      // The package is never asked there: it does not know these systems.
       expect(contacts.calls, isEmpty);
+      await app.tap(find.widgetWithText(AppSwitchRow, en.contactsUse));
+      expect(named(app, 'wa').entry, isNull);
+      expect(store['contacts'], isNull);
     },
     variant: const TargetPlatformVariant({
       TargetPlatform.linux,

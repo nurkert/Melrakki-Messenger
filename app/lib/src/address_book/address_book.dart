@@ -84,7 +84,7 @@ final class AddressBookKeeper extends Notifier<BookState?> {
     _turn++;
     // The store belongs to one account and is empty for the next.
     final userId = ref.watch(userIdProvider);
-    if (!SystemContacts.isHere ||
+    if (!(SystemContacts.isHere || SystemContacts.takesFile) ||
         userId == null ||
         ref.watch(deviceProfileProvider) is! PersonalProfile) {
       return null;
@@ -93,6 +93,14 @@ final class AddressBookKeeper extends Notifier<BookState?> {
     _system = ref.watch(systemContactsProvider);
     final copy = _store[_copy];
     if (copy == null) return BookState(book: AddressBook.none);
+    if (SystemContacts.takesFile) {
+      return BookState(
+        isOn: true,
+        access: BookAccess.granted,
+        book: _bookFrom(copy),
+        chosen: _chosenFrom(_store[_chosen]),
+      );
+    }
     Timer? soon;
     StreamSubscription<void>? changes;
     _listen = () => changes ??= _system.changes.listen((_) {
@@ -115,7 +123,7 @@ final class AddressBookKeeper extends Notifier<BookState?> {
 
   /// Looks what the system allows, without asking anybody.
   Future<void> look() async {
-    if (state == null) return;
+    if (state == null || SystemContacts.takesFile) return;
     final turn = _turn;
     final access = await _system.access();
     if (_isStale(turn)) return;
@@ -145,6 +153,22 @@ final class AddressBookKeeper extends Notifier<BookState?> {
     }
     _store[_copy] = _empty;
     ref.invalidateSelf();
+  }
+
+  /// Takes the contacts out of a file, in place of those from an earlier one.
+  /// False if there are none in it.
+  Future<bool> takeFile(Uint8List file) async {
+    if (state == null || state!.isReading) return true;
+    final turn = ++_turn;
+    state = state!._with(isReading: true);
+    final read = await SystemContacts.inFile(file);
+    if (_isStale(turn)) return true;
+    state = state!._with(isReading: false);
+    final entries = _entriesOf(read ?? const []);
+    if (!entries.any((entry) => entry.name.isNotEmpty)) return false;
+    state = state!._with(isOn: true, access: BookAccess.granted);
+    _take(entries);
+    return true;
   }
 
   /// Deletes the copy and what the user has said about its entries. Who was
@@ -197,13 +221,7 @@ final class AddressBookKeeper extends Notifier<BookState?> {
       state = state!._with(access: access, isReading: false);
       return;
     }
-    final region =
-        WidgetsBinding.instance.platformDispatcher.locale.countryCode;
-    final before = state!.book;
-    _take([
-      for (final one in read.take(_most))
-        _entryOf(one, region, before[one.id]?.picture),
-    ]);
+    _take(_entriesOf(read));
     state = state!._with(access: access, isReading: false);
     final people = BookedPeople(
       state!.book,
@@ -216,6 +234,16 @@ final class AddressBookKeeper extends Notifier<BookState?> {
       for (final talk in ref.read(mailNowProvider).talks)
         ?talk.inBook(people.book).entry?.id,
     });
+  }
+
+  List<BookEntry> _entriesOf(List<SystemEntry> read) {
+    final region =
+        WidgetsBinding.instance.platformDispatcher.locale.countryCode;
+    final before = state!.book;
+    return [
+      for (final one in read.take(_most))
+        _entryOf(one, region, before[one.id]?.picture),
+    ];
   }
 
   void _take(List<BookEntry> all) {
@@ -233,7 +261,7 @@ final class AddressBookKeeper extends Notifier<BookState?> {
 
   /// Gets the pictures of the entries [ids] and notes which they are now.
   Future<void> _lookForPictures(Set<String> ids) async {
-    if (ids.isEmpty) return;
+    if (ids.isEmpty || SystemContacts.takesFile) return;
     final turn = _turn;
     final found = await _system.pictures(ids);
     if (_isStale(turn) || !state!.isOn) return;
