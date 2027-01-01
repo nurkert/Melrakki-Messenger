@@ -733,7 +733,7 @@ abstract final class AppDurations {
   static const turn = Duration(milliseconds: 2200);
   static const joined = Duration(milliseconds: 900);
   static const glow = Duration(milliseconds: 1600);
-  static const lit = Duration(milliseconds: 1900);
+  static const lit = Duration(milliseconds: 2400);
   static const linger = Duration(milliseconds: 2600);
   static const undo = Duration(milliseconds: 5000);
   static const typing = Duration(milliseconds: 80);
@@ -773,6 +773,22 @@ abstract final class AppAuroraColors {
   static const darkCurtains = [
     (head: Color(0xFF3C6EEB), foot: Color(0xFF3DDC97)),
     (head: Color(0xFF825AE6), foot: Color(0xFF22AAD7)),
+  ];
+
+  /// Around what somebody went to.
+  static const lightRing = [
+    Color(0xFF12B07A),
+    Color(0xFF0FA3BF),
+    Color(0xFF3F7AF0),
+    Color(0xFF8658EE),
+    Color(0xFFDC58BF),
+  ];
+  static const darkRing = [
+    Color(0xFF3DDC97),
+    Color(0xFF2FD0E4),
+    Color(0xFF5B8CFF),
+    Color(0xFFA67CFF),
+    Color(0xFFFF7FD0),
   ];
 }
 
