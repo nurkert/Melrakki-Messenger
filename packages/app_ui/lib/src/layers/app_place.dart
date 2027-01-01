@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
@@ -168,8 +169,35 @@ class AppPlaceState extends State<AppPlace>
   @override
   void dispose() {
     motion.dispose();
+    _sign?.image.dispose();
     super.dispose();
   }
+
+  ({bool isDark, ui.Image image})? _sign;
+
+  /// The sign as one picture, for while it fades. A layer for its many parts
+  /// would cost more in each frame, and the drawing program of the Android
+  /// emulator ended in it.
+  ui.Image _signAsPicture({required bool isDark}) {
+    if (_sign case (isDark: final was, :final image) when was == isDark) {
+      return image;
+    }
+    _sign?.image.dispose();
+    final recorder = ui.PictureRecorder();
+    paintSign(
+      Canvas(recorder),
+      Offset.zero & const Size.square(_signPixels * 1.0),
+      isDark: isDark,
+    );
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(_signPixels, _signPixels);
+    picture.dispose();
+    _sign = (isDark: isDark, image: image);
+    return image;
+  }
+
+  /// Enough for the largest one on the sharpest screen.
+  static const _signPixels = 512;
 
   bool get isReduced => _isReduced;
   bool get isCovered => _isCovered;
@@ -705,21 +733,28 @@ class _PlacePainter extends CustomPainter {
   /// It fades where it shrinks to nothing.
   void _paintSign(Canvas canvas, _Look look) {
     final shown = look.signShown * (look.sign.width / 40).clamp(0, 1);
-    if (shown == 0) return;
+    // Nobody sees one so small.
+    if (shown == 0 || look.sign.shortestSide < 4) return;
     // It comes a little closer, and goes the same way.
     final place = Rect.fromCenter(
       center: look.sign.center,
       width: look.sign.width * (0.92 + 0.08 * look.signShown),
       height: look.sign.height * (0.92 + 0.08 * look.signShown),
     );
-    if (shown < 1) {
-      canvas.saveLayer(
-        place.inflate(2),
-        Paint()..color = const Color(0xFF000000).withValues(alpha: shown),
-      );
-    }
-    paintSign(canvas, place, isDark: isDark);
-    if (shown < 1) canvas.restore();
+    if (shown == 1) return paintSign(canvas, place, isDark: isDark);
+    final image = this.place._signAsPicture(isDark: isDark);
+    canvas.drawImageRect(
+      image,
+      Offset.zero & Size(image.width * 1.0, image.height * 1.0),
+      Rect.fromCenter(
+        center: place.center,
+        width: place.shortestSide,
+        height: place.shortestSide,
+      ),
+      Paint()
+        ..color = const Color(0xFF000000).withValues(alpha: shown)
+        ..filterQuality = FilterQuality.medium,
+    );
   }
 
   void _paintSheet(Canvas canvas, Size size, _Look look) {
