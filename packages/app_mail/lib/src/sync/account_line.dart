@@ -412,8 +412,13 @@ final class AccountLine {
       _checkSignal.give();
       if (session.canIdle) {
         final news = _inboxSignal.wait(times.idle);
-        await session.idle(times.idle, stop: news);
-        _inboxSignal.release();
+        try {
+          await session.idle(times.idle, stop: news);
+        } finally {
+          // Also if the line breaks: otherwise its timer stays, and wakes the
+          // one who waits at the next line.
+          _inboxSignal.release();
+        }
         await news;
       } else {
         await _inboxSignal.wait(times.inbox);
