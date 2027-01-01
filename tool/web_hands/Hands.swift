@@ -251,6 +251,8 @@ final class Hands: XCTestCase {
 
   private func type(_ text: String, into field: XCUIElement, id: String, _ name: String) throws {
     let isThere = { self.view()?.focus == id && self.keyboard.exists && self.keyboard.frame.height > 50 }
+    // The keyboard of the field before can lie over this one.
+    if page.frame.maxY > keyboardTop, !isSeen(field) { try scroll(to: field, name) }
     try tap(field)
     do {
       try until("the keyboard for \(id)", 10, isThere)
@@ -326,7 +328,10 @@ final class Hands: XCTestCase {
     while !isSeen(one), !wasPassed, drags < 40 {
       drags += 1
       let seen = page.frame
-      let (top, bottom) = (max(seen.minY, close.frame.maxY) + 4, min(seen.maxY, keyboardTop) - 4)
+      // Where the keyboard lies over the page, its row of buttons floats there
+      // and takes touches a little above itself too.
+      let edge: CGFloat = seen.maxY > keyboardTop ? 24 : 4
+      let (top, bottom) = (max(seen.minY, close.frame.maxY) + 4, min(seen.maxY, keyboardTop) - edge)
       // As far as it is away, but no further than the finger can go.
       let away = one.exists && one.frame.height > 0 ? one.frame.midY - (top + bottom) / 2 : .infinity
       let way = min(max(abs(away), 20), bottom - top)
