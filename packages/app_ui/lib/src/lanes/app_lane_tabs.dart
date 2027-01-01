@@ -293,16 +293,21 @@ class AppLaneTabsState extends State<AppLaneTabs> {
       if (!wasEmpty)
         for (final shown in _shown) shown.tab.id: shown,
     };
+    // Others altogether, such as those of another conversation, take the place
+    // at once: nothing goes on here that could be followed.
+    final isSame =
+        !wasEmpty &&
+        _shown.any((shown) => !shown.isLeaving && ids.contains(shown.tab.id));
     final next = [
       for (final tab in tabs)
         switch (before[tab.id]) {
           final shown? when !shown.isLeaving => shown..tab = tab,
           // All at once with the row, one by one beside others.
-          _ => _Shown(tab, grows: !wasEmpty && !widget.isStill),
+          _ => _Shown(tab, grows: isSame && !widget.isStill),
         },
     ];
     // Whatever leaves does so beside the one it stood after.
-    if (!wasEmpty) {
+    if (isSame) {
       for (final (i, shown) in _shown.indexed) {
         if (ids.contains(shown.tab.id)) continue;
         shown.isLeaving = true;
@@ -423,7 +428,10 @@ class AppLaneTabsState extends State<AppLaneTabs> {
           : theme.duration(AppDurations.base),
       curve: Curves.easeOutCubic,
       onEnd: () {
-        if (widget.tabs.isEmpty) setState(() => _shown = []);
+        // Where nothing moves, this is said while it is being built.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && widget.tabs.isEmpty) setState(() => _shown = []);
+        });
       },
       builder: (context, value, child) => ClipRect(
         clipBehavior: value == height ? Clip.none : Clip.hardEdge,

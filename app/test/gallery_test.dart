@@ -577,8 +577,8 @@ void main() {
   picture(
     'one-person',
     Topic.people,
-    'Somebody you reach in several ways is one line in the list, and above the '
-        'chat you see where you write.',
+    'Somebody you reach in several ways is one conversation, with a line for '
+        'each service. The tab says where you write.',
     places: [onPhone],
     prepare: (app, story) async {
       story.addMiraElsewhere();

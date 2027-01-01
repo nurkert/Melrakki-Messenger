@@ -980,6 +980,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                   wayTabs: wayLanes?.tabs(
                     context,
                     lanes,
+                    isStill: !_hasGrown,
                     key: _tabs,
                     link: _toTabs,
                     onPressed: _pressWay,
@@ -1044,7 +1045,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         lanes.rows != null ||
         lanes.wholeId != null ||
         // Alone it is a chat like any other, with its own lanes.
-        merged == null && _room.columns.isNotEmpty) {
+        isAlone && lanes.tabs.isNotEmpty) {
       return _wayLanes = null;
     }
     final others = {
@@ -1137,10 +1138,31 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       !view.isLoadingOlder &&
       view.loadFailure == null;
 
+  /// How many pages in a row of each way brought nothing. A server can go on
+  /// like that for ever, so after a few of them only a press loads more.
+  final _fruitless = <String, int>{};
+  bool _isFruitful(String chatId) =>
+      (_fruitless[chatId] ?? 0) < _mostEmptyPages;
+  bool _loadsByItself(String chatId) =>
+      _isFruitful(chatId) && _canLoadOlder(ref.read(timelineProvider(chatId)));
+
   /// Loads more of one way, wherever it ends among the others.
-  void _loadWay(String chatId) {
-    if (!mounted || !_canLoadOlder(ref.read(timelineProvider(chatId)))) return;
-    unawaited(ref.read(timelineProvider(chatId).notifier).loadOlder());
+  Future<void> _loadWay(String chatId, {bool isAskedFor = false}) async {
+    if (!mounted) return;
+    if (isAskedFor) _fruitless.remove(chatId);
+    if (!_loadsByItself(chatId)) return;
+    final count = ref.read(timelineProvider(chatId)).messages.length;
+    await ref.read(timelineProvider(chatId).notifier).loadOlder();
+    // The state with the new messages comes a moment later.
+    await Future<void>.delayed(Duration.zero);
+    if (!mounted) return;
+    final isMore = ref.read(timelineProvider(chatId)).messages.length > count;
+    setState(
+      () => isMore
+          ? _fruitless.remove(chatId)
+          : _fruitless[chatId] = (_fruitless[chatId] ?? 0) + 1,
+    );
+    _scroll.lookAgain();
   }
 
   /// Above the oldest message that is here of a way, where those of others go on
@@ -1148,7 +1170,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   /// themselves as soon as this is near.
   Widget _gapOf(AppLocalizations texts, String chatId) {
     final view = ref.read(timelineProvider(chatId));
-    if (_canLoadOlder(view)) scheduleMicrotask(() => _loadWay(chatId));
+    if (_loadsByItself(chatId)) {
+      scheduleMicrotask(() => unawaited(_loadWay(chatId)));
+    }
     final failure = view.loadFailure;
     final name = _wayLanes?.of(chatId)?.name ?? '';
     return Padding(
@@ -1159,6 +1183,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 texts,
                 failure,
                 ref.read(timelineProvider(chatId).notifier).loadOlder,
+              )
+            : !_isFruitful(chatId)
+            ? AppTextLink(
+                label: texts.wayOlder(name),
+                onPressed: () => unawaited(_loadWay(chatId, isAskedFor: true)),
               )
             : Row(
                 mainAxisSize: MainAxisSize.min,
@@ -1564,6 +1593,13 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       if (merged != null)
         for (final way in _otherWays) ref.read(timelineProvider(way.id)),
     ];
+    final waysHere = [widget.chatId, for (final way in _otherWays) way.id];
+    final stuck = [
+      if (merged != null)
+        for (final id in waysHere)
+          if (!_isFruitful(id) && _canLoadOlder(ref.read(timelineProvider(id))))
+            id,
+    ];
     final hasOlder = view.hasOlder && lanes.reachesFurther;
     final canLoad = hasOlder && view.loadFailure == null;
     final isWhole = lanes.wholeId != null;
@@ -1742,11 +1778,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         },
         onLeave: composerFocus.requestFocus,
         onNearTop: merged != null
-            ? [view, ...others].any(_canLoadOlder)
+            ? waysHere.any(_loadsByItself)
                   ? () => scheduleMicrotask(() {
-                      _loadWay(widget.chatId);
-                      for (final way in _otherWays.toList()) {
-                        _loadWay(way.id);
+                      for (final id in waysHere) {
+                        unawaited(_loadWay(id));
                       }
                     })
                   : null
@@ -1766,10 +1801,19 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                     label: texts.loadingOlder,
                     child: const AppSpinner(),
                   )
-                : canLoad && _emptyPages >= _mostEmptyPages
+                : stuck.isNotEmpty ||
+                      merged == null &&
+                          canLoad &&
+                          _emptyPages >= _mostEmptyPages
                 ? AppTextLink(
                     label: texts.loadOlder,
                     onPressed: () {
+                      if (stuck.isNotEmpty) {
+                        for (final id in stuck) {
+                          unawaited(_loadWay(id, isAskedFor: true));
+                        }
+                        return;
+                      }
                       _emptyPages = 0;
                       unawaited(_loadShown());
                     },

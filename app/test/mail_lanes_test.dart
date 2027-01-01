@@ -755,7 +755,18 @@ void main() {
   });
 
   testWidgets('nothing is drawn at rest', (tester) async {
-    final app = await _open(tester, _talk(_mails('nonono')));
+    final app = await _open(
+      tester,
+      _talk([
+        _from('orders@hut.example.org', 9, mark: SenderMark.notConfirmed),
+        _from('orders@hut.example.org', 8, mark: SenderMark.notChecked),
+        ..._mails('nonono'),
+      ]),
+    );
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump(const Duration(seconds: 10));
+    expect(tester.hasRunningAnimations, isFalse);
+    expect(tester.binding.hasScheduledFrame, isFalse);
     await _press(app, 'orders');
     await tester.pump(const Duration(seconds: 10));
     await tester.pump(const Duration(seconds: 10));

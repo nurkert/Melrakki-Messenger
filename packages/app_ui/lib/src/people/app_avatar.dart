@@ -285,7 +285,7 @@ class AppAvatar extends StatelessWidget {
       ],
     ];
     // Each covers a part of the one before it.
-    final step = size * 0.72;
+    final step = size * 0.84;
     return SizedBox(
       width: size + step * (signs.length - 1),
       height: size,

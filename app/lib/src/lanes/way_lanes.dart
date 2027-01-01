@@ -208,6 +208,7 @@ final class WayLanes {
   AppLaneTabs tabs(
     BuildContext context,
     LanesView threads, {
+    required bool isStill,
     required Key key,
     required AppLaneTabsLink link,
     required ValueChanged<WayLane> onPressed,
@@ -229,7 +230,7 @@ final class WayLanes {
       key: key,
       link: link,
       label: texts.waysLabel,
-      isStill: true,
+      isStill: isStill,
       tabs: [
         for (final way in ways)
           if (!behind.contains(way)) ...[
