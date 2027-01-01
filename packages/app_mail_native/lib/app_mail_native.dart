@@ -7,7 +7,8 @@
 /// one may be ended meanwhile, it needs a [NativeRoom].
 library;
 
-export 'src/key_records.dart' hide mostTxtRecords;
+export 'src/key_records.dart'
+    hide mostTxtRecords, readRecordData, readRecords, readServer;
 export 'src/looks.dart';
 export 'src/mail_domain.dart';
 export 'src/mail_field.dart';

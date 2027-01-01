@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-/// How each system is asked for TXT records. These wait for the answer, so they
+/// How each system is asked for records. These wait for the answer, so they
 /// run on an isolate of their own.
 library;
 
@@ -14,12 +14,12 @@ import 'package:ffi/ffi.dart';
 import 'key_records.dart';
 import 'questions.dart';
 
-TxtAnswer askSystem(String name, Duration limit) {
+TxtAnswer askSystem(String name, Duration limit, RecordKind kind) {
   try {
-    if (Platform.isMacOS || Platform.isIOS) return _apple(name, limit);
-    if (Platform.isAndroid) return _android(name, limit);
-    if (Platform.isLinux) return _linux(name);
-    if (Platform.isWindows) return _windows(name);
+    if (Platform.isMacOS || Platform.isIOS) return _apple(name, limit, kind);
+    if (Platform.isAndroid) return _android(name, limit, kind);
+    if (Platform.isLinux) return _linux(name, kind);
+    if (Platform.isWindows) return _windows(name, kind);
   } on NativeRefusal {
     // An answer that cannot be read.
   } on ArgumentError {
@@ -28,7 +28,7 @@ TxtAnswer askSystem(String name, Duration limit) {
   return noTxtAnswer;
 }
 
-const _txt = 16, _internet = 1;
+const _internet = 1;
 
 final class _Waiting extends Struct {
   @Int32()
@@ -79,7 +79,7 @@ typedef AppleReply = Void Function(
 );
 
 /// DNSServiceQueryRecord in dns_sd.h. The question ends with the time limit.
-TxtAnswer _apple(String name, Duration limit) {
+TxtAnswer _apple(String name, Duration limit, RecordKind kind) {
   final system = DynamicLibrary.process();
   int Function(Pointer<Void>) function(String name) =>
       system.lookupFunction<
@@ -108,6 +108,7 @@ TxtAnswer _apple(String name, Duration limit) {
       Void Function(Pointer<Void>),
       void Function(Pointer<Void>)
     >('DNSServiceRefDeallocate'),
+    kind: kind,
   );
 }
 
@@ -128,8 +129,9 @@ TxtAnswer askApple(
   AppleQuery query,
   int Function(Pointer<Void>) fileOf,
   int Function(Pointer<Void>) process,
-  void Function(Pointer<Void>) free,
-) {
+  void Function(Pointer<Void>) free, {
+  RecordKind kind = RecordKind.txt,
+}) {
   const moreComing = 0x1, add = 0x2, intermediates = 0x1000;
   const noSuchName = -65538, noSuchRecord = -65554;
   final clock = Stopwatch()..start();
@@ -152,7 +154,7 @@ TxtAnswer askApple(
       state = TxtState.none;
     } else if (error != 0) {
       state = TxtState.noAnswer;
-    } else if (type == _txt && flags & add != 0) {
+    } else if (type == kind.number && flags & add != 0) {
       if (found.length <= mostTxtRecords) {
         found.add(Uint8List.fromList(data.asTypedList(size)));
       }
@@ -168,7 +170,7 @@ TxtAnswer askApple(
         intermediates,
         0,
         name.toNativeUtf8(allocator: arena),
-        _txt,
+        kind.number,
         _internet,
         reply.nativeFunction,
         nullptr,
@@ -189,7 +191,7 @@ TxtAnswer askApple(
         TxtState.none => noTxtRecords,
         TxtState.found when found.length <= mostTxtRecords => (
           state: TxtState.found,
-          records: [for (final data in found) readTxtPieces(data)],
+          records: [for (final data in found) readRecordData(data, kind)],
         ),
         _ => noTxtAnswer,
       };
@@ -203,7 +205,7 @@ TxtAnswer askApple(
 const _room = 65535;
 
 /// res_query, which glibc and musl have. The C library ends it by its own times.
-TxtAnswer _linux(String name) {
+TxtAnswer _linux(String name, RecordKind kind) {
   final (library, symbol) = _resolver();
   return askLinux(
     name,
@@ -211,6 +213,7 @@ TxtAnswer _linux(String name) {
       Int32 Function(Pointer<Utf8>, Int32, Int32, Pointer<Uint8>, Int32),
       ResQuery
     >(symbol),
+    kind: kind,
   );
 }
 
@@ -222,19 +225,25 @@ typedef ResQuery = int Function(
   int room,
 );
 
-TxtAnswer askLinux(String name, ResQuery query) {
+TxtAnswer askLinux(
+  String name,
+  ResQuery query, {
+  RecordKind kind = RecordKind.txt,
+}) {
   return using((arena) {
     final answer = arena<Uint8>(_room);
     final bytes = answer.asTypedList(_room)..fillRange(0, _room, 0);
     final size = query(
       name.toNativeUtf8(allocator: arena),
       _internet,
-      _txt,
+      kind.number,
       answer,
       _room,
     );
     if (size > _room) return noTxtAnswer;
-    if (size >= 0) return readTxtAnswer(Uint8List.sublistView(bytes, 0, size));
+    if (size >= 0) {
+      return readRecords(Uint8List.sublistView(bytes, 0, size), kind);
+    }
     // It says the same for "none" and for "nobody has answered", but the answer
     // of the name server is there if one came. Its first 12 bytes tell.
     const isResponse = 0x80, cut = 0x02, noError = 0, noSuchName = 3;
@@ -265,7 +274,7 @@ TxtAnswer askLinux(String name, ResQuery query) {
 }
 
 /// android/multinetwork.h, from Android 10 on.
-TxtAnswer _android(String name, Duration limit) {
+TxtAnswer _android(String name, Duration limit, RecordKind kind) {
   final system = DynamicLibrary.open('libandroid.so');
   final AndroidQuery query = system
       .lookupFunction<
@@ -281,7 +290,7 @@ TxtAnswer _android(String name, Duration limit) {
       .lookupFunction<Void Function(Int32), void Function(int)>(
         'android_res_cancel',
       );
-  return askAndroid(name, limit, query, result, cancel);
+  return askAndroid(name, limit, query, result, cancel, kind: kind);
 }
 
 typedef AndroidQuery = int Function(
@@ -303,8 +312,9 @@ TxtAnswer askAndroid(
   Duration limit,
   AndroidQuery query,
   AndroidResult result,
-  void Function(int file) cancel,
-) {
+  void Function(int file) cancel, {
+  RecordKind kind = RecordKind.txt,
+}) {
   final clock = Stopwatch()..start();
   return using((arena) {
     // The network that the app uses by itself.
@@ -313,7 +323,7 @@ TxtAnswer askAndroid(
       usual,
       name.toNativeUtf8(allocator: arena),
       _internet,
-      _txt,
+      kind.number,
       0,
     );
     if (file < 0) return noTxtAnswer;
@@ -325,11 +335,12 @@ TxtAnswer askAndroid(
     // Closes the file as well.
     final size = result(file, code, answer, _room);
     if (size <= 0) return noTxtAnswer;
-    return readTxtAnswer(answer.asTypedList(size));
+    return readRecords(answer.asTypedList(size), kind);
   });
 }
 
-/// DNS_RECORDW of windns.h on a system with 64 bits, as far as a TXT record goes.
+/// DNS_RECORDW of windns.h on a system with 64 bits, as far as the kinds here have
+/// it in common. Behind it lies what is their own.
 final class WindowsRecord extends Struct {
   external Pointer<WindowsRecord> next;
   external Pointer<Utf16> name;
@@ -343,6 +354,8 @@ final class WindowsRecord extends Struct {
   external int seconds;
   @Uint32()
   external int reserved;
+
+  /// Of pieces, in a TXT record. A server has the first half of its name here.
   @Uint32()
   external int count;
 }
@@ -351,8 +364,12 @@ final class WindowsRecord extends Struct {
 /// that are empty.
 const windowsPieces = 40;
 
+/// The same for the pointer to the name in an MX or SRV record. The numbers follow
+/// it: the order, and for SRV the weight and the port.
+const windowsName = 32;
+
 /// DnsQuery_W. Windows ends it by its own times.
-TxtAnswer _windows(String name) {
+TxtAnswer _windows(String name, RecordKind kind) {
   final system = DynamicLibrary.open('dnsapi.dll');
   final query = system
       .lookupFunction<
@@ -371,7 +388,7 @@ TxtAnswer _windows(String name) {
         Void Function(Pointer<WindowsRecord>, Int32),
         void Function(Pointer<WindowsRecord>, int)
       >('DnsFree');
-  return askWindows(name, query, free);
+  return askWindows(name, query, free, kind: kind);
 }
 
 typedef WindowsQuery = int Function(
@@ -386,15 +403,16 @@ typedef WindowsQuery = int Function(
 TxtAnswer askWindows(
   String name,
   WindowsQuery query,
-  void Function(Pointer<WindowsRecord> first, int kind) free,
-) {
+  void Function(Pointer<WindowsRecord> first, int kind) free, {
+  RecordKind kind = RecordKind.txt,
+}) {
   const noMulticast = 0x800, noNetbios = 0x80, asItIs = 0x1000;
   const noSuchName = 9003, noRecords = 9501, answers = 1, wholeList = 1;
   return using((arena) {
     final first = arena<Pointer<WindowsRecord>>()..value = nullptr;
     final error = query(
       name.toNativeUtf16(allocator: arena),
-      _txt,
+      kind.number,
       noMulticast | noNetbios | asItIs,
       nullptr,
       first,
@@ -407,8 +425,12 @@ TxtAnswer askWindows(
       for (var at = first.value; at != nullptr; at = at.ref.next) {
         final record = at.ref;
         // Its section stands in the lowest two bits.
-        if (record.type != _txt || record.flags & 3 != answers) continue;
+        if (record.type != kind.number || record.flags & 3 != answers) continue;
         if (records.length == mostTxtRecords) return noTxtAnswer;
+        if (kind != RecordKind.txt) {
+          records.add(_windowsServer(at, kind));
+          continue;
+        }
         final pieces = (at.cast<Uint8>() + windowsPieces)
             .cast<Pointer<Utf16>>();
         records.add(
@@ -425,4 +447,26 @@ TxtAnswer askWindows(
       free(first.value, wholeList);
     }
   });
+}
+
+/// As [readServer] reads it.
+Uint8List _windowsServer(Pointer<WindowsRecord> record, RecordKind kind) {
+  final name = (record.cast<Uint8>() + windowsName).cast<Pointer<Utf16>>();
+  final numbers = (name + 1).cast<Uint16>();
+  final text = name.value.toDartString();
+  final host = utf8.encode(
+    text.endsWith('.') ? text.substring(0, text.length - 1) : text,
+  );
+  final isService = kind == RecordKind.srv;
+  return (BytesBuilder()
+        ..add(
+          extraOf([
+            numbers[0],
+            isService ? numbers[1] : 0,
+            isService ? numbers[2] : 0,
+            host.length,
+          ]),
+        )
+        ..add(host))
+      .takeBytes();
 }
