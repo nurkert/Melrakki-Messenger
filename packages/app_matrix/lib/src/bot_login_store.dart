@@ -24,10 +24,20 @@ final class BotLoginStore {
     'told_to INTEGER NOT NULL)',
   );
 
+  /// Step 10. What was read before knows nothing of what the user has typed to
+  /// a bot themself, so each chat is read once more. What is noted stays.
+  static Future<void> addReader(Transaction t) => t.execute(
+    'ALTER TABLE bot_logins ADD COLUMN reader INTEGER NOT NULL DEFAULT 0',
+  );
+
+  /// Goes up when the app learns to see more in the same messages.
+  static const _reader = 1;
+
   final Database _db;
 
   /// [readTo] is the newest event that was taken in. Null as long as nobody has
-  /// looked at the whole chat. [locked] are the messages before that for which
+  /// looked at the whole chat. [locked] are the messages before that, of the bot
+  /// and of the user, for which
   /// there was no key, as the server has them. The user knows of those until
   /// [toldTo], in milliseconds of the server.
   Future<BotLoginRow?> of(String chatId) async {
@@ -39,7 +49,7 @@ final class BotLoginStore {
     return switch (rows.firstOrNull) {
       null => null,
       final row => (
-        readTo: row['read_to'] as String?,
+        readTo: row['reader'] == _reader ? row['read_to'] as String? : null,
         notes: LoginNotes.read(row['logins']! as String),
         locked: (jsonDecode(row['locked']! as String) as List)
             .cast<Map<String, Object?>>(),
@@ -55,6 +65,7 @@ final class BotLoginStore {
         'logins': row.notes.write(),
         'locked': jsonEncode(row.locked),
         'told_to': row.toldTo,
+        'reader': _reader,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
 
   /// The user is not in the chat any more.

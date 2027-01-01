@@ -262,11 +262,19 @@ final class UnreadableService {
 /// The accounts of the user at one service that are signed out there, whether or
 /// not the user was told.
 final class AccountsOut {
-  AccountsOut(Set<String> accounts, {required this.isAll})
-    : accounts = Set.unmodifiable(accounts);
+  AccountsOut(
+    Set<String> accounts, {
+    required this.isAll,
+    Map<String, DateTime> since = const {},
+  }) : accounts = Set.unmodifiable(accounts),
+       since = Map.unmodifiable(since);
 
-  /// See `ChatBridge.account`.
+  /// See `ChatBridge.account`. An empty one stands for an account of which
+  /// nothing but its end is known.
   final Set<String> accounts;
+
+  /// When it was last said of each of them, by the clock of the server.
+  final Map<String, DateTime> since;
 
   /// Whether no other account is known there.
   final bool isAll;
@@ -286,6 +294,8 @@ final class ServicesNow {
     List<SignedOutService> signedOut = const [],
     List<UnreadableService> unreadable = const [],
     Map<String, AccountsOut> out = const {},
+    Map<String, Map<String, DateTime>> signedIn = const {},
+    this.isSure = true,
     this.arriving = 0,
     List<String> missing = const [],
   }) : unanswered = Set.unmodifiable(unanswered),
@@ -295,6 +305,7 @@ final class ServicesNow {
        signedOut = List.unmodifiable(signedOut),
        unreadable = List.unmodifiable(unreadable),
        out = Map.unmodifiable(out),
+       signedIn = Map.unmodifiable(signedIn),
        missing = List.unmodifiable(missing);
 
   /// The IDs of those that have made chats here and that the user has not
@@ -330,6 +341,15 @@ final class ServicesNow {
   /// By [ShownService.id]. Only what the bot of a connection that holds has
   /// said.
   final Map<String, AccountsOut> out;
+
+  /// The accounts of which it is known that they are signed in, by
+  /// [ShownService.id], with the time at which that was last heard. An account
+  /// that is in neither of the two is one of which nobody has said anything.
+  final Map<String, Map<String, DateTime>> signedIn;
+
+  /// Whether [shown] is what the user has chosen. After a start it is empty for
+  /// a moment.
+  final bool isSure;
 
   /// Whether nothing comes through [bridge] into its chat, because the account
   /// to which the chat belongs is signed out.

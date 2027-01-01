@@ -177,8 +177,9 @@ abstract interface class HasConnections {
 final class OpenConnections implements BridgeConnections {
   /// [registry] is the one of this session, or null while there is none.
   /// [onProven] hears of every account that the list of a bridge shows as
-  /// signed in, whoever has done that, and [onSignedOut] of every one that the
-  /// user has signed out here.
+  /// signed in, whoever has done that, [onSignedOut] of every one that the
+  /// user has signed out here, and [onListed] of every list that was understood
+  /// in full: what is not in it is not signed in.
   OpenConnections({
     required this._registry,
     required this._profiles,
@@ -186,6 +187,7 @@ final class OpenConnections implements BridgeConnections {
     required this._looksLikeOwnKey,
     this._onProven,
     this._onSignedOut,
+    this._onListed,
     this._places,
     this._groups,
     this._now = DateTime.now,
@@ -197,6 +199,7 @@ final class OpenConnections implements BridgeConnections {
   final bool Function(String entry) _looksLikeOwnKey;
   final void Function(ConfirmedBridge bridge, BridgeLogin login)? _onProven;
   final void Function(ConfirmedBridge bridge, BridgeLogin login)? _onSignedOut;
+  final void Function(ConfirmedBridge bridge, Set<LoginId> logins)? _onListed;
   final ServiceChats? _places;
   final GroupRooms? _groups;
   final DateTime Function() _now;
@@ -374,6 +377,11 @@ final class _Connection implements BridgeConnection {
       if (_way != way || !status.isReachable) return;
       _set(now._with(logins: status.logins));
       _tellProven(way.bridge, status.logins);
+      if (way.isComplete) {
+        _home._onListed?.call(way.bridge, {
+          for (final login in status.logins) login.id,
+        });
+      }
     });
     unawaited(_left?.cancel());
     _left = way.leftovers.listen((left) => _set(now._with(leftovers: left)));
