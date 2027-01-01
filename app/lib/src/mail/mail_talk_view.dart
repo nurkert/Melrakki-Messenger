@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:app_core/app_core.dart';
+import 'package:app_mail/app_mail.dart' show hiddenSender, isSameHouse;
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -41,7 +42,12 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
   late final _text = TextEditingController(
     text: _store[mailDraftName(widget.talkId)],
   );
-  final _focus = FocusNode();
+  // The head of the field says more while somebody writes.
+  late final _focus = FocusNode()..addListener(_onFocus);
+  void _onFocus() {
+    if (mounted) setState(() {});
+  }
+
   final _scroll = AppTimelineController();
   final _bottom = ValueNotifier(120.0);
   late final AppLifecycleListener _lifecycle;
@@ -49,6 +55,20 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
   OpenMailTalk? _open;
   MailsRead? _read;
   MailFailure? _failure;
+
+  /// The user has marked something as unread, and is still looking at it.
+  bool _staysUnread = false;
+
+  /// The user wants to answer, here where nobody has yet.
+  bool _writes = false;
+
+  void _write() {
+    setState(() => _writes = true);
+    // The field is there with the next frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
 
   /// The last one that was known, for the moment in which the last mail goes.
   MailTalk? _talk;
@@ -143,6 +163,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
     if (!mounted ||
         open == null ||
         _isReading ||
+        _staysUnread ||
         !_isInFront ||
         !_isAtNewest ||
         !open.mails.any((mail) => mail.isUnread)) {
@@ -217,7 +238,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
       _target = mail.id;
       _isToAll = false;
     });
-    _focus.requestFocus();
+    _write();
   }
 
   Future<void> _takeBack(MailItem mail) async {
@@ -315,9 +336,15 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
       (
         texts.mailOpen,
         AppIcons.open,
-        () => openMailPage(context, mail, _read!),
+        () => openMailPage(context, mail, _read!, () => _check(mail)),
       ),
       (texts.mailCopy, AppIcons.copy, () => unawaited(_copy(mail))),
+      if (!mail.isOwn && !mail.isUnread)
+        (
+          texts.menuMarkUnread,
+          AppIcons.unread,
+          () => unawaited(_markUnread(mail)),
+        ),
       if (isOut) ...[
         (
           texts.mailArchive,
@@ -334,6 +361,26 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
         ),
       ],
     ];
+  }
+
+  void _check(MailItem mail) => unawaited(
+    (_open?.checkSender(mail.id) ?? Future.value()).then(
+      (_) {},
+      onError: (Object e) {
+        if (mounted && e is MailException) {
+          ref.read(mailToastProvider.notifier).failed(e.failure);
+        }
+      },
+    ),
+  );
+
+  Future<void> _markUnread(MailItem mail) async {
+    _staysUnread = true;
+    try {
+      await _open!.markUnread(mailId: mail.id);
+    } on MailException catch (e) {
+      if (mounted) ref.read(mailToastProvider.notifier).failed(e.failure);
+    }
   }
 
   Future<void> _copy(MailItem mail) async {
@@ -389,7 +436,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
                 avatar: (size) => MailAvatar(talk, size: size, isEnd: true),
                 title: texts.mailTalkName(talk),
                 subtitle: hasName && talk.address.isNotEmpty
-                    ? texts.mailWith(shownAddress(talk.address))
+                    ? texts.mailWith(readableAddress(talk.address))
                     : texts.mailService,
                 pressHint: texts.mailActions,
                 onPressed: () => _openTitleMenu(pill),
@@ -406,7 +453,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
         isCovered || focused == null ? null : () => go(focused);
     return AppActions(
       handlers: {
-        AppAction.focusComposer: isCovered ? null : _focus.requestFocus,
+        AppAction.focusComposer: isCovered ? null : _write,
         AppAction.previousMessage: isCovered ? null : _scroll.focusOlder,
         AppAction.nextMessage: isCovered ? null : _scroll.focusNewer,
         AppAction.scrollUp: isCovered ? null : _scroll.pageUp,
@@ -418,7 +465,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
         ),
         AppAction.copyMessage: about((mail) => unawaited(_copy(mail))),
         AppAction.openAttachment: about(
-          (mail) => openMailPage(context, mail, _read!),
+          (mail) => openMailPage(context, mail, _read!, () => _check(mail)),
         ),
         AppAction.deleteMessage: about(
           (mail) => mail.sending == MailSendState.sent
@@ -485,64 +532,80 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
   Widget _field(AppLocalizations texts, List<MailItem> mails, double most) {
     final answered = _answered(mails)!;
     final to = answered.answersTo;
-    if (to == null) {
-      return AppNotice(icon: AppIcon(AppIcons.info), text: texts.mailNoAnswer);
-    }
+    // Each mail there says itself what is wrong.
+    if (to == null) return const SizedBox();
     final talk = _talk;
     final others = answered.others.length;
     // A signature need not cover where answers go, so it is said.
     final isElsewhere =
         talk?.kind == ConversationKind.person &&
-        to.address.toLowerCase() != talk!.address.toLowerCase();
+        !isSameHouse(to.address, talk!.address);
     final isToAll = _isToAll && others > 0;
-    final address = shownAddress(to.address);
+    final hidden = hiddenSender(to.address);
+    final address = readableAddress(to.address);
     final isNewest = answered.id == mails.first.id;
+    final writes =
+        _writes ||
+        _focus.hasFocus ||
+        _text.text.isNotEmpty ||
+        chosen != null ||
+        mails.any((mail) => mail.isOwn);
+    // Most mail is only read.
+    if (!writes) {
+      return isDeafAddress(hidden?.local ?? to.address)
+          ? const SizedBox()
+          : Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: AppGlass(
+                radius: AppRadii.xxl,
+                child: AppButton(
+                  label: texts.mailAnswer,
+                  icon: AppIcon(AppIcons.reply),
+                  kind: AppButtonKind.quiet,
+                  onPressed: _write,
+                ),
+              ),
+            );
+    }
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: most),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // In very large letters it scrolls, so that the field keeps its room.
-          Flexible(
-            child: SingleChildScrollView(
-              child: AppMailBar(
-                to: isToAll
-                    ? texts.mailToMany(address, others)
-                    : texts.mailTo(address),
-                subject: texts.mailSubject(answered.subject),
-                warning:
-                    fileProblem(texts) ??
-                    (isElsewhere ? texts.mailAnswerOther : null),
-                files: fileRows(texts),
-                toAllLabel: others > 0 ? texts.mailToAll : null,
-                isToAll: isToAll,
-                onToAll: others > 0
-                    ? (isToAll) => setState(() => _isToAll = isToAll)
-                    : null,
-                closeLabel: isNewest ? null : texts.mailAnswerNewest,
-                onClose: isNewest
-                    ? null
-                    : () => setState(() => _target = mails.first.id),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppComposerArea.gap),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: most * 0.6),
-            child: AppComposer(
-              controller: _text,
-              focusNode: _focus,
-              label: texts.mailWrite,
-              sendLabel: texts.mailSendNow,
-              onSend: _isSending || areFilesTooLarge
-                  ? null
-                  : () => unawaited(_send()),
-              onAttach: _isSending ? null : attach,
-              attachLabel: texts.attachButton,
-            ),
-          ),
-        ],
+      child: AppComposer(
+        controller: _text,
+        focusNode: _focus,
+        label: texts.mailWrite,
+        sendLabel: texts.mailSendNow,
+        onSend: _isSending || areFilesTooLarge
+            ? null
+            : () => unawaited(_send()),
+        onAttach: _isSending ? null : attach,
+        attachLabel: texts.attachButton,
+        head: AppMailBar(
+          to: isToAll
+              ? texts.mailToMany(address, others)
+              : texts.mailTo(address),
+          subject: texts.mailSubject(answered.subject),
+          onOpen:
+              _focus.hasFocus ||
+                  _text.text.isNotEmpty ||
+                  isToAll ||
+                  !isNewest ||
+                  chosen != null
+              ? null
+              : _focus.requestFocus,
+          warning:
+              fileProblem(texts) ??
+              (isElsewhere ? texts.mailAnswerOther : null),
+          files: fileRows(texts),
+          toAllLabel: others > 0 ? texts.mailToAll : null,
+          isToAll: isToAll,
+          onToAll: others > 0
+              ? (isToAll) => setState(() => _isToAll = isToAll)
+              : null,
+          closeLabel: isNewest ? null : texts.mailAnswerNewest,
+          onClose: isNewest
+              ? null
+              : () => setState(() => _target = mails.first.id),
+        ),
       ),
     );
   }
@@ -596,6 +659,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
       return (year, month, day);
     }
 
+    final isOnlyRead = !mails.any((mail) => mail.isOwn);
     bool startsDay(int i) =>
         i == mails.length - 1 || dayOf(mails[i]) != dayOf(mails[i + 1]);
     return FocusTraversalGroup(
@@ -609,7 +673,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
             ? const ListToast()
             : null,
         toNewestLabel: (arrived) =>
-            arrived == 0 ? texts.toNewest : texts.arrived(arrived),
+            arrived == 0 ? texts.toNewest : texts.mailsArrived(arrived),
         toNewestEnd: 14 + AppComposer.inside + safe.right,
         topPadding: covered + AppTopEdge.reach,
         topEdge: AppTopEdge(covered: covered, isOverBubbles: true),
@@ -627,7 +691,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
           if (mail == null || box is! RenderBox) return;
           _openMenu(mail, box.localToGlobal(Offset.zero) & box.size);
         },
-        onLeave: _focus.requestFocus,
+        onLeave: _write,
         onNearTop: open.hasOlder && !_isLoadingOlder && _olderFailure == null
             ? () => scheduleMicrotask(() => unawaited(_loadOlder()))
             : null,
@@ -685,24 +749,12 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
                       older.laneId != mail.laneId ||
                       older.subject != mail.subject &&
                           !_isAnswerTo(mail.subject, older.subject),
+                  isShort: isOnlyRead,
                   isFocused: _focused == mail.id,
                   label: _labelOf(texts, mail),
                   ways: _waysOf(texts, talk, mail),
                   onMenu: (place) => _openMenu(mail, place),
-                  onCheck: () => unawaited(
-                    open
-                        .checkSender(mail.id)
-                        .then(
-                          (_) {},
-                          onError: (Object e) {
-                            if (mounted && e is MailException) {
-                              ref
-                                  .read(mailToastProvider.notifier)
-                                  .failed(e.failure);
-                            }
-                          },
-                        ),
-                  ),
+                  onCheck: () => _check(mail),
                   onTakeBack: () => unawaited(_takeBack(mail)),
                   onSendAgain: ({mayRepeat = false}) =>
                       unawaited(_sendAgain(mail, mayRepeat: mayRepeat)),

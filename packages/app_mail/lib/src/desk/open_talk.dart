@@ -245,6 +245,27 @@ final class OpenTalk implements OpenMailTalk {
     if (work.isEmpty) return;
     await _held.box.enqueue(work);
     _held.line.hurry();
+    await _desk.readNow();
+  });
+
+  @override
+  Future<void> markUnread({String? mailId}) => _guard(() async {
+    final shown = mailId == null
+        ? _filed.where((one) => !one.isOwn).firstOrNull
+        : _mail(mailId);
+    if (shown == null) return;
+    // What is shown can be from before it was read, a moment ago.
+    final one = await _held.box.conversations.mail(shown.mail.id);
+    if (one == null || !one.flags.has(MailFlag.seen)) return;
+    final work = <(int, EntryWork)>[
+      for (final mail in [one.mail.id, ...one.copies])
+        if ((await _held.box.placesOf(mail)).isNotEmpty)
+          (mail, const FlagWork(remove: MailFlags.seen)),
+    ];
+    if (work.isEmpty) return;
+    await _held.box.enqueue(work);
+    _held.line.hurry();
+    await _desk.readNow();
   });
 
   @override

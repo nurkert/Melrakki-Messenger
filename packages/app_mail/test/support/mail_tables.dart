@@ -153,6 +153,7 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'list_id': '',
         'list_name': '',
         'answers_to': 'addresses, for writing only',
+        'read_with': 'by which rules the header block was read',
       },
     ),
     'written_to': (

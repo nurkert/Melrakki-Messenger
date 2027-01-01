@@ -39,7 +39,11 @@ class AppComposer extends StatefulWidget {
     this.attachShortcut = const [],
     this.voice,
     this.onInserted,
+    this.head,
   });
+
+  /// Above the text, on the same glass: where it goes, if that has to be said.
+  final Widget? head;
 
   final TextEditingController controller;
   final String label;
@@ -221,66 +225,69 @@ class _AppComposerState extends State<AppComposer> {
     final glass = AppGlass(
       radius: AppRadii.xxl,
       padding: const EdgeInsets.all(AppComposer.inside),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                // It stays while a finger holds the button: a keyboard that goes
-                // would move everything away below the finger.
-                Offstage(
-                  offstage: panel != null && !isHeld,
-                  child: ExcludeFocus(
-                    excluding: panel != null && !isHeld,
-                    child: IgnorePointer(
-                      ignoring: panel != null,
-                      child: ExcludeSemantics(
-                        excluding: panel != null,
-                        child: Opacity(
-                          opacity: panel == null ? 1 : 0,
-                          child: field,
+      child: _below(
+        widget.head,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  // It stays while a finger holds the button: a keyboard that goes
+                  // would move everything away below the finger.
+                  Offstage(
+                    offstage: panel != null && !isHeld,
+                    child: ExcludeFocus(
+                      excluding: panel != null && !isHeld,
+                      child: IgnorePointer(
+                        ignoring: panel != null,
+                        child: ExcludeSemantics(
+                          excluding: panel != null,
+                          child: Opacity(
+                            opacity: panel == null ? 1 : 0,
+                            child: field,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                if (panel != null && isHeld)
-                  Row(
-                    children: [
-                      Flexible(flex: 2, child: panel),
-                      Expanded(
-                        flex: 3,
-                        child: _DiscardHint(
-                          slide: _slide,
-                          text: voice!.discardHint,
+                  if (panel != null && isHeld)
+                    Row(
+                      children: [
+                        Flexible(flex: 2, child: panel),
+                        Expanded(
+                          flex: 3,
+                          child: _DiscardHint(
+                            slide: _slide,
+                            text: voice!.discardHint,
+                          ),
                         ),
+                      ],
+                    )
+                  else
+                    ?panel,
+                ],
+              ),
+            ),
+            if (panel == null || isHeld)
+              ValueListenableBuilder(
+                valueListenable: controller,
+                builder: (context, value, _) => _isVoice(value)
+                    // Its button lies above, because it is larger than the field
+                    // while a finger holds it.
+                    ? const SizedBox.square(dimension: AppControlSizes.touch)
+                    : _SendButton(
+                        label: sendLabel,
+                        icon: isChanging ? AppIcons.check : AppIcons.send,
+                        color: lane,
+                        onPressed: _canSend(value) ? onSend : null,
+                        menuLabel: widget.sendMenuLabel,
+                        onMenu: _canSend(value) ? widget.onSendMenu : null,
                       ),
-                    ],
-                  )
-                else
-                  ?panel,
-              ],
-            ),
-          ),
-          if (panel == null || isHeld)
-            ValueListenableBuilder(
-              valueListenable: controller,
-              builder: (context, value, _) => _isVoice(value)
-                  // Its button lies above, because it is larger than the field
-                  // while a finger holds it.
-                  ? const SizedBox.square(dimension: AppControlSizes.touch)
-                  : _SendButton(
-                      label: sendLabel,
-                      icon: isChanging ? AppIcons.check : AppIcons.send,
-                      color: lane,
-                      onPressed: _canSend(value) ? onSend : null,
-                      menuLabel: widget.sendMenuLabel,
-                      onMenu: _canSend(value) ? widget.onSendMenu : null,
-                    ),
-            ),
-        ],
+              ),
+          ],
+        ),
       ),
     );
     return Stack(
@@ -305,6 +312,18 @@ class _AppComposerState extends State<AppComposer> {
       ],
     );
   }
+
+  static Widget _below(Widget? head, Widget field) => head == null
+      ? field
+      : Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          // In very large letters it scrolls, so that the field keeps its room.
+          children: [
+            Flexible(child: SingleChildScrollView(child: head)),
+            field,
+          ],
+        );
 
   bool _isVoice(TextEditingValue value) =>
       widget.voice != null &&

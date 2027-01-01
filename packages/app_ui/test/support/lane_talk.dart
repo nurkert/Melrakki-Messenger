@@ -103,6 +103,9 @@ class LaneTalk extends StatelessWidget {
     this.below,
     this.bottom = 40,
     this.gap = AppSizes.laneGapNarrow,
+    this.motion,
+    this.onBuild,
+    this.isStill = false,
   });
 
   final List<TalkRow> rows;
@@ -120,6 +123,11 @@ class LaneTalk extends StatelessWidget {
   /// Something above and below the message of a row.
   final Widget? Function(int index)? above, below;
   final double bottom, gap;
+  final AppLaneMotion? motion;
+
+  /// Called whenever a row is built.
+  final VoidCallback? onBuild;
+  final bool isStill;
 
   static const start = 31.0, side = 20.0;
 
@@ -130,7 +138,10 @@ class LaneTalk extends StatelessWidget {
     builder: (_, _) => Directionality(
       textDirection: direction,
       child: AppTheme(
-        settings: AppearanceSettings(brightness: brightness),
+        settings: AppearanceSettings(
+          brightness: brightness,
+          reduceMotion: isStill,
+        ),
         child: Builder(
           builder: (context) => ColoredBox(
             color: AppTheme.of(context).colors.window,
@@ -154,24 +165,28 @@ class LaneTalk extends StatelessWidget {
                       symbolOf: (lane) => AppLaneSymbol(AppIcons.chat),
                       isSelected: (lane) => lane.lane == selected,
                       onPin: onPin,
+                      motion: motion,
                     ),
-              itemBuilder: (_, i) => Padding(
-                padding: const EdgeInsets.fromLTRB(side, 6, side, 6),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (rows[i].id == silentBefore)
-                      const AppDayLabel('No messages', isSilence: true),
-                    ?above?.call(i),
-                    AppBubble(
-                      text: rows[i].text,
-                      isMine: rows[i].isMine,
-                      semanticLabel: rows[i].text,
-                    ),
-                    ?below?.call(i),
-                  ],
-                ),
-              ),
+              itemBuilder: (_, i) {
+                onBuild?.call();
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(side, 6, side, 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (rows[i].id == silentBefore)
+                        const AppDayLabel('No messages', isSilence: true),
+                      ?above?.call(i),
+                      AppBubble(
+                        text: rows[i].text,
+                        isMine: rows[i].isMine,
+                        semanticLabel: rows[i].text,
+                      ),
+                      ?below?.call(i),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
         ),

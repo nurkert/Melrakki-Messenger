@@ -211,6 +211,10 @@ class _ChatTileState extends ConsumerState<ChatTile> {
         : typed;
     final apart = ref.watch(lineNamesakesProvider.select((n) => n[chat.id]));
     final address = texts.apart(apart);
+    // The sign at the picture says the service, so the row does not say it
+    // again. The head of the chat and a screen reader still tell two of the same
+    // name apart.
+    final shownAddress = chat.all.any(signSaysService) ? null : address;
     final actions = ref.read(chatToastProvider.notifier);
     final unread = WatchedChat.unreadIn(chat, watched);
     final isUnread = actions.isUnread(chat);
@@ -250,12 +254,13 @@ class _ChatTileState extends ConsumerState<ChatTile> {
               avatar: ChatAvatar(chat: chat, size: pinnedSize),
               avatarSize: pinnedSize,
               name: texts.chatRowName(chat),
-              address: address,
+              address: shownAddress,
               unread: unread,
               isMarked: isMarked,
               muted: isMuted,
               hasDraft: draft.isNotEmpty,
               spoken: [
+                if (shownAddress == null) ?address,
                 if (apart is! ApartByService) ?chat.bridge?.name,
                 if (isMuted) texts.noticesNone,
                 if (unread > 0)
@@ -316,13 +321,15 @@ class _ChatTileState extends ConsumerState<ChatTile> {
                   size: listedAvatar(isNarrow: isNarrow),
                 ),
                 name: texts.chatRowName(chat),
-                address: address,
-                service: chat.joined.isEmpty
-                    ? chat.bridge?.name
-                    : {
-                        for (final way in chat.joined)
-                          way.bridge?.name ?? texts.wayMatrix,
-                      }.join(', '),
+                address: shownAddress,
+                service: [
+                  if (shownAddress == null) ?address,
+                  if (chat.joined.isNotEmpty) ...{
+                    for (final way in chat.joined)
+                      way.bridge?.name ?? texts.wayMatrix,
+                  } else if (apart is! ApartByService)
+                    ?chat.bridge?.name,
+                ].join(', '),
                 preview: preview,
                 time: last == null
                     ? ''

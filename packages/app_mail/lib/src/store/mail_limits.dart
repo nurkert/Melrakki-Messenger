@@ -16,7 +16,8 @@ abstract final class MailLimits {
   static const preview = 300;
   static const signature = 10000;
 
-  /// 64 letters, @ and a domain of 255. RFC 5321 allows no longer ones.
+  /// 64 letters, @ and a domain of 255 as in RFC 5321. Relays write longer parts
+  /// before the @, but hardly ever a longer whole.
   static const address = 320;
 
   /// A line of a mail has at most 998 characters (RFC 5322).

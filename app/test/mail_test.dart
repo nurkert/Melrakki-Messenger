@@ -96,6 +96,10 @@ Finder get _composer => find.descendant(
 
 Finder _said(String text) => find.textContaining(text, findRichText: true);
 
+/// Of the user, so that the mails beside it are shown whole.
+FakeMailItem _answered() =>
+    FakeMailItem('Thank you', isOwn: true, time: _ago(90));
+
 void main() {
   test('an address to write to is told from everything else', () {
     expect(mailAddressIn(' ben@example.org '), 'ben@example.org');
@@ -266,6 +270,8 @@ void main() {
         ];
       final app = await _start(tester, desk);
       await openAccounts(app);
+      await tester.tap(find.textContaining(ownMail).last);
+      await app.settle();
       await tester.tap(find.text('Enter the password again'));
       await app.settle();
       await tester.enterText(_field('Password'), 'better');
@@ -496,6 +502,10 @@ void main() {
       final app = await _start(tester, desk);
       await _open(app, shows: 'Who comes?');
       expect(find.textContaining('and 1 more'), findsOneWidget);
+      // Nobody has answered here yet, so there is no field.
+      expect(find.byType(AppMailBar), findsNothing);
+      await tester.tap(find.text('Answer'));
+      await app.settle();
       await tester.tap(find.text('To all'));
       await app.settle();
       expect(
@@ -559,9 +569,54 @@ void main() {
       );
       final app = await _start(tester, desk);
       await _open(app, shows: 'Write to my colleague');
+      await tester.tap(find.text('Answer'));
+      await app.settle();
       final bar = tester.widget<AppMailBar>(find.byType(AppMailBar));
       expect(bar.to, contains('other@example.com'));
       expect(bar.warning, isNotNull);
+    });
+
+    testWidgets('a mail is unread again, and stays so', (tester) async {
+      final desk = _desk(mails: [FakeMailItem('Later', time: _ago(3))]);
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'Later');
+      expect(desk.talks.single.unread, 0);
+      await tester.tap(_said('Later').last, buttons: kSecondaryButton);
+      await app.settle();
+      await tester.tap(find.text('Mark as unread'));
+      await app.settle();
+      expect(desk.talks.single.unread, 1);
+      // Although it is still in sight.
+      desk.tell();
+      await app.settle();
+      expect(desk.talks.single.unread, 1);
+    });
+
+    testWidgets('an address that takes no answers does not ask for one', (
+      tester,
+    ) async {
+      final desk = FakeMailDesk(
+        talks: [
+          FakeMailTalk(
+            _lea,
+            'no-reply@example.net',
+            mails: [FakeMailItem('Your parcel', time: _ago(3))],
+          ),
+        ],
+      );
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'Your parcel');
+      expect(find.byType(AppComposer), findsNothing);
+      expect(find.text('Answer'), findsNothing);
+      // It can be done all the same.
+      await tester.tap(_said('Your parcel').last, buttons: kSecondaryButton);
+      await app.settle();
+      await tester.tap(find.text('Answer this mail'));
+      await app.settle();
+      await tester.enterText(_composer, 'Hello?');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await app.settle();
+      expect(desk.said.join(), contains('"Hello?"'));
     });
 
     testWidgets('nobody can be answered where the sender is unclear', (
@@ -606,11 +661,19 @@ void main() {
       );
       final app = await _start(tester, desk);
       await _open(app, shows: 'Hello');
+      // No news of this mail, so it stands only in the opened one.
+      expect(find.text('Sender not checked'), findsNothing);
+      await tester.tap(_said('Hello').last, buttons: kSecondaryButton);
+      await app.settle();
+      await tester.tap(find.text('Open mail'));
+      await app.until(
+        () => find.text('Sender not checked').evaluate().isNotEmpty,
+      );
       await tester.tap(find.text('Why?'));
       await app.settle();
       await tester.tap(find.text('Check now'));
       await app.settle();
-      expect(find.text('Sender not checked'), findsNothing);
+      expect(desk.stored.single.mails.single.mark, SenderMark.none);
     });
 
     testWidgets('a long mail is folded, and a quote with it', (tester) async {
@@ -618,7 +681,10 @@ void main() {
         for (var i = 0; i < 30; i++) 'Line $i of a long story about the snow.',
       ].join('\n\n');
       final desk = _desk(
-        mails: [FakeMailItem('$long\n\n> What was asked', time: _ago(3))],
+        mails: [
+          FakeMailItem('$long\n\n> What was asked', time: _ago(3)),
+          _answered(),
+        ],
       );
       final app = await _start(tester, desk);
       await _open(app, shows: 'Line 0 of');
@@ -631,6 +697,30 @@ void main() {
       expect(_said('What was asked'), findsOneWidget);
     });
 
+    testWidgets('where nobody has answered a mail is short, and opens', (
+      tester,
+    ) async {
+      final desk = _desk(
+        mails: [
+          FakeMailItem(
+            [for (var i = 0; i < 9; i++) 'Line $i of the news.'].join('\n\n'),
+            time: _ago(3),
+            files: {'plan.pdf': List.filled(2000, 65)},
+          ),
+        ],
+      );
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'Line 0 of');
+      // What is stored is enough for that.
+      expect(desk.said, isNot(contains('source')));
+      expect(find.text('Show all'), findsNothing);
+      expect(find.byType(AppFileRow), findsNothing);
+      await tester.tap(_said('Line 0 of').last);
+      await app.until(() => find.byType(AppFileRow).evaluate().isNotEmpty);
+      expect(_said('Line 8 of'), findsWidgets);
+      expect(find.text('plan.pdf'), findsOneWidget);
+    });
+
     testWidgets('nothing of a mail is loaded from the web by itself', (
       tester,
     ) async {
@@ -641,6 +731,7 @@ void main() {
             raw: mailWith(hutMail((en, _) => en)),
             time: _ago(3),
           ),
+          _answered(),
         ],
       );
       final app = await _start(tester, desk);
@@ -669,6 +760,7 @@ void main() {
               'setup.exe': [0x4D, 0x5A, 0x90],
             },
           ),
+          _answered(),
         ],
       );
       final app = await _start(tester, desk);
@@ -725,14 +817,17 @@ void main() {
         mails: [
           FakeMailItem('Short', time: _ago(1)),
           FakeMailItem('Big', time: _ago(2), size: 12 * 1000 * 1000),
+          _answered(),
         ],
       )..sourceFailure = MailFailure.noConnection;
       final app = await _start(tester, desk);
       await _open(app);
       await app.until(() => find.text('Try again').evaluate().isNotEmpty);
-      // A large one waits for a press.
-      expect(desk.said.where((one) => one == 'source'), hasLength(1));
+      // A large one waits for a press, the two others do not.
+      expect(desk.said.where((one) => one == 'source'), hasLength(2));
       desk.sourceFailure = null;
+      await tester.tap(find.text('Try again').first);
+      await app.until(() => find.text('Try again').evaluate().length == 1);
       await tester.tap(find.text('Try again'));
       await app.until(() => find.text('Try again').evaluate().isEmpty);
       await tester.tap(find.textContaining('Load mail'));

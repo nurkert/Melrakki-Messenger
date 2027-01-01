@@ -349,11 +349,20 @@ SELECT chat FROM chats WHERE count < (
         type != EventUpdateType.inviteState) {
       await _trust.rememberEncryptedRoom(roomId);
     }
+    if (event is MatrixEvent && type == EventUpdateType.history) {
+      await _deleteLate(client.getRoomById(roomId), event);
+    }
     final deleted = event is MatrixEvent && event.type == EventTypes.Redaction
         ? event.redacts
         : null;
     final room = deleted == null ? null : client.getRoomById(roomId);
     final before = room == null ? null : await getEventById(deleted!, room);
+    if (deleted != null && room != null && before == null) {
+      _earlyDeletions[rowKey(roomId, deleted)] ??= Event.fromMatrixEvent(
+        event as MatrixEvent,
+        room,
+      );
+    }
     // It can also come deleted already.
     final isDeleted =
         event is MatrixEvent && event.unsigned?['redacted_because'] != null;
@@ -409,6 +418,33 @@ SELECT chat FROM chats WHERE count < (
         client,
       );
     }
+  }
+
+  /// Deletions of what was not here when they came.
+  final _earlyDeletions = <String, Event>{};
+
+  /// A server can have said what [event] was before somebody deleted it, and be
+  /// heard only after that. Nobody would say it again.
+  Future<void> _deleteLate(Room? room, MatrixEvent event) async {
+    if (room == null || event.unsigned?['redacted_because'] != null) return;
+    // From before a gap it can still be here.
+    final known = await getEventById(event.eventId, room);
+    if (known != null && known.redacted) {
+      event
+        ..content = known.content
+        ..unsigned = known.unsigned;
+      return;
+    }
+    final deletion = _earlyDeletions[rowKey(room.id, event.eventId)];
+    if (deletion == null) return;
+    final gone = Event.fromMatrixEvent(event, room);
+    await _keepThread(gone);
+    final isNoMessage = isHiddenMessage(gone);
+    // ignore: invalid_use_of_internal_member, as the SDK does with one it has
+    gone.setRedactionEvent(deletion);
+    event
+      ..content = gone.content
+      ..unsigned = {...?gone.unsigned, if (isNoMessage) deletedNoMessage: true};
   }
 
   /// A workplace device never shows the preview of a link, so it keeps none.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app_core/app_core.dart';
+import 'package:app_ui/app_ui.dart' show ServiceLook;
 import 'package:intl/intl.dart';
 
 import '../../l10n/generated/app_localizations.dart';
@@ -92,7 +93,19 @@ DateTime? _minuteOf(Chat chat) => switch (chat.lastMessage?.time.toLocal()) {
   ),
 };
 
+/// Whether the sign at the picture of [chat] says through which service it
+/// comes. All services without a sign of their own share a neutral one.
+bool signSaysService(Chat chat) => switch (chat.bridge) {
+  null => false,
+  final bridge => ServiceLook.named(bridge.service) != ServiceLook.other,
+};
+
 extension ApartTexts on AppLocalizations {
+  /// The same beside the picture of [chat]: what its sign says already is not
+  /// said twice. A screen reader gets [apart].
+  String? apartFromSign(Chat chat, Apart? value) =>
+      value is ApartByService && signSaysService(chat) ? null : apart(value);
+
   /// One line below the name of a chat, or beside it. Null for null.
   String? apart(Apart? apart) => switch (apart) {
     null => null,

@@ -1259,8 +1259,6 @@ void main() {
                   'Jemand mit einem langen Namen in der Gruppe',
                   color: AppColors.light.text,
                   id: '@jemand-mit-langem-namen:example.org',
-                  avatar: (size) =>
-                      AppAvatar(id: 'a', name: 'Ein Name', size: size),
                 ),
                 isInGroup: true,
                 semanticLabel: 'Text',

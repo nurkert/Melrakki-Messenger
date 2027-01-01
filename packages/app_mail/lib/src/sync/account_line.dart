@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:app_core/app_core.dart';
 
 import '../content/mail_content.dart';
+import '../content/mail_reader.dart' show isSameMail;
 import '../content/stored_content.dart';
 import '../sender/sender_check.dart';
 import '../server/imap.dart';
@@ -144,6 +145,10 @@ final class AccountLine {
 
   /// Mails that could not be loaded since the start.
   final _unloadable = <int>{};
+
+  /// What the server answers about a part of a mail could not be read. From then
+  /// on it is asked for whole mails.
+  var _asksWhole = false;
   Future<void>? _running;
 
   void start() {
@@ -564,6 +569,11 @@ final class AccountLine {
       _unloadable.add(mail.id);
     } on MailException {
       _unloadable.add(mail.id);
+    } on MailFault catch (fault) {
+      // The connection has ended with it, and would do so for ever.
+      if (_isAboutAnswer(fault) && _asksWhole) _unloadable.add(mail.id);
+      _learn(fault);
+      rethrow;
     }
     return true;
   }
@@ -571,9 +581,31 @@ final class AccountLine {
   /// The whole mail, from the vault or from the server.
   Future<Uint8List> source(int mailId) async {
     if (await _stored(mailId) case final bytes?) return bytes;
-    final bytes = await ask((session) => _load(session, mailId));
+    Future<Uint8List> load() => ask((session) => _load(session, mailId));
+    final hasOtherWay = !_asksWhole;
+    Uint8List bytes;
+    try {
+      bytes = await load();
+    } on MailFault catch (fault) {
+      _learn(fault);
+      if (!hasOtherWay || !_isAboutAnswer(fault)) rethrow;
+      bytes = await load();
+    }
     _checkSignal.give();
     return bytes;
+  }
+
+  static bool _isAboutAnswer(MailFault fault) => const {
+    MailProblem.unreadable,
+    MailProblem.tooMuch,
+    MailProblem.refused,
+  }.contains(fault.problem);
+
+  /// A server that is asked for what it does not know can also say nothing.
+  void _learn(MailFault fault) {
+    if (_isAboutAnswer(fault) || fault.problem == MailProblem.silent) {
+      _asksWhole = true;
+    }
   }
 
   Future<Uint8List?> _stored(int mailId) async {
@@ -592,7 +624,7 @@ final class AccountLine {
     var bytes = await _stored(mailId);
     if (bytes == null) {
       bytes = await _download(session, mailId);
-      await _box.saveRaw(mailId, Stream.value(bytes));
+      await _box.saveRaw(mailId, Stream.value(bytes), isSame: true);
     }
     await readContent(_box, mailId, bytes);
     return bytes;
@@ -617,7 +649,10 @@ final class AccountLine {
 
   Future<Uint8List> _download(ImapSession session, int mailId) async {
     final mail = await _box.mail(mailId);
-    if (mail == null) throw const MailException(MailFailure.gone);
+    final head = await _box.head(mailId);
+    if (mail == null || head == null) {
+      throw const MailException(MailFailure.gone);
+    }
     if (mail.size > MailLimits.bytes) {
       throw const MailException(MailFailure.tooLarge);
     }
@@ -626,31 +661,53 @@ final class AccountLine {
     };
     // Some servers are a little wrong about the size, none by this much.
     final most = min(MailLimits.bytes, mail.size * 2 + (1 << 20));
-    const portion = 512 << 10;
+    final fitsInOne = mail.size < session.limits.answer ~/ 4 * 3;
+    String? wrong;
     for (final place in await _box.placesOf(mailId)) {
       final folder = folders[place.folderId];
       if (folder == null ||
           !await QueueRunner.open(session, folder, place.uidValidity)) {
         continue;
       }
-      final all = BytesBuilder(copy: false);
-      var isWhole = false;
-      while (!isWhole) {
-        final piece = await session.bytes(
-          place.uid,
-          offset: all.length,
-          length: portion,
-        );
-        if (piece == null) break;
-        all.add(piece);
-        isWhole = piece.length < portion;
-        if (all.length > most) {
-          throw const MailException(MailFailure.tooLarge);
+      for (final inParts in [
+        if (!_asksWhole || !fitsInOne) true,
+        if (fitsInOne) false,
+      ]) {
+        final bytes = inParts
+            ? await _inParts(session, place.uid, most)
+            : await session.wholeMail(place.uid);
+        if (bytes == null) break;
+        // Some servers forget what follows the headers.
+        if (bytes.length <= head.length && mail.size > head.length + 2) {
+          wrong = 'mail-cut';
+        } else if (!await isSameMail(head, bytes)) {
+          wrong = 'mail-other';
+        } else {
+          return bytes;
         }
       }
-      if (isWhole) return all.takeBytes();
     }
-    throw const MailException(MailFailure.gone);
+    throw MailException(
+      wrong == null ? MailFailure.gone : MailFailure.unexpected,
+      wrong,
+    );
+  }
+
+  /// Null when the mail is gone.
+  Future<Uint8List?> _inParts(ImapSession session, int uid, int most) async {
+    const portion = 512 << 10;
+    final all = BytesBuilder(copy: false);
+    while (true) {
+      final piece = await session.bytes(
+        uid,
+        offset: all.length,
+        length: portion,
+      );
+      if (piece == null) return null;
+      all.add(piece);
+      if (all.length > most) throw const MailException(MailFailure.tooLarge);
+      if (piece.length != portion) return all.takeBytes();
+    }
   }
 
   bool hasOlder(int folderId) => _reader.hasOlder(folderId);

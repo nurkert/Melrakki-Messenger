@@ -53,6 +53,22 @@ void main() {
     expect(row('Quiet one'), findsNothing);
   });
 
+  testWidgets('a bridged chat where nobody has written is one of them', (
+    tester,
+  ) async {
+    await open(tester, [
+      chat('a', name: 'Never', bridge: bridge),
+      chat('b', name: 'Nobody looked', bridge: bridge, isLastUnknown: true),
+      chat('c', name: 'Own new one'),
+      chat('d', name: 'Loud one', bridge: bridge, last: message('old')),
+    ]);
+    expect(row('Never'), findsNothing);
+    expect(row('Nobody looked'), findsOneWidget);
+    expect(row('Own new one'), findsOneWidget);
+    expect(row('Loud one'), findsOneWidget);
+    expect(find.descendant(of: fold, matching: find.text('1')), findsOneWidget);
+  });
+
   testWidgets('without any there is no row', (tester) async {
     await open(tester, [chat('b', name: 'Loud one', last: message('old'))]);
     expect(fold, findsNothing);

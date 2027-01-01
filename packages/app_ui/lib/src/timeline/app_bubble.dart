@@ -14,6 +14,7 @@ import '../input/app_text_input.dart' show isTouchPlatform;
 import '../lanes/app_lane_gutter.dart';
 import '../lanes/lane_colors.dart';
 import '../layers/app_overlap.dart';
+import '../reactions/app_reactions.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 import '../touch/app_haptics.dart';
@@ -80,7 +81,6 @@ final class AppBubbleSender {
     this.name, {
     required this.color,
     this.id,
-    this.avatar,
     this.onPressed,
   });
 
@@ -95,10 +95,7 @@ final class AppBubbleSender {
   /// end says whose it is, and whoever takes a name also takes a similar ID.
   final String? id;
 
-  /// Their picture before the name. It gets the size, which goes with the text.
-  final Widget Function(double size)? avatar;
-
-  /// Leads to them, from the picture and the name. A screen reader has it among
+  /// Leads to them, from the name. A screen reader has it among
   /// the [AppBubble.spokenActions].
   final VoidCallback? onPressed;
 }
@@ -131,7 +128,7 @@ class AppBubble extends StatefulWidget {
     this.sender,
     this.lane,
     this.tint,
-    this.isLast = true,
+    this.isFirst = true,
     this.joinsAbove = false,
     this.joinsBelow = false,
     this.isQuiet = false,
@@ -172,9 +169,9 @@ class AppBubble extends StatefulWidget {
   /// The colour of the lane beside it, of which its ground has a trace.
   final Color? tint;
 
-  /// Whether the next message belongs to another block. The last one points to
-  /// its writer.
-  final bool isLast;
+  /// Whether the message before it belongs to another block. The first one points
+  /// to its writer, at its upper corner.
+  final bool isFirst;
 
   /// Whether the bubble above or below it belongs to the same block. The block is
   /// one shape then, see [AppBubbleShape].
@@ -251,12 +248,9 @@ class AppBubble extends StatefulWidget {
   /// Further down it reaches into the gap of the next one.
   static double get _reach => isTouchPlatform ? 5 : 0;
 
-  /// The picture before the name of the writer, where the text is not enlarged.
-  static const senderAvatar = 20.0;
-
   /// How much higher a bubble is for the reactions on its lower edge.
   static double reactionRoomOf(BuildContext context) =>
-      MediaQuery.textScalerOf(context).scale(4);
+      AppReactions.heightOf(context) - AppReactions.hang - 7;
 
   static _AppBubbleState? _find(BuildContext context) {
     _AppBubbleState? found;
@@ -418,10 +412,12 @@ class _AppBubbleState extends State<AppBubble> {
     if (box is! RenderBox || !box.hasSize) return false;
     final name = box.localToGlobal(Offset.zero) & box.size;
     final bubble = place;
-    // The picture stands between the edge and the name.
+    // From the edge of the bubble on, not only on the letters. A short name has
+    // as much width for a finger as it has height.
+    final least = isTouchPlatform ? AppControlSizes.touch : 0.0;
     final (left, right) = _isLtr(context)
-        ? (bubble.left, name.right)
-        : (name.left, bubble.right);
+        ? (bubble.left, math.max(name.right, bubble.left + least))
+        : (math.min(name.left, bubble.right - least), bubble.right);
     if (!isTouchPlatform) {
       return Rect.fromLTRB(left, name.top, right, name.bottom).contains(at);
     }
@@ -461,7 +457,7 @@ class _AppBubbleState extends State<AppBubble> {
       isMine: isMine,
       joinsAbove: widget.joinsAbove,
       joinsBelow: widget.joinsBelow,
-      isLast: widget.isLast,
+      isFirst: widget.isFirst,
       child: AppBubbleLook(widget, corners: _shape, senderKey: _sender),
     );
     Widget bubble = Padding(
@@ -781,8 +777,7 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
             text: words,
             corner: corner,
           );
-    // A picture is higher than the letters of the name.
-    final head = theme.space(widget.bubble.sender?.avatar == null ? 7 : 5);
+    final head = theme.space(7);
     // The reactions lie on the lower edge, clear of the last line.
     final foot =
         theme.space(9) +
@@ -1051,7 +1046,7 @@ class _OnPicture extends StatelessWidget {
   }
 }
 
-/// Their picture and [_Name].
+/// [_Name], with a cursor that says it can be pressed.
 class _Sender extends StatelessWidget {
   const _Sender(this.sender, {this.nameKey});
 
@@ -1061,26 +1056,13 @@ class _Sender extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = _Name(sender, key: nameKey);
-    final avatar = sender.avatar;
-    if (avatar == null) return name;
-    final line = Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: AppBeside.gap,
-      // Letters stand low in their line, so with both at the top the middle of
-      // the picture is that of the name. An ID can stand below it.
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        avatar(MediaQuery.textScalerOf(context).scale(AppBubble.senderAvatar)),
-        Flexible(child: name),
-      ],
-    );
     // There is one at most messages of a group, and a finger has no cursor.
-    if (isTouchPlatform || sender.onPressed == null) return line;
+    if (isTouchPlatform || sender.onPressed == null) return name;
     return Align(
       alignment: AlignmentDirectional.topStart,
       widthFactor: 1,
       heightFactor: 1,
-      child: MouseRegion(cursor: SystemMouseCursors.click, child: line),
+      child: MouseRegion(cursor: SystemMouseCursors.click, child: name),
     );
   }
 }

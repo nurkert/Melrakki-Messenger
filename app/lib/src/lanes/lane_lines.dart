@@ -120,6 +120,7 @@ AppLaneLines? laneLines(
   required double top,
   required ValueChanged<String> onRoot,
   required AppLaneLook look,
+  required AppLaneMotion motion,
   required void Function(LaneTab tab, Rect place) onMenu,
 }) {
   if (columns.isEmpty) return null;
@@ -166,6 +167,7 @@ AppLaneLines? laneLines(
       if (root != null) onRoot(root);
     },
     look: look,
+    motion: motion,
     onMenu: (lane, place) {
       final tab = lanes.tabs.where((tab) => tab.lane == lane).firstOrNull;
       if (tab != null) onMenu(tab, place);

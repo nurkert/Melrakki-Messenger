@@ -140,6 +140,7 @@ final class MailBox {
     );
     if (oldest != null) await result.dropOld(oldest);
     await result._fileOlder();
+    await result._findAuthors();
     await result._noteOlderFolders();
     return result;
   }
@@ -173,6 +174,55 @@ final class MailBox {
         await links.commit(noResult: true);
         // The folders do not know yet which of them hide something.
         changes.hasNewFolders = true;
+      });
+    }
+  }
+
+  /// Mails that had no clear sender by older rules can have one by those of now.
+  /// Each is read once more, from what is stored of it. Whoever is stopped goes on
+  /// from there the next time.
+  Future<void> _findAuthors() async {
+    while (true) {
+      final rows = await _read(
+        (db) => db.rawQuery(
+          'SELECT m.id, h.bytes FROM mails m JOIN links l ON l.mail_id = m.id '
+          'JOIN heads h ON h.mail_id = m.id '
+          'WHERE l.read_with < $headRules AND m.from_address IS NULL LIMIT 200',
+        ),
+      );
+      if (rows.isEmpty) return;
+      final heads = await readHeads([
+        for (final row in rows) row['bytes']! as Uint8List,
+      ]);
+      await _write((t, changes) async {
+        final found = <int>[];
+        final updates = t.batch();
+        for (final (i, row) in rows.indexed) {
+          final id = row['id']! as int;
+          final author = switch (heads[i]?.author) {
+            null => null,
+            final one => MailAddress.of(one.address, one.name),
+          };
+          updates.update(
+            'links',
+            author == null
+                ? {'read_with': headRules}
+                : rowOfLinks(id, heads[i]!.links),
+            where: 'mail_id = ?',
+            whereArgs: [id],
+          );
+          if (author == null) continue;
+          found.add(id);
+          updates.update(
+            'mails',
+            {'from_address': author.address, 'from_name': author.name},
+            where: 'id = ?',
+            whereArgs: [id],
+          );
+        }
+        await updates.commit(noResult: true);
+        // What was said of nobody says nothing of the one who is found.
+        await MailChecks.forgetIn(t, changes, found);
       });
     }
   }
@@ -691,13 +741,18 @@ final class MailBox {
 
   /// Stores the whole mail as it came. Fails if it does not begin with the
   /// header block that is stored: then these are the bytes of another mail.
-  Future<void> saveRaw(int mailId, Stream<List<int>> bytes) =>
-      _saveRaw(mailId, bytes, isOnlyCopy: false);
+  /// With [isSame] the caller has found out that they are not, see `isSameMail`.
+  Future<void> saveRaw(
+    int mailId,
+    Stream<List<int>> bytes, {
+    bool isSame = false,
+  }) => _saveRaw(mailId, bytes, isOnlyCopy: false, isSame: isSame);
 
   Future<void> _saveRaw(
     int mailId,
     Stream<List<int>> bytes, {
     required bool isOnlyCopy,
+    bool isSame = false,
   }) => _read((db) async {
     final rows = await db.query(
       'heads',
@@ -709,7 +764,7 @@ final class MailBox {
     await _saveBytes(
       mailId,
       RawStore.wholeMail,
-      _beginsWith(head, bytes),
+      isSame ? bytes : _beginsWith(head, bytes),
       isOnlyCopy: isOnlyCopy,
     );
     await checks.lookAgain(mailId);

@@ -12,6 +12,7 @@ class AppPersonRow extends StatelessWidget {
     super.key,
     this.avatar,
     required this.title,
+    this.spokenTitle,
     this.text,
     this.note,
     this.isChosen,
@@ -25,6 +26,9 @@ class AppPersonRow extends StatelessWidget {
 
   final Widget? avatar;
   final String title;
+
+  /// Read aloud in place of [title], where only the [avatar] shows the rest.
+  final String? spokenTitle;
 
   /// Below the title, up to three lines if it can be pressed.
   final String? text;
@@ -74,6 +78,7 @@ class AppPersonRow extends StatelessWidget {
                   children: [
                     Text(
                       title,
+                      semanticsLabel: spokenTitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.text(

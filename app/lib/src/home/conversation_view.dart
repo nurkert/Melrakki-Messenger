@@ -91,7 +91,7 @@ typedef _Said = ({
 });
 
 class _ConversationViewState extends ConsumerState<ConversationView>
-    with FileSending, PollHandling, Scheduling
+    with FileSending, PollHandling, Scheduling, SingleTickerProviderStateMixin
     implements MessageActions, ComposerActions {
   /// From below the safe area to where the messages begin: the title with the
   /// room that the layer behind it needs to run out.
@@ -114,6 +114,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   final _toTabs = AppLaneTabsLink();
   final _room = LaneRoom();
   final _look = AppLaneLook();
+  late final _motion = AppLaneMotion(this);
+
+  /// Whether the lanes had their chance to grow since the chat was opened.
+  bool _hasGrown = false;
 
   /// Where the messages stood before the first lane was hidden.
   AppTimelinePlace? _home;
@@ -229,6 +233,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     super.didChangeDependencies();
     // Counts only until the lanes of this opening are there.
     _lanes.maxColumns = AppSplit.isNarrow(context) ? 3 : 4;
+    _motion.isStill = AppTheme.of(context).reduceMotion;
   }
 
   LanesController get _lanes => ref.read(lanesProvider(widget.chatId).notifier);
@@ -257,6 +262,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     _bottom.dispose();
     _toTabs.dispose();
     _look.dispose();
+    _motion.dispose();
     composerFocus.dispose();
     _findFocus.dispose();
     super.dispose();
@@ -488,7 +494,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     );
     ref.listen(timelineProvider(widget.chatId), (last, next) {
       _onTimeline(next);
-      if (last != null) _holdForChanges(last, next);
+      if (last != null) {
+        _holdForChanges(last, next);
+        _moveSent(last, next);
+      }
       if (last?.messages != next.messages || last?.gone != next.gone) {
         _finder.refresh();
       }
@@ -1124,6 +1133,31 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     return height * (1 - _shareOfMessages) - 12 - safe.bottom;
   }
 
+  /// The lanes grow when a chat is opened for the first time, not again and again
+  /// while somebody goes from one to the next. What begins later was not there.
+  void _growOnce() {
+    if (_hasGrown) return;
+    _hasGrown = true;
+    if (ref.read(grownChatsProvider).add(widget.chatId) &&
+        _room.columns.isNotEmpty) {
+      _motion.grow();
+    }
+  }
+
+  /// What the user sends here runs up its lane. A message that goes on with a
+  /// block has no node of its own, so nothing moves for it.
+  void _moveSent(TimelineView last, TimelineView next) {
+    final sent = next.messages.firstOrNull;
+    if (sent == null ||
+        !sent.isMine ||
+        sent.delivery != Delivery.sending ||
+        last.messages.any((message) => message.key == sent.key)) {
+      return;
+    }
+    final row = next.rows.rows.first;
+    if (row.isFirst && row.message.key == sent.key) _motion.sent(sent.key);
+  }
+
   /// The lanes come, go or get more room only while somebody looks at the end.
   /// Whatever is read there stays where it is.
   void _makeRoom() {
@@ -1279,6 +1313,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         ],
       );
     }
+    _growOnce();
     final now = clockTime();
     final said = <int, RowLanes>{};
     RowLanes lanesOf(int i) =>
@@ -1323,6 +1358,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               : safe.top + _besideTop(safe, finder) + _playing,
           onRoot: (threadId) => unawaited(_show(threadId)),
           look: _look,
+          motion: _motion,
           onMenu: (tab, place) => openLaneMenu(tab, place),
         ),
         toNewestLabel: (arrived) =>
@@ -1707,10 +1743,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     );
   }
 
-  /// What somebody reads stays where it is, from its upper edge on. At the
-  /// newest message the view follows by itself.
+  /// What somebody reads stays where it is, from the upper edge of its bubble
+  /// on: a line can come above that in the same row, such as where the messages
+  /// from the backup begin. At the newest message the view follows by itself.
   void _holdPlace([String? first]) => _scroll.hold(
-    part: (row) => row.findRenderObject() as RenderBox?,
+    part: (row) =>
+        AppBubble.boxBelow(row) ?? row.findRenderObject() as RenderBox?,
     first: first,
   );
 
@@ -2168,6 +2206,14 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     if (looked != null && next.shown.every((tab) => tab.lane != looked)) {
       _look.end();
     }
+    for (final tab in last.tabs) {
+      if (tab.isShown && next.tabs.every((now) => now.lane != tab.lane)) {
+        _motion.ended(tab.lane, tab.key);
+      }
+    }
+    for (final tab in next.shown) {
+      _motion.goesOn(tab.lane);
+    }
     const part = AppBubble.boxBelow;
     if (last.filter == next.filter) {
       _tellHidden(last, next);
@@ -2196,24 +2242,30 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         (_scroll.isStillAt(home) || last.wholeId != null && !_isInView(next));
     if (next.wholeId != null && !_isInView(next)) {
       // Nothing of what is read now belongs to it.
-      _scroll.holdNewest();
+      _scroll.holdNewest(part: part, moves: true);
     } else if (next.filter.isAll) {
       _home = null;
       final isEnd =
           _scroll.isAtNewest &&
           last.rows?.messages.firstOrNull == view.messages.firstOrNull;
       isStill && home.isAtEnd || !isStill && isEnd
-          ? _scroll.holdNewest()
+          ? _scroll.holdNewest(part: part, moves: true)
           : _scroll.hold(
               part: part,
               backTo: isStill ? home : null,
               hasHidden: true,
+              moves: true,
             );
     } else if (isStill ? home.isAtNewest : _isAtNewest) {
       // Who looks at the end of the chat sees the end of the lane.
-      _scroll.holdNewest();
+      _scroll.holdNewest(part: part, moves: true);
     } else {
-      _scroll.hold(part: part, showsAll: !isApart, hasHidden: true);
+      _scroll.hold(
+        part: part,
+        showsAll: !isApart,
+        hasHidden: true,
+        moves: true,
+      );
     }
     // The view says it again once it stands.
     _isAtNewest = false;

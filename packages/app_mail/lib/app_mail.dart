@@ -24,6 +24,7 @@ export 'src/store/mail_store.dart';
 export 'src/store/mail_values.dart';
 export 'src/talks/conversation_values.dart';
 export 'src/talks/filing_rules.dart' show ConversationKind;
+export 'src/talks/hidden_senders.dart';
 export 'src/talks/mail_conversations.dart';
 export 'src/view/mail_view.dart' hide saysTheSame, viewContent, viewWithoutHtml;
 export 'src/view/view_limits.dart' hide TooMuchHtml;

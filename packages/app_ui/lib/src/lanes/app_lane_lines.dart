@@ -6,6 +6,7 @@ import '../icons/icon_data.dart';
 import '../layers/app_split.dart';
 import '../tokens.g.dart';
 import 'app_lane_look.dart';
+import 'app_lane_motion.dart';
 import 'app_lane_tabs.dart';
 import 'lane_geometry.dart';
 
@@ -56,6 +57,7 @@ final class AppLaneLines {
     this.onPin,
     this.look,
     this.onMenu,
+    this.motion,
   });
 
   /// The columns that are shown, one beside the other. The colour of a lane
@@ -96,6 +98,9 @@ final class AppLaneLines {
   /// A pointer that rests on a line looks at its lane. Null where only one is
   /// shown.
   final AppLaneLook? look;
+
+  /// What moves in the lines. Without it they are always at their end.
+  final AppLaneMotion? motion;
 
   /// The other mouse button on a line, with the place on the screen.
   final void Function(LaneId lane, Rect place)? onMenu;

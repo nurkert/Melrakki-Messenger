@@ -255,6 +255,68 @@ void main() {
     expect(await talks(storage), wanted);
   });
 
+  test(
+    'mails without a sender get one by newer rules, without the net',
+    () async {
+      const long =
+          'no-reply-abcdefghijklmnopqrst_at_mail_example_org_24abcdefgh1998'
+          '_1dc45c31@icloud.com';
+      Letter letter(String from, int i) =>
+          Letter(from: from, id: '$i@x', subject: '$i');
+      final letters = [
+        letter('Example <$long>', 1),
+        letter('Hut: News <news@example.net>', 2),
+        letter('<bob@example.net>', 3),
+        letter('a@example.net, b@example.net', 4),
+      ];
+      var store = await storage.openStore(now: () => start);
+      var box = await store.box((await store.addAccount(inventedAccount())).id);
+      final inbox = await box.folder('INBOX');
+      await box.arrive(inbox, {
+        for (final (i, one) in letters.indexed) i + 1: one.toMail(i + 1),
+      });
+      final wanted = await talksOf(box);
+      expect(wanted, {
+        'person $long': ['1'],
+        'person news@example.net': ['2'],
+        'person bob@example.net': ['3'],
+        'unclear': ['4'],
+      });
+      final [first, ...] = await box.allMails();
+      await box.conversations.nameConversation(
+        (await box.conversations.mail(first.id))!.conversationId,
+        'Mine',
+      );
+      await store.close();
+      await storage.closeAll();
+      // As an older app has read them.
+      await storage.inspect('mail_1', (db) async {
+        await db.execute(
+          'UPDATE mails SET from_address = NULL, from_name = NULL, '
+          "verdict = 'unverified', verdict_at = 1, check_due = NULL, "
+          "verdict_asked_for = 0, verdict_covered = '[]', "
+          "verdict_reasons = '[\"noClearSender\"]' WHERE id IN (1, 2, 4)",
+        );
+        await db.execute('ALTER TABLE links DROP COLUMN read_with');
+        await db.execute('PRAGMA user_version = 3');
+      });
+      store = await storage.openStore(now: () => start);
+      box = await store.box((await store.accounts()).single.id);
+      expect(await talksOf(box), wanted);
+      final mails = await box.allMails();
+      expect(mails.first.from, MailAddress.of(long, 'Example'));
+      // Looked at again, but not the one that still has nobody.
+      expect(
+        [for (final one in mails) one.verdict == null],
+        [
+          true, true, true, false, //
+        ],
+      );
+      expect(await box.checks.due(start), containsAll([1, 2]));
+      await store.close();
+    },
+  );
+
   test('a page and the numbers read an index, not every mail', () async {
     final heard = _HeardStorage(storage.directory, storage.key);
     final store = await heard.openStore();
