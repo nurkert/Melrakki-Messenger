@@ -694,8 +694,11 @@ const Map<String, Map<String, KeptTable>> keptTables = {
         'logins':
             'the accounts of the user at the service: ID, name, and whether '
             'they are signed out',
-        'locked': 'messages of the bot without a key, as the server has them',
+        'locked':
+            'messages of the bot and to it without a key, as the server has '
+            'them',
         'told_to': 'the time of the last of those that the user knows of',
+        'reader': 'a number for how the app has read them',
       },
     ),
     'group_rooms': (
@@ -1025,6 +1028,9 @@ const Map<String, Map<String, String>> keptKinds = {
     'link_previews_encrypted': 'the same',
     'ways_apart': 'never here: nobody is joined',
     'bridge_bots': 'whether the bots of bridges are shown',
+    'signed_out_chats':
+        'never here: IDs of chats of a service at which an account is signed '
+        'out, and of that account',
     'services_asked': 'IDs of bots, no people, about which the user was asked',
     'thread:':
         'ID of the thread that an empty field writes to, and when it was '
@@ -1033,6 +1039,7 @@ const Map<String, Map<String, String>> keptKinds = {
         'a new poll that is not finished, and when it was written, by its chat; '
         'goes after the days as well',
     'pollChange:': 'the same for an own poll that is being changed',
+    'mail_draft:': 'never there: a workplace device has no mail',
     'draft:': 'of an earlier version, never here',
     'draftFor:': 'the same',
     'draftBehind:': 'the same',

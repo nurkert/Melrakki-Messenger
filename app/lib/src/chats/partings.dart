@@ -6,6 +6,7 @@ import 'package:app_ui/app_ui.dart' show AppDurations;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../services/signed_out_chats.dart';
 import '../shared/clock.dart';
 import 'chat_actions.dart';
 import 'session_providers.dart';
@@ -527,7 +528,7 @@ final class HiddenChats extends Notifier<Map<String, HiddenSince>> {
 
   /// A bridge gives a message the time of the other service, which can lie
   /// before the last one. So an unread one counts too, whatever its time is.
-  static bool _isOver(Chat chat, HiddenSince since) {
+  static bool isOver(Chat chat, HiddenSince since) {
     final last = chat.lastMessage;
     return last != null &&
         last.id != since.message &&
@@ -564,7 +565,7 @@ final class HiddenChats extends Notifier<Map<String, HiddenSince>> {
     for (final MapEntry(key: id, value: since) in {...state}.entries) {
       final chat = chats[id];
       // Whoever comes back into one that was left sees it.
-      if (chat == null ? isOnline : _isOver(chat, since)) show(id);
+      if (chat == null ? isOnline : isOver(chat, since)) show(id);
     }
   }
 }
@@ -573,12 +574,17 @@ final class HiddenChats extends Notifier<Map<String, HiddenSince>> {
 final awayChatsProvider = Provider<Set<String>>((ref) {
   final leaving = ref.watch(partingsProvider).keys;
   final hidden = ref.watch(hiddenChatsProvider);
+  final aside = ref.watch(asideChatsProvider);
+  final open = aside.isEmpty ? null : ref.watch(openChatProvider);
   return {
     ...leaving,
+    // Whoever has found one of them sees it in the list as long as it is open.
+    for (final id in aside)
+      if (id != open) id,
     if (hidden.isNotEmpty)
       for (final chat in ref.watch(chatsProvider))
         if (hidden[chat.id] case final until?
-            when !HiddenChats._isOver(chat, until))
+            when !HiddenChats.isOver(chat, until))
           chat.id,
   };
 });

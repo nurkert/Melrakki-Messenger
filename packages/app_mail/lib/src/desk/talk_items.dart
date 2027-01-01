@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:typed_data';
+
+import 'package:app_core/app_core.dart';
+
+import '../content/mail_head.dart';
+import '../content/mail_reader.dart';
+import '../store/mail_box.dart';
+import '../store/mail_entries.dart';
+import '../store/mail_values.dart';
+import '../talks/conversation_values.dart';
+
+/// What an answer to a mail needs of its header block.
+typedef AnswerHead = ({
+  MailContact? answersTo,
+  List<MailContact> others,
+  List<String> references,
+});
+
+/// Puts the mails of one account into the words of the interface.
+final class TalkItems {
+  TalkItems(this._accountId, this._box);
+
+  final String _accountId;
+  final MailBox _box;
+
+  /// Header blocks never change, so each is read once.
+  final _heads = <int, AnswerHead>{};
+  static const _mostHeads = 2000;
+
+  static String talkId(String accountId, int conversationId) =>
+      '${MailTalk.idPrefix}$accountId:$conversationId';
+
+  /// The account and the number behind the ID of a conversation.
+  static (String accountId, int id)? partsOf(String talkId) {
+    final at = talkId.lastIndexOf(':');
+    if (!MailTalk.isIdOf(talkId) || at < MailTalk.idPrefix.length) return null;
+    final id = int.tryParse(talkId.substring(at + 1));
+    return id == null
+        ? null
+        : (talkId.substring(MailTalk.idPrefix.length, at), id);
+  }
+
+  /// Null if it shows nothing at the moment.
+  Future<MailTalk?> talk(
+    MailConversation conversation, {
+    Map<int, MailEntry>? sends,
+  }) async {
+    final newest = conversation.newest;
+    if (newest == null) return null;
+    final filed = await _box.conversations.mail(newest.id);
+    if (filed == null) return null;
+    final [item] = await items([filed], sends: sends);
+    return MailTalk(
+      id: talkId(_accountId, conversation.id),
+      accountId: _accountId,
+      kind: conversation.kind,
+      address: conversation.kind == ConversationKind.person
+          ? conversation.address
+          : conversation.key,
+      name:
+          conversation.name ??
+          (conversation.claimedNames.length == 1
+              ? conversation.claimedNames.single
+              : null),
+      count: conversation.count,
+      unread: conversation.unread,
+      newest: item,
+    );
+  }
+
+  /// What is to be sent, by the mail.
+  Future<Map<int, MailEntry>> sends() async => {
+    for (final entry in await _box.entries())
+      if (entry.work is SendWork) entry.mailId: entry,
+  };
+
+  Future<List<MailItem>> items(
+    List<FiledMail> filed, {
+    Map<int, MailEntry>? sends,
+  }) async {
+    final waiting = sends ?? await this.sends();
+    await _readHeads([
+      for (final one in filed)
+        if (!_heads.containsKey(one.mail.id)) one.mail,
+    ]);
+    return [for (final one in filed) _item(one, waiting[one.mail.id])];
+  }
+
+  MailItem _item(FiledMail filed, MailEntry? send) {
+    final mail = filed.mail;
+    final head = _heads[mail.id];
+    final verdict = mail.verdict;
+    return MailItem(
+      id: '${mail.id}',
+      laneId: '${filed.laneId}',
+      subject: mail.subject,
+      preview: mail.preview,
+      time: mail.received,
+      size: mail.size,
+      from: mail.from == null ? null : _contact(mail.from!),
+      to: mail.to.map(_contact).toList(),
+      cc: mail.cc.map(_contact).toList(),
+      peopleCount: mail.peopleCount,
+      isOwn: filed.isOwn,
+      isUnread: !filed.isOwn && !filed.flags.has(MailFlag.seen),
+      mark: mail.senderMark,
+      reasons: mail.wasSent ? const [] : verdict?.reasons ?? const [],
+      domain: verdict?.domain,
+      mayCheck:
+          !mail.wasSent &&
+          (verdict == null || verdict.reasons.contains(VerdictReason.noAnswer)),
+      answersTo: head?.answersTo,
+      others: head?.others ?? const [],
+      fileCount: mail.attachments,
+      sending: switch (send?.state) {
+        null => MailSendState.sent,
+        EntryState.waiting => MailSendState.waiting,
+        EntryState.onItsWay => MailSendState.onItsWay,
+        EntryState.unknown => MailSendState.unknown,
+        EntryState.failed => MailSendState.notSent,
+      },
+      sendingProblem: problemOf(send?.problem),
+      sendsAt: send?.state == EntryState.waiting && send?.tries == 0
+          ? send?.due
+          : null,
+    );
+  }
+
+  static MailFailure? problemOf(EntryProblem? problem) => switch (problem) {
+    null => null,
+    EntryProblem.noConnection => MailFailure.noConnection,
+    EntryProblem.signIn => MailFailure.wrongPassword,
+    EntryProblem.refused => MailFailure.refused,
+    EntryProblem.recipientRefused => MailFailure.recipientRefused,
+    EntryProblem.tooLarge => MailFailure.tooLarge,
+    EntryProblem.folderGone => MailFailure.noFolder,
+    EntryProblem.interrupted => MailFailure.noConnection,
+  };
+
+  static MailContact _contact(MailAddress one) =>
+      MailContact(one.address, one.name);
+
+  Future<AnswerHead?> headOf(StoredMail mail) async {
+    await _readHeads([if (!_heads.containsKey(mail.id)) mail]);
+    return _heads[mail.id];
+  }
+
+  Future<void> _readHeads(List<StoredMail> mails) async {
+    if (mails.isEmpty) return;
+    if (_heads.length > _mostHeads) _heads.clear();
+    final found = <(StoredMail, Uint8List)>[
+      for (final mail in mails)
+        if (await _box.head(mail.id) case final head?) (mail, head),
+    ];
+    final read = await readHeads([for (final (_, head) in found) head]);
+    for (final (i, (mail, _)) in found.indexed) {
+      if (read[i] case final head?) _heads[mail.id] = _answer(mail, head);
+    }
+  }
+
+  /// A mail of the user is answered to whom it went. Otherwise `Reply-To`
+  /// decides, then the list, then the sender.
+  AnswerHead _answer(StoredMail mail, MailHead head) {
+    bool isOther(MailPerson person) =>
+        person.isValid && !_box.checks.isOfUser(person.address);
+    MailContact of(MailPerson person) =>
+        MailContact(person.address, person.name);
+    final sender = head.sender;
+    final isOwn = sender != null && _box.checks.isOfUser(sender.address);
+    final received = [...head.to, ...head.cc];
+    final first = isOwn
+        ? received.where(isOther).firstOrNull ??
+              // The user has written to nobody else.
+              received.where((person) => person.isValid).firstOrNull
+        : head.replyTo.where((person) => person.isValid).firstOrNull ??
+              head.list?.post ??
+              sender;
+    final seen = {?first?.identity};
+    final others = [
+      for (final person in [
+        if (!isOwn) ...head.replyTo,
+        if (!isOwn) ?sender,
+        ...received,
+      ])
+        if (isOther(person) && seen.add(person.identity!)) of(person),
+    ];
+    final before = {...head.references, ...head.inReplyTo}.toList();
+    return (
+      answersTo: first == null ? null : of(first),
+      others: others,
+      // The first one and the last ones are enough to find the thread.
+      references: [
+        if (before.length > 20) before.first,
+        ...before.skip(before.length > 20 ? before.length - 19 : 0),
+        ?head.messageId,
+      ],
+    );
+  }
+}

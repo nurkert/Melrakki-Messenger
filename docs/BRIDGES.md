@@ -106,7 +106,9 @@ None of this was tried with a real service. The simulated bridge has taken block
 - **Your server** also sees names of chats and people, who writes when, and what the bridge reports about a message. These are not encrypted.
 - **What you enter to sign in** goes to the bridge in an encrypted chat for the two of you, and the app deletes it there afterwards. If it cannot, it says so. The bridge keeps the session as long as you are signed in.
 
-If you sign out in the app, your server ends the sign-in at the service. Normally the chats stay here. You can also end it at the service, in its list of linked devices.
+To sign out, open the info of a chat from that service and choose "Your account at …", or go to "Chats from other services" in your account. Then open the account there. If you sign out in the app, your server ends the sign-in at the service. Normally the chats stay here. You can also end it at the service, in its list of linked devices, or by writing to the bot; the app notices that too.
+
+Nothing new comes into the chats of an account that is signed out. The app offers to hide them until you sign in again. The search still finds them, nothing is deleted, and the page of the service shows them again.
 
 ## What works where
 

@@ -80,6 +80,9 @@ final class ChatConnector implements BridgeConnector {
         login,
   ];
 
+  /// Whether the last list was understood in full.
+  bool get isComplete => _logins.isComplete;
+
   /// Whether the last list was understood in full and does not name [login].
   bool isGone(LoginId login) => _logins.isComplete && _logins[login] == null;
 

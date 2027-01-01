@@ -45,6 +45,10 @@ class Listener:
 
     async def shut(self):
         self.server.close()
+        await self.cut()
+
+    async def cut(self):
+        """Ends the connections that are open now, as a lost network does."""
         for task in list(self.tasks):
             task.cancel()
 

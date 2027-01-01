@@ -29,6 +29,7 @@ import 'package:sqflite_common/sqlite_api.dart';
 
 import 'fake_account.dart';
 import 'fake_browser.dart';
+import 'fake_mail.dart';
 import 'fake_notices.dart';
 import 'fake_sound.dart';
 import 'fake_system_files.dart';
@@ -72,6 +73,12 @@ final class AppTester {
   TestDeviceKeys openKeys = TestDeviceKeys();
   DateTime Function() now = DateTime.now;
   FakeAccount account = FakeAccount();
+
+  /// Null is an app without mail.
+  FakeMailDesk? mail;
+
+  /// Instead of [mail], with the files of the vault.
+  Future<MailDesk?> Function(VaultSession session)? openMail;
 
   /// Called for each opening of the vault, because a closed account is gone.
   FakeAccount Function()? newAccount;
@@ -318,6 +325,8 @@ final class AppTester {
                   return account = next
                     ..storedDrafts = (storedDrafts..addAll(next.storedDrafts));
                 },
+                openMail: (_, session) async =>
+                    openMail == null ? mail : await openMail!(session),
                 brightnessFile: () async => File('${root.path}/brightness'),
                 launcherIconFile: () async => File('${root.path}/icon'),
                 openLink: (address) async {

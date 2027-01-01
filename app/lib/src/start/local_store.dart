@@ -69,9 +69,11 @@ final class LocalStore {
     'bridge_bots',
     'ways_apart',
     'services_asked',
+    'signed_out_chats',
     'thread:',
     'poll:',
     'pollChange:',
+    'mail_draft:',
     // Of earlier versions, see `former_drafts.dart`.
     'draft:',
     'draftFor:',

@@ -60,6 +60,7 @@ MAY_WRITE_IDS = {
     "app/lib/src/people/people_finder.dart",  # an ID that the user has typed
     "app/lib/src/people/chat_dialog.dart", "app/lib/src/home/new_chat_dialog.dart",  # addresses, "Technical"
     "app/lib/src/services/services_dialog.dart",  # the bot of a service, whose ID counts
+    "app/lib/src/mail/mail_texts.dart",  # mail addresses
     "app/lib/src/identity/identity_texts.dart",  # devices
     "app/lib/src/home/account_dialog.dart", "app/lib/src/sign_in/sign_in_screen.dart"}  # the user
 RAW_NAME = re.compile(r"\bdisplay_?name\b|\.localpart\b|\.senderName\b|\bcalcDisplayname\b|\bsenderFromMemoryOrFallback\b")

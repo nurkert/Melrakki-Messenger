@@ -57,6 +57,8 @@ for part in $parts; do
     echo "coverage of $part is not checked: only a share of its tests runs"
   elif [ "$part" = app_matrix ] && [ -z "${HOMESERVER:-}" ]; then
     echo "coverage of app_matrix is not checked: no homeserver"
+  elif [ "$part" = app_mail ] && [ -z "${MAIL_HOST:-}" ]; then
+    echo "coverage of app_mail is not checked: no mail server"
   else
     tested="$tested $part"
   fi

@@ -1,0 +1,475 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:typed_data';
+
+import '../notices/news.dart';
+import 'mail_words.dart';
+
+/// What can go wrong with mail. Each has a sentence of its own on the screen.
+enum MailFailure {
+  /// Not an address that mail can have.
+  invalidAddress,
+
+  /// Nobody knows the servers of this address. They can be typed in by hand.
+  unknownSettings,
+
+  /// The device has no connection, or the server does not answer.
+  noConnection,
+
+  /// There is no server with this name.
+  serverNotFound,
+
+  /// The certificate of the server does not hold. Nothing was sent to it.
+  badCertificate,
+
+  /// The server offers no encryption. Nothing was sent to it.
+  notEncrypted,
+
+  /// Address, user name or password are not right.
+  wrongPassword,
+
+  /// The provider takes only a password made for apps.
+  appPasswordNeeded,
+
+  /// The provider takes no password at all, only its own page.
+  passwordNotTaken,
+  tooManyAttempts,
+
+  /// This address is there already.
+  alreadyAdded,
+
+  /// The server lists no such folder, such as one for the trash.
+  noFolder,
+
+  /// The server does not take somebody to whom a mail goes.
+  recipientRefused,
+  tooLarge,
+
+  /// It is not there any more.
+  gone,
+  refused,
+
+  /// The vault is closing or closed.
+  closed,
+  unexpected,
+}
+
+/// Carries no words of a server, which could hold an address or a subject.
+final class MailException implements Exception {
+  const MailException(this.failure);
+
+  final MailFailure failure;
+
+  @override
+  String toString() => 'MailException(${failure.name})';
+}
+
+/// How the servers of an account are reached.
+final class MailSettings {
+  const MailSettings({
+    required this.userName,
+    required this.incoming,
+    required this.outgoing,
+  });
+
+  final String userName;
+
+  /// IMAP.
+  final MailServer incoming;
+
+  /// SMTP.
+  final MailServer outgoing;
+}
+
+enum MailSettingsSource {
+  /// From the list within the app.
+  builtIn,
+
+  /// The provider has published them.
+  provider,
+
+  /// Names that are usual. Nobody has confirmed them.
+  guess,
+}
+
+/// What the app would use for an address. Nothing has signed in yet.
+final class MailSettingsProposal {
+  const MailSettingsProposal(
+    this.settings,
+    this.source, {
+    this.needsAppPassword = false,
+    this.help,
+  });
+
+  final MailSettings settings;
+  final MailSettingsSource source;
+
+  /// The provider takes only a password that was made for an app.
+  final bool needsAppPassword;
+
+  /// The page of the provider about that, always `https`. Opened only after a
+  /// press.
+  final Uri? help;
+}
+
+enum MailAccountState {
+  /// Signing in or catching up.
+  connecting,
+  online,
+
+  /// It tries again by itself.
+  offline,
+
+  /// It waits for the user, see [OwnMailAccount.problem].
+  stopped,
+}
+
+/// A mail account of the user, as the settings show it.
+final class OwnMailAccount {
+  const OwnMailAccount({
+    required this.id,
+    required this.address,
+    this.name = '',
+    required this.state,
+    this.problem,
+    this.isFirstSync = false,
+  });
+
+  /// Random, and never given again.
+  final String id;
+  final String address;
+
+  /// What others see beside [address].
+  final String name;
+  final MailAccountState state;
+
+  /// Why it is not online, if that is known.
+  final MailFailure? problem;
+
+  /// The mails of the last weeks are still coming.
+  final bool isFirstSync;
+}
+
+/// Somebody who writes or gets a mail.
+final class MailContact {
+  const MailContact(this.address, [this.name = '']);
+
+  /// As it is written. For showing and for writing.
+  final String address;
+
+  /// Only a label that the sender has chosen. Never shown without [address]
+  /// where it matters who somebody is.
+  final String name;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MailContact && other.address == address && other.name == name;
+
+  @override
+  int get hashCode => Object.hash(address, name);
+}
+
+/// A conversation by mail with one person or one list, as a line of the list.
+final class MailTalk {
+  const MailTalk({
+    required this.id,
+    required this.accountId,
+    required this.kind,
+    required this.address,
+    this.name,
+    required this.count,
+    required this.unread,
+    required this.newest,
+  });
+
+  /// Stays the same on this device for as long as the conversation has a mail,
+  /// and is never given again. It begins with [idPrefix], so no Matrix chat can
+  /// have the same one. Whatever joins several chats of a person keeps this.
+  final String id;
+  static const idPrefix = 'mail:';
+  static bool isIdOf(String id) => id.startsWith(idPrefix);
+
+  final String accountId;
+  final ConversationKind kind;
+
+  /// Of the person, or the ID of the list. Empty for the other kinds.
+  final String address;
+
+  /// What the user calls it, otherwise what the sender calls itself, if that is
+  /// clear. Null without one.
+  final String? name;
+  final int count;
+  final int unread;
+  final MailItem newest;
+}
+
+/// What became of a mail of the user.
+enum MailSendState {
+  /// Waits for its time, or for a connection. It can be taken back.
+  waiting,
+  onItsWay,
+
+  /// The server took it.
+  sent,
+
+  /// It did not go out, and nothing tries again by itself.
+  notSent,
+
+  /// The connection broke off at the end, so it may have gone out. It never
+  /// goes again by itself.
+  unknown,
+}
+
+/// A mail within its conversation. What the text says comes from
+/// [OpenMailTalk.source].
+final class MailItem {
+  const MailItem({
+    required this.id,
+    required this.laneId,
+    required this.subject,
+    this.preview,
+    required this.time,
+    required this.size,
+    this.from,
+    this.to = const [],
+    this.cc = const [],
+    this.peopleCount = 0,
+    required this.isOwn,
+    this.isUnread = false,
+    this.mark = SenderMark.none,
+    this.reasons = const [],
+    this.domain,
+    this.mayCheck = false,
+    this.answersTo,
+    this.others = const [],
+    this.fileCount,
+    this.sending = MailSendState.sent,
+    this.sendingProblem,
+    this.sendsAt,
+  });
+
+  /// Within its account. Never given again.
+  final String id;
+
+  /// Mails that answer each other have the same one. A new subject begins
+  /// another lane.
+  final String laneId;
+  final String subject;
+
+  /// The first words. Null until the mail was read.
+  final String? preview;
+
+  /// When the server got it. Conversations are ordered by it.
+  final DateTime time;
+
+  /// Of the whole mail in bytes.
+  final int size;
+
+  /// Null if it is not clear who wrote it.
+  final MailContact? from;
+
+  /// The first ones; [peopleCount] are all of both.
+  final List<MailContact> to;
+  final List<MailContact> cc;
+  final int peopleCount;
+
+  /// From the user, and not only by its own words unless [mark] says so.
+  final bool isOwn;
+  final bool isUnread;
+
+  /// What has to stand on the mail about its sender, and why, the most important
+  /// reason first.
+  final SenderMark mark;
+  final List<VerdictReason> reasons;
+
+  /// The domain that stands for the mail, or has signed it.
+  final String? domain;
+
+  /// A press can ask for the sender now, see [OpenMailTalk.checkSender].
+  final bool mayCheck;
+
+  /// Where an answer goes: `Reply-To`, the list, or the sender. Of an own mail
+  /// whoever got it. Null if nobody can be answered.
+  final MailContact? answersTo;
+
+  /// Who else gets an answer to all, without the user.
+  final List<MailContact> others;
+
+  /// Null until the mail was read.
+  final int? fileCount;
+
+  /// Only of an own mail.
+  final MailSendState sending;
+  final MailFailure? sendingProblem;
+
+  /// Until then it can be taken back without a trace, with
+  /// [MailSendState.waiting].
+  final DateTime? sendsAt;
+}
+
+/// A file that goes out with a mail.
+final class MailFileToSend {
+  const MailFileToSend({
+    required this.name,
+    this.type = 'application/octet-stream',
+    required this.bytes,
+  });
+
+  /// Whoever gets the mail sees it.
+  final String name;
+
+  /// Such as `image/png`.
+  final String type;
+  final Uint8List bytes;
+
+  /// Bytes of all files of one mail together. On their way they are a third
+  /// larger, and many servers take mails of up to 25 MB only.
+  static const most = 18 * 1000 * 1000;
+}
+
+/// Something that waits a few seconds before the server hears of it.
+abstract interface class MailStep {
+  /// How many mails it is about.
+  int get count;
+
+  /// Until then [takeBack] leaves no trace. After that it moves them back.
+  DateTime get until;
+  Future<void> takeBack();
+}
+
+/// Where mails can be put. Nothing is ever deleted for good.
+enum MailShelf { archive, trash }
+
+/// A conversation that is on the screen. Reading a mail shows nothing to its
+/// sender.
+abstract interface class OpenMailTalk {
+  /// Null once it has no mails any more.
+  MailTalk? get talk;
+
+  /// The newest first. Each [updates] has a new list.
+  List<MailItem> get mails;
+  bool get hasOlder;
+
+  /// After anything of the above has changed.
+  Stream<void> get updates;
+
+  /// Loads the next older ones, from the vault and then from the server.
+  /// Completes when they are in [mails].
+  Future<void> loadOlder();
+
+  /// The whole mail as it came, for the reading view. Loads it if it is not
+  /// here. Whoever calls it opens the mail: if the rules in section 4 of the
+  /// plan allow it, the sender is checked then too.
+  Future<Uint8List> source(String mailId);
+
+  /// Asks for the key of the sender, after a press.
+  Future<void> checkSender(String mailId);
+
+  /// Answers in the lane of [mailId]: the subject, the quote and the headers
+  /// come from it. Goes to [MailItem.answersTo], [toAll] also to
+  /// [MailItem.others]. Completes once the mail is safe in the vault; it is in
+  /// [mails] then, and waits until [MailItem.sendsAt]. Fails with
+  /// [MailFailure.tooLarge] if [files] are more than [MailFileToSend.most].
+  Future<void> answer(
+    String mailId,
+    String text, {
+    bool toAll = false,
+    List<MailFileToSend> files = const [],
+  });
+
+  /// Every mail of the conversation has been seen up to the newest of [mails].
+  Future<void> markRead();
+
+  /// Of one mail, or of the whole conversation.
+  Future<MailStep> putAway(MailShelf shelf, {String? mailId});
+
+  Future<void> close();
+}
+
+/// The mail accounts of the user, with their conversations. Everything is in the
+/// vault; whoever locks it closes this first. All methods throw only
+/// [MailException].
+abstract interface class MailDesk {
+  /// In the order in which they were added.
+  List<OwnMailAccount> get accounts;
+
+  /// The newest first, from all accounts. Without those that show no mail.
+  List<MailTalk> get talks;
+
+  /// Whether the vault has more than [talks], see [loadMoreTalks].
+  bool get hasMoreTalks;
+
+  /// After [accounts] or [talks] have changed. Bundled: not for every mail.
+  Stream<void> get updates;
+
+  /// New mails in the inboxes, and then every change of them, such as when one
+  /// is read or put away elsewhere. Nothing comes of what an account has when it
+  /// is read for the first time after [MailDesk] was opened.
+  Stream<MailNews> get news;
+
+  /// Settings to try for [address], the best first. With [asksProvider] the
+  /// servers of its domain are asked for what they publish; they learn the
+  /// domain and no address. Otherwise nobody is asked.
+  Future<List<MailSettingsProposal>> proposeSettings(
+    String address, {
+    bool asksProvider = false,
+  });
+
+  /// Signs in to both servers, and only then stores the account. [password]
+  /// goes nowhere but into the vault and, encrypted, to the two servers.
+  Future<OwnMailAccount> addAccount({
+    required String address,
+    required String password,
+    required MailSettings settings,
+    String name = '',
+  });
+
+  /// After [MailFailure.wrongPassword]: goes on with everything that waits.
+  Future<void> renewPassword(String accountId, String password);
+
+  /// Deletes the account with everything of it on this device, also what was not
+  /// sent. On the server nothing changes.
+  Future<void> removeAccount(String accountId);
+
+  /// How many mails of an account have not gone out. To ask before removing it.
+  Future<int> countUnsent(String accountId);
+
+  /// Domains that the user deals with. A link that looks like one of them is
+  /// shown with a warning.
+  Iterable<String> get knownDomains;
+
+  Future<void> loadMoreTalks();
+
+  /// The conversation with [address] in an account, if there is one.
+  Future<MailTalk?> talkWith(String accountId, String address);
+
+  Future<OpenMailTalk> openTalk(String talkId);
+
+  /// A new mail that begins a lane of its own. Returns the ID of its
+  /// conversation, where it waits like [OpenMailTalk.answer].
+  Future<String> write({
+    required String accountId,
+    required String to,
+    required String subject,
+    required String text,
+    List<MailFileToSend> files = const [],
+  });
+
+  /// Takes back a mail that waits, or gives up one that was not sent. Returns
+  /// its text, so that nothing is lost. Fails with [MailFailure.gone] if it is
+  /// on its way.
+  Future<String> takeBackMail(String accountId, String mailId);
+
+  /// Sends one again that was not sent. Of one that is unknown only with
+  /// [mayRepeat]: it may arrive twice then, which the user was told.
+  Future<void> sendAgain(
+    String accountId,
+    String mailId, {
+    bool mayRepeat = false,
+  });
+
+  /// Looks for new mail now, such as when the app comes to the front.
+  Future<void> refresh();
+
+  /// Ends all connections and closes every [OpenMailTalk].
+  Future<void> close();
+}
