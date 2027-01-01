@@ -302,6 +302,17 @@ void main() {
   );
 
   picture(
+    'mail-lanes',
+    Topic.conversation,
+    'A company that writes from several addresses is one conversation, with a '
+        'lane for each.',
+    places: [onPhone],
+    prepare: (app, story) =>
+        app.mail = storyMail(story)..stored.add(storyShop(story)),
+    act: (at) => at.open(teaTalk),
+  );
+
+  picture(
     'mail-unsubscribe',
     Topic.conversation,
     'One press unsubscribes from a newsletter, and says before who learns '
@@ -551,8 +562,8 @@ void main() {
   picture(
     'one-person',
     Topic.people,
-    'Somebody you reach in several ways is one line in the list, and above the '
-        'chat you see where you write.',
+    'Somebody you reach in several ways is one conversation, with a line for '
+        'each service. The tab says where you write.',
     places: [onPhone],
     prepare: (app, story) async {
       story.addMiraElsewhere();

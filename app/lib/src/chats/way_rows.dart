@@ -9,7 +9,12 @@ typedef WayView = ({Chat chat, TimelineView view});
 
 /// A row among those of other ways to the same person.
 final class WayRow {
-  const WayRow(this.row, {this.way, this.startsWay = false});
+  const WayRow(
+    this.row, {
+    this.way,
+    this.startsWay = false,
+    this.lacksOlder = false,
+  });
 
   final MessageRow row;
 
@@ -18,36 +23,32 @@ final class WayRow {
 
   /// Another way goes on here than in the row above.
   final bool startsWay;
+
+  /// Further up stand messages of other ways, and those of this one that belong
+  /// between them are not loaded. It has to be said here.
+  final bool lacksOlder;
 }
 
 /// The rows of one conversation with somebody over several ways, newest first.
 ///
-/// What belongs to the open chat is always there. Of the others only what lies
-/// in the time that the open one has loaded: what is further up would stand
-/// beside a gap that nobody sees. In each way the order stays as it is there,
+/// All that is loaded of each way is there, whichever is open, so nothing moves
+/// when another one is chosen. Where one is loaded less far than the others,
+/// [WayRow.lacksOlder] says so. In each way the order stays as it is there,
 /// whatever the clocks of the services say.
 List<WayRow> mergeWays(
   List<MessageRow> own,
   Iterable<WayView> others, {
   required bool hasOlder,
 }) {
-  final end = hasOlder ? own.lastOrNull?.message.time : null;
-  final ways = <(WayView?, List<MessageRow>)>[
-    (null, own),
-    for (final way in others)
-      (
-        way,
-        [
-          for (final row in way.view.rows.rows)
-            if (end == null || !row.message.time.isBefore(end)) row,
-        ],
-      ),
+  final ways = <(WayView?, List<MessageRow>, bool)>[
+    (null, own, hasOlder),
+    for (final way in others) (way, way.view.rows.rows, way.view.hasOlder),
   ];
   final at = List.filled(ways.length, 0);
-  final found = <(WayView?, MessageRow)>[];
+  final found = <(WayView?, MessageRow, bool)>[];
   while (true) {
     int? newest;
-    for (final (i, (_, rows)) in ways.indexed) {
+    for (final (i, (_, rows, _)) in ways.indexed) {
       if (at[i] == rows.length) continue;
       if (newest == null ||
           rows[at[i]].newest.time.isAfter(
@@ -57,15 +58,18 @@ List<WayRow> mergeWays(
       }
     }
     if (newest == null) break;
-    found.add((ways[newest].$1, ways[newest].$2[at[newest]++]));
+    final (way, rows, hasOlder) = ways[newest];
+    final row = rows[at[newest]++];
+    found.add((way, row, hasOlder && at[newest] == rows.length));
   }
   return [
-    for (final (i, (way, row)) in found.indexed)
+    for (final (i, (way, row, isLast)) in found.indexed)
       _between(
         way,
         row,
         newer: i == 0 ? null : found[i - 1],
         older: found.elementAtOrNull(i + 1),
+        lacksOlder: isLast && i < found.length - 1,
       ),
   ];
 }
@@ -73,10 +77,11 @@ List<WayRow> mergeWays(
 WayRow _between(
   WayView? way,
   MessageRow row, {
-  required (WayView?, MessageRow)? newer,
-  required (WayView?, MessageRow)? older,
+  required (WayView?, MessageRow, bool)? newer,
+  required (WayView?, MessageRow, bool)? older,
+  required bool lacksOlder,
 }) {
-  bool isSame((WayView?, MessageRow) other) =>
+  bool isSame((WayView?, MessageRow, bool) other) =>
       identical(other.$1?.view, way?.view) && other.$1?.chat.id == way?.chat.id;
   final startsWay = older == null || !isSame(older);
   final endsWay = newer != null && !isSame(newer);
@@ -88,19 +93,6 @@ WayRow _between(
     ),
     way: way,
     startsWay: startsWay,
+    lacksOlder: lacksOlder,
   );
-}
-
-/// Whether more of [other] has to be loaded, so that nothing is missing beside
-/// what [own] shows.
-bool isBehind(TimelineView own, TimelineView other) {
-  if (!other.isOpen ||
-      !other.hasOlder ||
-      other.isLoadingOlder ||
-      other.loadFailure != null) {
-    return false;
-  }
-  final end = own.messages.lastOrNull?.time;
-  final last = other.messages.lastOrNull?.time;
-  return last == null || end != null && last.isAfter(end);
 }

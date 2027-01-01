@@ -46,6 +46,7 @@ final class FakeMailItem {
     this.mark = SenderMark.none,
     this.reasons = const [],
     this.domain,
+    this.passedBy,
     this.answersTo,
     this.canAnswer = true,
     this.sending = MailSendState.sent,
@@ -69,7 +70,7 @@ final class FakeMailItem {
   final List<MailContact> others;
   SenderMark mark;
   final List<VerdictReason> reasons;
-  final String? domain;
+  final String? domain, passedBy;
   final MailContact? answersTo;
   final bool canAnswer;
   MailSendState sending;
@@ -94,6 +95,7 @@ final class FakeMailTalk {
     this.accountId = 'one',
     required this.mails,
     this.older = const [],
+    this.endless,
     this.logoDomain,
     this.logo,
     this.pinOrder,
@@ -120,6 +122,9 @@ final class FakeMailTalk {
 
   /// Come with each call for older ones.
   List<FakeMailItem> older;
+
+  /// Gives every page of a conversation that never ends.
+  List<FakeMailItem> Function()? endless;
 
   /// Where the user keeps it, see [MailTalk.pinOrder].
   int? pinOrder, endOrder;
@@ -282,6 +287,7 @@ final class FakeMailDesk implements MailDesk {
       mark: mail.mark,
       reasons: mail.reasons,
       domain: mail.domain,
+      passedBy: mail.passedBy,
       mayCheck: mail.mark == SenderMark.notChecked,
       answersTo: mail.canAnswer && talk.kind != ConversationKind.unclear
           ? mail.answersTo ?? other
@@ -753,7 +759,7 @@ final class FakeOpenTalk implements OpenMailTalk {
   ];
 
   @override
-  bool get hasOlder => _talk.older.isNotEmpty;
+  bool get hasOlder => _talk.older.isNotEmpty || _talk.endless != null;
 
   @override
   Stream<void> get updates => _changes.stream;
@@ -761,7 +767,7 @@ final class FakeOpenTalk implements OpenMailTalk {
   @override
   Future<void> loadOlder() async {
     _talk
-      ..mails = [..._talk.mails, ..._talk.older]
+      ..mails = [..._talk.mails, ..._talk.older, ...?_talk.endless?.call()]
       ..older = const [];
     _tell();
   }
@@ -837,12 +843,17 @@ final class FakeOpenTalk implements OpenMailTalk {
   }
 
   @override
-  Future<void> markRead({String? upTo}) async {
+  Future<void> markRead({
+    String? upTo,
+    bool Function(MailContact? from)? whose,
+  }) async {
     final from = upTo == null
         ? 0
         : _talk.mails.indexWhere((mail) => _desk._idOf(mail) == upTo);
     for (final mail in _talk.mails.skip(from)) {
-      mail.isUnread = false;
+      if (whose?.call(_desk.itemOf(_talk, mail).from) ?? true) {
+        mail.isUnread = false;
+      }
     }
     _desk.tell();
   }

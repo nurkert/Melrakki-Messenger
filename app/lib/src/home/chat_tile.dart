@@ -10,6 +10,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/chat_actions.dart';
 import '../chats/partings.dart';
 import '../chats/session_providers.dart';
+import '../chats/used_ways.dart';
 import '../media/attachment_texts.dart';
 import '../media/avatar_store.dart';
 import '../media/recording.dart';
@@ -212,6 +213,10 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     final spokenActions = {
       for (final entry in entries) entry.label: entry.onPressed,
     };
+    // Of somebody who is reached in several ways.
+    final services = {
+      for (final way in chat.joined) way.bridge?.name ?? texts.wayMatrix,
+    };
     final isOut = switch (chat.bridge) {
       null => false,
       final bridge => ref.watch(
@@ -231,7 +236,9 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     final colors = AppTheme.of(context).colors;
     // The words on the button say what will happen.
     final hides = onlyHides(chat, ref.watch(isFromBridgeProvider(chat.id)));
-    void open() => ref.read(openChatProvider.notifier).open(chat.id);
+    void open() => ref
+        .read(openChatProvider.notifier)
+        .open(ref.read(usedWaysProvider.notifier).toOpen(chat));
     void openMenu(Rect place) => openChatMenu(context, ref, chat, place);
     return Focus(
       canRequestFocus: false,
@@ -249,7 +256,10 @@ class _ChatTileState extends ConsumerState<ChatTile> {
               hasDraft: draft.isNotEmpty,
               spoken: [
                 if (shownAddress == null) ?address,
-                if (apart is! ApartByService) ?chat.bridge?.name,
+                if (chat.joined.isNotEmpty)
+                  ...services
+                else if (apart is! ApartByService)
+                  ?chat.bridge?.name,
                 if (isMuted) texts.noticesNone,
                 if (unread > 0)
                   texts.unread(unread)
@@ -308,10 +318,9 @@ class _ChatTileState extends ConsumerState<ChatTile> {
                 address: shownAddress,
                 service: [
                   if (shownAddress == null) ?address,
-                  if (chat.joined.isNotEmpty) ...{
-                    for (final way in chat.joined)
-                      way.bridge?.name ?? texts.wayMatrix,
-                  } else if (apart is! ApartByService)
+                  if (chat.joined.isNotEmpty)
+                    ...services
+                  else if (apart is! ApartByService)
                     ?chat.bridge?.name,
                 ].join(', '),
                 preview: preview,

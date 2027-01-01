@@ -2270,6 +2270,26 @@ final class MatrixAccount implements ChatAccount, HasConnections {
   });
 
   @override
+  Future<Map<String, int>> useOf(
+    Iterable<String> chatIds, {
+    required DateTime since,
+  }) => quietly(() async {
+    final client = _signedIn;
+    final found = <String, int>{};
+    for (final id in chatIds) {
+      final room = client.getRoomById(RoomId(id));
+      if (room == null) continue;
+      final look = client.bridged?[id];
+      final own = {
+        ?client.userID,
+        if (look != null) ...client.bridged!.ownOf(look),
+      };
+      found[id] = await client.store.useOf(room, since, own);
+    }
+    return found;
+  });
+
+  @override
   Future<List<LaneNote>> laneNotes(String chatId) =>
       quietly(() async => _work.laneNotes(_writer, chatId));
 

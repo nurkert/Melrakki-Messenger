@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app/l10n/generated/app_localizations_en.dart';
 import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/home/chat_tile.dart';
+import 'package:app/src/lanes/way_lanes.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/services.dart';
@@ -73,6 +75,21 @@ void main() {
       ProviderScope.containerOf(tester.element(find.byType(AppSplit)));
   String? openId(WidgetTester tester) => inside(tester).read(openChatProvider);
 
+  List<Object> tabs(WidgetTester tester) => [
+    for (final tab in tester.widget<AppLaneTabs>(find.byType(AppLaneTabs)).tabs)
+      tab.id,
+  ];
+  Object? chosen(WidgetTester tester) =>
+      tester.widget<AppLaneTabs>(find.byType(AppLaneTabs)).selected;
+  AppLaneLines? linesOf(WidgetTester tester) =>
+      tester.widget<AppTimelineView>(find.byType(AppTimelineView)).lanes;
+  Finder tab(String name) => find.descendant(
+    of: find.byType(AppLaneTabs),
+    matching: find.byWidgetPredicate(
+      (w) => w is AppPressable && (w.label ?? '').contains(name),
+    ),
+  );
+
   testWidgets('has one line with the newest message and all that is new', (
     tester,
   ) async {
@@ -93,24 +110,37 @@ void main() {
       final app = await open(tester, size: size);
       await app.tap(line.first);
       expect(openId(tester), 'signal');
-      final ways = tester.widget<AppWays>(find.byType(AppWays));
-      expect(ways.ways.map((way) => way.id), ['matrix', 'signal']);
-      expect(ways.open, 'signal');
-      // Both stand in one conversation, and each says through what it came.
+      expect(tabs(tester), ['matrix', 'signal']);
+      expect(chosen(tester), 'signal');
+      expect(find.text('Message on \u2068Signal\u2069'), findsOneWidget);
+      // Both stand in one conversation, each beside the line of its service.
       expect(find.byType(AppBubble), findsNWidgets(2));
-      expect(find.byType(AppWayLabel), findsNWidgets(2));
-      await app.tap(
-        find.descendant(
-          of: find.byType(AppWays),
-          matching: find.text('Matrix'),
-        ),
+      final lines = linesOf(tester)!;
+      expect(lines.columns, [0, 1]);
+      final colors = AppColors.light;
+      expect(
+        lines.colorOf!(RowLane(lane: WayLane.idOf('signal'), column: 1)),
+        ServiceLook.signal.color(colors),
       );
+      expect(lines.symbolOf(WayLane.idOf('matrix')).icon, AppIcons.matrix);
+      // Another way: only where the text goes changes.
+      final list = tester.state(find.byType(AppTimelineView));
+      await app.tap(tab('Matrix'));
       expect(openId(tester), 'matrix');
+      expect(chosen(tester), 'matrix');
+      expect(find.text('Message on Matrix'), findsOneWidget);
       expect(find.byType(AppBubble), findsNWidgets(2));
-      await app.tap(find.bySemanticsLabel(en.waysTogether));
+      expect(tester.state(find.byType(AppTimelineView)), same(list));
+      // Once more: only this one.
+      await app.tap(tab('Matrix'));
       expect(find.byType(AppBubble), findsOneWidget);
-      expect(find.byType(AppWayLabel), findsNothing);
-      await app.tap(find.bySemanticsLabel(en.waysTogether));
+      expect(find.text('Only Matrix'), findsOneWidget);
+      // And from there only the other one.
+      await app.tap(tab('Signal'));
+      expect(openId(tester), 'signal');
+      expect(find.byType(AppBubble), findsOneWidget);
+      expect(find.text('Only \u2068Signal\u2069'), findsOneWidget);
+      await app.tap(tab('Signal'));
       expect(find.byType(AppBubble), findsNWidgets(2));
       expect(tester.takeException(), isNull);
     });
@@ -122,7 +152,7 @@ void main() {
     final app = await open(tester, isJoined: false);
     expect(line, findsNWidgets(3));
     await app.tap(line.first);
-    expect(find.byType(AppWays), findsNothing);
+    expect(tabs(tester), isEmpty);
     await app.run(AppAction.chatDetails);
     await app.tap(find.text(en.samePerson));
     await app.tap(
@@ -136,10 +166,103 @@ void main() {
     expect(app.account.joins.now.all, isEmpty);
     await app.press(en.joinPerson);
     expect(app.account.joins.now.all.single.contacts, [there, here]);
-    expect(find.byType(AppWays), findsOneWidget);
+    expect(tabs(tester), ['signal', 'matrix']);
     await app.run(AppAction.undo);
     expect(app.account.joins.now.all, isEmpty);
-    expect(find.byType(AppWays), findsNothing);
+    expect(tabs(tester), isEmpty);
+  });
+
+  group('joined with somebody else, they are in sight', () {
+    ChatBridge through(String service) => ChatBridge(
+      service: service,
+      name: service,
+      bot: const Person('@bot:example.test', 'Bot'),
+    );
+    Chat blank(String id, String contact) => Chat(
+      id: id,
+      name: 'Lena',
+      people: const ['Lena'],
+      isDirect: true,
+      isEncrypted: true,
+      unread: 0,
+      lastMessage: null,
+      contactId: contact,
+      bridge: through('instagram'),
+    );
+    Chat with_(
+      String id,
+      String contact, {
+      int? pinOrder,
+      int? endOrder,
+      bool isQuiet = false,
+    }) => Chat(
+      id: id,
+      name: 'Lena Brandt',
+      people: const ['Lena Brandt'],
+      isDirect: true,
+      isEncrypted: true,
+      unread: 0,
+      lastMessage: message('hi', sender: contact),
+      contactId: contact,
+      pinOrder: pinOrder,
+      endOrder: endOrder,
+      isQuiet: isQuiet,
+    );
+    for (final (what, one, other) in [
+      ('a blank one before the other', blank('a', here), with_('b', there)),
+      ('a blank one behind it', with_('b', there), blank('a', here)),
+      ('two blank ones', blank('a', here), blank('b', there)),
+      (
+        'two that were put aside',
+        with_('a', here, isQuiet: true),
+        with_('b', there, isQuiet: true),
+      ),
+      ('one at the top', with_('a', here), with_('b', there, pinOrder: 1)),
+      ('one at the end', with_('a', here), with_('b', there, endOrder: 1)),
+    ]) {
+      testWidgets(what, (tester) async {
+        final app = await AppTester.create(tester);
+        await app.createVault();
+        app.account = FakeAccount(
+          chats: [
+            for (var i = 0; i < 20; i++)
+              chat('c$i', name: 'Chat $i', last: message('$i')),
+            one,
+            other,
+          ],
+        );
+        await app.start();
+        await app.unlock();
+        await app.settle();
+        final content = inside(tester);
+        await app.account.joins.join([here, there]);
+        content.read(soughtChatProvider.notifier).seek('a');
+        await app.settle();
+        final row = find.byWidgetPredicate(
+          (w) => w is ChatTile && w.chat.holds('a') && w.chat.holds('b'),
+        );
+        expect(row, findsOneWidget);
+        final place = tester.getRect(row);
+        expect(place.top, greaterThan(0));
+        expect(place.bottom, lessThan(tester.view.physicalSize.height / 2));
+        // It is lit up once.
+        expect(
+          find.ancestor(
+            of: row,
+            matching: find.byWidgetPredicate(
+              (w) => w is AppLightUp && w.shows != null,
+            ),
+          ),
+          findsOneWidget,
+        );
+        await tester.pump(const Duration(seconds: 5));
+        await app.settle();
+        expect(
+          find.byWidgetPredicate((w) => w is AppLightUp && w.shows != null),
+          findsNothing,
+        );
+      });
+    }
   });
 
   testWidgets('can be separated', (tester) async {
@@ -190,13 +313,7 @@ void main() {
     final app = await open(tester);
     await app.tap(line.first);
     expect(openId(tester), 'signal');
-    // The line above the message of the other way leads there.
-    await app.tap(
-      find.descendant(
-        of: find.byType(AppWayLabel),
-        matching: find.text('Matrix'),
-      ),
-    );
+    await app.tap(tab('Matrix'));
     expect(openId(tester), 'matrix');
     await tester.enterText(
       find.descendant(
@@ -228,7 +345,7 @@ void main() {
     await writes('matrix', here);
     expect(app.notices.shown, hasLength(before));
     // Shown apart, it is another chat again.
-    await app.tap(find.bySemanticsLabel(en.waysTogether));
+    await app.tap(tab('Signal'));
     await writes('matrix', here);
     expect(app.notices.shown.length, greaterThan(before));
   });

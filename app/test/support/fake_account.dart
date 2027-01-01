@@ -780,6 +780,19 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
   /// Reading them waits for this.
   Future<void> readingLaneNotes = Future.value();
 
+  /// What [useOf] says, and how often it was asked.
+  final Map<String, int> use = {};
+  int usesAsked = 0;
+
+  @override
+  Future<Map<String, int>> useOf(
+    Iterable<String> chatIds, {
+    required DateTime since,
+  }) async {
+    usesAsked++;
+    return {for (final id in chatIds) id: use[id] ?? 0};
+  }
+
   @override
   Future<List<LaneNote>> laneNotes(String chatId) async {
     await readingLaneNotes;

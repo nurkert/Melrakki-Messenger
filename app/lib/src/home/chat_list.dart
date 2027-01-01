@@ -139,7 +139,7 @@ class _ChatListState extends ConsumerState<ChatList> {
       return false;
     }
     if (chats.firstOrNull?.id ?? mails.firstOrNull?.id case final id?) {
-      ref.read(openChatProvider.notifier).open(id);
+      ref.read(openChatProvider.notifier).openLine(id);
       _toComposer();
     } else {
       ref.read(searchResultsProvider.notifier).open(view.hits.single);
@@ -504,6 +504,64 @@ class _ChatsState extends ConsumerState<_Chats> {
   /// The request that the keyboard is at.
   String? _asked;
 
+  /// The line that somebody was led to, until its light is out, and how often
+  /// there was one.
+  String? _lit;
+  int _lights = 0;
+
+  /// Goes to the line of the chat that is sought, as soon as the list can be
+  /// seen: what was joined can stand somewhere else now, and be called
+  /// otherwise. It lights up once, like a message that somebody went to.
+  Future<void> _seek() async {
+    final id = ref.read(soughtChatProvider);
+    if (id == null || widget.isNarrow && ref.read(openChatProvider) != null) {
+      return;
+    }
+    Chat? line;
+    // The news of the joining comes a moment after the answer.
+    for (var tries = 0; tries < 30 && line == null; tries++) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || ref.read(soughtChatProvider) != id) return;
+      line =
+          [
+                for (final kept in ref.read(keptRowsProvider(KeptPlace.top)))
+                  kept.row,
+                ...ref.read(listedChatsProvider),
+                ...ref.read(quietChatsProvider),
+              ]
+              .whereType<Chat>()
+              .where((chat) => chat.joined.isNotEmpty && chat.holds(id))
+              .firstOrNull;
+      if (line == null) WidgetsBinding.instance.scheduleFrame();
+    }
+    ref.read(soughtChatProvider.notifier).found();
+    if (line == null) return;
+    if (line.isFolded && !ref.read(quietOpenProvider)) {
+      ref.read(quietOpenProvider.notifier).toggle();
+    }
+    await _reveal(line.id);
+    if (!mounted) return;
+    setState(() {
+      _lit = line!.id;
+      _lights++;
+    });
+  }
+
+  Widget _light(String id, Widget tile) => AppLightUp(
+    shows: id == _lit ? _lights : null,
+    onDone: () {
+      if (_lit != id) return;
+      // It can end while the line goes.
+      scheduleMicrotask(() {
+        if (mounted && _lit == id) setState(() => _lit = null);
+      });
+    },
+    child: AppLit(
+      corners: AlwaysStoppedAnimation(AppTheme.of(context).radius(AppRadii.l)),
+      child: tile,
+    ),
+  );
+
   static String _idOf(Object row) => switch (row) {
     Chat(:final id) => id,
     WaitingRow(:final id) => id,
@@ -658,11 +716,14 @@ class _ChatsState extends ConsumerState<_Chats> {
         itemBuilder: (context, i) => Padding(
           key: ValueKey(shown[i].id),
           padding: const EdgeInsets.only(top: 2),
-          child: ChatTile(
-            chat: shown[i],
-            isNarrow: widget.isNarrow,
-            now: now,
-            nodes: _nodes,
+          child: _light(
+            shown[i].id,
+            ChatTile(
+              chat: shown[i],
+              isNarrow: widget.isNarrow,
+              now: now,
+              nodes: _nodes,
+            ),
           ),
         ),
       ),
@@ -693,11 +754,14 @@ class _ChatsState extends ConsumerState<_Chats> {
               now: now,
               nodes: _nodes,
             ),
-            _ => ChatTile.kept(
-              chat: row as Chat,
-              isNarrow: isNarrow,
-              now: now,
-              nodes: _nodes,
+            _ => _light(
+              id,
+              ChatTile.kept(
+                chat: row as Chat,
+                isNarrow: isNarrow,
+                now: now,
+                nodes: _nodes,
+              ),
             ),
           },
         ),
@@ -738,6 +802,12 @@ class _ChatsState extends ConsumerState<_Chats> {
     final isNarrow = widget.isNarrow;
     ref
       ..listen(_placesProvider, _follow)
+      ..listen(soughtChatProvider, (_, id) {
+        if (id != null) unawaited(_seek());
+      })
+      ..listen(openChatProvider, (_, open) {
+        if (open == null) unawaited(_seek());
+      })
       // What was joined stands at the place of its newest mail, which can be
       // somewhere else.
       ..listen(foundMailProvider, (_, next) {
@@ -849,12 +919,15 @@ class _ChatsState extends ConsumerState<_Chats> {
                       child: Padding(
                         padding: const EdgeInsets.only(top: 2),
                         child: switch (row) {
-                          final Chat chat => ChatTile(
-                            isAway: _going.contains(id),
-                            chat: chat,
-                            isNarrow: isNarrow,
-                            now: now,
-                            nodes: _nodes,
+                          final Chat chat => _light(
+                            id,
+                            ChatTile(
+                              isAway: _going.contains(id),
+                              chat: chat,
+                              isNarrow: isNarrow,
+                              now: now,
+                              nodes: _nodes,
+                            ),
                           ),
                           final MailTalk talk => MailTile(
                             talk: talk,

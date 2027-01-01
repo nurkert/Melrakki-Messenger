@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 
 import '../controls/app_pressable.dart';
 import '../input/app_text_input.dart' show isTouchPlatform;
+import '../lanes/app_lane_gutter.dart';
 import '../theme/app_theme.dart';
 import '../timeline/app_bubble_corner.dart';
 import '../timeline/app_own_ground.dart';
@@ -86,6 +87,14 @@ class AppMailCard extends StatelessWidget {
 
   /// Longer lines are hard to read.
   static const widest = 560.0;
+
+  /// It has to be seen whose side it is, but a mail needs room. Beside lanes it
+  /// is as wide as without them as far as 24 stay free.
+  static double _widest(double room, double lanes) {
+    final all = room + lanes;
+    final width = math.min(math.max(all * 0.84, all - 72), widest);
+    return lanes == 0 ? width : math.min(width, math.max(0, room - 24));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -173,10 +182,9 @@ class AppMailCard extends StatelessWidget {
         heightFactor: 1,
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            // It has to be seen whose side it is, but a mail needs room.
-            maxWidth: math.min(
-              math.max(box.maxWidth * 0.84, box.maxWidth - 72),
-              widest,
+            maxWidth: _widest(
+              box.maxWidth,
+              LaneRowScope.maybeOf(context)?.inset ?? 0,
             ),
           ),
           child: Column(
@@ -184,7 +192,10 @@ class AppMailCard extends StatelessWidget {
                 ? CrossAxisAlignment.end
                 : CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
-            children: [bubble, ...below],
+            children: [
+              LaneGoal(child: bubble),
+              ...below,
+            ],
           ),
         ),
       ),

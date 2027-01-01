@@ -440,6 +440,7 @@ final class MailItem {
     this.mark = SenderMark.none,
     this.reasons = const [],
     this.domain,
+    this.passedBy,
     this.mayCheck = false,
     this.answersTo,
     this.others = const [],
@@ -486,6 +487,11 @@ final class MailItem {
 
   /// The domain that stands for the mail, or has signed it.
   final String? domain;
+
+  /// Another domain than that of the sender, if the provider of the user has
+  /// confirmed that this one has signed the mail, such as a service that sends
+  /// letters for others. It says nothing for the sender.
+  final String? passedBy;
 
   /// A press can ask for the sender now, see [OpenMailTalk.checkSender].
   final bool mayCheck;
@@ -605,8 +611,12 @@ abstract interface class OpenMailTalk {
   });
 
   /// Every mail of the conversation has been seen up to [upTo], or up to the
-  /// newest of [mails].
-  Future<void> markRead({String? upTo});
+  /// newest of [mails]. With [whose] only those of which it says so for the
+  /// sender: nobody has seen what is hidden between them.
+  Future<void> markRead({
+    String? upTo,
+    bool Function(MailContact? from)? whose,
+  });
 
   /// Marks the mail [mailId] as unread again, or the newest one that the user
   /// has got.

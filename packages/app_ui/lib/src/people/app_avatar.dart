@@ -57,6 +57,7 @@ class AppAvatar extends StatelessWidget {
     this.label,
     this.icon,
     this.service,
+    this.others = const [],
     this.size = 40,
     this.ground,
     this.isEnd = false,
@@ -88,6 +89,11 @@ class AppAvatar extends StatelessWidget {
 
   /// Whose sign stands on it. Null for none.
   final ServiceLook? service;
+
+  /// More services through which somebody is reached, the more important first.
+  /// The sign of one looks out beside that of [service], and of further ones
+  /// only their number.
+  final List<ServiceLook> others;
   final double size;
 
   /// The colour behind the avatar, for the ring around the badge.
@@ -280,11 +286,10 @@ class AppAvatar extends StatelessWidget {
               PositionedDirectional(
                 end: isEnd ? -size * 0.145 : -3,
                 bottom: isEnd ? size * 0.07 : -3,
-                child: AppServiceBadge(
-                  service: service,
-                  size: size * 0.2 + 9,
-                  ground:
-                      ground ??
+                child: _signs(
+                  service,
+                  size * 0.2 + 9,
+                  ground ??
                       (isEnd
                           ? Color.alphaBlend(colors.glass, colors.window)
                           : colors.pane),
@@ -297,6 +302,32 @@ class AppAvatar extends StatelessWidget {
     return label == null
         ? result
         : Semantics(image: true, label: label, child: result);
+  }
+
+  Widget _signs(ServiceLook service, double size, Color ground) {
+    Widget sign(ServiceLook service) =>
+        AppServiceBadge(service: service, size: size, ground: ground);
+    if (others.isEmpty) return sign(service);
+    // The first one lies on top, at the place that it has alone.
+    final signs = [
+      if (others.length > 1)
+        _MoreServices(others.length - 1, size: size, ground: ground),
+      sign(others.first),
+      sign(service),
+    ];
+    // Each covers a part of the one before it.
+    final step = size * 0.84;
+    return SizedBox(
+      width: size + step * (signs.length - 1),
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (final (i, sign) in signs.indexed)
+            PositionedDirectional(start: step * i, top: 0, child: sign),
+        ],
+      ),
+    );
   }
 }
 
@@ -382,6 +413,42 @@ class AppServiceBadge extends StatelessWidget {
         service.icon,
         size: size * 0.7,
         color: service.ink(colors),
+      ),
+    );
+  }
+}
+
+/// How many more there are, in the place of a sign.
+class _MoreServices extends StatelessWidget {
+  const _MoreServices(this.count, {required this.size, required this.ground});
+
+  final int count;
+  final double size;
+  final Color ground;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: theme.colors.textMuted,
+        shape: BoxShape.circle,
+        boxShadow: [BoxShadow(color: ground, spreadRadius: 2.5)],
+      ),
+      child: Text(
+        '+$count',
+        // The circle does not grow with the text.
+        textScaler: TextScaler.noScaling,
+        style: theme
+            .text(
+              size * 0.52,
+              weight: FontWeight.w700,
+              color: theme.colors.background,
+            )
+            .copyWith(letterSpacing: 0, height: 1),
       ),
     );
   }

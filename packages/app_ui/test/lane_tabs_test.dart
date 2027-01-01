@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   late List<AppLaneTab> tabs;
   late Object? selected;
+  var isStill = false;
   late AppearanceSettings settings;
   late double width;
   late TextDirection direction;
@@ -52,6 +53,7 @@ void main() {
   }
 
   setUp(() {
+    isStill = false;
     tabs = [tab('main'), tab('a'), tab('b')];
     selected = 'main';
     settings = const AppearanceSettings();
@@ -91,6 +93,7 @@ void main() {
                   onLook: looked.add,
                   onHold: held.add,
                   rest: rest,
+                  isStill: isStill,
                 ),
                 AppButton(label: 'after', onPressed: () {}),
               ],
@@ -408,6 +411,42 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
     expect(menus, ['main', 'main']);
     // The next stop is behind all of them, and back is the chosen one.
+    await press(tester, LogicalKeyboardKey.tab);
+    expect(has(tester, find.widgetWithText(AppPressable, 'after')), isTrue);
+  });
+
+  testWidgets('others altogether take the place at once', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pump(tester);
+    tabs = [tab('x'), tab('y')];
+    selected = 'x';
+    await pump(tester);
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(of('x')).width, greaterThan(40));
+    expect(of('main'), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('go at once where nothing moves', (tester) async {
+    isStill = true;
+    await pump(tester);
+    tabs = [];
+    selected = null;
+    await pump(tester);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.byType(AppLaneTabs)).height, 0);
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('without a chosen one the keyboard begins at the first', (
+    tester,
+  ) async {
+    selected = null;
+    await pump(tester);
+    await press(tester, LogicalKeyboardKey.tab);
+    expect(has(tester, of('main')), isTrue);
     await press(tester, LogicalKeyboardKey.tab);
     expect(has(tester, find.widgetWithText(AppPressable, 'after')), isTrue);
   });

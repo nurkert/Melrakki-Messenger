@@ -6346,14 +6346,106 @@
     }
   },
   "sharedPeople": "who is the same person",
-  "waysTogether": "Messages from all services together",
-  "wayOpen": "Go on in this service",
-  "wayWritesIn": "You write in {way}",
-  "@wayWritesIn": {
+  "mailLanes": "Addresses that write here",
+  "mailLaneMenu": "Menu of the address",
+  "mailLaneOnly": "Only {name}",
+  "@mailLaneOnly": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mailLaneOnlyThis": "Only this address",
+  "mailLanesHidden": "{count, plural, =1{1 other address hidden} other{{count} other addresses hidden}}",
+  "@mailLanesHidden": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailLanesMore": "{count, plural, =1{1 more address} other{{count} more addresses}}",
+  "@mailLanesMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailLaneCopy": "Copy {address}",
+  "@mailLaneCopy": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailLaneNext": "Next mail from this address",
+  "mailLanePrevious": "Previous mail from this address",
+  "mailLaneNoMore": "There is no other mail from this address here.",
+  "mailKindNewsletter": "Newsletter",
+  "mailKindOffers": "Offers",
+  "mailKindSecurity": "Security",
+  "mailKindAccount": "Account",
+  "mailKindBilling": "Bills",
+  "mailKindOrders": "Orders",
+  "mailKindBookings": "Bookings",
+  "mailKindDelivery": "Delivery",
+  "mailKindSupport": "Support",
+  "mailKindNotices": "Notifications",
+  "mailVia": "via {domain}",
+  "@mailVia": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "waysLabel": "Ways to this person",
+  "wayMenu": "Menu of the service",
+  "wayField": "Message on {way}",
+  "@wayField": {
     "placeholders": {
       "way": {
         "type": "String"
       }
     }
-  }
+  },
+  "waySend": "Send on {way}",
+  "@waySend": {
+    "placeholders": {
+      "way": {
+        "type": "String"
+      }
+    }
+  },
+  "wayOnly": "Only {way}",
+  "@wayOnly": {
+    "placeholders": {
+      "way": {
+        "type": "String"
+      }
+    }
+  },
+  "wayOnlyThis": "Only this service",
+  "waysHidden": "{count, plural, =1{1 other service hidden} other{{count} other services hidden}}",
+  "@waysHidden": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "wayOlder": "Older messages on {way}",
+  "@wayOlder": {
+    "placeholders": {
+      "way": {
+        "type": "String"
+      }
+    }
+  },
+  "wayNext": "Next message on this service",
+  "wayPrevious": "Previous message on this service",
+  "mailLaneSeparate": "Separate this address"
 }

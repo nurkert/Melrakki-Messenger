@@ -42,6 +42,26 @@ class LaneRowScope extends InheritedWidget {
 
 /// Leaves room for the lanes beside one row and says what they do there. They
 /// are drawn by the [AppLaneField] behind all rows.
+/// What the lane of a row leads to, if that is no `AppBubble`.
+class LaneGoal extends StatefulWidget {
+  const LaneGoal({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<LaneGoal> createState() => _LaneGoalState();
+}
+
+class _LaneGoalState extends State<LaneGoal> {
+  final _key = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    LaneRowScope.maybeOf(context)?.places.bubble = _key;
+    return KeyedSubtree(key: _key, child: widget.child);
+  }
+}
+
 class AppLaneGutter extends StatefulWidget {
   const AppLaneGutter({
     super.key,
