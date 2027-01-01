@@ -144,10 +144,13 @@ class _ContactsDialogState extends ConsumerState<ContactsDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _words(texts.contactsWhy),
-          const SizedBox(height: 10),
-          _words(texts.contactsPrivate, isQuiet: true),
-          const SizedBox(height: 14),
+          // Before anybody can press. Afterwards what was found is first.
+          if (!isOn) ...[
+            _words(texts.contactsWhy),
+            const SizedBox(height: 10),
+            _words(texts.contactsPrivate, isQuiet: true),
+            const SizedBox(height: 14),
+          ],
           if (state != null) ...[
             AppSwitchRow(
               label: texts.contactsUse,
@@ -173,6 +176,10 @@ class _ContactsDialogState extends ConsumerState<ContactsDialog> {
             access: BookAccess(mayRead: true),
           ))
             ..._several(texts, proposals),
+          if (isOn) ...[
+            const SizedBox(height: 16),
+            _words(texts.contactsPrivate, isQuiet: true),
+          ],
         ],
       ),
     );

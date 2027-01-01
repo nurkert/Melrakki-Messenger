@@ -242,31 +242,6 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (ways.length == 1)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: Text(
-                  texts.samePersonText(texts.chatName(chat)),
-                  style: quiet,
-                ),
-              )
-            else
-              for (final way in ways)
-                AppPersonRow(
-                  key: ValueKey('way ${way.id}'),
-                  avatar: ChatAvatar(chat: way, size: 32),
-                  title: texts.chatName(way),
-                  text: [
-                    texts.wayInFull(way),
-                    ?texts.nameThere(way),
-                  ].join('\n'),
-                  isWhole: true,
-                  end: AppButton(
-                    label: texts.separatePerson,
-                    onPressed: _isBusy ? null : () => unawaited(_separate(way)),
-                  ),
-                ),
-            if (ways.length > 1) const SizedBox(height: 12),
             ?_trouble(texts),
             AppSearchField(
               controller: _search,
@@ -286,13 +261,44 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
           if (i == 0) {
             // Whoever looks for somebody wants to see them.
             if (_search.text.trim().isNotEmpty) return const SizedBox();
-            return PersonEntry(
-              chat: chat,
-              onAsk: (entry) => setState(() => _entry = entry),
-              onChoose: () => setState(() => _isChoosing = true),
-              onJoin: _isBusy
-                  ? null
-                  : (others) => unawaited(_join(chat, others)),
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (ways.length == 1)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
+                    child: Text(
+                      texts.samePersonText(texts.chatName(chat)),
+                      style: quiet,
+                    ),
+                  )
+                else
+                  for (final way in ways)
+                    AppPersonRow(
+                      key: ValueKey('way ${way.id}'),
+                      avatar: ChatAvatar(chat: way, size: 32),
+                      title: texts.chatName(way),
+                      text: [
+                        texts.wayInFull(way),
+                        ?texts.nameThere(way),
+                      ].join('\n'),
+                      isWhole: true,
+                      end: AppButton(
+                        label: texts.separatePerson,
+                        onPressed: _isBusy
+                            ? null
+                            : () => unawaited(_separate(way)),
+                      ),
+                    ),
+                PersonEntry(
+                  chat: chat,
+                  onAsk: (entry) => setState(() => _entry = entry),
+                  onChoose: () => setState(() => _isChoosing = true),
+                  onJoin: _isBusy
+                      ? null
+                      : (others) => unawaited(_join(chat, others)),
+                ),
+              ],
             );
           }
           if (found.isEmpty) {

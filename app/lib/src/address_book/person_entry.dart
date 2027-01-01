@@ -120,10 +120,12 @@ class _PersonEntryState extends ConsumerState<PersonEntry> {
             ? texts.contactsChosen
             : texts.contactsByNumber(texts.bookNumber(chat.number!)),
         isWhole: true,
-        end: AppButton(
-          label: texts.contactsNot,
-          onPressed: () => _keeper.choose(chat, null),
-        ),
+        actions: [
+          AppButton(
+            label: texts.contactsNot,
+            onPressed: () => _keeper.choose(chat, null),
+          ),
+        ],
       ),
       ..._others(texts, people, entry),
     ];
