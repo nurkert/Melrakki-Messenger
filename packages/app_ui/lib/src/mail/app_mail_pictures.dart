@@ -199,7 +199,6 @@ class _AppMailPictureState extends State<AppMailPicture> {
               color: colors.fill,
               borderRadius: theme.radius(AppRadii.xs),
             ),
-            foregroundDecoration: frame,
             clipBehavior: Clip.antiAlias,
             child: RawImage(
               image: image,
@@ -217,6 +216,45 @@ class _AppMailPictureState extends State<AppMailPicture> {
                   radius: AppRadii.xs,
                   shrinks: false,
                   builder: (_, _) => shown,
+                );
+        }
+        if (!_isOpening && !_hasFailed) {
+          final onLink = widget.onLink;
+          // Only its words, if it has any: an empty frame says nothing, and the
+          // line above the mail counts them.
+          if (alt.isEmpty && onLink == null) return const SizedBox.shrink();
+          final words = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppIcon(
+                AppIcons.picture,
+                size: AppTextSizes.body,
+                color: colors.textMuted,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  alt.isEmpty ? texts.picture : alt,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme
+                      .text(AppTextSizes.small, color: colors.textMuted)
+                      .copyWith(
+                        decoration: onLink != null
+                            ? TextDecoration.underline
+                            : null,
+                      ),
+                ),
+              ),
+            ],
+          );
+          return onLink == null
+              ? words
+              : AppPressable(
+                  onPressed: onLink,
+                  radius: AppRadii.xs,
+                  shrinks: false,
+                  builder: (_, _) => words,
                 );
         }
         final line = Container(

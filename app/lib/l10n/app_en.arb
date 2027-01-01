@@ -5847,6 +5847,15 @@
       }
     }
   },
+  "mailToYou": "to you",
+  "mailToYouAnd": "to you and {count} more",
+  "@mailToYouAnd": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "mailAnswerThis": "Answer this mail",
   "mailAnswerNewest": "Answer the newest mail instead",
   "mailShowAll": "Show all",

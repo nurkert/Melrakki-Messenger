@@ -5,6 +5,8 @@
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/lanes/lanes_controller.dart';
 import 'package:app/src/mail/mail_accounts_dialog.dart';
+import 'package:app/src/mail/mail_item_view.dart';
+import 'package:app/src/mail/mail_reading.dart';
 import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/start/start_record.dart';
 import 'package:app_bridges/app_bridges.dart' show LoginState;
@@ -24,7 +26,6 @@ import 'support/fake_sound.dart';
 import 'support/fake_timeline.dart';
 import 'support/gallery.dart';
 import 'support/media_chat.dart';
-import 'support/sample_mail.dart';
 import 'support/sample_pictures.dart';
 import 'support/story.dart';
 import 'support/story_mail.dart';
@@ -207,8 +208,19 @@ void main() {
     'A mail in calm letters: no picture is loaded from the web without a press, '
         'and a link that leads elsewhere says so.',
     places: [onPhone, onPhone.german, onComputer.dark],
+    prepare: (app, story) => app.mail = storyMail(story),
     act: (at) async {
-      await showMail(at.tester, mailWith(hutMail(at.story.t)));
+      await at.open(hutsTalk);
+      final card = find.byWidgetPredicate(
+        (one) => one is MailItemView && one.mail.size > 1000,
+      );
+      await at.app.until(() => card.evaluate().isNotEmpty);
+      final (_, _, open) = at.tester
+          .widget<MailItemView>(card.first)
+          .ways
+          .firstWhere((way) => way.$2 == AppIcons.open);
+      open();
+      await at.app.until(() => find.byType(MailReading).evaluate().isNotEmpty);
     },
   );
 

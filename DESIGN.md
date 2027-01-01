@@ -286,13 +286,14 @@ Nothing was taken away when the conversation became calmer. `app/test/facts_test
 
 ## Reading a mail
 
-- **Two voices, never mixed.** What the sender wrote stands within a frame, in the app's own letters and in no colour, size or font of the sender. What the app says about it stands outside: who sent it, the note, the choice of a version, the files. The only sign of the app within the frame is the mark behind a link that deceives. A mail cannot make a button, a symbol or a coloured ground.
+- **The page is as high as the mail,** and its head is one line that stays: picture, name, "to you" and the time. A press on it shows the whole addresses of everybody. The subject comes below it in the size `title` and scrolls away.
+- **Two voices, never mixed.** What the sender wrote stands below a line, in the app's own letters and in no colour, size or font of the sender. What the app says about it stands above that line: who sent it, the note, the choice of a version. Its files come after its end. The only sign of the app among the words is the mark behind a link that deceives. A mail cannot make a button, a symbol or a coloured ground.
 - **One slim line above the mail** holds all that the app has to say about it: "Hidden text?", how many pictures wait, or that there are two versions. A press opens what that means and what can be done, in the same place. At its end stands "Original", on every mail, also where there is nothing to say. Its signs and words begin and end where those of the mail do, as does "Show the quoted mail" below it.
 - **"Hidden text?"** is a question, because it is a guess. It never appears as its opposite: no word, colour or check mark says that a mail is clean. On purpose it does not stand on a mail that hides nothing but the short text for the list of mails, as most letters to many people do: a note that is always there is read by nobody. That text has to stand before the first word that is seen and may have 300 letters at most, so no message can be hidden in it.
 - **The original** shows the HTML of the mail unpacked, with every letter written out that hides something, and beside it the mail as it was received.
 - **Links** are underlined. One whose text names another place, or whose domain imitates another one, says behind it where it really leads. Every link shows its whole address before it opens, and with a warning the keyboard is not at "Open". With the keyboard a text takes the focus once, and Enter opens its link or a list of them.
-- **Pictures** have a frame. Those from the web are loaded in one place only, in the line above the mail, below a sentence about what the sender can learn. In their own place stand their words. A picture that came with the mail is simply there.
-- No letter reaches out of the frame, however high or wide it is.
+- **Pictures** have no frame. Those from the web are loaded in one place only, in the line above the mail, below a sentence about what the sender can learn. In their own place stand their words, and nothing if they have none. A picture that came with the mail is simply there.
+- No letter reaches into what the app says, however high or wide it is.
 - The quote at the end of a mail is folded behind "Show the quoted mail". One between words of an answer stays, because the answer needs it.
 - A table keeps its columns while each has room for a word. On a phone or with large letters its cells stand below each other.
 - Plain text and HTML can be chosen in the same line, only if their words differ.
