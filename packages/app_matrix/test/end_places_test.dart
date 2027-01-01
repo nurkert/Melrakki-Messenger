@@ -167,6 +167,34 @@ void main() {
     expect(tags['b'] ?? const {}, isNot(contains(EndPlaces.tag)));
   });
 
+  test('an answer from before moves nothing, a later one counts', () async {
+    await signIn(['a', 'b']);
+    await account!.putAtEnd(room('a'), after: null);
+    final seen = <List<String>>[];
+    final listening = account!.chatUpdates.listen(
+      (_) => seen.add(at(KeptPlace.end)),
+    );
+    addTearDown(listening.cancel);
+    Future<void> quiet(bool isQuiet) => eventually(
+      () =>
+          account!.chats.firstWhere((chat) => chat.name == 'b').isQuiet ==
+          isQuiet,
+    );
+    // It was on its way when the place was set.
+    tell('a', const {});
+    tell('b', {'m.lowpriority': <String, Object?>{}});
+    await quiet(true);
+    expect(seen, isNotEmpty);
+    expect(seen, everyElement(['a']));
+    // Now the server tells the place itself. Whatever comes then is new.
+    tell('a', {EndPlaces.tag: tags['a']![EndPlaces.tag]});
+    tell('b', const {});
+    await quiet(false);
+    expect(seen, everyElement(['a']));
+    tell('a', const {});
+    await eventually(() => at(KeptPlace.end).isEmpty);
+  });
+
   test('if the server refuses, all is as it was', () async {
     await signIn(['a', 'b']);
     await account!.pin(room('a'), after: null);
