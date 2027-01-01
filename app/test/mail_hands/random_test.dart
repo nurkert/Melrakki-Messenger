@@ -11,7 +11,6 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:app_core/app_core.dart';
-import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -373,16 +372,7 @@ final class _World {
     log.add('join $talk with $other');
     final name = nameOf(other);
     await hands.inMenu(nameOf(talk), 'Join with …');
-    final row = find.descendant(
-      of: find.byType(AppPersonRow),
-      matching: words(name),
-    );
-    await hands.comes('$name to choose', () => row.evaluate().isNotEmpty);
-    await hands.press(row);
-    await hands.comes(
-      'the dialog is closed',
-      () => find.byType(AppDialog).evaluate().isEmpty,
-    );
+    await hands.joinWith(name);
     final both = _Talk({...talk.people, ...other.people});
     talks
       ..remove(talk)

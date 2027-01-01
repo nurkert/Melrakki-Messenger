@@ -373,6 +373,22 @@ final class MailHands {
     await press(words(entry).hitTestable().last);
   }
 
+  /// In the dialog that makes one of several: chooses [name] and joins.
+  Future<void> joinWith(String name) async {
+    Finder row() => find
+        .descendant(of: find.byType(AppPersonRow), matching: words(name))
+        .hitTestable();
+    await comes('$name to choose', () => row().evaluate().isNotEmpty);
+    // Whoever has the same name is chosen already.
+    final button = RegExp(r'^Join 2 conversations$');
+    if (words(button).evaluate().isEmpty) await press(row().first);
+    await pressText(button);
+    await comes(
+      'the dialog is closed',
+      () => find.byType(AppDialog).evaluate().isEmpty,
+    );
+  }
+
   /// Closes the conversation, as a press on the one that is open does on no
   /// computer. So that what follows is not read at once.
   Future<void> leaveTalk() async {

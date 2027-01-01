@@ -3,7 +3,6 @@
 // Which mails are one conversation, with real servers:
 //   sh tool/with_mail_server.sh sh -c 'cd app && flutter test test/mail_hands'
 
-import 'package:app_ui/app_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/mail_hands.dart';
@@ -45,16 +44,7 @@ void main() {
       await hands.shows('The ferry');
       await hands.leaveTalk();
       await hands.inMenu('Example', 'Join with …');
-      await hands.comes(
-        'the others to choose from',
-        () => find.byType(AppPersonRow).evaluate().isNotEmpty,
-      );
-      await hands.press(
-        find.descendant(
-          of: find.byType(AppPersonRow),
-          matching: words('Harbour Post'),
-        ),
-      );
+      await hands.joinWith('Harbour Post');
       await hands.comes('three rows', () => hands.rows.length == 3);
       final [joined] = [
         for (final name in hands.names)
