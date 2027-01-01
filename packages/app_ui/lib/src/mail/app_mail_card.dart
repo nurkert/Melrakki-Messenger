@@ -10,6 +10,7 @@ import '../controls/app_pressable.dart';
 import '../input/app_text_input.dart' show isTouchPlatform;
 import '../theme/app_theme.dart';
 import '../timeline/app_bubble_corner.dart';
+import '../timeline/app_own_ground.dart';
 import '../tokens.g.dart';
 import '../touch/app_haptics.dart';
 import 'app_mail_pictures.dart';
@@ -144,15 +145,20 @@ class AppMailCard extends StatelessWidget {
               child: AnimatedOpacity(
                 opacity: isPending ? 0.62 : 1,
                 duration: theme.duration(AppDurations.base),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: isMine
-                        ? theme.colors.accent
-                        : theme.colors.bubbleTheirs,
-                    borderRadius: corners,
-                  ),
-                  child: inside,
-                ),
+                child: isMine
+                    ? AppOwnGround(
+                        corners: AlwaysStoppedAnimation(
+                          corners.resolve(Directionality.of(context)),
+                        ),
+                        child: inside,
+                      )
+                    : DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: theme.colors.bubbleTheirs,
+                          borderRadius: corners,
+                        ),
+                        child: inside,
+                      ),
               ),
             ),
           ),

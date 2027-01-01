@@ -87,6 +87,9 @@ def render():
     if extra := {k for mode in both for k in t["over"][mode]} - COLORS.keys():
         sys.exit(f"tokens over the northern lights that are no colours: {sorted(extra)}")
     both |= {f"{mode}Over": {**both[mode], **t["over"][mode]} for mode in ("light", "dark")}
+    if extra := t["own"]["on"].keys() - COLORS.keys():
+        sys.exit(f"tokens on own bubbles that are no colours: {sorted(extra)}")
+    both["own"] = {**both["dark"], **t["own"]["on"]}
     for mode, table in both.items():
         out.append(f"static const {mode} = AppColors._(")
         out += [f"{n}: {color(table[k], table)}," for k, n in COLORS.items()]
@@ -125,6 +128,11 @@ def render():
           + ["/// Around what somebody went to.",
              *(f"static const {m}Ring = [" + ", ".join(color(c, {}) for c in sky[f"ring-{m}"]) + "];"
                for m in ("light", "dark"))])
+    own = t["own"]
+    group("AppOwnColors", "The ground of own bubbles.",
+          ["/// From the top of the screen to its bottom.",
+           "static const lights = [" + ", ".join(color(c, {}) for c in own["lights"]) + "];",
+           *(f"static const {k} = {color(own[k], {})};" for k in ("green", "indigo"))])
     group("AppAvatarColors", "Colours of a person: of the ground without a picture, and of the name on a light bubble.",
           ["static const List<({Color light, Color deep, Color name})> pairs = [",
            *(f"(light: {color(a['light'], {})}, deep: {color(a['deep'], {})}, name: {color(a['name'], {})})," for a in t["avatars"]), "];"])
