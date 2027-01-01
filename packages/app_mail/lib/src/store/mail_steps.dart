@@ -13,6 +13,7 @@ abstract final class MailSteps {
     _createBox,
     _createConversations,
     _createChecks,
+    _createUnsubscribed,
   ];
 
   /// The bytes of its mails, in a file of their own.
@@ -332,6 +333,14 @@ abstract final class MailSteps {
       );
     }
   }
+
+  /// From which lists the user has unsubscribed, and by which mail, if by one.
+  /// That mail can be gone by now, and its number is never given again.
+  static Future<void> _createUnsubscribed(Transaction t) => t.execute(
+    'CREATE TABLE unsubscribed (sender TEXT NOT NULL, list TEXT NOT NULL, '
+    'ended_at INTEGER NOT NULL, mail_id INTEGER, '
+    'PRIMARY KEY (sender, list)) WITHOUT ROWID',
+  );
 
   static Future<void> _createRaw(Transaction t) async {
     await t.execute('CREATE TABLE owner (account_id TEXT NOT NULL)');

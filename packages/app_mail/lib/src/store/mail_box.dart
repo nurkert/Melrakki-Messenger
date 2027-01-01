@@ -23,6 +23,7 @@ import 'mail_rows.dart';
 import 'mail_steps.dart';
 import 'mail_values.dart';
 import 'raw_store.dart';
+import 'unsubscribed.dart';
 import 'written_to.dart';
 
 /// Takes the addresses of one account and returns those of all of them. With
@@ -64,6 +65,9 @@ final class MailBox {
 
   /// Which mails wait for a look at their sender, and whom the user knows.
   late final checks = MailChecks(_read, _write, () => _own);
+
+  /// From which lists the user has unsubscribed.
+  late final unsubscribed = Unsubscribed(_read, _write, _now);
 
   /// On a workplace device: mails from before are neither stored nor kept.
   DateTime? _oldest;
@@ -1104,6 +1108,7 @@ final class MailBox {
       if (rows.single['kind'] == EntryKind.send) unsent.add(mail);
     }
     await _hide(t, unsent);
+    await Unsubscribed.forgetIn(t, unsent);
     await _removeEntries(t, ids, mails);
     changes.entries.addAll(ids);
     await _mirror(t, changes).showWithEntries(mails, wasChanged: true);
@@ -1234,6 +1239,7 @@ final class MailBox {
       final latest = now + MailLimits.ahead.inMilliseconds;
       await db.transaction((t) async {
         await Filing(t, changes, _own).removeEmptyForGood();
+        await Unsubscribed.dropOld(t, time);
         final early = {
           for (final row in await t.rawQuery(
             'SELECT id FROM mails WHERE received_at > ?',
