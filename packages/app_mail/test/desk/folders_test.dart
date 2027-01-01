@@ -171,6 +171,7 @@ void main() {
         final work = await open(MailFolderKind.own);
         expect(work.mails, hasLength(50));
         expect(work.hasOlder, isTrue);
+        expect(desk.talks, isEmpty, reason: 'a look changes nothing');
         expect(work.folder!.unread, 230);
         while (work.hasOlder) {
           await work.loadOlder();
@@ -179,6 +180,7 @@ void main() {
         expect(work.mails, hasLength(230));
         final times = [for (final mail in work.mails) mail.time];
         expect(times, [...times]..sort((a, b) => b.compareTo(a)));
+        expect(desk.talks, isEmpty);
         await comes('all counted', () => work.folder!.unread == 230);
 
         await work.mark(work.mails.first.id, isRead: true);
@@ -200,31 +202,12 @@ void main() {
   }
 
   test('folders in any language, with names that want to deceive', () async {
-    String encoded(String name) {
-      // Modified UTF-7, as in RFC 3501.
-      final out = StringBuffer();
-      for (final run in RegExp(r'[ -~]+|[^ -~]+').allMatches(name)) {
-        final text = run[0]!;
-        if (text.codeUnitAt(0) < 127) {
-          out.write(text.replaceAll('&', '&-'));
-          continue;
-        }
-        final bytes = [
-          for (final unit in text.codeUnits) ...[unit >> 8, unit & 255],
-        ];
-        out.write(
-          '&${base64.encode(bytes).replaceAll('=', '').replaceAll('/', ',')}-',
-        );
-      }
-      return '$out';
-    }
-
     await makeFolders(user, [
       for (final name in [
         'Корзина', 'Courrier indésirable', 'Entwürfe', //
         'Projekte & Pläne', 'Spam', '猫', 'Sp\u200Bam\u202E',
       ])
-        encoded(name),
+        name,
     ]);
     await add(user);
     await desk.lookForFolders();

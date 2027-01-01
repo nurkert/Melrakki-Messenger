@@ -626,7 +626,8 @@ final class _History {
   /// for them.
   Future<void> _look(ModelLetter mail, List<MailFolder> folders) async {
     bool hides(int id) => const {
-      FolderRole.junk, FolderRole.trash, FolderRole.drafts, //
+      null, FolderRole.junk, FolderRole.trash, FolderRole.drafts, //
+      FolderRole.flagged,
     }.contains(folders.firstWhere((f) => f.id == id).role);
     final places = await box.placesOf(mail.id);
     if (places.isEmpty) return;

@@ -490,8 +490,13 @@ final class MailBox {
     ];
   });
 
-  /// What is only in one of these stands in no conversation.
-  static const _hiding = {FolderRole.junk, FolderRole.trash, FolderRole.drafts};
+  /// What is only in one of these stands in no conversation. Those without a role
+  /// are the user's own: nobody reads them before somebody looks there, and a
+  /// look changes nothing.
+  static const _hiding = {
+    null, FolderRole.junk, FolderRole.trash, FolderRole.drafts, //
+    FolderRole.flagged,
+  };
 
   /// Notes for each folder whether it hides its mails and whether it holds what
   /// the user has sent, and returns the mails of those where one is different now.
@@ -575,6 +580,26 @@ final class MailBox {
   /// UIDVALIDITY by now, see [openFolder].
   Future<void> applyNews(FolderNews news) =>
       _write((t, changes) => _mirror(t, changes).apply(news));
+
+  /// Mails of the folder [folderId] that only somebody who looked into it has
+  /// brought here, the newest first.
+  Future<List<int>> looked(int folderId, {int limit = 200}) => _read(
+    (db) async => [
+      for (final row in await db.query(
+        'places',
+        columns: ['uid'],
+        where: 'folder_id = ? AND is_looked = 1',
+        whereArgs: [folderId],
+        orderBy: 'uid DESC',
+        limit: limit,
+      ))
+        row['uid']! as int,
+    ],
+  );
+
+  /// The mails with [uids] stand in their conversations from now on.
+  Future<void> showLooked(int folderId, List<int> uids) =>
+      _write((t, changes) => _mirror(t, changes).show(folderId, uids));
 
   /// What is known of the server, by UID.
   Future<Map<int, MailFlags>> knownUids(int folderId) => _read(
@@ -1046,6 +1071,22 @@ final class MailBox {
       _composed.remove(mailId);
     }
   }
+
+  /// Those of [ids] that are in no folder although all were looked through stand
+  /// in no conversation any more. Not what the user has written: that can be the
+  /// only copy. If one is found later it comes back.
+  Future<void> hideLost(Set<int> ids) => _write((t, changes) async {
+    final rows = await t.rawQuery(
+      'SELECT id FROM mails WHERE id IN (SELECT value FROM json_each(?)) '
+      'AND lost_at IS NOT NULL AND is_hidden = 0 AND was_sent = 0 '
+      'AND NOT EXISTS (SELECT 1 FROM entries WHERE mail_id = mails.id)',
+      [idList(ids.difference(_composed))],
+    );
+    if (rows.isEmpty) return;
+    final gone = [for (final row in rows) row['id']! as int];
+    await _hide(t, gone);
+    changes.mails.addAll(gone);
+  });
 
   /// The mails [ids] stand in no conversation as long as they are in no folder.
   static Future<void> _hide(Transaction t, Iterable<int> ids) => t.rawUpdate(

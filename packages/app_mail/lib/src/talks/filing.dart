@@ -380,14 +380,17 @@ final class Filing {
         row['id']! as int: _Mail(row),
     };
     for (final row in await _t.rawQuery(
-      'SELECT p.mail_id, p.folder_id, p.shown_flags, f.hides FROM places p '
+      'SELECT p.mail_id, p.folder_id, p.shown_flags, '
+      'max(f.hides, p.is_looked) AS hides FROM places p '
       'JOIN folders f ON f.id = p.folder_id WHERE p.mail_id $_in',
       [list],
     )) {
       final mail = mails[row['mail_id']]!;
       final flags = MailFlags.fromBits(row['shown_flags']! as int);
       final hides = row['hides'] == 1;
-      mail.folders[row['folder_id']! as int] = hides;
+      final folder = row['folder_id']! as int;
+      // It can be there twice.
+      mail.folders[folder] = hides && (mail.folders[folder] ?? true);
       mail.isDraft |= flags.has(MailFlag.draft);
       mail.isUnreadNow |= !hides && !flags.has(MailFlag.seen);
     }

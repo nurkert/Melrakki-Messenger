@@ -50,7 +50,7 @@ abstract final class FolderItems {
       name: names.last,
       above: names.sublist(0, names.length - 1),
       unread: AccountLine.isCounted(folder.role)
-          ? folder.unread + held.line.unreadBeyond(folder.id)
+          ? held.line.unreadIn(folder)
           : 0,
     );
   }
@@ -254,8 +254,10 @@ final class OpenFolder implements OpenMailFolder {
     } on MailException catch (error) {
       problem = error.failure;
     }
-    isReading = false;
+    // First what has come, or the folder would seem empty for a moment.
     if (!_isClosed) await _loadAndTell();
+    isReading = false;
+    _tell();
   }
 
   @override
