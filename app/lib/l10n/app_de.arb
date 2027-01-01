@@ -2432,6 +2432,7 @@
   "contactsSameName": "Derselbe Name in deinen Kontakten. Das beweist nichts.",
   "contactsChoose": "Aus deinen Kontakten wählen",
   "contactsSearch": "Kontakte durchsuchen",
+  "contactsMail": "Mails mit demselben Kontakt, in einer eigenen Zeile",
   "contactsNobody": "Kein Kontakt gefunden",
   "contactsAsk": "Ist das dieselbe Person?",
   "contactsAskText": "Die Unterhaltung bekommt Namen und Bild aus deinen Kontakten, nur auf diesem Gerät. Niemand hat geprüft, wer dort schreibt.",
@@ -2525,5 +2526,11 @@
   "wayOlder": "Ältere Nachrichten über {way}",
   "wayNext": "Nächste Nachricht über diesen Dienst",
   "wayPrevious": "Vorige Nachricht über diesen Dienst",
-  "mailLaneSeparate": "Adresse abtrennen"
+  "mailLaneSeparate": "Adresse abtrennen",
+  "contactsOffer": "Ist das {name} aus deinen Kontakten?",
+  "contactsAlike": "Nur derselbe Name",
+  "contactsAlikeText": "Der Dienst nennt keine Nummer dieser Personen. Der Name beweist nichts, wähle also nur die, die du dort kennst.",
+  "contactsAll": "Alle wählen",
+  "contactsNone": "Keine wählen",
+  "contactsAssign": "Das sind meine Kontakte"
 }

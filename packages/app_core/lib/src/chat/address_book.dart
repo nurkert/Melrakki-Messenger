@@ -159,6 +159,33 @@ final class BookedPeople {
     };
   }
 
+  /// Who in [chats] is called like one entry, and only like it, and is not known
+  /// by a number. A bridge that the user has confirmed must have made the chat,
+  /// and at its service nobody else may have that name. That still proves
+  /// nothing, so the user has to say yes to each.
+  ///
+  /// [chats] are those that [nameIn] has named.
+  List<({BookEntry entry, Chat chat})> alikeIn(List<Chat> chats) {
+    if (book.isEmpty) return const [];
+    final found = <(String, String), Map<String, Chat>>{};
+    for (final chat in chats) {
+      final bridge = chat.bridge;
+      if (bridge == null || !chat.isDirect || chat.isWithBot) continue;
+      if (chat.goesOnIn != null || chat.contactId == null) continue;
+      if (book.namedAs(chat) case final entry?) {
+        (found[(entry.id, '${bridge.service} ${bridge.id}')] ??= {})
+            .putIfAbsent(chat.contactId!, () => chat);
+      }
+    }
+    return [
+      for (final MapEntry(key: (id, _), value: ways) in found.entries)
+        if (ways.length == 1)
+          if (ways.values.single case final chat
+              when chat.entry == null && chosen[chat.contactId] == null)
+            (entry: book[id]!, chat: chat),
+    ];
+  }
+
   /// The entries that stand for several of [chats] which the user has not joined
   /// yet, each with one chat for each way. Only a proposal: nothing is joined by
   /// itself.

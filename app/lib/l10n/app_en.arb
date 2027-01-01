@@ -6214,6 +6214,7 @@
   "contactsSameName": "The same name in your contacts. That proves nothing.",
   "contactsChoose": "Choose from your contacts",
   "contactsSearch": "Search contacts",
+  "contactsMail": "Mail with the same contact, in a line of its own",
   "contactsNobody": "No contact found",
   "contactsAsk": "Is this the same person?",
   "contactsAskText": "The chat gets the name and the picture from your contacts, only on this device. Nobody has checked who writes there.",
@@ -6564,5 +6565,18 @@
   },
   "wayNext": "Next message on this service",
   "wayPrevious": "Previous message on this service",
-  "mailLaneSeparate": "Separate this address"
+  "mailLaneSeparate": "Separate this address",
+  "contactsOffer": "Is this {name} from your contacts?",
+  "@contactsOffer": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "contactsAlike": "Only the same name",
+  "contactsAlikeText": "The service gives no number of these people. The name proves nothing, so choose only those whom you know there.",
+  "contactsAll": "Choose all",
+  "contactsNone": "Choose none",
+  "contactsAssign": "These are my contacts"
 }

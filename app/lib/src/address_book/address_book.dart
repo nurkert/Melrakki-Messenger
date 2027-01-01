@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../chats/session_providers.dart';
+import '../mail/mail_providers.dart';
 import '../start/local_store.dart';
 import 'system_contacts.dart';
 
@@ -212,6 +213,8 @@ final class AddressBookKeeper extends Notifier<BookState?> {
     await _lookForPictures({
       for (final chat in ref.read(serviceChatsProvider))
         ?people.ownOf(chat)?.id,
+      for (final talk in ref.read(mailNowProvider).talks)
+        ?talk.inBook(people.book).entry?.id,
     });
   }
 
@@ -266,19 +269,33 @@ final class AddressBookKeeper extends Notifier<BookState?> {
 
   void Function() _choose(String contactId, String? entryId) {
     final before = state?.chosen[contactId];
-    if (state case final now? when now.isOn) {
-      final next = {...now.chosen}..remove(contactId);
-      if (entryId != null) next[contactId] = entryId;
-      _store[_chosen] = next.isEmpty ? null : jsonEncode(next);
-      state = now._with(chosen: next);
-      if (now.book[entryId ?? ''] case final entry?
-          when entry.picture == null) {
-        unawaited(_lookForPictures({entry.id}));
-      }
-    }
+    _note({contactId: entryId});
     return () {
-      if (ref.mounted) _choose(contactId, before);
+      if (ref.mounted) _note({contactId: before});
     };
+  }
+
+  /// The same for several at once.
+  void chooseAll(Iterable<({BookEntry entry, Chat chat})> all) =>
+      _note({for (final (:entry, :chat) in all) chat.contactId!: entry.id});
+
+  /// By the ID of a contact the ID of an entry. Null forgets what was said.
+  void _note(Map<String, String?> said) {
+    final now = state;
+    if (now == null || !now.isOn) return;
+    final next = {...now.chosen};
+    for (final MapEntry(key: contact, value: entry) in said.entries) {
+      entry == null ? next.remove(contact) : next[contact] = entry;
+    }
+    _store[_chosen] = next.isEmpty ? null : jsonEncode(next);
+    state = now._with(chosen: next);
+    unawaited(
+      _lookForPictures({
+        for (final id in said.values)
+          if (now.book[id ?? ''] case final entry? when entry.picture == null)
+            entry.id,
+      }),
+    );
   }
 
   Future<void> openSettings() => _system.openSettings();
@@ -356,3 +373,13 @@ final bookedPeopleProvider = Provider<BookedPeople>((ref) {
     joined: book.isEmpty ? JoinedPeople.none : ref.watch(joinedPeopleProvider),
   );
 });
+
+/// Who is only called like an entry, see [BookedPeople.alikeIn], by the ID of
+/// the chat.
+final alikeProvider = Provider<Map<String, ({BookEntry entry, Chat chat})>>(
+  (ref) => {
+    for (final one
+        in ref.watch(bookedPeopleProvider).alikeIn(ref.watch(chatsProvider)))
+      one.chat.id: one,
+  },
+);

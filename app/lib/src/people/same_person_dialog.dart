@@ -177,6 +177,7 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
                 title: texts.contacts,
                 isList: true,
                 child: EntrySearch(
+                  chat: chat,
                   onChosen: (entry) => setState(() => _entry = entry),
                 ),
               ),
@@ -307,7 +308,6 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
                     ),
                 PersonEntry(
                   chat: chat,
-                  onAsk: (entry) => setState(() => _entry = entry),
                   onChoose: () => setState(() => _isChoosing = true),
                   onJoin: _isBusy
                       ? null

@@ -8,9 +8,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
+import '../mail/mail_avatar.dart';
+import '../mail/mail_providers.dart';
+import '../mail/mail_texts.dart';
 import '../people/same_person_dialog.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
+import '../shared/failure_text.dart';
 import 'address_book.dart';
 import 'book_texts.dart';
 import 'contacts_dialog.dart';
@@ -22,15 +26,11 @@ class PersonEntry extends ConsumerStatefulWidget {
   const PersonEntry({
     super.key,
     required this.chat,
-    required this.onAsk,
     required this.onChoose,
     required this.onJoin,
   });
 
   final Chat chat;
-
-  /// The user thinks that this entry is the person, and is asked once more.
-  final ValueChanged<BookEntry> onAsk;
 
   /// The user looks for the entry.
   final VoidCallback onChoose;
@@ -92,21 +92,7 @@ class _PersonEntryState extends ConsumerState<PersonEntry> {
     );
     final entry = chat.entry;
     if (entry == null) {
-      final alike = state.chosen[chat.contactId] == ''
-          ? null
-          : state.book.namedAs(chat);
-      return [
-        AppSectionLabel(texts.contacts),
-        if (alike != null)
-          AppPersonRow(
-            avatar: EntryAvatar(alike),
-            title: alike.name,
-            text: texts.contactsSameName,
-            isWhole: true,
-            onPressed: () => widget.onAsk(alike),
-          ),
-        choose,
-      ];
+      return [AppSectionLabel(texts.contacts), EntryOffer(chat: chat), choose];
     }
     final own = people.ownOf(chat);
     return [
@@ -128,6 +114,15 @@ class _PersonEntryState extends ConsumerState<PersonEntry> {
         ],
       ),
       ..._others(texts, people, entry),
+      for (final talk in ref.watch(mailTalksProvider))
+        if (talk.entry?.id == entry.id)
+          AppPersonRow(
+            key: ValueKey(talk.id),
+            avatar: MailAvatar(talk, size: 32),
+            title: texts.contactsMail,
+            text: readableAddress(talk.address),
+            isWhole: true,
+          ),
     ];
   }
 
@@ -182,7 +177,10 @@ class _PersonEntryState extends ConsumerState<PersonEntry> {
 
 /// Looks for an entry by its name, for a page of a dialog.
 class EntrySearch extends ConsumerStatefulWidget {
-  const EntrySearch({super.key, required this.onChosen});
+  const EntrySearch({super.key, required this.chat, required this.onChosen});
+
+  /// Whoever is called like its person comes first.
+  final Chat chat;
 
   final ValueChanged<BookEntry> onChosen;
 
@@ -301,6 +299,40 @@ class EntryQuestion extends StatelessWidget {
           style: theme.text(AppTextSizes.small, color: theme.colors.textMuted),
         ),
       ],
+    );
+  }
+}
+
+/// Asks whether somebody is the one entry that is called the same, until the
+/// user has said yes or no. Nothing for everybody else.
+class EntryOffer extends ConsumerWidget {
+  const EntryOffer({super.key, required this.chat});
+
+  final Chat chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final texts = AppLocalizations.of(context);
+    final entry = ref.watch(alikeProvider.select((all) => all[chat.id]?.entry));
+    if (entry == null) return const SizedBox();
+    final keeper = ref.read(addressBookProvider.notifier);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: AppNotice(
+        icon: AppIcon(AppIcons.person),
+        title: texts.contactsOffer(foreignName(entry.name)),
+        text: texts.contactsSameName,
+        actions: [
+          AppButton(
+            label: texts.contactsYes,
+            onPressed: () => keeper.choose(chat, entry),
+          ),
+          AppButton(
+            label: texts.contactsNot,
+            onPressed: () => keeper.choose(chat, null),
+          ),
+        ],
+      ),
     );
   }
 }

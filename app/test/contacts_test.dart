@@ -6,6 +6,7 @@ import 'package:app/src/address_book/address_book.dart';
 import 'package:app/src/address_book/book_pictures.dart';
 import 'package:app/src/address_book/contacts_dialog.dart';
 import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/mail/mail_providers.dart';
 import 'package:app/src/start/local_store.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -16,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/app_tester.dart';
 import 'support/fake_account.dart';
 import 'support/fake_contacts.dart';
+import 'support/fake_mail.dart';
 
 /// A picture of one point.
 const _onePixel =
@@ -69,10 +71,12 @@ void main() {
     bool isOn = true,
     List<String> joined = const [],
     Size size = phone,
+    FakeMailDesk? mail,
   }) async {
     final app = await AppTester.create(tester);
     await app.createVault();
-    app.account = FakeAccount(chats: chats());
+    app.account = FakeAccount(chats: mail == null ? chats() : const []);
+    app.mail = mail;
     if (joined.isNotEmpty) await app.account.joins.join(joined);
     await app.start(size: size);
     await app.unlock();
@@ -199,22 +203,53 @@ void main() {
     await app.tap(find.text(en.samePerson));
   }
 
-  testWidgets('the same name is only shown first, and the user says yes', (
+  testWidgets('the same name is only a question, in the details and once', (
     tester,
   ) async {
     contacts.entries = [FakeContacts.entry('flower', 'Lena 🌸')];
     final app = await open(tester);
     expect(named(app, 'insta').entry, isNull);
-    await openPerson(app, 'insta');
-    expect(find.text(en.contactsSameName), findsOneWidget);
-    await app.tap(find.text(en.contactsSameName));
+    inside(tester).read(openChatProvider.notifier).open('insta');
+    await app.settle();
+    await app.run(AppAction.chatDetails);
+    expect(find.text(en.contactsOffer('\u2068Lena 🌸\u2069')), findsOneWidget);
     expect(named(app, 'insta').entry, isNull);
-    expect(find.text(en.contactsAskText), findsOneWidget);
     await app.press(en.contactsYes);
     expect(named(app, 'insta').entry!.id, 'flower');
+    expect(find.text(en.contactsSameName), findsNothing);
+    await app.tap(find.text(en.samePerson));
     expect(find.text(en.contactsChosen), findsOneWidget);
     await app.press(en.contactsNot);
     expect(named(app, 'insta').entry, isNull);
+    // After a no nobody asks again.
+    expect(find.text(en.contactsSameName), findsNothing);
+    expect(find.text(en.contactsChoose), findsOneWidget);
+  }, variant: onIPhone);
+
+  testWidgets('all of the same name are on one page, and none is chosen', (
+    tester,
+  ) async {
+    contacts.entries = [
+      FakeContacts.entry('flower', 'Lena 🌸'),
+      FakeContacts.entry('wave', 'len 🌊'),
+      FakeContacts.entry('two', 'LB'),
+      FakeContacts.entry('three', 'lb'),
+    ];
+    final app = await open(tester);
+    await app.run(AppAction.openAccount);
+    await app.tap(find.text(en.contacts));
+    expect(find.text(en.contactsAlike), findsOneWidget);
+    AppButton button(String label) =>
+        tester.widget(find.widgetWithText(AppButton, label));
+    expect(button(en.contactsAssign).onPressed, isNull);
+    await app.press(en.contactsAll);
+    expect(named(app, 'wa').entry, isNull);
+    await app.press(en.contactsAssign);
+    expect(named(app, 'wa').entry!.id, 'wave');
+    expect(named(app, 'insta').entry!.id, 'flower');
+    // Two contacts are called like this one.
+    expect(named(app, 'signal').entry, isNull);
+    expect(find.text(en.contactsAlike), findsNothing);
   }, variant: onIPhone);
 
   testWidgets('an entry can be looked for by hand', (tester) async {
@@ -237,6 +272,55 @@ void main() {
       whatsApp,
       signalId,
     });
+  }, variant: onIPhone);
+
+  testWidgets('a mail has the name, and a forged one does not', (tester) async {
+    FakeMailItem mail(String text, {SenderMark mark = SenderMark.none}) =>
+        FakeMailItem(text, time: DateTime(2026, 5, 1, 9), mark: mark);
+    contacts.entries = [
+      FakeContacts.entry(
+        'lena',
+        'Lena Brandt',
+        addresses: ['lena@example.org', 'work@example.net'],
+      ),
+      FakeContacts.entry('ben', 'Ben Ahrens', addresses: ['ben@example.org']),
+    ];
+    final desk = FakeMailDesk(
+      talks: [
+        FakeMailTalk(
+          'mail:1',
+          'lena@example.org',
+          name: 'L. B.',
+          mails: [mail('A')],
+        ),
+        FakeMailTalk(
+          'mail:2',
+          'work@example.net',
+          name: 'Office',
+          mails: [mail('B')],
+        ),
+        FakeMailTalk(
+          'mail:3',
+          'ben@example.org',
+          name: 'Ben',
+          mails: [mail('C', mark: SenderMark.notConfirmed)],
+        ),
+      ],
+    );
+    final app = await open(tester, mail: desk);
+    List<String?> names() => [
+      for (final talk in inside(tester).read(mailTalksProvider)) talk.shownName,
+    ];
+    expect(names(), ['Lena Brandt', 'Lena Brandt', 'Ben']);
+    await app.run(AppAction.openAccount);
+    await app.tap(find.text(en.contacts));
+    expect(find.textContaining('work@example.net'), findsWidgets);
+    await app.press(en.joinPerson);
+    final one = inside(tester).read(mailTalksProvider);
+    expect(one, hasLength(2));
+    expect(one.first.addresses, hasLength(2));
+    // The name from the contacts is not stored with the mails.
+    expect(one.map((talk) => talk.ownName), isNot(contains('Lena Brandt')));
   }, variant: onIPhone);
 
   testWidgets('what the service says stays in the details', (tester) async {
