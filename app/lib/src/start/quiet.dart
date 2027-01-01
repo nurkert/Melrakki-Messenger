@@ -7,7 +7,13 @@ import 'package:flutter/widgets.dart';
 import 'start_record.dart';
 
 /// Everything the app ever writes to the console: codes without details.
-enum AppEvent { startFailed, accountNotOpened, interfaceError, uncaughtError }
+enum AppEvent {
+  startFailed,
+  accountNotOpened,
+  mailNotOpened,
+  interfaceError,
+  uncaughtError,
+}
 
 /// Hears of every fault that nobody caught. It must not keep its text, see
 /// [StartRecord.note].

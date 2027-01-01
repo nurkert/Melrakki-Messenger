@@ -38,6 +38,7 @@ final class AppEnvironment {
     this.tryPart = check.tryPart,
     this.endSignals,
     this.openAccount = _openAccount,
+    this.openMail = _openMail,
     this.brightnessFile = _brightnessFile,
     this.launcherIconFile = _launcherIconFile,
     this.openLink = _openLink,
@@ -75,6 +76,10 @@ final class AppEnvironment {
     OpenSearchIndex openSearchIndex,
   )
   openAccount;
+
+  /// The mail of the vault, or null where there is none.
+  final Future<MailDesk?> Function(DeviceProfile profile, VaultSession session)
+  openMail;
   final Future<File> Function() brightnessFile;
 
   /// Only where the system does not remember the icon itself.
@@ -154,6 +159,12 @@ final class AppEnvironment {
 
   static Future<File> _launcherIconFile() async =>
       File('${(await vaultDirectory()).parent.path}/icon');
+
+  /// Comes with the connection to mail servers.
+  static Future<MailDesk?> _openMail(
+    DeviceProfile profile,
+    VaultSession session,
+  ) async => null;
 
   static Future<ChatAccount> _openAccount(
     DeviceProfile profile,

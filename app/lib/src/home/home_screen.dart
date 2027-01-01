@@ -20,6 +20,7 @@ import '../identity/comparison_dialog.dart';
 import '../identity/identity_providers.dart';
 import '../identity/identity_screen.dart';
 import '../lanes/lanes_controller.dart';
+import '../mail/mail_talk_view.dart';
 import '../media/playing.dart';
 import '../media/sound_views.dart';
 import '../notices/notice_center.dart';
@@ -409,7 +410,9 @@ class _ChatsState extends ConsumerState<_Chats> {
                 : AppKeyboardSpace(
                     key: ValueKey(openId),
                     child: AppGlidePage(
-                      child: ConversationView(chatId: openId),
+                      child: MailTalk.isIdOf(openId)
+                          ? MailTalkView(talkId: openId)
+                          : ConversationView(chatId: openId),
                     ),
                   ),
             empty: isWorkplace && !hasChats

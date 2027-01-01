@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'package:app_core/app_core.dart';
+
+import '../../l10n/generated/app_localizations.dart';
+import '../shared/failure_text.dart';
+
+/// A mail address somebody may have typed.
+final _typed = RegExp(
+  r'^[^\s@<>(),;:"\[\]\\]+@[^\s@<>(),;:"\[\]\\]+\.[^\s@<>(),;:"\[\]\\.]{2,}$',
+);
+
+/// [text] as an address to write to, or null.
+String? mailAddressIn(String text) {
+  final trimmed = text.trim();
+  return trimmed.length <= 320 && _typed.hasMatch(trimmed) ? trimmed : null;
+}
+
+extension MailWords on AppLocalizations {
+  String mailFailure(MailFailure failure) => switch (failure) {
+    MailFailure.invalidAddress => mailFailAddress,
+    MailFailure.unknownSettings => mailFailSettings,
+    MailFailure.noConnection => mailFailConnection,
+    MailFailure.serverNotFound => mailFailServer,
+    MailFailure.badCertificate => mailFailCertificate,
+    MailFailure.notEncrypted => mailFailEncryption,
+    MailFailure.wrongPassword => mailFailPassword,
+    MailFailure.appPasswordNeeded => mailFailAppPassword,
+    MailFailure.passwordNotTaken => mailFailNoPassword,
+    MailFailure.tooManyAttempts => mailFailAttempts,
+    MailFailure.alreadyAdded => mailFailAdded,
+    MailFailure.noFolder => mailFailFolder,
+    MailFailure.recipientRefused => mailFailRecipient,
+    MailFailure.tooLarge => mailFailLarge,
+    MailFailure.gone => mailFailGone,
+    MailFailure.refused => mailFailRefused,
+    MailFailure.closed || MailFailure.unexpected => mailFailUnexpected,
+  };
+
+  String mailAccountState(OwnMailAccount account) => switch (account.state) {
+    MailAccountState.connecting when account.isFirstSync => mailsFirstSync,
+    MailAccountState.connecting => mailsConnecting,
+    MailAccountState.online when account.isFirstSync => mailsFirstSync,
+    MailAccountState.online => mailsOnline,
+    MailAccountState.offline => mailsOffline,
+    MailAccountState.stopped => mailFailure(
+      account.problem ?? MailFailure.unexpected,
+    ),
+  };
+
+  String mailTalkName(MailTalk talk) => switch (talk.kind) {
+    ConversationKind.unclear => mailUnclear,
+    ConversationKind.self => mailSelf,
+    _ =>
+      (talk.name ?? '').trim().isNotEmpty
+          ? foreignName(talk.name!)
+          : foreignId(talk.address),
+  };
+
+  String mailSubject(String subject) =>
+      subject.trim().isEmpty ? mailNoSubject : subject;
+
+  /// What stands below the name in the list: trouble first, then the subject
+  /// and the first words.
+  String mailPreview(MailTalk talk) {
+    final MailItem(:subject, :preview, :sending, :mark, :isOwn) = talk.newest;
+    final words = (preview ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+    final line = subject.trim().isEmpty
+        ? (words.isEmpty ? mailNoSubject : words)
+        : words.isEmpty
+        ? subject
+        : mailListLine(subject, words);
+    return [
+      ?switch (sending) {
+        MailSendState.notSent when isOwn => mailNotSent,
+        MailSendState.unknown when isOwn => mailPerhapsSent,
+        _ => null,
+      },
+      if (mark == SenderMark.isFalse) mailIsFalse,
+      line,
+    ].join(' · ');
+  }
+
+  String mailPerson(MailContact person) => person.name.trim().isEmpty
+      ? foreignId(person.address)
+      : foreignName(person.name);
+
+  /// The name never stands without the address.
+  String mailSender(MailContact person) => person.name.trim().isEmpty
+      ? foreignId(person.address)
+      : '${foreignName(person.name)} ${foreignId(person.address)}';
+
+  String? mailMark(SenderMark mark) => switch (mark) {
+    SenderMark.none => null,
+    SenderMark.notChecked => mailNotChecked,
+    SenderMark.notConfirmed => mailNotConfirmed,
+    SenderMark.isFalse => mailIsFalse,
+  };
+
+  String mailReason(VerdictReason reason, String? domain) => switch (reason) {
+    VerdictReason.noClearSender => mailReasonClear,
+    VerdictReason.oddStructure => mailReasonOdd,
+    VerdictReason.hiddenCharacters => mailReasonHidden,
+    VerdictReason.providerDenies => mailReasonDenies,
+    VerdictReason.noProof => mailReasonNoProof,
+    VerdictReason.otherDomain when domain != null => mailReasonOther(
+      foreignName(domain),
+    ),
+    VerdictReason.otherDomain => mailReasonNoProof,
+    VerdictReason.sharedDomain => mailReasonShared,
+    VerdictReason.passedOn => mailReasonPassed,
+    VerdictReason.changed => mailReasonChanged,
+    VerdictReason.expired => mailReasonExpired,
+    VerdictReason.noKey ||
+    VerdictReason.badKey ||
+    VerdictReason.badSignature => mailReasonKey,
+    VerdictReason.openHeaders || VerdictReason.openContent => mailReasonOpen,
+    VerdictReason.noAnswer => mailReasonSilent,
+    VerdictReason.tooMuch => mailReasonMuch,
+    VerdictReason.addressInName => mailReasonName,
+    VerdictReason.knownName => mailReasonKnown,
+    VerdictReason.lookalikeDomain ||
+    VerdictReason.disguisedDomain => mailReasonAlike,
+    VerdictReason.saysItIsYou => mailReasonYou,
+  };
+}

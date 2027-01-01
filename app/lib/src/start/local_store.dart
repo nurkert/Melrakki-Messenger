@@ -70,6 +70,7 @@ final class LocalStore {
     'thread:',
     'poll:',
     'pollChange:',
+    'mail_draft:',
     // Of earlier versions, see `former_drafts.dart`.
     'draft:',
     'draftFor:',

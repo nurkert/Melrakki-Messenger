@@ -32,6 +32,7 @@ class PeopleFinder extends ConsumerStatefulWidget {
     this.onService,
     this.isAsked,
     this.whenEmpty = const [],
+    this.belowField,
   });
 
   final String label;
@@ -64,6 +65,9 @@ class PeopleFinder extends ConsumerStatefulWidget {
 
   /// Below the field while it is empty, before the known people.
   final List<Widget> whenEmpty;
+
+  /// Above everybody who was found, by what is typed.
+  final Widget Function(String typed)? belowField;
 
   @override
   ConsumerState<PeopleFinder> createState() => _PeopleFinderState();
@@ -340,6 +344,7 @@ class _PeopleFinderState extends ConsumerState<PeopleFinder> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
+              ?widget.belowField?.call(words),
               if (words.isEmpty) ...widget.whenEmpty,
               if (words.isEmpty && shown.isNotEmpty)
                 AppSectionLabel(texts.finderKnown),

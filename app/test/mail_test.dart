@@ -1,0 +1,800 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// Mail between the chats: the accounts, the list, a conversation and a new mail.
+
+import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/home/new_chat_dialog.dart';
+import 'package:app/src/mail/mail_accounts_dialog.dart';
+import 'package:app/src/mail/mail_providers.dart';
+import 'package:app/src/mail/mail_texts.dart';
+import 'package:app/src/mail/mail_tile.dart';
+import 'package:app/src/mail/mail_write_dialog.dart';
+import 'package:app/src/start/app_controller.dart';
+import 'package:app_core/app_core.dart';
+import 'package:app_ui/app_ui.dart';
+import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/app_tester.dart';
+import 'support/fake_mail.dart';
+import 'support/sample_mail.dart';
+
+const _lea = 'mail:one:1';
+
+DateTime _ago(int minutes) =>
+    DateTime.now().subtract(Duration(minutes: minutes));
+
+FakeMailDesk _desk({List<FakeMailItem>? mails, List<FakeMailItem>? older}) =>
+    FakeMailDesk(
+      talks: [
+        FakeMailTalk(
+          _lea,
+          'lea@example.net',
+          name: 'Lea Lindner',
+          mails:
+              mails ??
+              [
+                FakeMailItem(
+                  'See you on Friday',
+                  time: _ago(1),
+                  isUnread: true,
+                ),
+                FakeMailItem('I bring the cheese', time: _ago(5), isOwn: true),
+                FakeMailItem('Who brings what?', time: _ago(9)),
+              ],
+          older: older ?? const [],
+        ),
+      ],
+    );
+
+Future<AppTester> _start(
+  WidgetTester tester,
+  FakeMailDesk? desk, {
+  Size size = desktop,
+  double textScale = 1,
+  Brightness brightness = Brightness.light,
+  Locale locale = const Locale('en'),
+}) async {
+  final app = await AppTester.create(tester);
+  app.mail = desk;
+  await app.createVault();
+  await app.start(
+    size: size,
+    textScale: textScale,
+    brightness: brightness,
+    locale: locale,
+  );
+  await app.unlock();
+  await app.settle();
+  return app;
+}
+
+Future<void> _open(AppTester app, {String? shows}) async {
+  final content = (app.phase as Unlocked).content;
+  content.read(openChatProvider.notifier).open(_lea);
+  await app.settle();
+  if (shows != null) {
+    await app.until(
+      () =>
+          find.textContaining(shows, findRichText: true).evaluate().isNotEmpty,
+    );
+  }
+}
+
+Finder _field(String label) => find.descendant(
+  of: find.byWidgetPredicate((w) => w is AppTextField && w.label == label),
+  matching: find.byType(EditableText),
+);
+
+Finder get _composer => find.descendant(
+  of: find.byType(AppComposer),
+  matching: find.byType(EditableText),
+);
+
+Finder _said(String text) => find.textContaining(text, findRichText: true);
+
+void main() {
+  test('an address to write to is told from everything else', () {
+    expect(mailAddressIn(' ben@example.org '), 'ben@example.org');
+    for (final no in [
+      '',
+      'ben',
+      '@ben:example.org',
+      'ben@example',
+      'a b@example.org',
+      'ben@example.org, anna@example.org',
+      'Ben <ben@example.org>',
+      '#hut:example.org',
+    ]) {
+      expect(mailAddressIn(no), isNull, reason: no);
+    }
+  });
+
+  test('mails stand between chats by their time', () {
+    MailTalk talk(int minutes) => MailTalk(
+      id: 'mail:one:$minutes',
+      accountId: 'one',
+      kind: ConversationKind.person,
+      address: 'a@example.org',
+      count: 1,
+      unread: 0,
+      newest: MailItem(
+        id: '$minutes',
+        laneId: '1',
+        subject: '',
+        time: DateTime(2026, 1, 1, 12, minutes),
+        size: 1,
+        isOwn: false,
+      ),
+    );
+    final mixed = mixMail(
+      [50, 40, 'unknown', 20],
+      [talk(55), talk(45), talk(30), talk(10)],
+      (row) => row is int ? DateTime(2026, 1, 1, 12, row) : null,
+    );
+    expect(
+      [
+        for (final row in mixed)
+          row is MailTalk ? 'mail ${row.newest.id}' : '$row',
+      ],
+      ['mail 55', '50', 'mail 45', '40', 'unknown', 'mail 30', '20', 'mail 10'],
+    );
+  });
+
+  group('accounts', () {
+    Future<void> openAccounts(AppTester app) async {
+      await app.run(AppAction.openAccount);
+      await app.settle();
+      await tapRow(app);
+    }
+
+    testWidgets('one is added with address and password', (tester) async {
+      final desk = FakeMailDesk(accounts: const [])
+        ..proposals = [_known(needsAppPassword: true)];
+      final app = await _start(tester, desk);
+      await openAccounts(app);
+      await tester.tap(find.text('Sign in'));
+      await app.settle();
+      expect(find.text('This is not a mail address.'), findsOneWidget);
+      expect(desk.said, isEmpty);
+      await tester.enterText(_field('Email address'), 'anna@example.org');
+      await app.settle();
+      await tester.pump(AppDurations.base);
+      await app.settle();
+      expect(find.textContaining('a password made for apps'), findsOneWidget);
+      await tester.enterText(_field('Password'), 'four invented words');
+      await tester.tap(find.text('Sign in'));
+      await app.settle();
+      expect(desk.said, ['add anna@example.org at imap.example.org']);
+      expect(desk.password, 'four invented words');
+      expect(find.text('Your mails are coming …'), findsOneWidget);
+    });
+
+    testWidgets('each failure has its own words, and nothing is lost', (
+      tester,
+    ) async {
+      final desk = FakeMailDesk(accounts: const [])..proposals = [_known()];
+      final app = await _start(tester, desk);
+      await openAccounts(app);
+      await tester.enterText(_field('Email address'), 'anna@example.org');
+      await tester.enterText(_field('Password'), 'wrong');
+      final texts = <String>{};
+      for (final failure in [
+        MailFailure.wrongPassword,
+        MailFailure.badCertificate,
+        MailFailure.notEncrypted,
+        MailFailure.noConnection,
+      ]) {
+        desk.addFailure = failure;
+        await tester.tap(find.text('Sign in'));
+        await app.settle();
+        final notice = tester.widget<AppNotice>(find.byType(AppNotice).last);
+        texts.add(notice.text);
+      }
+      expect(texts, hasLength(4));
+      expect(find.text('anna@example.org'), findsOneWidget);
+    });
+
+    testWidgets('a provider is asked only after a press', (tester) async {
+      final desk = FakeMailDesk(accounts: const []);
+      final app = await _start(tester, desk);
+      await openAccounts(app);
+      await tester.enterText(_field('Email address'), 'anna@example.org');
+      await tester.enterText(_field('Password'), 'secret');
+      await tester.tap(find.text('Sign in'));
+      await app.settle();
+      expect(find.text('Which servers?'), findsOneWidget);
+      expect(desk.said, isEmpty);
+      desk.published = [_known(source: MailSettingsSource.provider)];
+      await tester.tap(find.textContaining('Ask '));
+      await app.settle();
+      // The servers are shown before the password goes there.
+      expect(desk.said, ['asked']);
+      expect(find.text('imap.example.org:993'), findsOneWidget);
+      await tester.tap(find.text('Sign in').last);
+      await app.settle();
+      expect(desk.said.last, 'add anna@example.org at imap.example.org');
+    });
+
+    testWidgets('servers can be typed in, with the right encryption', (
+      tester,
+    ) async {
+      final desk = FakeMailDesk(accounts: const []);
+      final app = await _start(tester, desk);
+      await openAccounts(app);
+      await tester.enterText(_field('Email address'), 'anna@example.org');
+      await tester.enterText(_field('Password'), 'secret');
+      await tester.tap(find.text('Sign in'));
+      await app.settle();
+      await tester.tap(find.text('Enter by hand'));
+      await app.settle();
+      await tester.enterText(
+        _field('Server for receiving (IMAP)'),
+        'mail.example.org',
+      );
+      await tester.tap(find.text('Sign in').last);
+      await app.settle();
+      expect(find.text('This is not a server with a port.'), findsNWidgets(2));
+      await tester.enterText(
+        _field('Server for receiving (IMAP)'),
+        'mail.example.org:143',
+      );
+      await tester.enterText(
+        _field('Server for sending (SMTP)'),
+        'mail.example.org:465',
+      );
+      await tester.tap(find.text('Sign in').last);
+      await app.settle();
+      expect(desk.said, ['add anna@example.org at mail.example.org']);
+    });
+
+    testWidgets('one that stopped asks for the password, and can go', (
+      tester,
+    ) async {
+      final desk = _desk()
+        ..unsent = 2
+        ..accounts = const [
+          OwnMailAccount(
+            id: 'one',
+            address: ownMail,
+            state: MailAccountState.stopped,
+            problem: MailFailure.wrongPassword,
+          ),
+        ];
+      final app = await _start(tester, desk);
+      await openAccounts(app);
+      await tester.tap(find.text('Enter the password again'));
+      await app.settle();
+      await tester.enterText(_field('Password'), 'better');
+      await tester.tap(find.text('Sign in'));
+      await app.settle();
+      expect(desk.password, 'better');
+      expect(find.text('Connected'), findsOneWidget);
+      await tester.tap(find.text('Remove account'));
+      await app.settle();
+      expect(find.textContaining('2 mails have not gone out'), findsOneWidget);
+      expect(desk.said, isEmpty);
+      await tester.tap(find.text('Remove account').last);
+      await app.settle();
+      expect(desk.said, ['remove one']);
+      expect(find.byType(MailTile), findsNothing);
+    });
+
+    testWidgets('without mail nothing of it is there', (tester) async {
+      final app = await _start(tester, null);
+      await app.run(AppAction.openAccount);
+      await app.settle();
+      expect(find.byType(AppDialog), findsOneWidget);
+      expect(find.text('Add mail account'), findsNothing);
+    });
+  });
+
+  group('the list', () {
+    testWidgets('has mail between the chats, and opens it', (tester) async {
+      final app = await _start(tester, _desk());
+      expect(find.byType(MailTile), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Lea Lindner.*Mail')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Hut: See you on Friday'), findsOneWidget);
+      await tester.tap(find.byType(MailTile));
+      await app.until(() => _said('Who brings what?').evaluate().isNotEmpty);
+      expect(find.byType(AppMailCard), findsNWidgets(3));
+    });
+
+    testWidgets('what goes to the trash can come back', (tester) async {
+      final desk = _desk();
+      final app = await _start(tester, desk);
+      await tester.tap(find.byType(MailTile), buttons: kSecondaryButton);
+      await app.settle();
+      await tester.tap(find.text('Move to trash'));
+      await app.settle();
+      expect(desk.said, ['trash 3']);
+      expect(find.byType(MailTile), findsNothing);
+      expect(find.text('3 mails moved to the trash'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await app.settle();
+      expect(find.byType(MailTile), findsOneWidget);
+      expect(desk.opened, isEmpty);
+    });
+
+    testWidgets('loads more at its end', (tester) async {
+      final desk = _desk()..hasMoreTalks = true;
+      await _start(tester, desk);
+      expect(desk.said, ['more talks']);
+    });
+  });
+
+  group('a conversation', () {
+    testWidgets('is read once it is seen', (tester) async {
+      final desk = _desk();
+      final app = await _start(tester, desk);
+      expect(desk.talks.single.unread, 1);
+      await _open(app, shows: 'See you on Friday');
+      expect(desk.talks.single.unread, 0);
+      expect(find.text('New mails'), findsOneWidget);
+    });
+
+    testWidgets('says where the text goes, and sends it there', (tester) async {
+      final desk = _desk();
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'See you on Friday');
+      expect(_said('Mail to '), findsOneWidget);
+      expect(
+        tester.widget<AppMailBar>(find.byType(AppMailBar)).to,
+        contains('lea@example.net'),
+      );
+      await tester.enterText(_composer, 'See you there');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await app.settle();
+      expect(desk.said.last, 'answer "Hut" "See you there"');
+      expect(tester.widget<EditableText>(_composer).controller.text, isEmpty);
+      expect(find.text('Goes out in a moment'), findsOneWidget);
+      await tester.tap(find.text('Take back'));
+      await app.settle();
+      expect(
+        tester.widget<EditableText>(_composer).controller.text,
+        'See you there',
+      );
+      expect(find.byType(AppMailCard), findsNWidgets(3));
+    });
+
+    testWidgets('what arrives does not change where a text goes', (
+      tester,
+    ) async {
+      final desk = _desk();
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'See you on Friday');
+      await tester.enterText(_composer, 'Yes');
+      await app.settle();
+      final talk = desk.stored.single;
+      talk.mails = [
+        FakeMailItem(
+          'Something else',
+          subject: 'Invoice',
+          lane: '2',
+          time: DateTime.now(),
+        ),
+        ...talk.mails,
+      ];
+      desk.tell();
+      await app.settle();
+      expect(tester.widget<AppMailBar>(find.byType(AppMailBar)).subject, 'Hut');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await app.settle();
+      expect(desk.said.last, 'answer "Hut" "Yes"');
+    });
+
+    testWidgets('a text that is not sent stays', (tester) async {
+      final desk = _desk()..sendFailure = MailFailure.unexpected;
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'See you on Friday');
+      await tester.enterText(_composer, 'Keep me');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await app.settle();
+      expect(find.text('That did not work. Try again.'), findsOneWidget);
+      expect(tester.widget<EditableText>(_composer).controller.text, 'Keep me');
+      await app.lock();
+      await app.unlock();
+      await app.settle();
+      await app.until(() => _composer.evaluate().isNotEmpty);
+      expect(tester.widget<EditableText>(_composer).controller.text, 'Keep me');
+    });
+
+    testWidgets('a mail to several asks who gets the answer', (tester) async {
+      final desk = _desk(
+        mails: [
+          FakeMailItem(
+            'Who comes?',
+            time: _ago(3),
+            others: const [
+              MailContact('ben@example.org', 'Ben'),
+              MailContact('mira@example.net', 'Mira'),
+              MailContact('omar@example.net'),
+            ],
+          ),
+        ],
+      );
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'Who comes?');
+      expect(find.textContaining('and 1 more'), findsOneWidget);
+      await tester.tap(find.text('To all'));
+      await app.settle();
+      expect(
+        tester.widget<AppMailBar>(find.byType(AppMailBar)).to,
+        contains('and 3 more'),
+      );
+      await tester.enterText(_composer, 'Me');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await app.settle();
+      expect(desk.said.last, 'answer "Hut" "Me" to all');
+    });
+
+    testWidgets('an answer that goes elsewhere says so', (tester) async {
+      final desk = _desk(
+        mails: [
+          FakeMailItem(
+            'Write to my colleague',
+            time: _ago(3),
+            answersTo: const MailContact('other@example.com'),
+          ),
+        ],
+      );
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'Write to my colleague');
+      final bar = tester.widget<AppMailBar>(find.byType(AppMailBar));
+      expect(bar.to, contains('other@example.com'));
+      expect(bar.warning, isNotNull);
+    });
+
+    testWidgets('nobody can be answered where the sender is unclear', (
+      tester,
+    ) async {
+      final desk = FakeMailDesk(
+        talks: [
+          FakeMailTalk(
+            _lea,
+            '',
+            kind: ConversationKind.unclear,
+            mails: [
+              FakeMailItem(
+                'You have won',
+                time: _ago(3),
+                mark: SenderMark.isFalse,
+                reasons: const [VerdictReason.providerDenies],
+              ),
+            ],
+          ),
+        ],
+      );
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'You have won');
+      expect(find.byType(AppComposer), findsNothing);
+      expect(find.text('This sender is false'), findsOneWidget);
+      await tester.tap(find.text('Why?'));
+      await app.settle();
+      expect(
+        find.textContaining('does not come from this domain'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a sender that nobody has checked is checked by a press', (
+      tester,
+    ) async {
+      final desk = _desk(
+        mails: [
+          FakeMailItem('Hello', time: _ago(3), mark: SenderMark.notChecked),
+        ],
+      );
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'Hello');
+      await tester.tap(find.text('Why?'));
+      await app.settle();
+      await tester.tap(find.text('Check now'));
+      await app.settle();
+      expect(find.text('Sender not checked'), findsNothing);
+    });
+
+    testWidgets('a long mail is folded, and a quote with it', (tester) async {
+      final long = [
+        for (var i = 0; i < 30; i++) 'Line $i of a long story about the snow.',
+      ].join('\n\n');
+      final desk = _desk(
+        mails: [FakeMailItem('$long\n\n> What was asked', time: _ago(3))],
+      );
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'Line 0 of');
+      expect(_said('Line 29 of'), findsNothing);
+      await tester.ensureVisible(find.text('Show all'));
+      await tester.tap(find.text('Show all'));
+      await app.settle();
+      expect(_said('Line 29 of'), findsOneWidget);
+      expect(_said('What was asked'), findsOneWidget);
+    });
+
+    testWidgets('nothing of a mail is loaded from the web by itself', (
+      tester,
+    ) async {
+      final desk = _desk(
+        mails: [
+          FakeMailItem(
+            'Your hut',
+            raw: mailWith(hutMail((en, _) => en)),
+            time: _ago(3),
+          ),
+        ],
+      );
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'the stove is on');
+      expect(find.byType(AppMailPicture), findsNothing);
+      expect(find.text('1 picture'), findsOneWidget);
+      // White on white: the note stands outside of the mail.
+      expect(find.text('Text may be hidden'), findsOneWidget);
+      await tester.tap(find.text('Open mail'));
+      await app.until(
+        () =>
+            find.text('What the sender wrote').evaluate().isNotEmpty ||
+            find.byType(AppMailView).evaluate().isNotEmpty,
+      );
+      expect(find.text('Original'), findsOneWidget);
+    });
+
+    testWidgets('files stand in the mail and can be saved', (tester) async {
+      final desk = _desk(
+        mails: [
+          FakeMailItem(
+            'The plan',
+            time: _ago(3),
+            files: {
+              'plan.pdf': List.filled(2000, 65),
+              'setup.exe': [0x4D, 0x5A, 0x90],
+            },
+          ),
+        ],
+      );
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'The plan');
+      await app.until(() => find.byType(AppFileRow).evaluate().length == 2);
+      expect(find.text('plan.pdf'), findsOneWidget);
+      await tester.tap(find.text('setup.exe'));
+      await app.until(
+        () => find.text('Save all the same').evaluate().isNotEmpty,
+      );
+      await tester.tap(find.text('Cancel'));
+      await app.settle();
+    });
+
+    testWidgets('what was not sent, and what nobody knows, say what to do', (
+      tester,
+    ) async {
+      final desk = _desk(
+        mails: [
+          FakeMailItem(
+            'One',
+            time: _ago(1),
+            isOwn: true,
+            sending: MailSendState.unknown,
+          ),
+          FakeMailItem(
+            'Two',
+            time: _ago(2),
+            isOwn: true,
+            sending: MailSendState.notSent,
+            problem: MailFailure.recipientRefused,
+          ),
+        ],
+      );
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'Two');
+      expect(
+        find.textContaining('does not accept this recipient'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Why?'));
+      await app.settle();
+      expect(find.textContaining('it may arrive twice'), findsOneWidget);
+      await tester.tap(find.text('Send again').last);
+      await app.settle();
+      expect(desk.said.last, 'send again, may repeat');
+      await tester.tap(find.text('Send again'));
+      await app.settle();
+      expect(desk.said.last, 'send again');
+    });
+
+    testWidgets('a mail that does not load can be tried again', (tester) async {
+      final desk = _desk(
+        mails: [
+          FakeMailItem('Short', time: _ago(1)),
+          FakeMailItem('Big', time: _ago(2), size: 12 * 1000 * 1000),
+        ],
+      )..sourceFailure = MailFailure.noConnection;
+      final app = await _start(tester, desk);
+      await _open(app);
+      await app.until(() => find.text('Try again').evaluate().isNotEmpty);
+      // A large one waits for a press.
+      expect(desk.said.where((one) => one == 'source'), hasLength(1));
+      desk.sourceFailure = null;
+      await tester.tap(find.text('Try again'));
+      await app.until(() => find.text('Try again').evaluate().isEmpty);
+      await tester.tap(find.textContaining('Load mail'));
+      await app.until(
+        () => find.textContaining('Load mail').evaluate().isEmpty,
+      );
+    });
+
+    testWidgets('older mails come from above', (tester) async {
+      final desk = _desk(
+        older: [FakeMailItem('From last year', time: _ago(600000))],
+      );
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'From last year');
+      expect(find.byType(AppMailCard), findsNWidgets(4));
+    });
+
+    testWidgets('one that is gone says so, and everything closes at the lock', (
+      tester,
+    ) async {
+      final desk = _desk();
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'See you on Friday');
+      expect(desk.opened, hasLength(1));
+      await app.lock();
+      expect(desk.isClosed, isTrue);
+      expect(desk.opened, isEmpty);
+      app.mail = FakeMailDesk();
+      await app.unlock();
+      await app.settle();
+      expect(find.text('There are no mails here any more.'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await app.settle();
+      expect(find.text('There are no mails here any more.'), findsNothing);
+    });
+  });
+
+  group('a new mail', () {
+    testWidgets('begins with an address in the dialog for a new chat', (
+      tester,
+    ) async {
+      final desk = _desk();
+      final app = await _start(tester, desk);
+      await app.run(AppAction.newConversation);
+      await app.settle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(NewChatDialog),
+          matching: find.byType(EditableText),
+        ),
+        'ben@example.org',
+      );
+      await app.settle();
+      await tester.tap(find.textContaining('Write a mail to'));
+      await app.settle();
+      expect(find.byType(MailWriteDialog), findsOneWidget);
+      await tester.enterText(_field('Text'), 'Hello Ben');
+      await tester.tap(find.text('Send mail'));
+      await app.settle();
+      expect(find.textContaining('There is no subject'), findsOneWidget);
+      expect(desk.said, isEmpty);
+      await tester.enterText(_field('Subject'), 'Cheese');
+      await tester.tap(find.text('Send mail'));
+      await app.settle();
+      expect(desk.said.first, 'write ben@example.org "Cheese" "Hello Ben"');
+      expect(find.byType(AppDialog), findsNothing);
+      await app.until(() => _said('Hello Ben').evaluate().isNotEmpty);
+    });
+
+    testWidgets('without an account leads to one', (tester) async {
+      final app = await _start(tester, FakeMailDesk(accounts: const []));
+      await app.run(AppAction.newConversation);
+      await app.settle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(NewChatDialog),
+          matching: find.byType(EditableText),
+        ),
+        'ben@example.org',
+      );
+      await app.settle();
+      await tester.tap(find.textContaining('Write a mail to'));
+      await app.settle();
+      expect(find.byType(MailAccountsDialog), findsOneWidget);
+    });
+  });
+
+  for (final (size, scale, locale, brightness) in [
+    (phone, 1.0, 'en', Brightness.light),
+    (const Size(360, 740), 1.3, 'de', Brightness.dark),
+    (const Size(360, 740), 2.0, 'de', Brightness.light),
+    (desktop, 1.3, 'de', Brightness.dark),
+  ]) {
+    testWidgets('nothing is cut at ${size.width.round()}, $scale, $locale', (
+      tester,
+    ) async {
+      final desk = _desk(
+        mails: [
+          FakeMailItem(
+            'Your hut',
+            raw: mailWith(
+              hutMail((en, de) => locale == 'de' ? de : en),
+              plain: 'Other words',
+            ),
+            time: _ago(1),
+            isUnread: true,
+            mark: SenderMark.notConfirmed,
+            reasons: const [VerdictReason.noProof],
+            answersTo: const MailContact('somebody.else@mail.example.com'),
+            others: const [MailContact('ben@example.org', 'Ben')],
+          ),
+          FakeMailItem(
+            'I bring the cheese and the potatoes.',
+            time: _ago(300),
+            isOwn: true,
+            sending: MailSendState.notSent,
+            problem: MailFailure.noConnection,
+            files: {'list.pdf': List.filled(2000, 65)},
+          ),
+        ],
+      );
+      final app = await _start(
+        tester,
+        desk,
+        size: size,
+        textScale: scale,
+        brightness: brightness,
+        locale: Locale(locale),
+      );
+      expect(tester.takeException(), isNull);
+      final name = 'mail-talk-${size.width.round()}-$scale';
+      await app.picture('$name-list');
+      await _open(app, shows: locale == 'de' ? 'Ofen' : 'stove');
+      expect(tester.takeException(), isNull);
+      await app.picture(name);
+      final content = (app.phase as Unlocked).content;
+      content.read(openChatProvider.notifier).open(null);
+      await app.settle();
+      desk
+        ..proposals = [_known(needsAppPassword: true)]
+        ..addFailure = MailFailure.wrongPassword;
+      await app.run(AppAction.openAccount);
+      await app.settle();
+      await tapRow(app);
+      expect(tester.takeException(), isNull);
+      await app.picture('$name-accounts');
+    });
+  }
+}
+
+MailSettingsProposal _known({
+  bool needsAppPassword = false,
+  MailSettingsSource source = MailSettingsSource.builtIn,
+}) => MailSettingsProposal(
+  MailSettings(
+    userName: ownMail,
+    incoming: MailServer(
+      host: 'imap.example.org',
+      port: 993,
+      security: TransportSecurity.tls,
+    ),
+    outgoing: MailServer(
+      host: 'smtp.example.org',
+      port: 465,
+      security: TransportSecurity.tls,
+    ),
+  ),
+  source,
+  needsAppPassword: needsAppPassword,
+  help: needsAppPassword ? Uri.https('example.org', '/help') : null,
+);
+
+/// The row for mail in the dialog of the account.
+Future<void> tapRow(AppTester app) async {
+  final row = find.byType(MailRow);
+  await app.tester.ensureVisible(row);
+  await app.settle();
+  await app.tester.tap(row);
+  await app.settle();
+}
