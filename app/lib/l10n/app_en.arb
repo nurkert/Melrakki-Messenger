@@ -6081,7 +6081,6 @@
       }
     }
   },
-  "mailSentAt": "Sent",
   "mailFileSave": "Save all the same",
   "mailFileProgram": "This file is a program or can hold one. Save it only if you expected it from this person.",
   "mailFileRow": "File {name}, {size}",

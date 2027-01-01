@@ -72,7 +72,8 @@ void main() {
     final talk = await desk.openTalk(desk.talks.single.id);
     final offer = await talk.unsubscribeWays(talk.mails.single.id);
     expect(offer.doubt, UnsubscribeDoubt.notConfirmed);
-    expect(offer.ways, isEmpty);
+    // Only the page, which the user opens.
+    expect(offer.ways.single, isA<UnsubscribeOnPage>());
     expect(clicked, isEmpty);
   });
 
