@@ -96,6 +96,8 @@ export 'src/theme/app_theme.dart' hide inFixedWidth;
 export 'src/timeline/app_beside.dart';
 export 'src/timeline/app_bubble.dart';
 export 'src/timeline/app_bubble_corner.dart';
+export 'src/timeline/app_bubble_shape.dart'
+    show AppBubblePlace, AppBubbleShapes;
 export 'src/timeline/app_link_card.dart';
 export 'src/timeline/app_lit.dart';
 export 'src/timeline/app_place_card.dart';
