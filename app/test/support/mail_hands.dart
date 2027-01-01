@@ -272,9 +272,8 @@ final class MailHands {
     await pressText('Sign in');
     await comes(
       'the question for the servers',
-      () => find.text('Enter by hand').evaluate().isNotEmpty,
+      () => field('Server for receiving (IMAP)').evaluate().isNotEmpty,
     );
-    await pressText('Enter by hand');
     await tester.enterText(
       field('Server for receiving (IMAP)'),
       'localhost:${incoming ?? server('IMAPS').port}',
