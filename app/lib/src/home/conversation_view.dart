@@ -655,7 +655,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       isAlone: isAlone,
     );
     // Who the person is does not change with the way.
-    final shownAs = ways.firstOrNull ?? chat;
+    final shownAs =
+        ref.watch(joinedPeopleProvider).join(ways).firstOrNull ?? chat;
     final address = ways.isNotEmpty
         // The tabs tell them apart.
         ? null
@@ -803,7 +804,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             avatar: (size) => ChatAvatar(
               chat: shownAs,
               id: widget.chatId,
-              ways: ways,
               size: size,
               isEnd: true,
             ),

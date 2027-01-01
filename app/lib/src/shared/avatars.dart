@@ -22,14 +22,9 @@ class ChatAvatar extends ConsumerWidget {
     this.id = '',
     this.size = 40,
     this.isEnd = false,
-    this.ways,
   });
 
   final Chat? chat;
-
-  /// The chats with a person whom the user reaches in several ways, if [chat] is
-  /// only one of them. Each has its sign.
-  final List<Chat>? ways;
 
   /// If the chat is not in the list yet.
   final String id;
@@ -44,7 +39,7 @@ class ChatAvatar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ways = this.ways ?? chat?.joined ?? const [];
+    final ways = chat?.joined ?? const [];
     final signs = [
       if (ways.length > 1)
         // Always in the same order, whoever wrote last.
@@ -64,7 +59,18 @@ class ChatAvatar extends ConsumerWidget {
   Widget _picture(BuildContext context, List<ServiceLook> signs) =>
       PictureAvatar(
         // The colour somebody has everywhere else too.
-        id: chat?.contactId ?? chat?.id ?? id,
+        id:
+            // Of somebody with several chats the same, whoever wrote last.
+            chat?.joined
+                .map((way) => way.contactId)
+                .nonNulls
+                .fold<String?>(
+                  null,
+                  (a, b) => a == null || b.compareTo(a) < 0 ? b : a,
+                ) ??
+            chat?.contactId ??
+            chat?.id ??
+            id,
         name: _letters(AppLocalizations.of(context).chatName(chat)),
         service: signs.firstOrNull,
         others: signs.skip(1).toList(),
