@@ -312,6 +312,9 @@ final class FakeMailDesk implements MailDesk {
     List<MailFileToSend> files = const [],
   }) async {
     if (sendFailure case final failure?) throw MailException(failure);
+    for (final file in files) {
+      said.add('file ${file.name} ${file.type}');
+    }
     said.add('write $to "$subject" "$text"');
     final mail = _own(text, subject, 'new ${_next++}');
     final known = stored.where((one) => one.address == to).firstOrNull;

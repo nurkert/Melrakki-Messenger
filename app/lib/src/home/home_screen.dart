@@ -20,7 +20,9 @@ import '../identity/comparison_dialog.dart';
 import '../identity/identity_providers.dart';
 import '../identity/identity_screen.dart';
 import '../lanes/lanes_controller.dart';
+import '../mail/mail_files.dart';
 import '../mail/mail_talk_view.dart';
+import '../mail/mail_write_dialog.dart';
 import '../media/playing.dart';
 import '../media/sound_views.dart';
 import '../notices/notice_center.dart';
@@ -174,6 +176,13 @@ class _ChatsState extends ConsumerState<_Chats> {
   /// away from a question.
   void _openWaiting() {
     if (!mounted || _isCovered) return;
+    // On a phone the new mail was gone while somebody chose a file for it.
+    if (ref
+            .read(waitingFilesProvider)
+            .of(ref.read(userIdProvider), newMailFiles) !=
+        null) {
+      return unawaited(writeMail(context, ref));
+    }
     if (_picture.take() case (:final userId, :final chatId, :final file)
         when userId == ref.read(userIdProvider)) {
       return unawaited(_open(PictureDialog(chatId: chatId, picture: file)));
