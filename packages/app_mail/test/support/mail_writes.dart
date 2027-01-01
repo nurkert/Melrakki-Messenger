@@ -156,6 +156,7 @@ final mailWrites = <String, MailWrite>{
     final mail = inventedMail(30, subject: 'new', received: killedAt);
     return box.send(mail, _bytesOf(mail), _toBob);
   },
+  'sendWithoutWaiting': (_, box) => box.sendWithoutWaiting(),
   'begin': (_, box) => box.begin([1, 5]),
   'settle': (_, box) => box.settle(
     4,

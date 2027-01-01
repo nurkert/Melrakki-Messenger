@@ -111,8 +111,9 @@ final class AccountLine {
   bool get isFirstSync => _isFirstSync;
   bool _isFirstSync = false;
 
-  /// Larger mails are loaded when somebody opens them.
-  static const _small = 1 << 20;
+  /// Larger mails are loaded when somebody opens them: nearly all of their bytes
+  /// are files, and a phone may pay for each.
+  static const _small = 200 << 10;
 
   var _isClosed = false;
   var _isStopped = false;
