@@ -2200,6 +2200,9 @@ final class MatrixClient extends Client with IdentityGuard {
     // Never answered, so the message stays marked as unsent in the database.
     if (_stopped) return Completer<EventId>().future;
     final room = getRoomById(roomId);
+    if (room?.sendingQueueEventsByTxId.contains(txnId) ?? false) {
+      _offered.add(txnId);
+    }
     if (_cancelled.contains(txnId) ||
         room == null ||
         _refusesChat(room) ||
@@ -2643,11 +2646,35 @@ final class MatrixClient extends Client with IdentityGuard {
   ) async {
     final stored = onTimelineEvent.stream.firstWhere((e) => e.eventId == id);
     final sent = room.sendEvent({...content}, type: type, txid: id);
+    unawaited(
+      sent.then<void>(
+        (_) => _offered.remove(id),
+        onError: (_) => _letNextGo(room, id),
+      ),
+    );
     // The second one fails if the message could not be stored.
     await Future.any([stored, sent]);
     sent.ignore();
     stored.ignore();
     await store.transaction(() async {}); // the one that stores it has ended
+  }
+
+  /// The transactions of the SDK's queues that have come to [sendMessage], until
+  /// they are over.
+  final _offered = <String>{};
+
+  /// The SDK sends one message of a chat after the other. If it cannot store
+  /// what the server has said about one, as on a full disk, it gives up without
+  /// making way, and nothing of the chat would be sent until the next start.
+  /// That message itself stays marked as unsent until a sync brings it.
+  void _letNextGo(Room room, String id) {
+    final wasItsTurn = _offered.remove(id);
+    // Otherwise the SDK has done so itself.
+    if (!room.sendingQueueEventsByTxId.remove(id) || !wasItsTurn) return;
+    // ignore: invalid_use_of_visible_for_testing_member, nothing else frees it
+    final queue = room.sendingQueue;
+    // Only the first one is ever offered.
+    if (queue.isNotEmpty) queue.removeAt(0).complete();
   }
 
   bool isCancelled(Event event) => isCancelledId(event.eventId);
