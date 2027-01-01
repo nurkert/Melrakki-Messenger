@@ -621,7 +621,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final typing = view.isOpen && view.state.isMember
         ? texts.typing(
             view.state.typing,
-            isDirect: chat?.isDirect ?? false,
+            isDirect:
+                chat != null &&
+                !view.state.typing.any((p) => chat.namesPerson(p.id)),
             shared: _sharedNames,
           )
         : null;
@@ -825,7 +827,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                                   ))
                           : ways.isNotEmpty
                           ? texts.wayNames(ways).join(' · ')
-                          : chat == null || chat.isDirect
+                          : chat == null || chat.looksDirect
                           ? chat?.bridge?.name
                           : texts.members(chat)),
             warns: isUnencrypted || isUnsigned,
@@ -1653,7 +1655,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     bool startsNew(int i) => firstNew != null && rows[i].contains(firstNew);
     final single = lanes.single;
     // Only with one other person is there one place where they are.
-    final seenUpTo = single == null || !(chat?.isDirect ?? false)
+    final seenUpTo = single == null || !(chat?.looksDirect ?? false)
         ? null
         : view.state.seenUpToOf[single.threadId];
     final firstOfThread = _firstOfThreads(rows.map((row) => row.message));
@@ -1936,7 +1938,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 seenUpTo != null && row.messages.any((m) => m.id == seenUpTo)
                 ? texts.chatName(chat)
                 : null,
-            showsReaders: single == null || !(chat?.isDirect ?? false),
+            showsReaders: single == null || !(chat?.looksDirect ?? false),
             canReact: view.canReact(message),
             poll: pollWays(view, message),
             found: found,

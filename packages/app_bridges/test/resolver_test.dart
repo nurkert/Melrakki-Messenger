@@ -636,6 +636,88 @@ void main() {
     }
     expect(resolved, greaterThan(50));
   });
+
+  group('before everybody is known', () {
+    ResolvedRoom? early(
+      Set<String> known, {
+      int? count = 2,
+      List<BridgeMark>? marks,
+      ServiceMembers? service,
+    }) => resolver.resolve(
+      RoomFacts(
+        marks: marks ?? [_mark(type: 'dm')],
+        others: null,
+        known: known,
+        count: count,
+        service: service,
+      ),
+    );
+
+    test('a private chat looks like one, and hides nobody', () {
+      for (final known in [
+        {_lena},
+        {_lena, _bot},
+      ]) {
+        final room = early(known)!;
+        expect(room.likely, _lena);
+        expect(room.expected, {_bot, _lena});
+        expectEverybody(room);
+        expect(room.inFull.likely, isNull);
+      }
+    });
+
+    test('the user at the service is expected by the word of the bot', () {
+      final service = ServiceMembers(_bot, [_self, _bot]);
+      for (final known in [
+        {_lena},
+        {_lena, _self},
+      ]) {
+        final room = early(known, count: 3, service: service)!;
+        expect(room.likely, _lena);
+        expect(room.expected, {_bot, _lena, _self});
+      }
+      for (final other in [
+        ServiceMembers(_mallory, [_self, _bot]),
+        ServiceMembers(_lena, [_self, _bot]),
+        ServiceMembers(_bot, [_mallory, _bot]),
+        ServiceMembers(_bot, [_bot, _self]),
+      ]) {
+        expect(early({_lena}, count: 3, service: other)!.likely, isNull);
+      }
+    });
+
+    test('everybody is named if anything speaks against it', () {
+      final against = <String, ResolvedRoom?>{
+        'a second person': early({_lena, _ben}, count: 3),
+        'a stranger': early({_lena, _mallory}, count: 3),
+        'a stranger alone': early({_mallory}),
+        'somebody of another server': early({_abroad}),
+        'one more is counted': early({_lena}, count: 3),
+        'nobody is counted': early({_lena}, count: null),
+        'nobody is known yet': early({}),
+        'a group': early({_lena}, marks: [_mark(type: 'default')]),
+        'no kind is said': early({_lena}, marks: [_mark()]),
+        'two marks, one of a group': early(
+          {_lena},
+          marks: [
+            _mark(type: 'dm'),
+            _mark(by: _lena, type: 'default'),
+          ],
+        ),
+      };
+      against.forEach((what, room) {
+        expect(room!.likely, isNull, reason: what);
+        expectEverybody(room, reason: what);
+      });
+      for (final mark in [
+        _mark(by: _mallory, type: 'dm'),
+        _mark(by: _abroad, type: 'dm'),
+        _mark(bot: _mallory, type: 'dm'),
+      ]) {
+        expect(early({_lena}, marks: [mark]), isNull);
+      }
+    });
+  });
 }
 
 final class _People implements PeopleSearch {

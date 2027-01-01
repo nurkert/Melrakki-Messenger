@@ -5,12 +5,12 @@ import 'package:app_core/app_core.dart';
 extension ChatNames on Chat {
   /// The name somebody gave the chat, empty without one. Nobody can call a
   /// chat like the ID of a person who is not in it.
-  String get shownName => cleanPersonName(name ?? '', contactId);
+  String get shownName => cleanPersonName(name ?? '', personId);
 
   /// The names of the others, without one that poses as an ID.
   List<String> get shownPeople => [
     for (final person in people)
-      if (cleanPersonName(person, contactId) case final name
+      if (cleanPersonName(person, personId) case final name
           when name.isNotEmpty)
         name,
   ];

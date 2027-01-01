@@ -289,9 +289,8 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
     final names =
         hit.isMine ||
         chat == null ||
-        !chat.isDirect ||
         // Such as the bot of a bridge.
-        chat.contactId != null && hit.senderId != chat.contactId;
+        chat.namesPerson(hit.senderId);
     final isInThread = hit.threadId != null;
     final from = isInThread && names
         ? texts.hitInThread(sender)

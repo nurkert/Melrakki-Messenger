@@ -63,7 +63,7 @@ class _Palette extends ConsumerWidget {
         (
           id: chat.id,
           name: texts.chatName(chat),
-          members: chat.isDirect ? const <String>[] : texts.chatPeople(chat),
+          members: chat.looksDirect ? const <String>[] : texts.chatPeople(chat),
         ),
     ];
     final commands = [

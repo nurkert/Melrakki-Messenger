@@ -263,10 +263,11 @@ final class MatrixTimeline implements ChatTimeline {
     return result;
   }
 
-  Map<String?, String> get _seenUpToOf => switch (_client.contactIn(_room)) {
-    null => const {},
-    final contact => _index.seenBy(contact),
-  };
+  Map<String?, String> get _seenUpToOf =>
+      switch (_client.contactIn(_room) ?? _client.likelyIn(_room)) {
+        null => const {},
+        final contact => _index.seenBy(contact),
+      };
 
   void _onInStep() {
     _look();

@@ -527,8 +527,13 @@ final class BridgedChats implements ServiceChats {
 
   /// Has to be called before anything shows what [update] has brought. With
   /// [isAnswer] it is the answer to a question of this class, which looks at the
-  /// rooms itself once it has all of it.
-  void onSync(SyncUpdate update, {bool isAnswer = false}) {
+  /// rooms itself once it has all of it. With [isHistory] it is of long ago, so
+  /// whoever writes or comes there need not be in the room.
+  void onSync(
+    SyncUpdate update, {
+    bool isAnswer = false,
+    bool isHistory = false,
+  }) {
     final registry = _registry;
     if (registry == null || registry.bridges.isEmpty) return;
     final rooms = update.rooms;
@@ -555,9 +560,13 @@ final class BridgedChats implements ServiceChats {
       final hasGap = room.timeline?.limited ?? false;
       if (events.isEmpty && !hasGap && room.summary == null) continue;
       touched.add(id);
-      if (!isAnswer) _tries.remove(id);
+      if (!isAnswer && !isHistory) _tries.remove(id);
       final look = _looks[id];
-      if (look == null) continue;
+      if (look == null || isHistory) continue;
+      if (look.likely != null &&
+          _bringsOthers(room, {look.bridge.account, ...look.expected})) {
+        _looks[id] = look.inFull;
+      }
       // Whoever does not belong here is seen at once, and not only when the
       // database has answered.
       bool isKnown(String user) =>
@@ -593,6 +602,15 @@ final class BridgedChats implements ServiceChats {
     }
     if (touched.isNotEmpty && !isAnswer) _look(touched);
   }
+
+  /// Whether somebody who is not [expected] writes in [room] or comes.
+  static bool _bringsOthers(JoinedRoomUpdate room, Set<String> expected) =>
+      [...?room.state, ...?room.timeline?.events].any(
+        (event) => event.type == EventTypes.RoomMember
+            ? const {'join', 'invite'}.contains(event.content['membership']) &&
+                  !expected.contains(event.stateKey)
+            : event.stateKey == null && !expected.contains(event.senderId),
+      );
 
   /// The server has answered, [again] if it could not be reached before.
   void onOnline({required bool again}) {
@@ -766,9 +784,12 @@ final class BridgedChats implements ServiceChats {
     }
     final count = _countIn(room);
     final fits = count == null || others.length == count;
+    final named = others;
     RoomFacts facts(Set<String>? others) => RoomFacts(
       marks: marks,
       others: others,
+      known: others == null ? named : const {},
+      count: count,
       former: known?.former.difference({client.userID!}) ?? const {},
       creator: creator,
       service: service,
@@ -914,6 +935,11 @@ final class BridgedChats implements ServiceChats {
 
 /// Who a private chat is with.
 extension BridgedRooms on MatrixClient {
+  /// With whom [room] most probably is, while not everybody in it is known. Only
+  /// for how its messages look, see `Chat.likelyId`.
+  String? likelyIn(Room room) =>
+      contactIn(room) == null ? (bridged?[room.id])?.likely : null;
+
   /// The one person that [room] is a chat with, or null. In a chat of a bridge
   /// that is not the bot, which reads along.
   String? contactIn(Room room) {
