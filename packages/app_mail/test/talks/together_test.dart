@@ -221,6 +221,21 @@ void main() {
       },
     );
 
+    test('separates two houses again, also for who comes later', () async {
+      await box.conversations.join(
+        await talkOf('info@example.net'),
+        await talkOf('info@example.com'),
+      );
+      expect(await lines(), contains(joined));
+      await box.conversations.separate(await talkOf('info@example.com'));
+      await arrive(const Letter(from: 'Example <help@example.com>'));
+      expect((await lines()).toSet(), {
+        'help@example.com info@example.com',
+        'info@example.net news@example.net',
+        'lea@example.com',
+      });
+    });
+
     test('joins again what he has separated, and takes that back', () async {
       await box.conversations.separate(await talkOf('info@example.net'));
       final apart = await lines();
