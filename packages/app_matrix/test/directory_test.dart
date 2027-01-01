@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/fake_server.dart';
 import 'support/matchers.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const bob = '@bob:example.test';
 const carol = '@carol:example.test';
@@ -895,6 +896,12 @@ void main() {
         ],
       );
       await invitation();
+      // No message of the chat is known, so the app asks for the last one, and
+      // only that once.
+      await comes(
+        'the question about the last message',
+        () => server.calls.any((c) => c.path.endsWith('/messages')),
+      );
       int asked() => server.calls
           .where((c) => c.path != '/sync' && !c.path.startsWith('/keys/'))
           .length;

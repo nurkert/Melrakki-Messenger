@@ -197,7 +197,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       for (final timeline in _timelines) {
         if (chatIds.contains(timeline.chatId)) timeline.refreshIgnored();
       }
-      _publishChats();
+      isAll ? _publishChats() : _publishNews();
       _countAgain(isAll ? null : chatIds);
       _lookAtGrounds();
       _logins?.review();
@@ -243,7 +243,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     for (final timeline in _timelines) {
       if (changed.contains(timeline.chatId)) timeline.refreshBridge();
     }
-    _publishChats();
+    _publishNews();
     // In parts, from the top of the list: a yes can concern hundreds of chats.
     _toCount.addAll(changed);
     if (!_isCounting) unawaited(_countOn());
@@ -806,11 +806,15 @@ final class MatrixAccount implements ChatAccount, HasConnections {
         // Closed meanwhile, or the database failed. The list stays usable.
       }
       if (_overviews != overviews) return;
-      _publishChats();
+      // Nobody is told of a message that the list does not show yet. What a
+      // bridge brings of long ago is no such message.
+      arrived.values.any((ids) => ids.isNotEmpty)
+          ? _publishChats()
+          : _publishNews();
       unawaited(
         _client
             ?.askForContacts(() {
-              if (_overviews == overviews) _publishChats();
+              if (_overviews == overviews) _publishNews();
             })
             .onError((_, _) {}),
       );
@@ -818,15 +822,17 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       for (final timeline in _timelines) {
         timeline.showUnread(overviews.unreadIn(timeline.chatId));
       }
-      final byId = {for (final chat in chats) chat.id: chat};
+      final client = _client;
+      // As they are now: without a new message the list can follow later.
+      final pins = _pins;
       _news.add(
         AccountNews(
           arrival,
           chats: [
             for (final room in rooms)
-              if (byId[room.id] case final chat?)
+              if (client != null && _isListed(room))
                 ChatNews(
-                  chat,
+                  _toChat(client, room, pinOrder: pins[room.id]),
                   unread: overviews.unreadMessages(room),
                   arrived: arrived[room.id] ?? const {},
                 ),
@@ -905,19 +911,52 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     _states.add(value);
   }
 
+  /// How long the last look at all chats took, how long ago it was, and the
+  /// next one if that waits.
+  var _publishCost = Duration.zero;
+  final _sincePublished = Stopwatch()..start();
+  Timer? _publishLater;
+
+  /// The most that somebody waits for a change that others have made.
+  static const _latest = Duration(milliseconds: 600);
+
+  /// After news of the server. Each time all chats are looked at, and a bridge
+  /// that brings a hundred of them causes hundreds of changes in a row. So this
+  /// takes a sixth of the time at most. One change alone is shown at once.
+  void _publishNews() {
+    if (_publishLater != null) return;
+    final pause = _publishCost * 5;
+    final rest = (pause < _latest ? pause : _latest) - _sincePublished.elapsed;
+    if (rest <= Duration.zero) return _publishChats();
+    _publishLater = Timer(rest, _publishChats);
+  }
+
   void _publishChats() {
+    _publishLater?.cancel();
+    _publishLater = null;
     if (_chatUpdates.isClosed) return;
+    final watch = Stopwatch()..start();
+    _publishAll();
+    _publishCost = watch.elapsed;
+    _sincePublished.reset();
+  }
+
+  Map<String, int> get _pins => {
+    if (_identity case final identity?)
+      for (final (i, id) in _work.pinsOf(identity.userId).ids.indexed) id: i,
+  };
+
+  /// Whether the list has a line for [room].
+  bool _isListed(Room room) =>
+      room.membership == Membership.join && !room.isSpace && !_isUnlisted(room);
+
+  void _publishAll() {
     final client = _client;
-    final pins = <String, int>{
-      if (_identity case final identity?)
-        for (final (i, id) in _work.pinsOf(identity.userId).ids.indexed) id: i,
-    };
+    final pins = _pins;
     final all = <({Chat chat, DateTime time})>[
       if (client != null)
         for (final room in client.rooms)
-          if (room.membership == Membership.join &&
-              !room.isSpace &&
-              !_isUnlisted(room))
+          if (_isListed(room))
             if (_toChat(client, room, pinOrder: pins[room.id]) case final chat)
               (
                 chat: chat,
