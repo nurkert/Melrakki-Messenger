@@ -19,6 +19,7 @@ import '../chats/emoji.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../chats/timeline_rows.dart';
+import '../chats/way_rows.dart';
 import '../lanes/lane_lines.dart';
 import '../lanes/lane_tabs.dart';
 import '../lanes/lane_texts.dart';
@@ -38,6 +39,7 @@ import '../messages/poll_view.dart';
 import '../messages/sticker_view.dart';
 import '../people/chat_dialog.dart';
 import '../people/matrix_link_dialog.dart';
+import '../people/same_person_dialog.dart';
 import '../place/map_address.dart';
 import '../place/place_dialog.dart';
 import '../polls/poll_handling.dart';
@@ -273,6 +275,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     if (!_isInFront || !_isAtNewest || !view.isOpen || isHeld || isLeft) {
       return _watched.leave(widget.chatId);
     }
+    _readElsewhere();
     _hasSeenAll = _unseen.isEmpty;
     final chat = _chatIn(ref.read(chatsProvider));
     final lanes = ref.read(lanesProvider(widget.chatId));
@@ -552,9 +555,16 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     // Without a chosen message these are about what somebody else said last.
     // Nobody means one that is hidden.
     final seen = rows.messages;
-    final about = focused ?? seen.where((m) => !m.isMine).firstOrNull;
+    // What was written in another way can only be answered there.
+    final isElsewhere =
+        row == null && _elsewhere.any((r) => r.row.message.key == _focused);
+    final about = isElsewhere
+        ? null
+        : focused ?? seen.where((m) => !m.isMine).firstOrNull;
     // A chosen one whose time is over says so. No other takes its place.
-    final toEdit = focused != null && view.mayEdit(focused)
+    final toEdit = isElsewhere
+        ? null
+        : focused != null && view.mayEdit(focused)
         ? focused
         : seen.where(view.canEdit).firstOrNull;
     final typing = view.isOpen && view.state.isMember
@@ -566,7 +576,19 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         : null;
     final pins = view.state.pins.length;
     // Another chat has the same name.
-    final address = texts.apart(ref.watch(namesakesProvider)[widget.chatId]);
+    final ways = ref.watch(waysProvider(widget.chatId));
+    if (ways.isNotEmpty && ref.watch(waysTogetherProvider)) {
+      for (final way in ways) {
+        if (way.id != widget.chatId) ref.watch(timelineProvider(way.id));
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) => _catchUp());
+    }
+    // Who the person is does not change with the way.
+    final shownAs = ways.firstOrNull ?? chat;
+    final address = ways.isNotEmpty
+        // Said below the title.
+        ? null
+        : texts.apart(ref.watch(namesakesProvider)[widget.chatId]);
     final isInside =
         (_chatIn(ref.read(chatsProvider)) ??
             _chatIn(ref.read(chatsWithBotsProvider))) !=
@@ -695,14 +717,15 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           child: AppTitlePill(
             key: _title,
             avatar: (size) => ChatAvatar(
-              chat: chat,
+              chat: shownAs,
               id: widget.chatId,
+              hasSign: ways.isEmpty,
               size: size,
               isEnd: true,
             ),
             title: chat == null && ending != null
                 ? texts.endedName(ending)
-                : texts.chatName(chat),
+                : texts.chatName(shownAs),
             subtitle: isUnsigned
                 ? [texts.chatUnconfirmed, ?typing].join(' · ')
                 : isUnencrypted
@@ -716,6 +739,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                                 : texts.serviceNotConnected(
                                     foreignName(out.name),
                                   ))
+                          : ways.isNotEmpty
+                          ? texts.wayWritesIn(texts.way(chat!))
                           : chat == null || chat.isDirect
                           ? chat?.bridge?.name
                           : texts.members(chat)),
@@ -812,19 +837,32 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                   child: _laneBarOf(texts, lanes, isWide: true),
                 ),
               ),
-            if (isNarrow)
-              Positioned(
-                top: safe.top + _besideTop(safe, finder),
-                left: safe.left + 14,
-                right: safe.right + 14,
-                child: AppMeasured(
-                  onHeight: (height) => setState(() => _playing = height),
-                  child: PlayingBar(
-                    slot: widget.chatId,
-                    padding: const EdgeInsets.only(bottom: 8),
-                  ),
+            Positioned(
+              top: safe.top + _besideTop(safe, finder),
+              left: safe.left + 14,
+              right: safe.right + 14,
+              child: AppMeasured(
+                onHeight: (height) {
+                  if (height != _playing) setState(() => _playing = height);
+                },
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (ways.isNotEmpty && finder == null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _waysBar(texts, ways),
+                      ),
+                    if (isNarrow)
+                      PlayingBar(
+                        slot: widget.chatId,
+                        padding: const EdgeInsets.only(bottom: 8),
+                      ),
+                  ],
                 ),
               ),
+            ),
             Positioned(
               left: safe.left + 14,
               right: safe.right + 14,
@@ -877,6 +915,179 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           ],
         ),
       ),
+    );
+  }
+
+  var _elsewhere = const <WayRow>[];
+  List<String> _mergedKeys = const [];
+  List<Object?>? _mergedOf;
+  List<WayRow>? _merged;
+
+  /// What is shown with the messages of all ways to this person. Null where only
+  /// this chat is shown: while somebody searches in it or looks at one thread,
+  /// and beside lanes, which belong to one chat alone.
+  List<WayRow>? _mergedWith(
+    TimelineView view,
+    LanesView lanes,
+    FinderView? finder,
+  ) {
+    final ways = ref.read(waysProvider(widget.chatId));
+    if (ways.isEmpty ||
+        finder != null ||
+        lanes.rows != null ||
+        lanes.wholeId != null ||
+        _room.columns.isNotEmpty ||
+        !ref.read(waysTogetherProvider)) {
+      _elsewhere = const [];
+      _merged = _mergedOf = null;
+      return null;
+    }
+    final others = <WayView>[
+      for (final chat in ways)
+        if (chat.id != widget.chatId)
+          (chat: chat, view: ref.read(timelineProvider(chat.id))),
+    ];
+    final from = [
+      view.rows,
+      view.hasOlder,
+      for (final way in others) ...[way.view, way.chat],
+    ];
+    if (_merged case final same? when listEquals(from, _mergedOf)) return same;
+    _mergedOf = from;
+    final merged = _merged = mergeWays(
+      view.rows.rows,
+      others,
+      hasOlder: view.hasOlder,
+    );
+    final keys = [for (final one in merged) one.row.message.key];
+    if (!listEquals(keys, _mergedKeys)) _mergedKeys = keys;
+    _elsewhere = [
+      for (final one in merged)
+        if (one.way != null) one,
+    ];
+    return merged;
+  }
+
+  /// So many pages of another way are loaded by themselves until it reaches as
+  /// far back as what is shown.
+  static const _mostPagesBeside = 10;
+  final _pagesBeside = <String, int>{};
+
+  Iterable<Chat> get _otherWays => ref
+      .read(waysProvider(widget.chatId))
+      .where((chat) => chat.id != widget.chatId);
+
+  /// Called after each change of one of the ways.
+  void _catchUp() {
+    if (!mounted || !ref.read(waysTogetherProvider)) return;
+    final own = ref.read(timelineProvider(widget.chatId));
+    if (!own.isOpen) return;
+    for (final chat in _otherWays) {
+      final pages = _pagesBeside[chat.id] ?? 0;
+      if (pages >= _mostPagesBeside ||
+          !isBehind(own, ref.read(timelineProvider(chat.id)))) {
+        continue;
+      }
+      _pagesBeside[chat.id] = pages + 1;
+      unawaited(ref.read(timelineProvider(chat.id).notifier).loadOlder());
+    }
+  }
+
+  void _loadElsewhere() {
+    if (!mounted) return;
+    for (final chat in _otherWays) {
+      final view = ref.read(timelineProvider(chat.id));
+      if (view.isOpen && view.hasOlder && !view.isLoadingOlder) {
+        unawaited(ref.read(timelineProvider(chat.id).notifier).loadOlder());
+      }
+    }
+  }
+
+  /// To the same message in the way in which it was written. There everything
+  /// can be done with it.
+  void _goTo(String chatId, Message message) =>
+      ref.read(jumpProvider.notifier).open(chatId, messageId: message.id);
+
+  final _readBeside = <String, String>{};
+
+  /// What stands in the conversation in sight is read, in whatever way it came.
+  void _readElsewhere() {
+    if (_elsewhere.isEmpty) return;
+    for (final chat in _otherWays) {
+      final newest = ref
+          .read(timelineProvider(chat.id))
+          .messages
+          .where((m) => m.delivery == null || m.delivery == Delivery.sent)
+          .firstOrNull
+          ?.id;
+      if (chat.unread == 0 ||
+          newest == null ||
+          _readBeside[chat.id] == newest) {
+        continue;
+      }
+      _readBeside[chat.id] = newest;
+      unawaited(
+        failureIn(
+          () => ref
+              .read(accountProvider)
+              .markRead(chat.id, messageId: newest, tellOthers: false),
+        ).then((failure) {
+          if (failure != null && _readBeside[chat.id] == newest) {
+            _readBeside.remove(chat.id);
+          }
+        }),
+      );
+    }
+  }
+
+  static AppIconData _iconOf(Chat chat) => switch (chat.bridge) {
+    null => AppIcons.chat,
+    final bridge => ServiceLook.named(bridge.service).icon ?? AppIcons.chat,
+  };
+
+  Widget? _wayLabel(AppLocalizations texts, WayView? way, Message message) {
+    final chat = way?.chat ?? _chatIn(ref.read(chatsProvider));
+    return chat == null
+        ? null
+        : AppWayLabel(
+            icon: _iconOf(chat),
+            name: texts.way(chat),
+            hint: way == null ? null : texts.wayOpen,
+            onPressed: way == null ? null : () => _goTo(chat.id, message),
+          );
+  }
+
+  /// The ways in which this person is reached. What is written goes the way that
+  /// is open, and to no other.
+  Widget _waysBar(AppLocalizations texts, List<Chat> ways) {
+    final names = ways.map(texts.way).toList();
+    final said = <String, int>{};
+    return AppWays(
+      open: widget.chatId,
+      onOpen: ref.read(openChatProvider.notifier).open,
+      isTogether: ref.watch(waysTogetherProvider),
+      togetherLabel: texts.waysTogether,
+      onTogether: ref.read(waysTogetherProvider.notifier).toggle,
+      ways: [
+        for (final (i, way) in ways.indexed)
+          if ((said[names[i]] = (said[names[i]] ?? 0) + 1) case final number)
+            if (names.where((name) => name == names[i]).length == 1
+                    ? names[i]
+                    : '${names[i]} $number'
+                case final name)
+              AppWay(
+                id: way.id,
+                name: name,
+                icon: _iconOf(way),
+                label: [
+                  name,
+                  if (way.unread > 0 && way.id != widget.chatId)
+                    texts.unread(way.unread),
+                ].join(', '),
+                unread: way.id == widget.chatId ? 0 : way.unread,
+                muted: way.notices == ChatNotices.none,
+              ),
+      ],
     );
   }
 
@@ -1012,7 +1223,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       );
     }
     final shown = lanes.rows ?? view.rows;
-    final rows = shown.rows;
+    final merged = _mergedWith(view, lanes, finder);
+    final rows = merged == null
+        ? shown.rows
+        : [for (final one in merged) one.row];
+    WayView? wayOf(int i) => merged?[i].way;
     final ownId = ref.read(accountProvider).identity?.userId;
     final hasOlder = view.hasOlder && lanes.reachesFurther;
     final canLoad = hasOlder && view.loadFailure == null;
@@ -1080,7 +1295,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     return FocusTraversalGroup(
       child: AppTimelineView(
         controller: _scroll,
-        ids: shown.keys,
+        ids: merged == null ? shown.keys : _mergedKeys,
         startAt: firstNew == null ? null : shown.rowOf(firstNew),
         notice: toast,
         lanes: laneLines(
@@ -1147,6 +1362,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         },
         onUpDown: stepAnswer,
         onActivate: (key, item) {
+          if (merged?.where((r) => r.row.message.key == key).firstOrNull
+              case WayRow(:final way?, :final row)) {
+            return _goTo(way.chat.id, row.message);
+          }
           if (chooseHere(key)) return;
           final row = rows.where((r) => r.message.key == key).firstOrNull;
           if (row != null && row.isLocked) {
@@ -1163,6 +1382,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         onNearTop:
             canLoad && !view.isLoadingOlder && _emptyPages < _mostEmptyPages
             ? () => scheduleMicrotask(() => unawaited(_loadShown()))
+            // The open way is at its beginning, and others can go on.
+            : !hasOlder && merged != null
+            ? () => scheduleMicrotask(_loadElsewhere)
             : null,
         header: Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
@@ -1201,6 +1423,35 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           if (built[i] case final same?) return same;
           final row = rows[i];
           final message = row.message;
+          final way = wayOf(i);
+          final label = merged != null && merged[i].startsWay
+              ? _wayLabel(texts, way, message)
+              : null;
+          if (way != null) {
+            return built[i] = MessageView(
+              chatId: way.chat.id,
+              row: row,
+              gone: way.view.gone,
+              startsNew: false,
+              endsBlock: i > 0 && startsNew(i - 1),
+              now: now,
+              chat: way.chat,
+              ownId: ownId,
+              sharedNames: const {},
+              isMember: way.view.state.isMember,
+              canReply: way.view.canReply(message),
+              wayLabel: label,
+              startsChat: false,
+              startsLane: false,
+              beside: null,
+              silence: null,
+              seenBy: null,
+              showsReaders: false,
+              canReact: false,
+              arriving: null,
+              actions: _Elsewhere(this, (m) => _goTo(way.chat.id, m)),
+            );
+          }
           final item = MessageView(
             chatId: widget.chatId,
             row: row,
@@ -1209,6 +1460,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 ? null
                 : row.album.elementAtOrNull(_tile!)?.key,
             startsNew: startsNew(i),
+            wayLabel: label,
             newFrom: firstNew,
             endsBlock: i > 0 && startsNew(i - 1),
             now: now,
@@ -2905,4 +3157,82 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       ],
     ),
   );
+}
+
+/// What can be done with a message that came in another way than the open one:
+/// links open, and everything else leads to where it was written. So nobody
+/// answers in a way that the other person did not use, without seeing it.
+final class _Elsewhere implements MessageActions {
+  const _Elsewhere(this._here, this._go);
+
+  final MessageActions _here;
+  final void Function(Message message) _go;
+
+  @override
+  void openLink(Uri address) => _here.openLink(address);
+
+  @override
+  void openPlace(PlaceContent place) => _here.openPlace(place);
+
+  @override
+  void openMenu(Message message, Rect place, {bool one = false}) =>
+      _go(message);
+
+  @override
+  void openAttachment(Message message) => _go(message);
+
+  @override
+  void keepAttachment(Message message) => _go(message);
+
+  @override
+  void explainAttachment(Message message) => _go(message);
+
+  @override
+  void sendSmaller(List<Message> messages) => _go(messages.first);
+
+  @override
+  void openReactions(Message message, Rect place) => _go(message);
+
+  @override
+  void openDetails(Message message) => _go(message);
+
+  @override
+  void openSender(Message message) => _go(message);
+
+  @override
+  void chooseAnswer(Message message, String optionId) => _go(message);
+
+  @override
+  void showVotes(Message message) => _go(message);
+
+  @override
+  void showPoll(String pollId) {}
+
+  @override
+  void reply(Message message) => _go(message);
+
+  @override
+  void replyInThread(Message message) => _go(message);
+
+  @override
+  void showAnswered(Message message) => _go(message);
+
+  @override
+  void followLane(Message message, int by) => _go(message);
+
+  @override
+  void toggleReaction(Message message, String symbol, {Rect? from}) =>
+      _go(message);
+
+  @override
+  void retry(String id) {}
+
+  @override
+  void sendAgain(List<Message> messages) => _go(messages.first);
+
+  @override
+  void explain(Message message, {String? changeId}) => _go(message);
+
+  @override
+  void takeBack(String id) {}
 }

@@ -84,6 +84,7 @@ export 'src/people/app_readers.dart';
 export 'src/people/app_request.dart';
 export 'src/people/app_search_hit.dart';
 export 'src/people/app_title_pill.dart';
+export 'src/people/app_ways.dart';
 export 'src/people/service.dart';
 export 'src/reactions/app_emoji_picker.dart';
 export 'src/reactions/app_message_menu.dart';

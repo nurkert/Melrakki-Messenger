@@ -689,6 +689,36 @@ final class Story {
     );
   }
 
+  /// Mira also writes at Signal, where she has another name.
+  static const miraElsewhere = 'mira-signal';
+
+  void addMiraElsewhere() {
+    const there = Person('@signal_mira:example.org', 'Mira Y.');
+    Message say(bool isMine, double clock, String en, String de) => message(
+      t(en, de),
+      sender: isMine ? anna : there.id,
+      name: isMine ? _names[anna] : there.name,
+      time: _at(0, clock),
+    );
+    _chat(
+      miraElsewhere,
+      there.name,
+      [
+        say(
+          false,
+          17.48,
+          'Are you still up for a walk?',
+          'Magst du noch raus?',
+        ),
+        say(true, 17.52, 'Gladly, after dinner', 'Gern, nach dem Essen'),
+        say(false, 18.31, 'Then I ring at eight', 'Dann klingle ich um acht'),
+      ],
+      contactId: there.id,
+      bridge: _through('signal', 'Signal'),
+      unread: 1,
+    );
+  }
+
   /// The way to a service, with a bot that nobody sees in the chat.
   static ChatBridge _through(String service, String name) {
     final bot = Person('@${service}bot:example.org', '$name bridge bot');

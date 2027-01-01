@@ -962,6 +962,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'pins': 'only of chosen chats',
     'shortcuts': 'never here: they are not shared',
     'services': 'never here: they are not shared',
+    'people': 'never here: nobody is joined',
   },
   'matrix_work.scheduled': {
     'waiting': 'the server does not have it',
@@ -1016,6 +1017,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'lane_hint': 'that a hint about hiding threads was shown',
     'link_previews': 'never here: this device shows none and has no switch',
     'link_previews_encrypted': 'the same',
+    'ways_apart': 'never here: nobody is joined',
     'bridge_bots': 'whether the bots of bridges are shown',
     'services_asked': 'IDs of bots, no people, about which the user was asked',
     'thread:':

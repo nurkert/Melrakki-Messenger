@@ -116,6 +116,7 @@ class MessageView extends ConsumerWidget {
     required this.isMember,
     required this.canReply,
     this.canStartThread = false,
+    this.wayLabel,
     this.lane,
     this.showsLane = true,
     this.startsLane = false,
@@ -160,6 +161,9 @@ class MessageView extends ConsumerWidget {
 
   /// Whether a thread can branch off here, or goes on from here.
   final bool canStartThread;
+
+  /// Stands above it where another way to the same person goes on.
+  final Widget? wayLabel;
 
   /// The thread it stands in. Null in the main lane.
   final MessageLane? lane;
@@ -216,6 +220,7 @@ class MessageView extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (row.startsDay) AppDayLabel(texts.day(row.message.time, now)),
+        ?wayLabel,
         for (final (i, part) in _lockedParts.indexed) ...[
           if (startsNew && i == _lockedParts.length - 1)
             AppNewLabel(texts.newMessages),
@@ -546,6 +551,7 @@ class MessageView extends ConsumerWidget {
         children: [
           if (label.isNotEmpty)
             AppDayLabel(label.join(' · '), isSilence: silence != null),
+          ?wayLabel,
           if (startsNew) AppNewLabel(texts.newMessages),
           AppBubble(
             // A place or a poll stands above it, and a sticker is a picture.
