@@ -592,6 +592,43 @@ void main() {
       },
     );
 
+    test(
+      'a mail that waits only to be taken back goes out before a lock',
+      () async {
+        final user = someone('from'), to = someone('to');
+        final desk = await openDesk(storage, undo: const Duration(minutes: 1));
+        addTearDown(desk.close);
+        final account = await desk.addAccount(
+          address: user,
+          password: password,
+          settings: settingsOf(user), //
+        );
+        await comes(
+          'online',
+          () => desk.accounts.single.state == MailAccountState.online,
+        );
+        await desk.write(
+          accountId: account.id,
+          to: to,
+          subject: 'Bye',
+          text: 'Bye', //
+        );
+        final clock = Stopwatch()..start();
+        await desk.close();
+        await storage.closeAll();
+        expect(clock.elapsed, lessThan(const Duration(seconds: 2)));
+        await comes('it', () async => (await stateOf(to, 'INBOX')).length == 1);
+        final again = await openDesk(storage);
+        addTearDown(again.close);
+        expect(await again.countUnsent(account.id), 0);
+        await comes(
+          'its copy',
+          () async => (await stateOf(user, 'Sent')).length == 1,
+        );
+        expect(await stateOf(to, 'INBOX'), hasLength(1));
+      },
+    );
+
     test('a recipient that is refused is named as the reason', () async {
       final user = someone('from');
       final desk = await openDesk(storage, undo: const Duration(seconds: 1));

@@ -434,11 +434,46 @@ void main() {
   });
 
   test('a folder without UIDNEXT is not taken for empty', () async {
+    for (final (uid, expected) in [('7', 'done: 8'), ('x', 'unreadable')]) {
+      final session = await connect(
+        script([
+          [
+            r'^\S+ SELECT',
+            '* 3 EXISTS\r\n* OK [UIDVALIDITY 1] x\r\n{tag} OK done\r\n',
+          ],
+          [
+            r'^\S+ FETCH 3',
+            '* 3 FETCH (UID $uid FLAGS ())\r\n{tag} OK done\r\n',
+          ],
+        ]),
+      );
+      expect(
+        await outcome(() async => (await session.select('INBOX')).uidNext),
+        expected,
+      );
+    }
+  });
+
+  test('a server that refuses what it says it can is still of use', () async {
+    final made = await open({
+      'greeting': '* OK hello\r\n',
+      'script': [
+        ['LOGIN', '{tag} OK done\r\n'],
+        ['CAPABILITY', '* CAPABILITY IMAP4rev1 QRESYNC\r\n{tag} OK done\r\n'],
+        ['ENABLE', '{tag} BAD what\r\n'],
+      ],
+    });
+    final session = await imap('a', at: serverAt(made.port), limits: quick);
+    addTearDown(session.close);
+    expect(session.canResync, isFalse);
+  });
+
+  test('a folder without UIDVALIDITY cannot be read', () async {
     final session = await connect(
       script([
         [
           r'^\S+ SELECT',
-          '* 3 EXISTS\r\n* OK [UIDVALIDITY 1] x\r\n{tag} OK done\r\n',
+          '* 3 EXISTS\r\n* OK [UIDNEXT 4] x\r\n{tag} OK done\r\n',
         ],
       ]),
     );

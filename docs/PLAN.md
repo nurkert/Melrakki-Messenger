@@ -454,6 +454,8 @@ The server is the truth; the vault holds a mirror and a queue of local changes.
 - At most three connections per account; IDLE on the inbox, polling elsewhere.
 - Sent copy: one setting per account, saved by the server or uploaded by Melrakki, preset for known providers. Either way Melrakki first looks for the mail in the folder by its `Message-ID`, so there is never a second copy. Where the server should keep one and has none after two minutes, Melrakki puts it there: the only copy must not get lost.
 - A folder is read from its newest mail down, by places. Between the oldest mail that is here and the newest none is missing, so older ones come as portions of the whole folder and never for one person alone.
+- Connections end at once at a lock. Only a mail that still waits so that it can be taken back gets up to two seconds to go out, as messages do.
+- After a sleep, or in another network, Melrakki asks the servers anew: a dead connection says nothing by itself.
 - What others have marked as deleted is hidden, as other programs do, and comes back if the mark goes.
 - A mail whose sending result is unknown is marked and never resent silently.
 
