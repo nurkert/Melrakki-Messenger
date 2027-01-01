@@ -133,6 +133,13 @@ final class AppTester {
   /// Null is the one of the profile.
   LockPolicy? policy;
 
+  /// How often the app has ended the program by itself.
+  int endings = 0;
+
+  /// How long nobody has touched the computer. Null is a system that does not
+  /// say it.
+  Duration? idle;
+
   ProviderContainer? container;
 
   /// What the runner says about the window. The default on a Mac has the
@@ -196,6 +203,17 @@ final class AppTester {
 
   static const _window = MethodChannel('app/window');
   final windowCalls = <MethodCall>[];
+
+  /// The runner says something new about the window.
+  Future<void> report(Map<String, Object?> state) async {
+    window = {...?window, ...state};
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      _window.name,
+      _window.codec.encodeMethodCall(MethodCall('state', window)),
+      null,
+    );
+    await settle();
+  }
 
   AppController? get controller =>
       container?.read(appControllerProvider.notifier);
@@ -320,6 +338,8 @@ final class AppTester {
                 newStopwatch: newStopwatch,
                 policy: policy,
                 computerLocks: computerLocks.stream,
+                openIdle: () => _Idle(this),
+                endProgram: () async => endings++,
                 suspendsInBackground: suspendsInBackground,
               ),
         ),
@@ -655,3 +675,15 @@ const _pictureStyle = TextStyle(
   fontFamily: _pictureFont,
   fontFamilyFallback: [_emojiFont],
 );
+
+final class _Idle implements SystemIdle {
+  _Idle(this._app);
+
+  final AppTester _app;
+
+  @override
+  Duration? read() => _app.idle;
+
+  @override
+  void close() {}
+}

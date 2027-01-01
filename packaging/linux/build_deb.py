@@ -17,8 +17,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 # Opened while the app runs, so dpkg-shlibdeps cannot see them. test_deb.sh notices a missing one.
 # The GStreamer packages play sound and video; parecord and pactl of pulseaudio-utils record.
+# libxss1 says how long mouse and keyboard rest, so that the app stays open during other work.
 RUNTIME_PACKAGES = ["gstreamer1.0-libav", "gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good",
-                    "libegl1", "libgl1", "libgles2", "pulseaudio-utils"]
+                    "libegl1", "libgl1", "libgles2", "libxss1", "pulseaudio-utils"]
 # Only the page of a service needs it, and the app says so where it is missing. The library that uses it is
 # opened with the first page.
 WEB_ENGINE, WEB_PACKAGE = "libapp_web_engine.so", "libwebkit2gtk-4.1-0"
