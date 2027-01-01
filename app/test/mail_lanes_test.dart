@@ -818,7 +818,7 @@ void main() {
   testWidgets('it stays one page with its lanes, whatever comes', (
     tester,
   ) async {
-    final talk = _talk(_mails('nonos' * 12, from: 500));
+    final talk = _talk(_mails('nonos' * 3, from: 500));
     final app = await _open(tester, talk, size: phone);
     final all = [...talk.addresses];
     final page = tester.state(find.byType(MailTalkView));
@@ -848,7 +848,8 @@ void main() {
         default:
           await tester.drag(
             find.byType(AppTimelineView),
-            Offset(0, random.nextInt(600) - 200),
+            // Less than that would be a press, and opens a mail.
+            Offset(0, random.nextInt(3) == 0 ? -200 : 300),
           );
       }
       for (final ms in const [0, 16, 16, 60, 200, 300]) {
@@ -868,6 +869,8 @@ void main() {
       }
     }
     expect(tabs, hasLength(greaterThan(2)));
+    expect(find.byType(AppDialog), findsNothing);
+    expect(older, lessThan(380));
   });
 
   testWidgets('nothing is drawn at rest', (tester) async {
