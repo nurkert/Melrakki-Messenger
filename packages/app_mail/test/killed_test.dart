@@ -219,7 +219,7 @@ void main() {
       'entries', 'readyEntries', 'accounts', 'box', 'close', 'read',
       'conversation', 'withPerson', 'lanes', 'lane', 'mails', 'thread',
       'suggestions', 'due', 'toCheck', 'hasWrittenTo', 'oddNames',
-      'newestHeads',
+      'newestHeads', 'unreadContents', 'knownDomains',
       // Only a part of what saveIdentity does.
       'setOwnAddresses',
     };
@@ -257,7 +257,8 @@ void main() {
       final after = results.last.$2;
       expect(after, switch (write) {
         'dropOldAtStart' => anything,
-        'rebuildConversations' => before,
+        // The mail that waits here is due already.
+        'rebuildConversations' || 'sendWithoutWaiting' => before,
         _ => isNot(before),
       });
       for (final (point, (_, seen)) in results.indexed) {
