@@ -33,7 +33,8 @@ Timeline._handleEventUpdate gives an own message its place when the server says
 it in a sync. It stayed where it stood when it was written, below what others
 had written before the server got it, until the chat was opened again. And the
 answer to sending changes nothing any more in what a sync has brought: it showed
-an own message again that had been deleted meanwhile. Not reported yet.
+an own message again that had been deleted meanwhile. Nor does it bring back one
+that a gap has dropped since: that stood below everything newer. Not reported yet.
 
 KeyManager.setInboundGroupSession refuses a session whose real ID is not the
 claimed one, and one that contradicts a known session under the same ID. Whoever
@@ -527,7 +528,24 @@ same way trust that was taken from a device could stay. Not reported yet.
        _transactionLock = null;
 --- a/lib/src/timeline.dart
 +++ b/lib/src/timeline.dart
-@@ -493,31 +493,17 @@
+@@ -391,8 +391,16 @@
+   void _removeEventsNotInThisSync(SyncUpdate sync) {
+     final newSyncEvents = sync.rooms?.join?[room.id]?.timeline?.events ?? [];
+     final keepEventIds = newSyncEvents.map((e) => e.eventId);
++    _leftOut.addAll(
++      events
++          .where((e) => e.status.isSynced && e.senderId == room.client.userID)
++          .map((e) => e.eventId),
++    );
+     events.removeWhere((e) => !keepEventIds.contains(e.eventId));
+   }
++
++  /// Own events from before a gap.
++  final _leftOut = <EventId>{};
+ 
+   /// Don't forget to call this before you dismiss this object!
+   void cancelSubscriptions() {
+@@ -493,31 +501,17 @@
    }
  
    int _findEvent({String? event_id, String? unsigned_txid}) {
@@ -570,7 +588,7 @@ same way trust that was taken from a device could stay. Not reported yet.
    }
  
    void _removeEventFromSet(Set<Event> eventSet, Event event) {
-@@ -756,6 +742,9 @@
+@@ -756,6 +750,9 @@
        if (i < events.length) {
          // if the old status is larger than the new one, we also want to preserve the old status
          final oldStatus = events[i].status;
@@ -580,7 +598,7 @@ same way trust that was taken from a device could stay. Not reported yet.
          events[i] = event;
          // do we preserve the status? we should allow 0 -> -1 updates and status increases
          if ((latestEventStatus(status, oldStatus) == oldStatus) &&
-@@ -764,6 +753,15 @@
+@@ -764,11 +761,23 @@
          }
          addAggregatedEvent(events[i]);
          onChange?.call(i);
@@ -596,6 +614,14 @@ same way trust that was taken from a device could stay. Not reported yet.
        } else {
          if (type == EventUpdateType.history &&
              events.indexWhere((e) => e.eventId == event.eventId) != -1) {
+           return;
+         }
++        // The answer to sending it can come after a gap that has dropped it
++        // again. It would stand below everything that is newer.
++        if (!status.isSynced && _leftOut.contains(event.eventId)) return;
+         var index = events.length;
+         if (type == EventUpdateType.history) {
+           events.add(event);
 --- a/lib/src/utils/device_keys_list.dart
 +++ b/lib/src/utils/device_keys_list.dart
 @@ -450,8 +450,21 @@
