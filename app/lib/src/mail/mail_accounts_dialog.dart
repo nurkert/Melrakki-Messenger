@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:math';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -91,6 +93,10 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
   bool _isChecked = false;
   MailFailure? _failure;
 
+  /// Where on a page something is said.
+  final _said = GlobalKey();
+  final _places = (incoming: GlobalKey(), outgoing: GlobalKey());
+
   @override
   void initState() {
     super.initState();
@@ -149,6 +155,34 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
     }
   }
 
+  /// Moves the page so that [place] can be read: with large letters or a keyboard
+  /// it can lie below the edge.
+  void _show(GlobalKey place) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final context = place.currentContext;
+        if (!mounted || context == null || !context.mounted) return;
+        final box = context.findRenderObject()!;
+        final page = RenderAbstractViewport.maybeOf(box);
+        final position = Scrollable.maybeOf(context)?.position;
+        if (page == null || position == null) return;
+        final begin = page.getOffsetToReveal(box, 0).offset;
+        final end = page.getOffsetToReveal(box, 1).offset;
+        final now = position.pixels;
+        // Of something higher than the page the beginning counts.
+        final to = now > begin || end > begin ? begin : max(now, end);
+        unawaited(
+          position.moveTo(
+            to.clamp(position.minScrollExtent, position.maxScrollExtent),
+            duration: AppTheme.of(context).duration(AppDurations.base),
+          ),
+        );
+      });
+
+  void _tell(String doing) {
+    setState(() => _doing = doing);
+    _show(_said);
+  }
+
   /// Says whether [work] went well. What went wrong stands in [_failure].
   Future<bool> _run(Future<void> Function() work) async {
     if (_isBusy) return false;
@@ -160,7 +194,10 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
       await work();
       return true;
     } on MailException catch (e) {
-      if (mounted) setState(() => _failure = e.failure);
+      if (mounted) {
+        setState(() => _failure = e.failure);
+        _show(_said);
+      }
       return false;
     } finally {
       if (mounted) {
@@ -225,7 +262,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
     }
     MailServersFound? found;
     await _run(() async {
-      setState(() => _doing = _texts.mailsLooking(_domainOf(address)));
+      _tell(_texts.mailsLooking(_domainOf(address)));
       found = await _desk.findServers(address);
     });
     if (!mounted) return;
@@ -240,6 +277,11 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
       if (found.failure case final failure?) {
         // About the address or the network. The fields would not help.
         setState(() => _failure = failure);
+        _show(_said);
+      } else if (_steps.last == _Step.servers) {
+        _show(
+          found.incoming.server == null ? _places.incoming : _places.outgoing,
+        );
       }
       if (_steps.last == _Step.add &&
           (found.failure == null ||
@@ -267,10 +309,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
     final address = _mail;
     if (address == null) return;
     final isDone = await _run(() async {
-      setState(
-        () =>
-            _doing = _texts.mailsSigningIn(foreignName(settings.incoming.host)),
-      );
+      _tell(_texts.mailsSigningIn(foreignName(settings.incoming.host)));
       if (account != null) {
         await _desk.changeServers(account.id, all, confirmed: confirmed);
       } else {
@@ -303,7 +342,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
     MailServersFound? found;
     await _run(() async {
       final address = _mail!;
-      setState(() => _doing = _texts.mailsLooking(_domainOf(address)));
+      _tell(_texts.mailsLooking(_domainOf(address)));
       found = await _desk.findServers(
         address,
         incoming: typed.$1,
@@ -400,6 +439,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
     if (_doing case final doing?) {
       final theme = AppTheme.of(context);
       return Padding(
+        key: _said,
         padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
         child: Semantics(
           liveRegion: true,
@@ -417,6 +457,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
     if (failure == null) return const SizedBox();
     final help = _found?.help ?? _hint?.help;
     return Padding(
+      key: _said,
       padding: const EdgeInsets.only(top: 14),
       child: AppNotice(
         icon: AppIcon(AppIcons.warning),
@@ -724,11 +765,13 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
     String example, {
     required MailServerFinding? finding,
     required bool isSame,
+    required GlobalKey place,
   }) {
     final now = isSame ? finding : null;
     final isEmpty = controller.text.trim().isEmpty;
     final meant = now?.didYouMean;
     return Column(
+      key: place,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         AppTextField(
@@ -791,6 +834,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
             'imap.example.org',
             finding: found?.incoming,
             isSame: _foundFor?.$1 == _incoming.text,
+            place: _places.incoming,
           ),
           const SizedBox(height: 16),
           _serverField(
@@ -800,6 +844,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
             'smtp.example.org',
             finding: found?.outgoing,
             isSame: _foundFor?.$2 == _outgoing.text,
+            place: _places.outgoing,
           ),
           const SizedBox(height: 16),
           AppTextField(

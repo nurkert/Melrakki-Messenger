@@ -1407,6 +1407,10 @@ void main() {
       await app.picture('$name-stranger');
       desk.addFailure = MailFailure.sendingRefused;
       await go(texts.mailsStrangerYes);
+      // What it says can be seen without looking for it.
+      final said = tester.getRect(find.text(texts.mailFailSending));
+      expect(said.top, greaterThan(0));
+      expect(said.top, lessThan(size.height - 100));
       await app.picture('$name-refused');
     });
   }
