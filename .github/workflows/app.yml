@@ -91,8 +91,10 @@ jobs:
       - *rust
       - run: |
           sudo apt-get install -qq --no-install-recommends xvfb xauth dbus-x11 \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav strace xdotool gdb
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav strace xdotool gdb \
+            dunst openbox wmctrl libxss1
       - run: sh tool/with_homeserver.sh dbus-run-session -- xvfb-run -a sh tool/test_real_app.sh
+      - run: dbus-run-session -- xvfb-run -a sh tool/test_notices.sh
       - run: dbus-run-session -- xvfb-run -a sh tool/test_player.sh
       - run: dbus-run-session -- xvfb-run -a sh tool/test_web.sh
       # The same page, at the end of the whole way through the screens, beside a bridge.
@@ -190,6 +192,7 @@ jobs:
       - run: sh tool/check_no_invented_web.sh app/build/macos/Build/Products/Release/app.app
       # The unit tests of the package, with the Opus libraries built for the Mac.
       - run: cd packages/app_player && flutter test --no-pub
+      - run: sh tool/test_notices.sh
       - run: sh tool/test_player.sh
       - run: sh tool/test_web.sh
 

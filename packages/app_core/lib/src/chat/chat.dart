@@ -30,8 +30,45 @@ final class Chat {
     this.bridge,
     this.isWithBot = false,
     this.isLastUnknown = false,
+    List<Chat> joined = const [],
   }) : people = List.unmodifiable(people),
-       nameless = List.unmodifiable(nameless);
+       nameless = List.unmodifiable(nameless),
+       joined = List.unmodifiable(joined);
+
+  /// One line for several chats with the same person, the newest one first. It
+  /// stands for that one, and is called and looks like [lead].
+  factory Chat.joined(List<Chat> chats, {required Chat lead}) {
+    final first = chats.first;
+    final pins = [for (final chat in chats) ?chat.pinOrder];
+    final isMuted = chats.every((chat) => chat.notices == ChatNotices.none);
+    return Chat(
+      id: first.id,
+      name: lead.name,
+      people: lead.people,
+      nameless: lead.nameless,
+      contactMark: lead.contactMark,
+      count: first.count,
+      isDirect: true,
+      contactId: first.contactId,
+      pictureId:
+          lead.pictureId ?? chats.map((c) => c.pictureId).nonNulls.firstOrNull,
+      isEncrypted: chats.every((chat) => chat.isEncrypted),
+      unread: chats.fold(0, (sum, chat) => sum + chat.unread),
+      mentions: chats.fold(0, (sum, chat) => sum + chat.mentions),
+      isMarkedUnread: chats.any((chat) => chat.isMarkedUnread),
+      notices: isMuted
+          ? ChatNotices.none
+          : chats
+                .firstWhere((chat) => chat.notices != ChatNotices.none)
+                .notices,
+      pinOrder: pins.isEmpty ? null : pins.reduce((a, b) => a < b ? a : b),
+      isQuiet: chats.every((chat) => chat.isQuiet),
+      bridge: first.bridge,
+      lastMessage: first.lastMessage,
+      isLastUnknown: first.isLastUnknown,
+      joined: chats,
+    );
+  }
 
   final String id;
 
@@ -113,6 +150,17 @@ final class Chat {
   /// A chat that is only for talking to the bot of a bridge. What is written
   /// there can be a secret, so [lastMessage] is null and nothing counts.
   final bool isWithBot;
+
+  /// The chats for which this line stands, if there are several, see
+  /// [Chat.joined].
+  final List<Chat> joined;
+
+  /// The same, or only this one.
+  List<Chat> get all => joined.isEmpty ? [this] : joined;
+
+  /// Whether this line stands for the chat [id].
+  bool holds(String? id) =>
+      this.id == id || joined.any((chat) => chat.id == id);
 
   /// Whether a message needs the name of its sender. In a chat with one person
   /// it does not, unless somebody else wrote it, who has left since, or a bot.

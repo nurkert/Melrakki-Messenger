@@ -80,6 +80,11 @@ final closesWhenLeftProvider = Provider<bool>(
   (_) => throw StateError('the vault is locked'),
 );
 
+/// Says whether the app goes on when its window is closed.
+final goesOnWithoutWindowProvider = Provider<bool Function()>(
+  (_) => throw StateError('the vault is locked'),
+);
+
 /// Who is signed in. What a person typed or opened ends with the account.
 final userIdProvider = Provider<String?>((ref) {
   ref.watch(accountStateProvider);
@@ -116,17 +121,91 @@ final class _ChatsWithBots extends Notifier<List<Chat>> {
   }
 }
 
+/// Who is the same person, as the user has said.
+final joinedPeopleProvider = NotifierProvider<_JoinedPeople, JoinedPeople>(
+  _JoinedPeople.new,
+);
+
+final class _JoinedPeople extends Notifier<JoinedPeople> {
+  @override
+  JoinedPeople build() {
+    ref.watch(accountStateProvider);
+    final joins = ref.watch(accountProvider).joins;
+    final updates = joins.changes.listen((next) => state = next);
+    ref.onDispose(updates.cancel);
+    return joins.now;
+  }
+}
+
+/// The chats with the person of a chat, by the ID of that, in the order in which
+/// the user has joined them. Empty if there is only this one.
+final waysProvider = Provider.family<List<Chat>, String>((ref, chatId) {
+  final chats = ref.watch(chatsProvider);
+  final chat = chats.where((chat) => chat.id == chatId).firstOrNull;
+  if (chat == null) return const [];
+  final ways = ref.watch(joinedPeopleProvider).chatsWith(chat, chats);
+  return ways.length > 1 ? ways : const [];
+});
+
+/// The chats whose messages stand in the open conversation as well, because they
+/// are with the same person. Null without any.
+final waysBesideProvider =
+    NotifierProvider<WaysBeside, ({String chatId, Set<String> ids})?>(
+      WaysBeside.new,
+    );
+
+final class WaysBeside extends Notifier<({String chatId, Set<String> ids})?> {
+  @override
+  ({String chatId, Set<String> ids})? build() => null;
+
+  void show(String chatId, Set<String> ids) {
+    if (!ref.mounted ||
+        state?.chatId == chatId &&
+            state!.ids.length == ids.length &&
+            state!.ids.containsAll(ids)) {
+      return;
+    }
+    if (ids.isNotEmpty) {
+      state = (chatId: chatId, ids: ids);
+    } else if (state?.chatId == chatId) {
+      state = null;
+    }
+  }
+}
+
+/// Whether a conversation shows what the person has written in all ways, and not
+/// only in the one that is open. The user can switch it, on this device.
+final waysTogetherProvider = NotifierProvider<WaysTogether, bool>(
+  WaysTogether.new,
+);
+
+final class WaysTogether extends Notifier<bool> {
+  static const _name = 'ways_apart';
+
+  @override
+  bool build() => ref.watch(localStoreProvider)[_name] == null;
+
+  void toggle() {
+    state = !state;
+    ref.read(localStoreProvider)[_name] = state ? null : 'yes';
+  }
+}
+
 /// All but those that the user has put out of the list, see
-/// [awayChatsProvider].
+/// [awayChatsProvider], with one line for each person.
 final _presentChatsProvider = Provider<List<Chat>>((ref) {
   final away = ref.watch(awayChatsProvider);
   final chats = ref.watch(chatsProvider);
-  return away.isEmpty
-      ? chats
-      : [
-          for (final chat in chats)
-            if (!away.contains(chat.id)) chat,
-        ];
+  return ref
+      .watch(joinedPeopleProvider)
+      .join(
+        away.isEmpty
+            ? chats
+            : [
+                for (final chat in chats)
+                  if (!away.contains(chat.id)) chat,
+              ],
+      );
 });
 
 /// The chats that the user keeps at the top, in the order of the user.
@@ -170,7 +249,7 @@ final listedChatsProvider = Provider<List<Chat>>(
         ? ref.watch(quietChatsProvider)
         : ref
               .watch(quietChatsProvider)
-              .where((chat) => chat.id == ref.watch(openChatProvider)),
+              .where((chat) => chat.holds(ref.watch(openChatProvider))),
   ],
 );
 
@@ -201,10 +280,15 @@ final shownChatsProvider = Provider<List<Chat>>((ref) {
   if (words.isEmpty) return ref.watch(listedChatsProvider);
   final leaving = ref.watch(partingsProvider);
   return [
-    for (final chat in ref.watch(chatsProvider))
-      if (leaving.containsKey(chat.id))
-        ...const <Chat>[]
-      else if ([?chat.name, ...chat.people].join(' ') case final names
+    for (final chat in ref.watch(joinedPeopleProvider).join([
+      for (final chat in ref.watch(chatsProvider))
+        if (!leaving.containsKey(chat.id)) chat,
+    ]))
+      // Each way has its own name for the person.
+      if ([
+            for (final one in chat.all) ...[?one.name, ...one.people],
+          ].join(' ')
+          case final names
           when words.every(SearchText.fold(names).contains) ||
               query.matches(names))
         chat,
@@ -245,7 +329,7 @@ final class OpenChat extends Notifier<String?> {
   void move(int by) {
     final chats = ref.read(shownChatsProvider);
     if (chats.isEmpty) return;
-    final at = chats.indexWhere((chat) => chat.id == state);
+    final at = chats.indexWhere((chat) => chat.holds(state));
     final next = at < 0
         ? (by > 0 ? 0 : chats.length - 1)
         : (at + by).clamp(0, chats.length - 1);
@@ -378,7 +462,11 @@ final class WatchedChat extends Notifier<({String id, int unread})?> {
 
   /// What the list shows as unread in [chat] now.
   static int unreadIn(Chat chat, ({String id, int unread})? watched) =>
-      watched?.id == chat.id ? watched!.unread : chat.unread;
+      chat.all.fold(
+        0,
+        (sum, one) =>
+            sum + (watched?.id == one.id ? watched!.unread : one.unread),
+      );
 }
 
 /// Which messages of the open chat nobody can see, because their lane is hidden.
@@ -430,16 +518,28 @@ String _nameToCompare(Chat chat) {
 
 /// For chats that are called the same as another one: what tells them apart,
 /// by the ID of the chat.
-final namesakesProvider = Provider<Map<String, Apart>>((ref) {
+final namesakesProvider = Provider<Map<String, Apart>>(
+  (ref) => _namesakesAmong(ref.watch(chatsProvider)),
+);
+
+/// The same for the lines of the list, where the ways of one person need no
+/// telling apart.
+final lineNamesakesProvider = Provider<Map<String, Apart>>(
+  (ref) => _namesakesAmong(
+    ref.watch(joinedPeopleProvider).join(ref.watch(chatsProvider)),
+  ),
+);
+
+Map<String, Apart> _namesakesAmong(List<Chat> all) {
   final byName = <String, List<Chat>>{};
-  for (final chat in ref.watch(chatsProvider)) {
+  for (final chat in all) {
     (byName[_nameToCompare(chat)] ??= []).add(chat);
   }
   return {
     for (final chats in byName.values)
       if (chats.length > 1) ...tellApart(chats),
   };
-});
+}
 
 /// The chat in the list that the keyboard is at.
 final focusedChatProvider = NotifierProvider<FocusedChat, String?>(

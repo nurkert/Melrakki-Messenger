@@ -90,6 +90,19 @@ class NoticesDialog extends ConsumerWidget {
               ),
             ),
           ),
+          if (!isTouchPlatform && level != NoticeLevel.off)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+              child: Text(
+                ref.watch(goesOnWithoutWindowProvider)()
+                    ? texts.noticesWindowClosed
+                    : texts.noticesWindowEnds(Brand.shortName),
+                style: theme.text(
+                  AppTextSizes.small,
+                  color: theme.colors.textMuted,
+                ),
+              ),
+            ),
           if (level != NoticeLevel.off)
             if (_problem(texts, permission, state) case final notice?)
               Padding(

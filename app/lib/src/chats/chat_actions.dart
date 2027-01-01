@@ -47,6 +47,10 @@ enum ChatNote {
   /// Of a bridge: only out of the list, until somebody writes.
   hidden,
 
+  /// The person of [ChatToast.chat] is one with somebody else now, or is not.
+  joined,
+  separated,
+
   /// A command that was chosen cannot run any more.
   notPossible,
   failed,
@@ -70,7 +74,8 @@ final class ChatToast {
   final Person? person;
 
   /// With [ChatNote.quiet], [ChatNote.notQuiet], [ChatNote.notLeft],
-  /// [ChatNote.wanted] and [ChatNote.hidden].
+  /// [ChatNote.wanted], [ChatNote.hidden], [ChatNote.joined] and
+  /// [ChatNote.separated].
   final Chat? chat;
 
   /// With [ChatNote.pinMoved]: the first is 1.
@@ -132,10 +137,22 @@ final class ChatActions extends Notifier<ChatToast?> {
   }
 
   /// Whether the list shows [chat] as unread now.
-  bool isUnread(Chat chat) => switch (ref.read(watchedChatProvider)) {
+  bool isUnread(Chat chat) => chat.all.any(_isUnread);
+
+  bool _isUnread(Chat chat) => switch (ref.read(watchedChatProvider)) {
     (:final id, :final unread) when id == chat.id => unread > 0,
     _ => chat.unread > 0 || chat.mentions > 0 || chat.isMarkedUnread,
   };
+
+  /// Does the same with every chat for which a line stands.
+  static Future<void> _each(
+    Iterable<Chat> chats,
+    Future<void> Function(Chat chat) action,
+  ) async {
+    for (final chat in chats) {
+      await action(chat);
+    }
+  }
 
   // Nobody is told before there is a setting for it.
   Future<void> _read(Chat chat) {
@@ -155,12 +172,15 @@ final class ChatActions extends Notifier<ChatToast?> {
     }
   }
 
-  Future<void> toggleRead(Chat chat) => isUnread(chat)
-      ? _try(
-          () => _read(chat),
-          ChatToast(ChatNote.read, onAction: () => _unread(chat)),
-        )
-      : markUnread(chat);
+  Future<void> toggleRead(Chat chat) {
+    final unread = [...chat.all.where(_isUnread)];
+    return unread.isNotEmpty
+        ? _try(
+            () => _each(unread, _read),
+            ChatToast(ChatNote.read, onAction: () => _each(unread, _unread)),
+          )
+        : markUnread(chat);
+  }
 
   Future<void> markUnread(Chat chat) => _try(
     () => _unread(chat),
@@ -187,25 +207,31 @@ final class ChatActions extends Notifier<ChatToast?> {
 
   Future<void> toggleMute(Chat chat) {
     final store = ref.read(localStoreProvider);
-    final before = store['$_noticesBefore${chat.id}'];
     final isMuted = chat.notices == ChatNotices.none;
-    final next = !isMuted
+    final all = [
+      for (final one in chat.all)
+        if ((one.notices == ChatNotices.none) == isMuted) one,
+    ];
+    final before = {
+      for (final one in all) one.id: store['$_noticesBefore${one.id}'],
+    };
+    ChatNotices nextOf(Chat chat) => !isMuted
         ? ChatNotices.none
-        : before == ChatNotices.mentions.name
+        : before[chat.id] == ChatNotices.mentions.name
         ? ChatNotices.mentions
         : ChatNotices.all;
     return _try(
-      () => setNotices(chat.id, chat.notices, next),
+      () => _each(all, (one) => setNotices(one.id, one.notices, nextOf(one))),
       ChatToast(
-        switch (next) {
+        switch (nextOf(all.first)) {
           ChatNotices.none => ChatNote.muted,
           ChatNotices.mentions => ChatNote.onlyMentions,
           ChatNotices.all => ChatNote.unmuted,
         },
-        onAction: () async {
-          await setNotices(chat.id, next, chat.notices);
-          if (isMuted) store['$_noticesBefore${chat.id}'] = before;
-        },
+        onAction: () => _each(all, (one) async {
+          await setNotices(one.id, nextOf(one), one.notices);
+          if (isMuted) store['$_noticesBefore${one.id}'] = before[one.id];
+        }),
       ),
     );
   }
@@ -215,17 +241,31 @@ final class ChatActions extends Notifier<ChatToast?> {
   Future<void> toggleQuiet(Chat chat) {
     final isQuiet = !chat.isQuiet;
     final before = isQuiet && _isPinned(chat.id) ? _before(chat.id) : null;
+    final pinned = [
+      for (final one in chat.all)
+        if (one.isPinned) one.id,
+    ];
+    final all = [
+      for (final one in chat.all)
+        if (one.isQuiet != isQuiet) one,
+    ];
     return _try(
       () async {
-        await _account.setQuiet(chat.id, isQuiet: isQuiet);
-        if (before != null) await _account.unpin(chat.id);
+        await _each(all, (one) => _account.setQuiet(one.id, isQuiet: isQuiet));
+        if (before == null) return;
+        for (final id in pinned) {
+          await _account.unpin(id);
+        }
       },
       ChatToast(
         isQuiet ? ChatNote.quiet : ChatNote.notQuiet,
         chat: chat,
         onAction: () async {
-          await _account.setQuiet(chat.id, isQuiet: !isQuiet);
-          if (before != null) await _putBack(chat.id, before);
+          await _each(
+            all,
+            (one) => _account.setQuiet(one.id, isQuiet: !isQuiet),
+          );
+          if (before != null) await _putBack(pinned.first, before);
         },
       ),
     );
@@ -233,21 +273,36 @@ final class ChatActions extends Notifier<ChatToast?> {
 
   List<Chat> get _pinned => ref.read(pinnedChatsProvider);
 
+  /// The chat of a line by which that is pinned: the one that stands first.
+  static String _pinOf(Chat line) => line.all
+      .where((chat) => chat.isPinned)
+      .reduce((a, b) => a.pinOrder! <= b.pinOrder! ? a : b)
+      .id;
+  List<String> get _pinnedIds => [for (final line in _pinned) _pinOf(line)];
+
+  /// The same for the line of [chatId], which is that one if it is not pinned.
+  String _pinnedAs(String chatId) =>
+      switch (_pinned.where((line) => line.holds(chatId)).firstOrNull) {
+        null => chatId,
+        final line => _pinOf(line),
+      };
+
   /// The pinned chats before [chatId].
   List<String> _before(String chatId) => [
-    for (final chat in _pinned.takeWhile((chat) => chat.id != chatId)) chat.id,
+    for (final line in _pinned.takeWhile((line) => !line.holds(chatId)))
+      _pinOf(line),
   ];
 
   /// Behind the last one of [before] that is still pinned.
   Future<void> _putBack(String chatId, List<String> before) {
-    final pinned = {for (final chat in _pinned) chat.id}..remove(chatId);
+    final pinned = {..._pinnedIds}..remove(chatId);
     return _account.pin(
       chatId,
       after: before.where(pinned.contains).lastOrNull,
     );
   }
 
-  bool _isPinned(String chatId) => _pinned.any((chat) => chat.id == chatId);
+  bool _isPinned(String chatId) => _pinned.any((line) => line.holds(chatId));
 
   Future<void> togglePin(String chatId) =>
       setPinned(chatId, isPinned: !_isPinned(chatId));
@@ -259,16 +314,21 @@ final class ChatActions extends Notifier<ChatToast?> {
     final pinned = _pinned;
     if (!isPinned) {
       final before = _before(chatId);
+      final line = pinned.firstWhere((line) => line.holds(chatId));
+      final first = _pinOf(line);
       return _try(
-        () => _account.unpin(chatId),
-        ChatToast(ChatNote.unpinned, onAction: () => _putBack(chatId, before)),
+        () => _each(
+          line.all.where((chat) => chat.isPinned),
+          (chat) => _account.unpin(chat.id),
+        ),
+        ChatToast(ChatNote.unpinned, onAction: () => _putBack(first, before)),
       );
     }
     if (pinned.length >= mostPins) {
       return show(const ChatToast(ChatNote.pinsFull));
     }
     return _try(
-      () => _account.pin(chatId, after: pinned.lastOrNull?.id),
+      () => _account.pin(chatId, after: _pinnedIds.lastOrNull),
       ChatToast(ChatNote.pinned, onAction: () => _account.unpin(chatId)),
     );
   }
@@ -278,7 +338,7 @@ final class ChatActions extends Notifier<ChatToast?> {
 
   bool canMovePin(String chatId, int by) {
     final pinned = _pinned;
-    final at = pinned.indexWhere((chat) => chat.id == chatId);
+    final at = pinned.indexWhere((line) => line.holds(chatId));
     return at >= 0 && at + by >= 0 && at + by < pinned.length;
   }
 
@@ -286,8 +346,8 @@ final class ChatActions extends Notifier<ChatToast?> {
   Future<void> movePin(String chatId, int by) async {
     if (!canMovePin(chatId, by)) return;
     final others = [
-      for (final chat in _pinned)
-        if (chat.id != chatId) chat.id,
+      for (final line in _pinned)
+        if (!line.holds(chatId)) _pinOf(line),
     ];
     final to = _before(chatId).length + by;
     return placePin(chatId, after: to == 0 ? null : others[to - 1]);
@@ -295,9 +355,11 @@ final class ChatActions extends Notifier<ChatToast?> {
 
   /// Moves a pinned chat directly behind [after], or before all others.
   Future<void> placePin(String chatId, {required String? after}) {
+    chatId = _pinnedAs(chatId);
+    after = after == null ? null : _pinnedAs(after);
     final others = [
-      for (final chat in _pinned)
-        if (chat.id != chatId) chat.id,
+      for (final line in _pinned)
+        if (!line.holds(chatId)) _pinOf(line),
     ];
     final last = state?.note == ChatNote.pinMoved ? _moved : null;
     final before = last?.chatId == chatId ? last!.before : _before(chatId);

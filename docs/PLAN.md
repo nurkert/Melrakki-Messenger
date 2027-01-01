@@ -579,6 +579,14 @@ Pattern detection runs on the device. Regexes run on RE2 in linear time, so a cr
 
 Suggestions need the same phone number or address from a confirmed bridge or verified mail, or one entry of the system address book that holds both, see below. The same name never causes a suggestion; it only sorts the manual merge dialog and is marked as not proven. Manual merging is one action from any chat. Every merge shows the identifiers and can be undone. A new identity never becomes the reply channel on its own.
 
+**Built first, before the rest of stage 4** (wish of the maintainer, 2027-01-01): joining chats by hand.
+
+- From the list or the details of a chat with one person the user looks for the same person, sees through what each is reached and by which ID, and confirms. Equal names come first and say that they prove nothing. Separating is one press, and both can be undone at once.
+- It names the Matrix IDs of the people, `Chat.contactId`, and no rooms. So it holds when a bridge replaces a room. If a bridge gives somebody a new ID, they have to be joined again. Only chats with one person count: if a stranger comes, the chat stands alone at once.
+- The list has one line for the person, at the place of the newest chat, with the name and the picture of the one that was joined first. Reading, muting, keeping at the top and putting aside mean all of them. Leaving and hiding are not offered there, because nobody means all with one press.
+- The conversation shows the messages of all ways by their time, and names the service where it changes. What is written goes the way that is open, which the title says. Everything that can be done with a message from another way leads there first. What one way has not loaded is never shown as if nobody had written: the others show only the time that the open one has loaded. While somebody searches in the chat, looks at one thread, or lanes stand beside the messages, only the open way is shown. The user can switch it off on each device.
+- It lies in the vault and is one more kind of what devices share, `people`. If two devices joined somebody in two ways, the first ID counts on all of them and nothing is joined that nobody said. Showing that conflict is open, and so are suggestions by telephone number, mail, and a workplace device, which does not offer it.
+
 Tests: changed WhatsApp IDs, room replacement, two strangers with one name, undoing a merge.
 
 **System address book.** Optional, off until the user turns it on, and nothing depends on it. A phone number and a mail address have nothing in common by themselves; an entry that holds both is the missing link.
@@ -858,6 +866,10 @@ In stage 1a the app itself tells about what its connection brings, as long as it
 - A notice goes when its messages are read here or on another device, deleted or muted, and all of them go with every lock, when the app is covered, at sign-out and at the end of the program. After a crash the next start removes what is left, once it is clear that no other copy runs; Linux offers no way to do that. A desktop that keeps a notice in its list after the pop-up is over still has to give it back.
 - With sender and text, a message whose sender is not proven shows only the name of its chat. Names and texts are cleaned like in the list and are one line; systems that read markup get it escaped, and the notification portal, which may or may not read it, gets signs that only look alike.
 - The system gets a number for each notice that means nothing outside the vault, never the ID of a chat.
+- **Closing the window does not end the app,** or nobody would hear of messages on a desktop (wish of the maintainer, 2027-01-01; before, the app ended with its window). On macOS it stays in the Dock; a click there, "Show window" in the menu, any command of the menu and a click on a notice bring the window back. On Linux it goes on without a sign, so the first time a notice explains it; starting the app again brings the window back, as there is only one of them, and "Quit" (Ctrl+Q) ends it. What plays pauses with the window, and a recording ends and is kept.
+- On Linux the app goes on only as long as somebody can hear of something: with notices on, a service that shows them and a vault that stays open during other work. Otherwise closing the window ends it. A lock while the window is closed ends the app too: nothing would show that it is there, and it has nothing to tell. The settings say what closing does. Windows has no way back to a closed window yet, so there the app still ends.
+- While somebody is signed in and the vault is open, macOS is asked not to slow the app down in the background (App Nap). The Mac still falls asleep by itself. Nothing of this changes the lock.
+- On Linux the service that shows notices can end, or come after the app. The app hears of both, and forgets the numbers of the old service, which may belong to another app at the next one. A service that does not answer within five seconds holds nothing up.
 - There is no quick reply and no number on the app's icon: both would be seen or used beside the lock.
 
 The way to the system is a few hundred lines of our own for each platform (compared on 2026-12-24):
@@ -1253,6 +1265,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 - AI: interchangeable interface, starting with a local model, cloud only with consent per mail account.
 - Order after the Matrix core: bridges, mail, fusion.
 - People: Melrakki suggests merging, the user confirms.
+- Joining the chats of one person by hand comes before mail and the rest of stage 4 (wish of the maintainer, 2027-01-01). Details in section 5.
 - The system address book can be used to suggest merges and show names, if the user turns it on. It stays on the device (2026-12-23; replaces the earlier decision not to read it in version 1). Details in section 5.
 - Languages: English and German at launch. The repository is in English.
 - Design: draft "Melrakki Fluss" approved on 2026-12-22; rules in `DESIGN.md`.
@@ -1265,7 +1278,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 - Work happens on branches with pull requests; each task has its own git worktree. A branch is merged into `main` once its checks pass, also by the coding assistant.
 - The website goes public with preview 0.0.1 (changed on 2026-12-27, before it was the first beta).
 - Homeserver: the existing Synapse stays; its settings are checked against the server contract (3a).
-- Desktop lock on private computers: 5 minutes without mouse or keyboard, so notices keep arriving during other work. Where Linux reports no idle time, the last use of Melrakki counts. The workplace profile locks 1 minute after the last use of Melrakki.
+- Desktop lock on private computers: 5 minutes without mouse or keyboard, so notices keep arriving during other work. On Linux the X server, GNOME, or the compositor through version 2 of `ext-idle-notify-v1` reports that time (KDE, Sway and others; version 1 counts a film as somebody who is there and is not used). Where nothing does, the last use of Melrakki counts. The workplace profile locks 1 minute after the last use of Melrakki.
 - A locked desktop shows no notices; the phone does.
 - History has no fixed limit: the newest messages come at once, older ones load while scrolling, as far as the service delivers them. This needs the provisioning API with our addition; through the bot chat alone the history ends with what the bridge imported.
 - Gmail: a private Google project for the maintainer, app password as fallback. Google's verification is decided before the public beta.

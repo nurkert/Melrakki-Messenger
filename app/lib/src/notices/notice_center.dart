@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../../l10n/generated/app_localizations.dart';
+import '../brand.g.dart';
 import '../chats/session_providers.dart';
 import '../identity/identity_providers.dart';
 import '../scheduled/scheduled_note.dart';
@@ -16,6 +17,7 @@ import '../scheduled/scheduled_providers.dart';
 import '../shared/apart.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
+import '../shared/device_help.dart';
 import '../start/local_store.dart';
 import 'system_notices.dart';
 
@@ -63,6 +65,8 @@ final class NoticePermissionState extends Notifier<NoticePermission?> {
     // Somebody may come back from the settings of the system.
     final lifecycle = AppLifecycleListener(onResume: () => unawaited(_look()));
     ref.onDispose(lifecycle.dispose);
+    final system = _system..onChanged = () => unawaited(_look());
+    ref.onDispose(() => system.onChanged = null);
     unawaited(_look());
     return null;
   }
@@ -126,10 +130,12 @@ final class NoticeCenter {
     watch(openChatProvider, (_) => _updateWatched());
     watch(identityPageProvider, (_) => _updateWatched());
     watch(hiddenLanesProvider, (_) => _updateWatched());
+    watch(waysBesideProvider, (_) => _updateWatched());
     watch(noticeLevelProvider, (_) => _updateLevel());
     watch(noticePermissionProvider, (_) => _updateLevel());
     watch(scheduledTroubleProvider, (_) => _updateScheduled());
     _lifecycle = AppLifecycleListener(onStateChange: (_) => _updateWatched());
+    unawaited(DeviceHelp.stayAttentive(on: true));
     _news = _ref.read(accountProvider).news.listen(_keeper.take);
   }
 
@@ -143,12 +149,42 @@ final class NoticeCenter {
   /// The words of the language that the app shows.
   AppLocalizations? texts;
 
+  /// Whether somebody hears of new messages here at all.
+  bool get isHeard => _keeper.level != NoticeLevel.off;
+
+  static const _goesOn = '+goes-on';
+  static const _goesOnTold = 'goes_on_told';
+  bool _saysGoesOn = false;
+
+  /// The window is gone and nothing else shows that the app goes on, so a
+  /// notice says it, once.
+  void sayGoesOn() {
+    final texts = this.texts;
+    final store = _ref.read(localStoreProvider);
+    if (texts == null || store[_goesOnTold] != null) return;
+    store[_goesOnTold] = 'yes';
+    _saysGoesOn = true;
+    final title = texts.windowGoesOnTitle(Brand.shortName);
+    unawaited(
+      _system.show(_ids.show(_goesOn), (
+        title: title,
+        text: texts.windowGoesOnText,
+        plain: title,
+        kind: texts.noticeKind,
+      ), NoticeAlert.loud),
+    );
+  }
+
   /// The open chat is on the screen, or right behind what lies on it.
   void _updateWatched() {
     final isInFront = switch (WidgetsBinding.instance.lifecycleState) {
       AppLifecycleState.resumed || null => true,
       _ => false,
     };
+    if (isInFront && _saysGoesOn) {
+      _saysGoesOn = false;
+      _withdraw(_goesOn);
+    }
     final chatId = isInFront && !_ref.read(identityPageProvider)
         ? _ref.read(openChatProvider)
         : null;
@@ -157,6 +193,10 @@ final class NoticeCenter {
     _keeper.watch(
       chatId,
       hides: hidden?.chatId == chatId ? hidden?.hides : null,
+      beside: switch (_ref.read(waysBesideProvider)) {
+        final beside? when beside.chatId == chatId => beside.ids,
+        _ => const {},
+      },
     );
   }
 
@@ -241,6 +281,7 @@ final class NoticeCenter {
   }
 
   void _close() {
+    unawaited(DeviceHelp.stayAttentive(on: false));
     unawaited(_news.cancel());
     _lifecycle.dispose();
     _keeper.close();
