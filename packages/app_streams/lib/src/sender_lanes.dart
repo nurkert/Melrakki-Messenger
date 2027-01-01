@@ -89,7 +89,10 @@ final class SenderLanes {
   }) {
     final senders = [
       for (final row in rows)
-        _senders.containsKey(row.id) ? _senders[row.id] : row.sender,
+        // Before there is a main lane nothing was worked out.
+        _main != null && _senders.containsKey(row.id)
+            ? _senders[row.id]
+            : row.sender,
     ];
     final count = <String, int>{};
     for (final sender in senders.nonNulls) {

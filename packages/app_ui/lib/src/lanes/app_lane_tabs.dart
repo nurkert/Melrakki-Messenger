@@ -115,7 +115,8 @@ class AppLaneTabs extends StatefulWidget {
   final String label;
   final List<AppLaneTab> tabs;
 
-  /// The [AppLaneTab.id] of the chosen one, which must be among [tabs].
+  /// The [AppLaneTab.id] of the chosen one, which must be among [tabs]. Null
+  /// where nothing can be written.
   final Object? selected;
 
   /// Also for the one that is chosen already.
@@ -536,7 +537,7 @@ class AppLaneTabsState extends State<AppLaneTabs> {
         .where((e) => e.value.hasPrimaryFocus)
         .firstOrNull
         ?.key;
-    final stop = focused ?? widget.selected;
+    final stop = focused ?? widget.selected ?? tabs.firstOrNull?.id;
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,

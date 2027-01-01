@@ -32,6 +32,134 @@ FakeMailTalk storyNewsletter(Story story) => FakeMailTalk(
   ],
 );
 
+/// Writes from several addresses, so each is a lane.
+const teaTalk = 'mail:one:5';
+
+/// A shop with its newsletter, its orders and, with [hasMore], two more.
+FakeMailTalk storyShop(Story story, {bool hasMore = false}) {
+  final t = story.t;
+  final name = t('Lantern Tea', 'Laternentee');
+  FakeMailItem mail(
+    String local,
+    Duration ago,
+    String subject,
+    String text, {
+    bool isUnread = false,
+  }) => FakeMailItem(
+    text,
+    subject: subject,
+    lane: subject,
+    from: MailContact('$local@tea.example.net', name),
+    time: storyNow.subtract(ago),
+    isUnread: isUnread,
+    ways: [
+      if (local == 'news')
+        UnsubscribeByClick(Uri.https('news.tea.example.net', '/leave')),
+    ],
+  );
+  return FakeMailTalk(
+    teaTalk,
+    'news@tea.example.net',
+    name: name,
+    addresses: [
+      for (final local in [
+        'news',
+        'orders',
+        if (hasMore) ...['billing', 'security'],
+      ])
+        '$local@tea.example.net',
+    ],
+    mails: [
+      mail(
+        'news',
+        const Duration(minutes: 50),
+        t('Tea for long nights', 'Tee für lange Nächte'),
+        t(
+          'Smoky, sweet or with a little ginger: three kinds that taste best '
+              'by the window.',
+          'Rauchig, süß oder mit etwas Ingwer: drei Sorten, die am Fenster am '
+              'besten schmecken.',
+        ),
+        isUnread: true,
+      ),
+      if (hasMore)
+        mail(
+          'security',
+          const Duration(hours: 3),
+          t('New sign-in', 'Neue Anmeldung'),
+          t(
+            'Somebody signed in to your account on a computer.',
+            'Jemand hat sich an einem Computer in deinem Konto angemeldet.',
+          ),
+          isUnread: true,
+        ),
+      mail(
+        'orders',
+        const Duration(hours: 5),
+        t('Your parcel is on its way', 'Dein Paket ist unterwegs'),
+        t(
+          'It should be with you on Saturday. The driver rings twice.',
+          'Am Samstag sollte es bei dir sein. Der Fahrer klingelt zweimal.',
+        ),
+      ),
+      if (hasMore)
+        mail(
+          'billing',
+          const Duration(hours: 6),
+          t('Your bill', 'Deine Rechnung'),
+          t('Thank you for your payment.', 'Vielen Dank für deine Zahlung.'),
+        ),
+      mail(
+        'news',
+        const Duration(days: 1, hours: 4),
+        t('How long should it steep?', 'Wie lange soll er ziehen?'),
+        t(
+          'Green tea wants patience, black tea wants a clock. A short guide.',
+          'Grüner Tee will Geduld, schwarzer eine Uhr. Eine kleine Anleitung.',
+        ),
+      ),
+      mail(
+        'orders',
+        const Duration(days: 1, hours: 6),
+        t('Thank you for your order', 'Danke für deine Bestellung'),
+        t(
+          'Three kinds of tea and a small pot. We are packing them now.',
+          'Drei Sorten Tee und eine kleine Kanne. Wir packen sie gerade ein.',
+        ),
+      ),
+      if (hasMore) ...[
+        mail(
+          'billing',
+          const Duration(days: 2),
+          t('Your bill for November', 'Deine Rechnung für November'),
+          t('It is attached.', 'Sie liegt bei.'),
+        ),
+        mail(
+          'security',
+          const Duration(days: 2, hours: 2),
+          t('Your new password', 'Dein neues Passwort'),
+          t('It counts from now on.', 'Es gilt ab jetzt.'),
+        ),
+      ],
+      mail(
+        'news',
+        const Duration(days: 3),
+        t('The first tea of winter', 'Der erste Wintertee'),
+        t(
+          'It comes from a small garden, and there is not much of it.',
+          'Er kommt aus einem kleinen Garten, und es gibt nicht viel davon.',
+        ),
+      ),
+      mail(
+        'news',
+        const Duration(days: 9),
+        t('Welcome', 'Willkommen'),
+        t('Good that you are here.', 'Schön, dass du da bist.'),
+      ),
+    ],
+  );
+}
+
 /// The mails of Anna, as part of the one story.
 ///
 /// [logos] are those of a tea shop and of a bookshop, as they are stored. With

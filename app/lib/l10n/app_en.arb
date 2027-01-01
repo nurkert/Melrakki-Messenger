@@ -6195,5 +6195,53 @@
         "type": "String"
       }
     }
-  }
+  },
+  "mailLanes": "Addresses that write here",
+  "mailLaneMenu": "Menu of the address",
+  "mailLaneOnly": "Only {name}",
+  "@mailLaneOnly": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mailLaneOnlyThis": "Only this address",
+  "mailLanesHidden": "{count, plural, =1{1 other address hidden} other{{count} other addresses hidden}}",
+  "@mailLanesHidden": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailLanesMore": "{count, plural, =1{1 more address} other{{count} more addresses}}",
+  "@mailLanesMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailLaneCopy": "Copy {address}",
+  "@mailLaneCopy": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailLaneNext": "Next mail from this address",
+  "mailLanePrevious": "Previous mail from this address",
+  "mailLaneNoMore": "There is no other mail from this address here.",
+  "mailKindNewsletter": "Newsletter",
+  "mailKindOffers": "Offers",
+  "mailKindSecurity": "Security",
+  "mailKindAccount": "Account",
+  "mailKindBilling": "Bills",
+  "mailKindOrders": "Orders",
+  "mailKindBookings": "Bookings",
+  "mailKindDelivery": "Delivery",
+  "mailKindSupport": "Support",
+  "mailKindNotices": "Notifications"
 }
