@@ -121,6 +121,8 @@ final class FakeMailDesk implements MailDesk {
   List<FakeMailTalk> stored;
   final opened = <FakeOpenTalk>[];
   final _updates = StreamController<void>.broadcast(sync: true);
+  final _news = StreamController<MailNews>.broadcast(sync: true);
+  final _arrived = <FakeMailItem>{};
   var _next = 1;
 
   /// What the next call of these fails with.
@@ -146,8 +148,39 @@ final class FakeMailDesk implements MailDesk {
   @override
   Stream<void> get updates => _updates.stream;
 
-  void tell() {
+  @override
+  Stream<MailNews> get news => _news.stream;
+
+  /// A mail comes into the inbox.
+  void arrive(
+    FakeMailTalk talk,
+    FakeMailItem mail, {
+    Arrival arrival = Arrival.live,
+  }) {
+    if (!stored.contains(talk)) stored.add(talk);
+    talk.mails = [mail, ...talk.mails];
+    _arrived.add(mail);
+    tell(arrival: arrival, arrived: {_idOf(mail)});
+  }
+
+  void tell({Arrival arrival = Arrival.live, Set<String> arrived = const {}}) {
     _updates.add(null);
+    _news.add(
+      MailNews(arrival, [
+        for (final talk in stored)
+          MailTalkNews(
+            talk.id,
+            unread: [
+              for (final mail in talk.mails)
+                if (_arrived.contains(mail) &&
+                    mail.isUnread &&
+                    mail.mark != SenderMark.isFalse)
+                  itemOf(talk, mail),
+            ],
+            arrived: arrived,
+          ),
+      ]),
+    );
     for (final one in opened) {
       one._tell();
     }
@@ -371,6 +404,7 @@ final class FakeMailDesk implements MailDesk {
   Future<void> close() async {
     isClosed = true;
     await _updates.close();
+    await _news.close();
   }
 }
 

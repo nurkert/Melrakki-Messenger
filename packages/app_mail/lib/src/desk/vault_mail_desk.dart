@@ -25,6 +25,7 @@ import '../store/mail_store.dart';
 import '../store/mail_values.dart';
 import '../sync/account_line.dart';
 import '../sync/mail_lines.dart';
+import '../talks/conversation_values.dart';
 import 'failures.dart';
 import 'in_turn.dart';
 import 'open_talk.dart';
@@ -40,6 +41,13 @@ final class HeldAccount {
   final AccountLine line;
   final SenderCheck check;
   final TalkItems items;
+
+  /// The mails that came into the inbox since the desk was opened and are still
+  /// news, each with the conversation in which it was last.
+  final arrived = <int, String?>{};
+
+  /// Those of them that nobody was told of yet.
+  final fresh = <Arrival, Set<int>>{};
 }
 
 /// The mail accounts of an open vault, in step with their servers.
@@ -121,6 +129,7 @@ final class VaultMailDesk implements MailDesk {
   final _broken = <MailAccount>[];
   final _open = <OpenTalk>{};
   final _updates = StreamController<void>.broadcast();
+  final _news = StreamController<MailNews>.broadcast();
   var _isClosed = false;
   Timer? _soon;
   final _sinceRead = Stopwatch();
@@ -142,6 +151,9 @@ final class VaultMailDesk implements MailDesk {
 
   @override
   Stream<void> get updates => _updates.stream;
+
+  @override
+  Stream<MailNews> get news => _news.stream;
 
   @override
   Iterable<String> get knownDomains => _domains;
@@ -189,6 +201,14 @@ final class VaultMailDesk implements MailDesk {
         check: check,
         lines: _lines,
         tell: _tell,
+        arrived: (arrival, mails) {
+          held.fresh.update(
+            arrival,
+            (waiting) => waiting..addAll(mails),
+            ifAbsent: () => {...mails},
+          );
+          unawaited(_tellNews());
+        },
         times: _times,
         now: _now,
         oldest: _oldest,
@@ -211,6 +231,80 @@ final class VaultMailDesk implements MailDesk {
         change.entries.isNotEmpty ||
         change.hasNewSettings) {
       _readSoon();
+    }
+    if (_held[change.accountId]?.arrived.isNotEmpty ?? false) {
+      unawaited(_tellNews());
+    }
+  }
+
+  /// So many are followed for each account. Of more at once nobody hears one by
+  /// one anyway.
+  static const _mostNews = 200;
+
+  Future<void> _tellNews() async {
+    try {
+      await _readNews();
+    } on AccountException {
+      // The vault closes, or the account goes.
+    }
+  }
+
+  late final _readNews = InTurn(_readNewsOnce);
+
+  Future<void> _readNewsOnce() async {
+    for (final held in [..._held.values]) {
+      final fresh = {...held.fresh};
+      held.fresh.clear();
+      if (held.arrived.isEmpty && fresh.isEmpty) continue;
+      final before = {...held.arrived.values.nonNulls};
+      for (final mail in fresh.values.expand((mails) => mails)) {
+        held.arrived.putIfAbsent(mail, () => null);
+      }
+      while (held.arrived.length > _mostNews) {
+        held.arrived.remove(held.arrived.keys.first);
+      }
+      final inbox = (await held.box.folders())
+          .where((folder) => folder.role == FolderRole.inbox)
+          .firstOrNull;
+      final unread = <String, List<FiledMail>>{};
+      for (final id in [...held.arrived.keys]) {
+        final filed = await held.box.conversations.mail(id);
+        final isNews =
+            filed != null &&
+            !filed.isOwn &&
+            !filed.flags.has(MailFlag.seen) &&
+            filed.mail.senderMark != SenderMark.isFalse &&
+            (await held.box.placesOf(
+              id,
+            )).any((place) => place.folderId == inbox?.id && !place.isLeaving);
+        if (!isNews) {
+          held.arrived.remove(id);
+          continue;
+        }
+        final talk = TalkItems.talkId(held.account.id, filed.conversationId);
+        held.arrived[id] = talk;
+        (unread[talk] ??= []).add(filed);
+      }
+      final talks = <String, List<MailItem>>{
+        for (final talk in before) talk: const [],
+        for (final MapEntry(:key, :value) in unread.entries)
+          key: await held.items.items(
+            value..sort((a, b) => b.mail.received.compareTo(a.mail.received)),
+          ),
+      };
+      if (_news.isClosed || talks.isEmpty) continue;
+      for (final arrival in fresh.isEmpty ? [Arrival.live] : fresh.keys) {
+        _news.add(
+          MailNews(arrival, [
+            for (final MapEntry(key: talk, value: mails) in talks.entries)
+              MailTalkNews(
+                talk,
+                unread: mails,
+                arrived: {for (final id in fresh[arrival] ?? const {}) '$id'},
+              ),
+          ]),
+        );
+      }
     }
   }
 
@@ -469,6 +563,14 @@ final class VaultMailDesk implements MailDesk {
     await held?.line.close();
     await _store.removeAccount(accountId);
     _broken.removeWhere((account) => account.id == accountId);
+    if (held != null && held.arrived.isNotEmpty) {
+      _news.add(
+        MailNews(Arrival.live, [
+          for (final talk in {...held.arrived.values.nonNulls})
+            MailTalkNews(talk),
+        ]),
+      );
+    }
     await _read();
     _tell();
   });
@@ -660,5 +762,6 @@ final class VaultMailDesk implements MailDesk {
     await _listening.cancel();
     await _store.close();
     await _updates.close();
+    await _news.close();
   }
 }

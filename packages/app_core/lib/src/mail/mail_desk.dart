@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:typed_data';
 
+import '../notices/news.dart';
 import 'mail_words.dart';
 
 /// What can go wrong with mail. Each has a sentence of its own on the screen.
@@ -399,6 +400,11 @@ abstract interface class MailDesk {
 
   /// After [accounts] or [talks] have changed. Bundled: not for every mail.
   Stream<void> get updates;
+
+  /// New mails in the inboxes, and then every change of them, such as when one
+  /// is read or put away elsewhere. Nothing comes of what an account has when it
+  /// is read for the first time after [MailDesk] was opened.
+  Stream<MailNews> get news;
 
   /// Settings to try for [address], the best first. With [asksProvider] the
   /// servers of its domain are asked for what they publish; they learn the

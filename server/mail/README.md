@@ -34,7 +34,7 @@ Both servers take passwords, XOAUTH2 and OAUTHBEARER.
 | `uidvalidity` | `user`, `folder`, `value` | Changes the UIDVALIDITY |
 | `token` | `user`, `seconds` | An invented access token; with negative seconds it is over |
 | `open` | a plan | Opens a port that misbehaves and answers with it |
-| `change`, `records`, `shut` | `port` | Another plan for later connections; what each connection sent, received and heard; closes it |
+| `change`, `cut`, `records`, `shut` | `port` | Another plan for later connections; ends those that are open now; what each connection sent, received and heard; closes it |
 | `logs` | `server`, also `postfix` | What the server wrote |
 
 A plan either passes everything on to a real server and cuts, delays or trickles it, or plays a server from a script, with a wrong, expired or unknown certificate, an old protocol or none. [`faults.py`](faults.py) describes both:

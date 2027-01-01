@@ -932,6 +932,13 @@
       }
     }
   },
+  "@noticeMails": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@noticeInvitations": {
     "placeholders": {
       "count": {
@@ -1393,6 +1400,7 @@
   "identityShownWorks": "The set-up was interrupted, but the key shown last counts. Enter it to go on.",
   "identityShownWorthless": "The key shown last does not count. Cross it out. Next time you get a new one.",
   "noticeMessages": "{count, plural, =1{New message} other{{count} new messages}}",
+  "noticeMails": "{count, plural, =1{New mail} other{{count} new mails}}",
   "noticeInvitations": "{count, plural, =1{New invitation} other{{count} new invitations}}",
   "noticeKind": "Messages",
   "noticeChats": "In {count} chats",

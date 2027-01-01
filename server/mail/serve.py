@@ -206,7 +206,7 @@ class Servers:
 class Control:
     """What a test can ask for with POST and JSON. The secret in the address keeps web pages out.
 
-    open {plan, see faults.py} -> {port}    change {port, plan}    records {port} -> [...]    shut {port}
+    open {plan, see faults.py} -> {port}    change {port, plan}    cut {port}    records {port} -> [...]    shut {port}
     fill {user, count, seed, server}        uidvalidity {user, folder, value, server}
     token {user, seconds} -> {token}        logs {server} -> {text}
     stir {user, count, seed, server}        changes an INBOX at random, as another program would
@@ -241,6 +241,9 @@ class Control:
 
     def do_change(self, plan):
         self.listeners[plan.pop("port")].plan = plan
+
+    def do_cut(self, asked):
+        self.wait(self.listeners[asked["port"]].cut())
 
     def do_records(self, asked):
         return self.listeners[asked["port"]].records

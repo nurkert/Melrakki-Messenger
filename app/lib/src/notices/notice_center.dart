@@ -12,6 +12,8 @@ import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
 import '../chats/session_providers.dart';
 import '../identity/identity_providers.dart';
+import '../mail/mail_providers.dart';
+import '../mail/mail_texts.dart';
 import '../scheduled/scheduled_note.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../shared/apart.dart';
@@ -137,12 +139,14 @@ final class NoticeCenter {
     _lifecycle = AppLifecycleListener(onStateChange: (_) => _updateWatched());
     unawaited(DeviceHelp.stayAttentive(on: true));
     _news = _ref.read(accountProvider).news.listen(_keeper.take);
+    _mail = _ref.read(mailDeskProvider)?.news.listen(_keeper.takeMail);
   }
 
   final Ref _ref;
   late final SystemNotices _system = _ref.read(systemNoticesProvider);
   late final AppLifecycleListener _lifecycle;
   late final StreamSubscription<void> _news;
+  late final StreamSubscription<void>? _mail;
   late final _keeper = NoticeKeeper(show: _show, withdraw: _withdraw);
   late final _ids = _NoticeIds(_ref.read(localStoreProvider));
 
@@ -260,7 +264,7 @@ final class NoticeCenter {
     if (_ids.end(key) case final id?) unawaited(_system.withdraw(id));
   }
 
-  /// What the notice with this [id] was for: the ID of a chat,
+  /// What the notice with this [id] was for: the ID of a chat or [MailTalk],
   /// [InvitationNotice.only], [ManyNotice.only], [ScheduledNotice.only], or null
   /// if it is unknown. Of a chat also the newest message it was about.
   ({String key, String? messageId})? open(String id) {
@@ -283,6 +287,7 @@ final class NoticeCenter {
   void _close() {
     unawaited(DeviceHelp.stayAttentive(on: false));
     unawaited(_news.cancel());
+    unawaited(_mail?.cancel());
     _lifecycle.dispose();
     _keeper.close();
     unawaited(_system.withdrawAll());
@@ -364,7 +369,8 @@ extension NoticeTexts on AppLocalizations {
         notice.count,
         areEarly: areEarly,
       ),
-      _ => noticeMessages(notice.count),
+      MailNotice() => noticeMails(notice.count),
+      ChatNotice() || ManyNotice() => noticeMessages(notice.count),
     };
     final (title, text) = switch (notice) {
       ChatNotice(chat: null) => (plain, ''),
@@ -372,6 +378,13 @@ extension NoticeTexts on AppLocalizations {
         _counted(_name(chat, apart(namesakes[chat.id])), count),
         message == null ? plain : _said(chat, message),
       ),
+      // The address always stands beside the name that somebody has chosen.
+      MailNotice(:final count, mail: MailItem(:final from?, :final subject)) =>
+        (
+          _counted(mailSender(from), count),
+          mailSubject(cleanName(subject, longest: 200)),
+        ),
+      MailNotice() => (plain, ''),
       InvitationNotice(:final inviterId) => (
         plain,
         inviterId == null ? '' : personAddress(Person(inviterId, '')),

@@ -74,6 +74,9 @@ final class Fault {
   Future<void> change(Map<String, Object?> plan) =>
       control('change', {...plan, 'port': port});
 
+  /// Ends the connections that are open now.
+  Future<void> cut() => control('cut', {'port': port});
+
   Future<List<Map<String, dynamic>>> records() async =>
       ((await control('records', {'port': port})) as List<dynamic>)
           .cast<Map<String, dynamic>>();

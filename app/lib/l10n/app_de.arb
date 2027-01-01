@@ -805,6 +805,7 @@
   "identityShownWorks": "Die Einrichtung wurde unterbrochen, aber der zuletzt gezeigte Schlüssel gilt. Gib ihn ein, dann geht es weiter.",
   "identityShownWorthless": "Der zuletzt gezeigte Schlüssel gilt nicht. Streich ihn durch. Beim nächsten Mal bekommst du einen neuen.",
   "noticeMessages": "{count, plural, =1{Neue Nachricht} other{{count} neue Nachrichten}}",
+  "noticeMails": "{count, plural, =1{Neue Mail} other{{count} neue Mails}}",
   "noticeInvitations": "{count, plural, =1{Neue Einladung} other{{count} neue Einladungen}}",
   "noticeKind": "Nachrichten",
   "noticeChats": "In {count} Unterhaltungen",

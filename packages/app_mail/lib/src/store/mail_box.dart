@@ -582,6 +582,24 @@ final class MailBox {
     return rows.isEmpty ? null : mailIn(rows.single);
   });
 
+  /// The mails in a folder that were stored after the one with the ID [after],
+  /// and the last ID that was given so far. A mail that only came back has an
+  /// older one.
+  Future<({Set<int> mails, int last})> storedAfter(int folderId, int after) =>
+      _read((db) async {
+        final [row] = await db.rawQuery('SELECT max(id) AS last FROM mails');
+        final last = row['last'] as int? ?? 0;
+        final rows = await db.rawQuery(
+          'SELECT DISTINCT mail_id FROM places '
+          'WHERE folder_id = ? AND mail_id > ? AND mail_id <= ?',
+          [folderId, after, last],
+        );
+        return (
+          mails: {for (final row in rows) row['mail_id']! as int},
+          last: max(last, after),
+        );
+      });
+
   Future<List<MailPlace>> placesOf(int mailId) =>
       _read((db) => _placesOf(db, mailId));
 

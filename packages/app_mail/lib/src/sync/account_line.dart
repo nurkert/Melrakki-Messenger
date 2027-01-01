@@ -81,6 +81,7 @@ final class AccountLine {
     required this._check,
     required this._lines,
     required this._tell,
+    required this._arrived,
     this.times = const SyncTimes(),
     DateTime Function()? now,
     DateTime? oldest,
@@ -103,6 +104,13 @@ final class AccountLine {
 
   /// Called after [state], [problem] or [isFirstSync] has changed.
   final void Function() _tell;
+
+  /// Called with the IDs of mails that are new in the inbox. Not after the first
+  /// round: what it brings has come while the vault was closed.
+  final void Function(Arrival arrival, Set<int> mails) _arrived;
+
+  /// The last mail that was stored when the inbox was read, and when that was.
+  ({int mail, DateTime time})? _lastRound;
 
   MailAccountState get state => _state;
   MailAccountState _state = MailAccountState.connecting;
@@ -397,12 +405,15 @@ final class AccountLine {
     }
     final session = await _imap(ending);
     await _readFolders(session);
+    var isLate = true;
     while (!_isClosed) {
       final inbox = await _folderFor(FolderRole.inbox);
       if (inbox == null) throw const MailFault(MailProblem.unreadable);
       // Whoever has signed in is there, also while mails are still coming.
       _show(MailAccountState.online, null);
       await _catchUp(session, inbox.id);
+      await _noteArrivals(inbox.id, isLate: isLate);
+      isLate = false;
       _hasInbox = true;
       if (_isFirstSync) {
         _isFirstSync = false;
@@ -425,6 +436,17 @@ final class AccountLine {
       }
     }
   });
+
+  Future<void> _noteArrivals(int folderId, {required bool isLate}) async {
+    final before = _lastRound, now = _now();
+    final (:mails, :last) = await _box.storedAfter(folderId, before?.mail ?? 0);
+    _lastRound = (mail: last, time: now);
+    if (before == null || mails.isEmpty) return;
+    // A connection can outlast the sleep of the device.
+    final hasSlept =
+        now.difference(before.time) > times.idle + const Duration(minutes: 1);
+    _arrived(isLate || hasSlept ? Arrival.late : Arrival.live, mails);
+  }
 
   Future<void> _catchUp(ImapSession session, int folderId) async {
     try {

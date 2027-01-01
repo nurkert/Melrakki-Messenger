@@ -21,6 +21,7 @@ import '../identity/identity_providers.dart';
 import '../identity/identity_screen.dart';
 import '../lanes/lanes_controller.dart';
 import '../mail/mail_files.dart';
+import '../mail/mail_providers.dart';
 import '../mail/mail_talk_view.dart';
 import '../mail/mail_write_dialog.dart';
 import '../media/playing.dart';
@@ -218,6 +219,10 @@ class _ChatsState extends ConsumerState<_Chats> {
         if (key == InvitationNotice.only &&
             ref.read(requestsProvider).isNotEmpty) {
           unawaited(_open(const RequestsDialog()));
+        }
+      case final talkId when MailTalk.isIdOf(talkId):
+        if (ref.read(mailTalksProvider).any((talk) => talk.id == talkId)) {
+          open.open(talkId);
         }
       case final chatId:
         if (ref.read(chatsProvider).any((chat) => chat.id == chatId)) {
