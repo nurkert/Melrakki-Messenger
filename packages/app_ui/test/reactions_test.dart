@@ -252,6 +252,123 @@ void main() {
     expect(presses, 1);
   });
 
+  for (final touch in [true, false]) {
+    testWidgets(
+      'reactions within a block leave the gap as it is, and lie on '
+      'the next one, ${touch ? 'finger' : 'mouse'}',
+      (tester) async {
+        var presses = 0;
+        AppBubble one(String text, {bool hasReaction = false}) => AppBubble(
+          text: text,
+          isMine: false,
+          gapAbove: 1,
+          semanticLabel: text,
+          reactions: !hasReaction
+              ? null
+              : AppReactions(
+                  liesOnNext: true,
+                  onDetails: () {},
+                  reactions: [
+                    AppReaction(
+                      symbol: 'X',
+                      count: 2,
+                      isMine: false,
+                      label: 'X',
+                      onPressed: () => presses++,
+                    ),
+                  ],
+                ),
+        );
+        await tester.pumpWidget(
+          app(
+            AppTimelineView(
+              ids: const ['b', 'a'],
+              controller: AppTimelineController(),
+              toNewestLabel: (_) => 'Newest',
+              itemBuilder: (_, i) =>
+                  i == 0 ? one('second') : one('first', hasReaction: true),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        Rect look(String text) => tester.getRect(
+          find.ancestor(
+            of: find.text(text, findRichText: true),
+            matching: find.byType(AppBubbleLook),
+          ),
+        );
+        final (above, below) = (look('first'), look('second'));
+        expect(below.top - above.bottom, closeTo(1, 0.01));
+        final chip = tester.getRect(find.text('X'));
+        expect(chip.center.dy, closeTo(above.bottom, 1));
+        // It stays clear of the words of both.
+        final words = tester.getRect(find.text('second', findRichText: true));
+        expect(above.bottom + 12, lessThan(words.top + 5));
+        // Nothing of the next one covers it: the part on its upper edge answers.
+        await tester.tapAt(Offset(chip.center.dx, below.top + 5));
+        await tester.pumpAndSettle();
+        expect(presses, 1);
+        // Where only a finger would need it, the next message comes first.
+        await tester.tapAt(Offset(chip.center.dx, below.top + 16));
+        await tester.pumpAndSettle();
+        expect(presses, 1);
+      },
+      variant: TargetPlatformVariant.only(
+        touch ? TargetPlatform.iOS : TargetPlatform.linux,
+      ),
+    );
+  }
+
+  testWidgets('reactions lie on the next message in both parts of a list', (
+    tester,
+  ) async {
+    final pressed = <int>[];
+    final list = AppTimelineController();
+    await tester.pumpWidget(
+      app(
+        AppTimelineView(
+          ids: [for (var i = 0; i < 60; i++) '$i'],
+          controller: list,
+          toNewestLabel: (_) => 'Newest',
+          itemBuilder: (_, i) => AppBubble(
+            text: 'message $i',
+            isMine: false,
+            gapAbove: 1,
+            semanticLabel: '$i',
+            reactions: AppReactions(
+              liesOnNext: true,
+              onDetails: () {},
+              reactions: [
+                AppReaction(
+                  symbol: 'X$i',
+                  count: 1,
+                  isMine: false,
+                  label: 'X$i',
+                  onPressed: () => pressed.add(i),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    list.show('30');
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(AppTimelineView), const Offset(0, -120));
+    await tester.pumpAndSettle();
+    for (var i = 25; i <= 35; i++) {
+      final chip = find.text('X$i');
+      if (chip.evaluate().isEmpty) continue;
+      final at = tester.getRect(chip);
+      if (at.top < 60 || at.bottom > 540) continue;
+      await tester.tapAt(at.center + const Offset(0, 7));
+      expect(pressed.lastOrNull, i);
+    }
+    // On both sides of the one that the list was brought to.
+    expect(pressed, containsAll([29, 30, 31]));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
   testWidgets('the emoji picker goes on after the search field', (
     tester,
   ) async {

@@ -337,7 +337,7 @@ One place decides it, `PersonNames` in `app_bridges`, and every screen, notice a
 - Names that come late change what is on the screen and notices that are still shown, and nobody is asked for one by one: the people of a chat come with one question for many chats, and those who have written last in the chats at the top with one for all.
 - Names that a text, a caption, a poll or a place mentions are written the same way, for the people that the message itself names. Links stay as they are.
 - After a yes to a bridge, or without it, only its chats are read again, those at the top of the list first and twenty at a time.
-- Chats of the same name are told apart by their service, by the person, by how many are in them, by the time of the last message, and at last by a number. Never by an ID, and never by the name of somebody in them.
+- Chats of the same name are told apart by their service, by the person, by how many are in them, by the time of the last message, and at last by a number. Never by an ID, and never by the name of somebody in them. Where the sign at the picture says the service, a row of the list and a found message show none of it; the head of the chat and a screen reader do.
 
 ### What a chat of a service can do
 
