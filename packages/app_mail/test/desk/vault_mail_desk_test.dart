@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_mail/app_mail.dart';
+import 'package:app_mail/src/sync/account_line.dart' show SyncTimes;
 import 'package:test/test.dart';
 
 import '../support/mail_servers.dart';
@@ -132,6 +133,44 @@ void main() {
         await talk.markUnread();
         await comes('the newest too', () async => await seen() == 20);
         await talk.close();
+      });
+
+      test('a mail that comes right after another one has its words, and '
+          'the server hears that it was read', () async {
+        final here = server(at);
+        await desk.close();
+        // As in the app: for minutes nothing but the inbox is looked at, so the
+        // server has to be asked what is new in a folder that is open.
+        desk = await openDesk(
+          storage,
+          times: const SyncTimes(inbox: Duration(seconds: 1)),
+        );
+        await deliver(user, [inventedMail(to: user)], at: here);
+        await add(incoming: here);
+        await comes(
+          'the first with its words',
+          () => desk.talks.singleOrNull?.newest.preview != null,
+        );
+        for (var i = 1; i <= 3; i++) {
+          await deliver(user, [
+            inventedMail(to: user, subject: 'Next $i', body: 'Words $i\r\n'),
+          ], at: here);
+          await comes(
+            'the words of the next one',
+            () => desk.talks.single.newest.preview == 'Words $i',
+          );
+          final talk = await desk.openTalk(desk.talks.single.id);
+          await talk.markRead();
+          await talk.close();
+          await comes(
+            'read on the server',
+            () async => (await stateOf(
+              user,
+              'INBOX',
+              server: name,
+            )).every((mail) => '$mail'.contains('Seen')),
+          );
+        }
       });
 
       test('mails come, are answered, read and put away', () async {

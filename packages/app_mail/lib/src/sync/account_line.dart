@@ -666,7 +666,9 @@ final class AccountLine {
     for (final place in await _box.placesOf(mailId)) {
       final folder = folders[place.folderId];
       if (folder == null ||
-          !await QueueRunner.open(session, folder, place.uidValidity)) {
+          !await QueueRunner.open(session, folder, place.uidValidity, [
+            place.uid,
+          ])) {
         continue;
       }
       for (final inParts in [

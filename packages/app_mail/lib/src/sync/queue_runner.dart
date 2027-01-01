@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:convert';
+import 'dart:math' show max;
 import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
@@ -80,17 +81,20 @@ final class QueueRunner {
     for (final folder in await _box.folders()) folder.id: folder,
   };
 
-  /// Opens [folder] unless it is open. False if the UIDs of [uidValidity] mean
-  /// nothing there any more.
+  /// Opens [folder] unless it is open, for the mails with [uids]. False if the
+  /// UIDs of [uidValidity] mean nothing there any more.
   static Future<bool> open(
     ImapSession session,
     MailFolder folder,
     int uidValidity,
+    Iterable<int> uids,
   ) async {
     if (session.selected?.path != folder.path) {
       await session.select(folder.path);
     }
-    return session.selected?.uidValidity == uidValidity;
+    if (session.selected?.uidValidity != uidValidity) return false;
+    await session.reach(uids.fold(0, max));
+    return true;
   }
 
   Future<Set<int>> _mark(
@@ -113,7 +117,10 @@ final class QueueRunner {
       for (final MapEntry(key: id, value: byUid) in places.entries) {
         final folder = folders[id];
         final validity = byUid.values.first.uidValidity;
-        if (folder == null || !await open(session, folder, validity)) continue;
+        if (folder == null ||
+            !await open(session, folder, validity, byUid.keys)) {
+          continue;
+        }
         final told = await session.mark(
           [...byUid.keys],
           add: add,
@@ -168,7 +175,9 @@ final class QueueRunner {
         places.addAll(await _findIn(session, source, entry.mailId));
       }
       for (final place in places) {
-        if (!await open(session, source, place.uidValidity)) continue;
+        if (!await open(session, source, place.uidValidity, [place.uid])) {
+          continue;
+        }
         isBegun = true;
         news.addAll(
           await _moveOne(session, entry.mailId, source, target, place),
@@ -389,7 +398,7 @@ final class QueueRunner {
     final news = <FolderNews>[];
     for (final place in entry.places) {
       if (place.folderId != source.id ||
-          !await open(session, source, place.uidValidity)) {
+          !await open(session, source, place.uidValidity, [place.uid])) {
         continue;
       }
       final told = await session.mailsBetween(place.uid, place.uid);
