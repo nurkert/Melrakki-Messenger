@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:isolate';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:app_mail_native/app_mail_native.dart';
 import 'package:meta/meta.dart';
 
+import '../store/mail_limits.dart';
 import 'body_reader.dart';
 import 'content_limits.dart';
 import 'mail_content.dart';
@@ -49,6 +51,41 @@ Future<List<MailHead?>> readHeads(List<Uint8List> raw) async {
 
     return [for (final one in all) read(one)];
   });
+}
+
+/// Whether [raw] is the mail of which the server has sent [head] before. Some
+/// servers write the same headers a little differently in the two answers, so
+/// beyond the bytes it counts who wrote it, when, and its ID.
+Future<bool> isSameMail(Uint8List head, Uint8List raw) async {
+  var same = 0;
+  while (same < head.length && same < raw.length && head[same] == raw[same]) {
+    same++;
+  }
+  // One without any header is stored as an empty line.
+  if (same == head.length || head.length == 2) return true;
+  final end = _endOfHead(raw);
+  final [one, other] = await readHeads([
+    head,
+    Uint8List.sublistView(raw, 0, end),
+  ]);
+  if (one == null || other == null) return false;
+  String from(MailHead head) =>
+      [for (final person in head.from) person.address].join(' ');
+  return one.messageId == other.messageId &&
+      from(one) == from(other) &&
+      one.date == other.date &&
+      (one.messageId != null || one.subject == other.subject);
+}
+
+/// Behind the first empty line, as far as one comes soon enough.
+int _endOfHead(Uint8List raw) {
+  final most = min(raw.length, MailLimits.head);
+  for (var i = 0; i + 1 < most; i++) {
+    if (raw[i] != 10) continue;
+    if (raw[i + 1] == 10) return i + 2;
+    if (raw[i + 1] == 13 && i + 2 < most && raw[i + 2] == 10) return i + 3;
+  }
+  return most;
 }
 
 /// The bytes of [file], decoded. [raw] is the mail that [file] was read from.

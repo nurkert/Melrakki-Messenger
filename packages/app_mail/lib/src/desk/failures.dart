@@ -17,6 +17,7 @@ Future<T> asMailFailure<T>(
   } on MailFault catch (fault) {
     throw MailException(
       isClosed?.call() ?? false ? MailFailure.closed : failureOf(fault),
+      'server-${fault.problem.name}',
     );
   } on AccountException catch (error) {
     throw MailException(switch (error) {
@@ -24,6 +25,6 @@ Future<T> asMailFailure<T>(
       AccountException(reason: RefusalReason.notFound) => MailFailure.gone,
       AccountException(reason: RefusalReason.tooLong) => MailFailure.tooLarge,
       _ => MailFailure.unexpected,
-    });
+    }, 'vault-${error.reason?.name ?? error.failure.name}');
   }
 }

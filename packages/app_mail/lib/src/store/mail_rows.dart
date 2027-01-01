@@ -37,7 +37,15 @@ Row rowOfMail(NewMail mail, int received) => {
   'subject': mail.subject,
 };
 
+/// By which rules the header block of a mail was read. Those with an older
+/// number are read once more, see `MailBox`:
+///
+/// 1. An address can be longer, and a `From` need not be written well to say
+///    whose the mail is.
+const headRules = 1;
+
 Row rowOfLinks(int mailId, MailLinks links) => {
+  'read_with': headRules,
   'mail_id': mailId,
   'refs': jsonEncode(links.references),
   'list_id': links.listId,

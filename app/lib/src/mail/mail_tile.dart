@@ -52,6 +52,12 @@ List<AppContextMenuEntry> mailTalkEntries(
         texts.menuMarkRead,
         AppIcons.check,
         () => unawaited(toasts.markRead(talk)),
+      )
+    else if (!talk.newest.isOwn || talk.count > 1)
+      AppContextMenuEntry(
+        texts.menuMarkUnread,
+        AppIcons.unread,
+        () => unawaited(toasts.markUnread(talk)),
       ),
     AppContextMenuEntry(
       texts.mailArchive,
@@ -141,9 +147,9 @@ class _MailTileState extends ConsumerState<MailTile> {
       child: AppSwipeActions(
         towardsEnd: talk.unread == 0
             ? AppSwipeAction(
-                texts.mailArchive,
-                AppIcons.archive,
-                () => unawaited(toasts.putAway(talk, MailShelf.archive)),
+                texts.swipeUnread,
+                AppIcons.unread,
+                () => unawaited(toasts.markUnread(talk)),
               )
             : AppSwipeAction(
                 texts.swipeRead,
