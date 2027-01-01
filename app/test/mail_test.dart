@@ -1127,11 +1127,15 @@ void main() {
         ],
       );
       final app = await _start(tester, desk);
+      final introduction = find.descendant(
+        of: find.byType(AppMailCard),
+        matching: find.textContaining('wrote:'),
+      );
       await _open(app, shows: 'And the key?');
       await app.until(
         () =>
             find.byType(AppQuote).evaluate().length == 2 &&
-            find.textContaining('wrote:').evaluate().isEmpty,
+            introduction.evaluate().isEmpty,
       );
       AppQuote quote(String text) => tester
           .widgetList<AppQuote>(find.byType(AppQuote))
@@ -1144,10 +1148,10 @@ void main() {
       await app.settle();
       // This one is not here: nobody knows more than the words.
       expect(quote('Long gone').sender, isNull);
-      expect(find.textContaining('wrote:'), findsNothing);
+      expect(introduction, findsNothing);
       quote('Long gone').onPressed!();
       await app.settle();
-      expect(find.textContaining('wrote:'), findsOneWidget);
+      expect(introduction, findsOneWidget);
     });
 
     testWidgets('who stands behind a relay is said, and its address', (
