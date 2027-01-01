@@ -33,9 +33,9 @@ enum ServiceLook {
       }.where((look) => look.name == id).firstOrNull ??
       other;
 
-  /// Null for Matrix itself, which needs no badge.
-  AppIconData? get icon => switch (this) {
-    matrix => null,
+  /// That of Matrix is a drawing of our own, never its trademark.
+  AppIconData get icon => switch (this) {
+    matrix => AppIcons.matrix,
     whatsapp => AppIcons.whatsapp,
     signal => AppIcons.signal,
     telegram => AppIcons.telegram,
@@ -48,7 +48,7 @@ enum ServiceLook {
   };
 
   Color color(AppColors colors) => switch (this) {
-    matrix => colors.accent,
+    matrix => colors.matrix,
     whatsapp => colors.whatsapp,
     signal => colors.signal,
     telegram => colors.telegram,

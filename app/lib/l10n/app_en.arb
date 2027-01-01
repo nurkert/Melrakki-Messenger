@@ -902,6 +902,8 @@
   "actionLeaveChat": "Delete or leave the chat",
   "listensAtEar": "Listen at the ear",
   "listensAtEarText": "Hold the phone to your ear, and a voice message goes on there, quietly.",
+  "matrixSign": "Sign for Matrix chats",
+  "matrixSignText": "It stands at the picture once there are also chats from other services or mails.",
   "fullSwipeTitle": "Swiping all the way",
   "fullSwipeText": "What happens to a chat when you swipe it all the way to the left. The way back stays open for five seconds.",
   "fullSwipeLeave": "Delete",

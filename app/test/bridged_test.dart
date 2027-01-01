@@ -528,7 +528,9 @@ void main() {
       Future<void> flip() async {
         await app.tap(find.bySemanticsLabel('Account'));
         await app.tap(row('Chats from other services'));
-        await app.tap(find.byType(AppSwitchRow));
+        await app.tap(
+          find.widgetWithText(AppSwitchRow, 'Show them like all others'),
+        );
       }
 
       await flip();

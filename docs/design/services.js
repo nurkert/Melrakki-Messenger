@@ -8,7 +8,7 @@ Object.assign(I,{next:I.next||'<path d="M9.5 5l7 7-7 7"/>',copy:I.copy||'<rect x
 // Own simple symbols: what the service is for, never its logo.
 for(const [k,x] of Object.entries({
  Matrix:'<rect x="4.500" y="4.500" width="15" height="15" rx="4"/>'}))G[k]=G[k]||x;
-Object.assign(LC,{Instagram:'var(--ig)',Discord:'var(--dc)',LinkedIn:'var(--li)',Matrix:'var(--l2)',Messenger:'var(--me)',...LC});
+Object.assign(LC,{Instagram:'var(--ig)',Discord:'var(--dc)',LinkedIn:'var(--li)',Matrix:'var(--mx)',Messenger:'var(--me)',...LC});
 
 const HOST='heim.example',num='+49 171 3920012';
 // ways: easiest first; phone: easiest on a phone. next: the step after each step, everything else goes on to "wait".

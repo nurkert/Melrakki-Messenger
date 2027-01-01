@@ -20,7 +20,7 @@ COLORS = {
     "warn": "warning", "ok": "success", "okt": "successText", "alert": "alert", "on": "onColor",
     "acm": "swipeMute", "acx": "swipeAway",
     "new": "news", "onnew": "onNews", "newt": "newsText",
-    "wa": "whatsapp", "si": "signal", "te": "telegram", "ig": "instagram", "dc": "discord", "li": "linkedin", "me": "messenger", "ma": "mail",
+    "wa": "whatsapp", "si": "signal", "te": "telegram", "ig": "instagram", "dc": "discord", "li": "linkedin", "me": "messenger", "ma": "mail", "mx": "matrix",
     "l1": "lane1", "l2": "lane2", "l3": "lane3",
     "quote": "quoteTheirs", "quoteme": "quoteMine", "quoteacc": "quoteOnAccent",
     "deep": "mixDark", "lite": "mixLight", "onlight": "onLight",

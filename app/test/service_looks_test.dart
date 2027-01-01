@@ -42,7 +42,6 @@ void main() {
     double light(Color c) => c.computeLuminance() + 0.05;
     for (final colors in [AppColors.light, AppColors.dark]) {
       for (final look in ServiceLook.values) {
-        if (look.icon == null) continue;
         final both = [light(look.ink(colors)), light(look.color(colors))];
         expect(
           both.reduce(max) / both.reduce(min),

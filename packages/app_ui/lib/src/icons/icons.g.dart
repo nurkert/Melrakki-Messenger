@@ -1936,4 +1936,32 @@ abstract final class AppIcons {
       cut: true,
     ),
   ]);
+  static final matrix = AppIconData('matrix', [
+    IconLayer(
+      Path()
+        ..moveTo(4.8, 4.5)
+        ..lineTo(10.4, 4.5)
+        ..lineTo(10.4, 7.2)
+        ..lineTo(7.7, 7.2)
+        ..lineTo(7.7, 16.8)
+        ..lineTo(10.4, 16.8)
+        ..lineTo(10.4, 19.5)
+        ..lineTo(4.8, 19.5)
+        ..close(),
+      fill: true,
+    ),
+    IconLayer(
+      Path()
+        ..moveTo(19.2, 4.5)
+        ..lineTo(13.6, 4.5)
+        ..lineTo(13.6, 7.2)
+        ..lineTo(16.3, 7.2)
+        ..lineTo(16.3, 16.8)
+        ..lineTo(13.6, 16.8)
+        ..lineTo(13.6, 19.5)
+        ..lineTo(19.2, 19.5)
+        ..close(),
+      fill: true,
+    ),
+  ]);
 }

@@ -96,6 +96,7 @@
     "Messenger": "<rect x=\"3.8\" y=\"5\" width=\"16.4\" height=\"11.5\" rx=\"5\"/><path d=\"M8 15v4.5l5-4z\"/>",
     "Discord": "<path d=\"M5.2 13.5V12a6.8 6.8 0 0 1 13.6 0v1.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\"/><rect x=\"3.8\" y=\"12.5\" width=\"5\" height=\"7.2\" rx=\"2.3\"/><rect x=\"15.2\" y=\"12.5\" width=\"5\" height=\"7.2\" rx=\"2.3\"/>",
     "LinkedIn": "<path d=\"M9 8V6.6A1.6 1.6 0 0 1 10.6 5h2.8A1.6 1.6 0 0 1 15 6.6V8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><rect x=\"3.8\" y=\"7.8\" width=\"16.4\" height=\"11.6\" rx=\"2.8\"/><path d=\"M4 12.8h16\" stroke=\"var(--gi,#fff)\" stroke-width=\"1.7\" fill=\"none\"/>",
-    "E-Mail": "<rect x=\"4\" y=\"6.5\" width=\"16\" height=\"11.5\" rx=\"2.5\"/><path d=\"M4.8 8l7.2 5.5L19.2 8\" stroke=\"var(--gi,#fff)\" stroke-width=\"2\" fill=\"none\"/>"
+    "E-Mail": "<rect x=\"4\" y=\"6.5\" width=\"16\" height=\"11.5\" rx=\"2.5\"/><path d=\"M4.8 8l7.2 5.5L19.2 8\" stroke=\"var(--gi,#fff)\" stroke-width=\"2\" fill=\"none\"/>",
+    "Matrix": "<path d=\"M4.8 4.5h5.6v2.7H7.7v9.6h2.7v2.7H4.8z\"/><path d=\"M19.2 4.5h-5.6v2.7h2.7v9.6h-2.7v2.7h5.6z\"/>"
   }
 }
