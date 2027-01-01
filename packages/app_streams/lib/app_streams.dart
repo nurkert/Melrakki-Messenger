@@ -7,3 +7,4 @@ export 'src/lane_filter.dart';
 export 'src/lane_source.dart';
 export 'src/lanes.dart';
 export 'src/row_order.dart';
+export 'src/sender_lanes.dart';
