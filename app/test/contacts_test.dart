@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:app/l10n/generated/app_localizations_en.dart';
@@ -6,6 +7,8 @@ import 'package:app/src/address_book/address_book.dart';
 import 'package:app/src/address_book/book_pictures.dart';
 import 'package:app/src/address_book/contacts_dialog.dart';
 import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/mail/mail_providers.dart';
+import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/start/local_store.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -16,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/app_tester.dart';
 import 'support/fake_account.dart';
 import 'support/fake_contacts.dart';
+import 'support/fake_mail.dart';
 
 /// A picture of one point.
 const _onePixel =
@@ -27,11 +31,15 @@ void main() {
   const whatsApp = '@whatsapp_4915550100200:example.test';
   const signalId = '@signal_lena:example.test';
   const instagram = '@instagram_1:example.test';
-  ChatBridge at(String service, String name) => ChatBridge(
+  ChatBridge at(String service, String name, {String? ownNumber}) => ChatBridge(
+    ownNumber: ownNumber,
     service: service,
     name: name,
     bot: Person('@${service}bot:example.test', 'Bot'),
   );
+
+  /// The number of the user at WhatsApp, if the bridge says it.
+  String? ownNumber;
 
   List<Chat> chats() => [
     chat(
@@ -39,7 +47,7 @@ void main() {
       people: ['Len 🌊'],
       contactId: whatsApp,
       number: '+4915550100200',
-      bridge: at('whatsapp', 'WhatsApp'),
+      bridge: at('whatsapp', 'WhatsApp', ownNumber: ownNumber),
       last: message('from WhatsApp', sender: whatsApp),
     ),
     chat(
@@ -69,10 +77,12 @@ void main() {
     bool isOn = true,
     List<String> joined = const [],
     Size size = phone,
+    FakeMailDesk? mail,
   }) async {
     final app = await AppTester.create(tester);
     await app.createVault();
-    app.account = FakeAccount(chats: chats());
+    app.account = FakeAccount(chats: mail == null ? chats() : const []);
+    app.mail = mail;
     if (joined.isNotEmpty) await app.account.joins.join(joined);
     await app.start(size: size);
     await app.unlock();
@@ -85,6 +95,7 @@ void main() {
   }
 
   setUp(() {
+    ownNumber = '+4915550100900';
     contacts = FakeContacts()
       ..picture = base64Decode(_onePixel)
       ..entries = [
@@ -199,22 +210,53 @@ void main() {
     await app.tap(find.text(en.samePerson));
   }
 
-  testWidgets('the same name is only shown first, and the user says yes', (
+  testWidgets('the same name is only a question, in the details and once', (
     tester,
   ) async {
     contacts.entries = [FakeContacts.entry('flower', 'Lena 🌸')];
     final app = await open(tester);
     expect(named(app, 'insta').entry, isNull);
-    await openPerson(app, 'insta');
-    expect(find.text(en.contactsSameName), findsOneWidget);
-    await app.tap(find.text(en.contactsSameName));
+    inside(tester).read(openChatProvider.notifier).open('insta');
+    await app.settle();
+    await app.run(AppAction.chatDetails);
+    expect(find.text(en.contactsOffer('\u2068Lena 🌸\u2069')), findsOneWidget);
     expect(named(app, 'insta').entry, isNull);
-    expect(find.text(en.contactsAskText), findsOneWidget);
     await app.press(en.contactsYes);
     expect(named(app, 'insta').entry!.id, 'flower');
+    expect(find.text(en.contactsSameName), findsNothing);
+    await app.tap(find.text(en.samePerson));
     expect(find.text(en.contactsChosen), findsOneWidget);
     await app.press(en.contactsNot);
     expect(named(app, 'insta').entry, isNull);
+    // After a no nobody asks again.
+    expect(find.text(en.contactsSameName), findsNothing);
+    expect(find.text(en.contactsChoose), findsOneWidget);
+  }, variant: onIPhone);
+
+  testWidgets('all of the same name are on one page, and none is chosen', (
+    tester,
+  ) async {
+    contacts.entries = [
+      FakeContacts.entry('flower', 'Lena 🌸'),
+      FakeContacts.entry('wave', 'len 🌊'),
+      FakeContacts.entry('two', 'LB'),
+      FakeContacts.entry('three', 'lb'),
+    ];
+    final app = await open(tester);
+    await app.run(AppAction.openAccount);
+    await app.tap(find.text(en.contacts));
+    expect(find.text(en.contactsAlike), findsOneWidget);
+    AppButton button(String label) =>
+        tester.widget(find.widgetWithText(AppButton, label));
+    expect(button(en.contactsAssign).onPressed, isNull);
+    await app.press(en.contactsAll);
+    expect(named(app, 'wa').entry, isNull);
+    await app.press(en.contactsAssign);
+    expect(named(app, 'wa').entry!.id, 'wave');
+    expect(named(app, 'insta').entry!.id, 'flower');
+    // Two contacts are called like this one.
+    expect(named(app, 'signal').entry, isNull);
+    expect(find.text(en.contactsAlike), findsNothing);
   }, variant: onIPhone);
 
   testWidgets('an entry can be looked for by hand', (tester) async {
@@ -237,6 +279,90 @@ void main() {
       whatsApp,
       signalId,
     });
+  }, variant: onIPhone);
+
+  testWidgets('on a phone in English numbers without a country fit by the '
+      'country of the others, and never by the language', (tester) async {
+    ownNumber = null;
+    final app = await open(tester);
+    // Two numbers with a country are too few to tell.
+    expect(named(app, 'wa').entry, isNull);
+    expect(named(app, 'signal').entry!.id, 'lena');
+    contacts.entries = [
+      ...contacts.entries,
+      for (var i = 0; i < 3; i++)
+        FakeContacts.entry('$i', 'Nr $i', numbers: ['+49 1555 010050$i']),
+      FakeContacts.entry('us', 'Avery Cole', numbers: ['+1 212 555 0100']),
+    ];
+    await inside(tester).read(addressBookProvider.notifier).refresh();
+    await app.settle();
+    expect(named(app, 'wa').entry!.id, 'lena');
+  }, variant: onIPhone);
+
+  testWidgets('who stands there is called so from the first frame on', (
+    tester,
+  ) async {
+    final app = await open(tester);
+    await app.lock();
+    // The system does not answer at all.
+    contacts.holds = Completer<void>().future;
+    await app.unlock();
+    // The list itself was never drawn with another name.
+    final names = tester
+        .widgetList<AppConversationTile>(find.byType(AppConversationTile))
+        .map((tile) => tile.name);
+    expect(names, containsAll(['Lena Brandt']));
+    expect(names, isNot(contains('Len 🌊')));
+    expect(inside(tester).read(addressBookProvider)!.isReading, isTrue);
+  }, variant: onIPhone);
+
+  testWidgets('a mail has the name, and a forged one does not', (tester) async {
+    FakeMailItem mail(String text, {SenderMark mark = SenderMark.none}) =>
+        FakeMailItem(text, time: DateTime(2026, 5, 1, 9), mark: mark);
+    contacts.entries = [
+      FakeContacts.entry(
+        'lena',
+        'Lena Brandt',
+        addresses: ['lena@example.org', 'work@example.net'],
+      ),
+      FakeContacts.entry('ben', 'Ben Ahrens', addresses: ['ben@example.org']),
+    ];
+    final desk = FakeMailDesk(
+      talks: [
+        FakeMailTalk(
+          'mail:1',
+          'lena@example.org',
+          name: 'L. B.',
+          mails: [mail('A')],
+        ),
+        FakeMailTalk(
+          'mail:2',
+          'work@example.net',
+          name: 'Office',
+          mails: [mail('B')],
+        ),
+        FakeMailTalk(
+          'mail:3',
+          'ben@example.org',
+          name: 'Ben',
+          mails: [mail('C', mark: SenderMark.notConfirmed)],
+        ),
+      ],
+    );
+    final app = await open(tester, mail: desk);
+    List<String?> names() => [
+      for (final talk in inside(tester).read(mailTalksProvider)) talk.shownName,
+    ];
+    expect(names(), ['Lena Brandt', 'Lena Brandt', 'Ben']);
+    await app.run(AppAction.openAccount);
+    await app.tap(find.text(en.contacts));
+    expect(find.textContaining('work@example.net'), findsWidgets);
+    await app.press(en.joinPerson);
+    final one = inside(tester).read(mailTalksProvider);
+    expect(one, hasLength(2));
+    expect(one.first.addresses, hasLength(2));
+    // The name from the contacts is not stored with the mails.
+    expect(one.map((talk) => talk.ownName), isNot(contains('Lena Brandt')));
   }, variant: onIPhone);
 
   testWidgets('what the service says stays in the details', (tester) async {
@@ -368,13 +494,47 @@ void main() {
   }, variant: onIPhone);
 
   testWidgets(
-    'elsewhere there is no switch that does nothing',
+    'a file takes the place of the contacts where the system has none',
     (tester) async {
       final app = await open(tester, isOn: false, size: desktop);
-      expect(inside(tester).read(addressBookProvider), isNull);
+      Future<void> choose(String text) async {
+        app.files.chosen = PickedFiles([
+          ChosenFile.ofBytes('people.vcf', utf8.encode(text)),
+        ]);
+        await app.tap(
+          find.widgetWithText(
+            AppButton,
+            inside(tester).read(addressBookProvider)!.isOn
+                ? en.contactsOtherFile
+                : en.contactsFile,
+          ),
+        );
+        await app.until(
+          () => !inside(tester).read(addressBookProvider)!.isReading,
+        );
+        await app.settle();
+      }
+
       await app.run(AppAction.openAccount);
-      expect(find.text(en.contactsHint), findsNothing);
+      await app.tap(find.text(en.contacts));
+      expect(find.byType(AppSwitchRow), findsWidgets);
+      await choose('no contacts in here');
+      expect(find.text(en.contactsNoFile), findsOneWidget);
+      expect(inside(tester).read(addressBookProvider)!.isOn, isFalse);
+      await choose(
+        'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Lena Brandt\r\n'
+        'TEL;TYPE=CELL:+49 1555 0100200\r\nEMAIL:lena@example.org\r\n'
+        'NOTE:secret\r\nEND:VCARD\r\n',
+      );
+      expect(find.text(en.contactsNoFile), findsNothing);
+      expect(named(app, 'wa').entry!.name, 'Lena Brandt');
+      final store = inside(tester).read(localStoreProvider);
+      expect(store['contacts'], isNot(contains('secret')));
+      // The package is never asked there: it does not know these systems.
       expect(contacts.calls, isEmpty);
+      await app.tap(find.widgetWithText(AppSwitchRow, en.contactsUse));
+      expect(named(app, 'wa').entry, isNull);
+      expect(store['contacts'], isNull);
     },
     variant: const TargetPlatformVariant({
       TargetPlatform.linux,
