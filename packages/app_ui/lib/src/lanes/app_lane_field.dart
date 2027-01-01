@@ -10,19 +10,51 @@ import 'package:flutter/widgets.dart';
 
 import '../layers/app_split.dart';
 import '../theme/app_theme.dart';
+import '../timeline/row_motion.dart';
+import '../tokens.g.dart';
 import 'app_lane_gutter.dart';
 import 'app_lane_lines.dart';
 import 'app_lane_look.dart';
+import 'app_lane_motion.dart';
 import 'app_lane_symbol.dart';
 import 'lane_colors.dart';
 import 'lane_geometry.dart';
 import 'lane_plan.dart';
+import 'lane_swing.dart';
 
 /// What the rows of one view tell its lanes.
 ///
 /// The list has a layer of its own, so whoever draws beside it hears from here
 /// when a row comes, goes or is laid out, and from the scrolling otherwise.
 final class LaneRows extends ChangeNotifier {
+  LaneRows(this.motion) {
+    motion.addListener(changed);
+  }
+
+  /// Rows that go and come when lanes are hidden or shown.
+  final RowMotion motion;
+
+  /// The lanes as they were drawn last, and those from before the rows began to
+  /// move, with how much of them was left then.
+  _Drawing? _last;
+  var _fading = <(_Drawing, double)>[];
+
+  /// Other lanes come with the next frame. What is drawn now fades.
+  void fade() {
+    final last = _last?..keep();
+    _fading = [
+      for (final (drawing, share) in _fading)
+        if (share * motion.out > 0.02)
+          (drawing..leave(last), share * motion.out),
+      if (last != null) (last, 1),
+    ];
+  }
+
+  /// Where each lane met its tab last and the height of its bend, for one whose
+  /// tab goes in this frame.
+  final _tabs = <Object, Offset>{};
+  final _levels = <Object, double>{};
+
   final _rows = <RenderLaneGutter>{};
 
   /// What is drawn in this frame, for what lies above the list.
@@ -40,11 +72,15 @@ final class LaneRows extends ChangeNotifier {
     notifyListeners();
   }
 
-  void changed() => notifyListeners();
+  void changed() {
+    if (!motion.isRunning) _fading = const [];
+    notifyListeners();
+  }
 
   @override
   void dispose() {
-    _drawing = null;
+    _drawing = _last = null;
+    _fading = const [];
     _letters.dispose();
     super.dispose();
   }
@@ -147,6 +183,11 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
 
   // The same as long as this is there.
   final LaneRows _rows;
+
+  /// What moves the rows now.
+  @visibleForTesting
+  RowMotion get rowMotion => _rows.motion;
+
   final Listenable _moves;
   final bool isAbove;
 
@@ -168,13 +209,13 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
   LanePlan? _plan;
 
   void update(AppLaneLines lanes, LaneLook look, double top, double bottom) {
-    if (attached && lanes.look != _lanes.look) {
-      _lanes.look?.removeListener(markNeedsPaint);
-      lanes.look?.addListener(markNeedsPaint);
-    }
-    if (attached && lanes.tabs != _lanes.tabs) {
-      _lanes.tabs?.removeListener(markNeedsPaint);
-      lanes.tabs?.addListener(markNeedsPaint);
+    if (attached) {
+      final now = _heard(lanes);
+      for (final (i, old) in _heard(_lanes).indexed) {
+        if (old == now[i]) continue;
+        old?.removeListener(markNeedsPaint);
+        now[i]?.addListener(markNeedsPaint);
+      }
     }
     _lanes = lanes;
     _look = look;
@@ -184,19 +225,27 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
     markNeedsPaint();
   }
 
+  static List<Listenable?> _heard(AppLaneLines lanes) => [
+    lanes.look,
+    lanes.tabs,
+    lanes.motion,
+  ];
+
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _moves.addListener(markNeedsPaint);
-    _lanes.tabs?.addListener(markNeedsPaint);
-    _lanes.look?.addListener(markNeedsPaint);
+    for (final heard in _heard(_lanes)) {
+      heard?.addListener(markNeedsPaint);
+    }
   }
 
   @override
   void detach() {
     _moves.removeListener(markNeedsPaint);
-    _lanes.tabs?.removeListener(markNeedsPaint);
-    _lanes.look?.removeListener(markNeedsPaint);
+    for (final heard in _heard(_lanes)) {
+      heard?.removeListener(markNeedsPaint);
+    }
     super.detach();
   }
 
@@ -303,21 +352,83 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
   @override
   void paint(PaintingContext context, Offset offset) {
     clock?.start();
-    context.canvas
+    final canvas = context.canvas
       ..save()
       ..translate(offset.dx, offset.dy);
+    final motion = _rows.motion;
     if (isAbove) {
       // The other one was drawn just before: both lie in one layer.
-      final drawing = _rows._drawing ?? _Drawing(this, _planned());
-      _pins = drawing.above(context.canvas);
+      final drawing = _rows._drawing ?? _draw();
+      _pins = drawing.above(canvas, _rows._fading);
       _plan = drawing.plan;
       _rows._drawing = null;
+      canvas.restore();
     } else {
-      _rows._drawing = _Drawing(this, _planned())..behind(context.canvas);
+      motion.settle();
+      final drawing = _rows._drawing = _rows._last = _draw();
+      if (motion.isRunning) {
+        canvas
+          ..save()
+          ..translate(0, _drift);
+        for (final (old, share) in _rows._fading) {
+          old.fadeFor(drawing, share * motion.out);
+          canvas.save();
+          old.behind(canvas);
+          canvas.restore();
+        }
+        canvas.restore();
+      }
+      drawing.behind(canvas);
+      canvas.restore();
+      if (motion.hasLeaving) motion.paintLeaving(context, offset);
     }
-    context.canvas.restore();
     clock?.stop();
   }
+
+  /// How far somebody has scrolled since the rows began to move.
+  double get _drift => _rows.motion.drift((id) {
+    for (final row in _rows._rows) {
+      if (row.id == id && !row.isAway) {
+        return row.localToGlobal(Offset.zero, ancestor: parent).dy;
+      }
+    }
+    return null;
+  });
+
+  _Drawing _draw() {
+    final motion = _lanes.motion;
+    var plan = _planned();
+    final endings = <LaneBend, (LaneEnding, double)>{};
+    if (motion != null && motion.isActive) {
+      for (final MapEntry(key: id, value: ending) in motion.endings.entries) {
+        final lane = ending.lane ??=
+            _laneOf(plan, id) ??
+            (_rows._last == null ? null : _laneOf(_rows._last!.plan, id));
+        if (lane == null) continue;
+        final share = motion.shareOf(ending);
+        final now = plan.curvingBack(
+          lane,
+          columns: _lanes.columns,
+          top: -_near,
+          bottom: _end - LaneGeometry.below,
+          share: share,
+          goesOn: ending.goesOn,
+        );
+        if (now == null) continue;
+        plan = now.plan;
+        endings[now.bend] = (ending, share);
+      }
+    }
+    return _Drawing(this, plan, endings);
+  }
+
+  static RowLane? _laneOf(LanePlan plan, LaneId id) => [
+    for (final line in plan.lines) line.lane,
+    for (final bend in plan.bends) bend.lane,
+  ].where((lane) => lane.lane == id).firstOrNull;
+
+  /// Where the messages have faded out, and the lines go on into the tabs.
+  double get _end => size.height - _bottom + AppLaneLines.fade;
 
   /// Where this stands when nothing around it moves. Lines that were drawn for
   /// a place on the way of a page would be blurred when it has arrived.
@@ -344,9 +455,11 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
       return top;
     }
 
+    final motion = _rows.motion;
     for (final row in _rows._rows) {
       if (row.isAway) continue;
-      final top = topOf(row);
+      final shift = motion.isRunning ? motion.shiftOf(row.id) : Offset.zero;
+      final top = topOf(row) + shift.dy;
       final bottom = top + row.size.height;
       // A bend can reach into the next row.
       if (bottom < -_near || top > size.height + _near) continue;
@@ -358,7 +471,8 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
           node: top + marks.node,
           graph: row.row.graph,
           hasNode: row.row.hasNode,
-          edge: marks.edge,
+          edge: marks.edge == null ? null : marks.edge! + shift.dx,
+          id: row.id,
           silence: switch (marks.silence) {
             (final from, final to) => (top + from, top + to),
             null => null,
@@ -381,18 +495,127 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
 
 /// One picture of the lanes.
 final class _Drawing {
-  _Drawing(this.field, this.plan)
+  _Drawing(this.field, this.plan, this.endings)
     : lanes = field._lanes,
       look = field._look,
       size = field.size,
       grid = LaneGrid(field._look.ratio, field._rest);
 
-  final RenderLaneField field;
+  /// Another one if the lanes were built anew meanwhile.
+  RenderLaneField field;
   final LanePlan plan;
+
+  /// The bends of lanes that curve back now, and how far they have come.
+  final Map<LaneBend, (LaneEnding, double)> endings;
   final AppLaneLines lanes;
   final LaneLook look;
   final Size size;
   final LaneGrid grid;
+
+  AppLaneMotion? get _motion => switch (lanes.motion) {
+    final motion? when motion.isActive => motion,
+    _ => null,
+  };
+
+  // Lanes that fade, because others are shown now.
+
+  /// Set in one that others have taken the place of: how much is left of it.
+  double? _left;
+  _Drawing? _next;
+  void fadeFor(_Drawing next, double left) {
+    _next = next;
+    field = next.field;
+    _left = left;
+    _shares.clear();
+  }
+
+  /// How much of each lane was there when it was drawn last, for one that was
+  /// still coming.
+  var _shown = <LaneId?, double>{};
+  double _shownOf(RowLane lane) => _shown[lane.lane] ?? 1;
+
+  void keep() => _shown = {
+    for (final line in plan.lines) line.lane.lane: _shareOf(line.lane),
+  };
+
+  /// Nothing is left here of the lanes that [next] has taken over.
+  void leave(_Drawing? next) => _shown = {
+    for (final line in plan.lines)
+      line.lane.lane: next?._has(line.lane) ?? false ? 0 : _shownOf(line.lane),
+  };
+
+  /// How much of each lane there is.
+  final _shares = <RowLane, double>{};
+
+  double _shareOf(RowLane lane) => _shares[lane] ??= _findShare(lane);
+
+  double _findShare(RowLane lane) {
+    if (_left case final left?) {
+      // Where it goes on, the new one is drawn at once.
+      return _next!._has(lane) ? 0 : left * _shownOf(lane);
+    }
+    final rows = field._rows;
+    if (!rows.motion.isRunning || rows._fading.isEmpty) return 1;
+    var share = 0.0;
+    for (final (old, left) in rows._fading) {
+      if (old._has(lane)) share = math.max(share, left * old._shownOf(lane));
+    }
+    return share + (1 - share) * rows.motion.come;
+  }
+
+  bool _has(RowLane lane) => plan.lines.any((l) => l.lane.lane == lane.lane);
+
+  /// How far a lane that was there before still is from its new place: it glides
+  /// aside together with its messages.
+  late final Map<int, double> _slides = () {
+    final rows = field._rows;
+    final ahead = rows.motion.ahead;
+    final old = rows._fading.lastOrNull?.$1;
+    return {
+      if (_left == null && ahead > 0 && old != null)
+        for (final line in plan.lines)
+          if (old.plan.lines
+                  .where((l) => l.lane.lane == line.lane.lane)
+                  .firstOrNull
+              case final before?)
+            line.place: (old._at(before.place) - _own(line.place)) * ahead,
+    };
+  }();
+
+  /// How far down the lanes have grown, or null if they are all there.
+  late final double? _front = switch (_motion?.growth) {
+    null => null,
+    final growth => _first + (size.height - _first) * growth,
+  };
+
+  /// Where the uppermost lane begins to be seen.
+  late final double _first = math.max(
+    math.max(field._top, lanes.top),
+    plan.lines.fold(size.height, (top, line) => math.min(top, line.from)),
+  );
+
+  /// How large something at this height is, which appears as the lines pass.
+  double _sizeAt(double y) =>
+      _front == null ? 1 : ((_front - y) / _appears).clamp(0, 1);
+  static const _appears = 16.0;
+
+  /// Draws around [center] in another size.
+  void _sized(
+    Canvas canvas,
+    Offset center,
+    double size,
+    void Function(Canvas canvas) draw,
+  ) {
+    if (size <= 0) return;
+    if (size == 1) return draw(canvas);
+    canvas
+      ..save()
+      ..translate(center.dx, center.dy)
+      ..scale(size)
+      ..translate(-center.dx, -center.dy);
+    draw(canvas);
+    canvas.restore();
+  }
 
   late final widths = look.widths.on(look.ratio);
   late final corner = LaneGeometry.cornerFor(lanes.gap);
@@ -401,7 +624,14 @@ final class _Drawing {
 
   Color get ground => look.theme.colors.window;
 
-  Color _colorOf(RowLane lane) {
+  Color _faded(Color color, RowLane lane) => switch (_shareOf(lane)) {
+    1 => color,
+    final share => color.withValues(alpha: color.a * share),
+  };
+
+  Color _colorOf(RowLane lane) => _faded(_fullColorOf(lane), lane);
+
+  Color _fullColorOf(RowLane lane) {
     final color = look.theme.laneColor(lane.lane == null ? null : lane.column);
     final looked = lanes.look?.lane;
     final isIn =
@@ -421,7 +651,9 @@ final class _Drawing {
       : widths.other;
 
   /// The middle of a place, before it is moved to whole pixels.
-  double _at(int place) {
+  double _at(int place) => _own(place) + (_slides[place] ?? 0);
+
+  double _own(int place) {
     final from = lanes.start + place * lanes.gap;
     return look.isRtl ? size.width - from : from;
   }
@@ -447,6 +679,8 @@ final class _Drawing {
   ]..sort((a, b) => (b.to - b.from).abs() - (a.to - a.from).abs());
 
   void behind(Canvas canvas) {
+    // Known from now on, whatever comes next.
+    _slides;
     if (_hangs) {
       canvas.clipRect(
         Rect.fromLTRB(0, grid.edge(_pinned), size.width, size.height),
@@ -477,21 +711,35 @@ final class _Drawing {
       ? 1
       : 0;
 
+  /// How much of a node is there. It comes with its drop, with the line that
+  /// passes it, or with its message when others are shown.
+  double _nodeSize(LaneNode node) {
+    final id = node.row?.id;
+    if (_motion?.flightTo(id) != null) return 0;
+    return _sizeAt(node.at) *
+        (id == null || _left != null ? 1 : field._rows.motion.opacityOf(id));
+  }
+
   void _tie(Canvas canvas, LaneNode node) {
-    final edge = node.edge;
-    if (edge == null) return;
+    final arrived = _motion?.sinceArrival(node.row?.id);
+    final share =
+        _nodeSize(node) *
+        (arrived == null
+            ? 1
+            : (arrived * 1000 / AppDurations.fast.inMilliseconds).clamp(0, 1));
+    if (node.edge == null || share == 0) return;
     final pixels = math.max(1, (LaneGeometry.tie * look.ratio).floor());
     final half = pixels / look.ratio / 2;
     final y = grid.y(node.at, pixels);
     final x = _at(node.place);
+    final edge = x + (node.edge! - x) * share;
     canvas.drawRect(
       Rect.fromLTRB(math.min(x, edge), y - half, math.max(x, edge), y + half),
       _fill
-        ..color = Color.lerp(
-          ground,
-          _colorOf(node.lane),
-          LaneGeometry.tieShare,
-        )!,
+        ..color = _faded(
+          Color.lerp(ground, _fullColorOf(node.lane), LaneGeometry.tieShare)!,
+          node.lane,
+        ),
     );
   }
 
@@ -502,18 +750,39 @@ final class _Drawing {
   void _bend(Canvas canvas, LaneBend bend) {
     final pixels = _pixelsOf(bend.lane);
     final level = _levelOf(bend);
+    // The line begins above this, so that nothing shows between them.
+    final bottom = bend.node + LaneGeometry.below + 2 * corner + 2 / look.ratio;
+    var share = _front == null
+        ? 1.0
+        : (_front - bend.node) / (bottom - bend.node);
+    if (endings[bend] case (_, final way)?) {
+      share = math.min(share, way * _curls);
+    }
+    // Nothing curves out of a lane that is not there yet.
+    final other = bend.isEnd ? bend.to : bend.from;
+    final parent = plan.passing(other, bend.node)?.lane;
+    final ink = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = pixels / look.ratio
+      ..color = _colorOf(bend.lane);
+    if (parent != null) ink.color = _faded(ink.color, parent);
     _curve(
       canvas,
       bend.lane,
       _x(bend.from, pixels),
       bend.node,
       _x(bend.to, pixels),
-      // The line begins above this, so that nothing shows between them.
-      bend.node + LaneGeometry.below + 2 * corner + 2 / look.ratio,
+      bottom,
       level: level,
       corner: corner,
+      end: share,
+      ink: ink,
     );
   }
+
+  /// A lane that curves back reaches the other one in this part of its way, and
+  /// leaves its tab.
+  static const _curls = 3.0;
 
   void _curve(
     Canvas canvas,
@@ -524,7 +793,12 @@ final class _Drawing {
     double bottom, {
     required double level,
     required double corner,
+    double begin = 0,
+    double end = 1,
+    Paint? ink,
   }) {
+    if (end <= begin) return;
+    final pen = ink ?? _penFor(lane);
     Path path({bool isRoundOnly = false}) => LaneGeometry.bend(
       from,
       top,
@@ -534,11 +808,19 @@ final class _Drawing {
       corner: corner,
       isRoundOnly: isRoundOnly,
     );
-    canvas.drawPath(path(), _penFor(lane));
+    if (begin > 0 || end < 1) {
+      final way = path().computeMetrics().first;
+      canvas.drawPath(
+        way.extractPath(way.length * begin, way.length * end),
+        pen,
+      );
+      return;
+    }
+    canvas.drawPath(path(), pen);
     if (_pixelsOf(lane) > 1) return;
     canvas.drawPath(
       path(isRoundOnly: true),
-      _penFor(lane)..strokeWidth = (1 + LaneGeometry.round) / look.ratio,
+      pen..strokeWidth = (1 + LaneGeometry.round) / look.ratio,
     );
   }
 
@@ -548,7 +830,8 @@ final class _Drawing {
     final half = pixels / look.ratio / 2;
     _fill.color = _colorOf(line.lane);
     void piece(double from, double to) {
-      final top = grid.edge(from), bottom = grid.edge(to);
+      final top = grid.edge(from);
+      final bottom = grid.edge(_front == null ? to : math.min(to, _front));
       if (bottom <= top) return;
       canvas.drawRect(Rect.fromLTRB(x - half, top, x + half, bottom), _fill);
     }
@@ -557,13 +840,41 @@ final class _Drawing {
     final to = math.min(line.to, size.height + 1);
     if (line.isDashed) return _dashes(from, to, piece);
     var at = from;
-    for (final (cut, end) in _cuts[line.place] ?? const <(double, double)>[]) {
+    final swing = _swings[line.place];
+    final swings =
+        swing != null &&
+        swing.lane.lane == line.lane.lane &&
+        swing.top >= from &&
+        swing.bottom <= to;
+    if (swings) canvas.drawPath(swing.path(x), _penFor(line.lane));
+    for (final (cut, end) in [
+      ...?_cuts[line.place],
+      if (swings) (swing.top, swing.bottom),
+    ]..sort((a, b) => a.$1.compareTo(b.$1))) {
       if (end <= at || cut >= to) continue;
       piece(at, cut);
       at = end;
     }
     piece(at, to);
   }
+
+  /// The rows in which a lane swings now, by its place. One where a bend passes
+  /// over it stays still.
+  late final Map<int, _Swing> _swings = {
+    if (_motion case final motion? when motion.hasDrops)
+      for (final node in plan.nodes)
+        if (motion.sinceArrival(node.row?.id) case final seconds?
+            when !(_cuts[node.place] ?? const []).any(
+              (cut) => cut.$2 > node.row!.top && cut.$1 < node.row!.bottom,
+            ))
+          node.place: _Swing(
+            node.lane,
+            grid.edge(node.row!.silence?.$2 ?? node.row!.top),
+            grid.edge(node.row!.bottom),
+            node.at,
+            LaneSwing.at(seconds),
+          ),
+  };
 
   /// Whole pixels, the same distance everywhere, and a gap at both ends.
   void _dashes(double from, double to, void Function(double, double) piece) {
@@ -617,34 +928,73 @@ final class _Drawing {
 
   void _node(Canvas canvas, LaneNode node) {
     final pixels = _pixelsOf(node.lane);
-    final center = Offset(_x(node.place, pixels), grid.y(node.at, pixels));
-    final color = _colorOf(node.lane);
-    if (node.isStart) {
-      return paintLaneSymbol(
-        canvas,
-        lanes.symbolOf(node.lane.lane),
-        center,
-        look.symbol,
-        color: color,
-        ink: look.theme.onLane(color),
-        style: look.letters,
-        letters: field._rows._letters,
-        ground: ground,
-        rim: LaneGeometry.symbolRim,
-      );
-    }
-    canvas
-      ..drawCircle(
-        center,
-        LaneGeometry.node + LaneGeometry.nodeRim,
-        _fill..color = ground,
-      )
-      ..drawCircle(center, LaneGeometry.node, _fill..color = color);
+    final swing = _swings[node.place];
+    final center = Offset(
+      _x(node.place, pixels) +
+          (swing != null && swing.lane.lane == node.lane.lane
+              ? swing.at(node.at)
+              : 0),
+      grid.y(node.at, pixels),
+    );
+    _sized(canvas, center, _nodeSize(node), (canvas) {
+      if (node.isStart) {
+        return _symbol(
+          canvas,
+          node.lane,
+          center,
+          look.symbol,
+          LaneGeometry.symbolRim,
+        );
+      }
+      canvas
+        ..drawCircle(
+          center,
+          LaneGeometry.node + LaneGeometry.nodeRim,
+          _fill..color = _faded(ground, node.lane),
+        )
+        ..drawCircle(
+          center,
+          LaneGeometry.node,
+          _fill..color = _colorOf(node.lane),
+        );
+    });
   }
 
+  void _symbol(
+    Canvas canvas,
+    RowLane lane,
+    Offset center,
+    double size,
+    double rim,
+  ) => paintLaneSymbol(
+    canvas,
+    lanes.symbolOf(lane.lane),
+    center,
+    size,
+    color: _colorOf(lane),
+    ink: _faded(look.theme.onLane(_fullColorOf(lane)), lane),
+    style: look.letters,
+    letters: field._rows._letters,
+    ground: _faded(ground, lane),
+    rim: rim,
+  );
+
   /// Draws what does not move with the rows, and says where the symbols are.
-  List<(Offset, LaneId)> above(Canvas canvas) {
+  List<(Offset, LaneId)> above(Canvas canvas, List<(_Drawing, double)> fading) {
+    _ground(canvas);
+    if (field._rows.motion.isRunning) {
+      for (final (old, _) in fading) {
+        if (old._next == null) continue;
+        old._symbols(canvas);
+        // Without any now, the tabs are gone.
+        if (lanes.tabOf.isNotEmpty) old._ends(canvas);
+      }
+    }
     _ends(canvas);
+    return _symbols(canvas);
+  }
+
+  List<(Offset, LaneId)> _symbols(Canvas canvas) {
     final pins = <(Offset, LaneId)>[];
     final y = _pinned;
     for (var place = 0; place < lanes.columns.length; place++) {
@@ -653,30 +1003,18 @@ final class _Drawing {
       final lane = line.lane;
       final pixels = _pixelsOf(lane);
       final center = Offset(_x(place, pixels), grid.y(y, pixels));
-      final color = _colorOf(lane);
-      paintLaneSymbol(
-        canvas,
-        lanes.symbolOf(lane.lane),
-        center,
-        look.pin,
-        color: color,
-        ink: look.theme.onLane(color),
-        style: look.letters,
-        letters: field._rows._letters,
-        ground: ground,
-        rim: LaneGeometry.pinRim,
-      );
+      _sized(canvas, center, _sizeAt(y), (canvas) {
+        _symbol(canvas, lane, center, look.pin, LaneGeometry.pinRim);
+      });
       if (lane.lane case final id? when !id.isMain) pins.add((center, id));
     }
     return pins;
   }
 
-  /// The messages fade out above the bends, and the lanes run on into their
-  /// tabs.
-  void _ends(Canvas canvas) {
-    final tabs = lanes.tabs?.tabs;
-    if (tabs == null || lanes.tabOf.isEmpty) return;
-    final end = size.height - field._bottom + AppLaneLines.fade;
+  /// The messages fade out above the bends.
+  void _ground(Canvas canvas) {
+    if (lanes.tabs?.tabs == null || lanes.tabOf.isEmpty) return;
+    final end = field._end;
     final begin = end - AppLaneLines.fade;
     canvas.drawRect(
       Rect.fromLTRB(0, begin, size.width, size.height),
@@ -686,15 +1024,32 @@ final class _Drawing {
           ground,
         ]),
     );
+  }
+
+  /// The lanes run on into their tabs.
+  void _ends(Canvas canvas) {
+    final tabs = lanes.tabs?.tabs;
+    if (tabs == null || lanes.tabOf.isEmpty) return;
+    final end = field._end;
+    final begin = end - AppLaneLines.fade;
     final found = <(LaneLine, double, Offset)>[];
     for (var place = 0; place < lanes.columns.length; place++) {
       final line = plan.passing(place, end);
-      if (line == null) continue;
+      if (line == null || _curvesBack(line.lane)) continue;
       final id = lanes.tabOf[line.lane.lane];
-      final target = id == null ? null : tabs.endOf(id);
-      if (target == null) continue;
+      if (id == null) continue;
+      final Offset to;
+      if (_left != null) {
+        // Its tab may be gone already.
+        final last = field._rows._tabs[id];
+        if (last == null) continue;
+        to = last;
+      } else {
+        final target = tabs.endOf(id);
+        if (target == null) continue;
+        to = field._rows._tabs[id] = field.globalToLocal(target);
+      }
       final pixels = _pixelsOf(line.lane);
-      final to = field.globalToLocal(target);
       found.add((
         line,
         _x(place, pixels),
@@ -704,6 +1059,7 @@ final class _Drawing {
             : Offset(grid.x(to.dx, pixels), to.dy),
       ));
     }
+    _leaveTabs(canvas, begin);
     if (found.isEmpty) return;
     // From left to right.
     if (look.isRtl) found.setAll(0, found.reversed.toList());
@@ -726,18 +1082,129 @@ final class _Drawing {
       ..clipRect(
         Rect.fromLTRB(math.min(room, 0), 0, room + width, size.height),
       );
+    final front = _front;
     for (final (i, (line, x, to)) in found.indexed.toList().reversed) {
-      _curve(
+      final top = grid.edge(math.max(begin, line.from));
+      final level = grid.y(levels[i] - lift, _pixelsOf(line.lane));
+      if (_left == null) {
+        if (lanes.tabOf[line.lane.lane] case final id?) {
+          field._rows._levels[id] = level;
+        }
+      }
+      final share = _shareOf(line.lane);
+      if (share == 0) continue;
+      void way([Paint? ink]) => _curve(
         canvas,
         line.lane,
         x,
-        grid.edge(math.max(begin, line.from)),
+        top,
         to.dx,
         to.dy + 1,
-        level: grid.y(levels[i] - lift, _pixelsOf(line.lane)),
+        level: level,
         corner: LaneGeometry.corner,
+        end: front == null
+            ? 1
+            : ((front - top) / (size.height - top)).clamp(0, 1),
+        ink: ink,
       );
+      // It begins on the line that is there already. One that is half there
+      // would be darker where both are.
+      if (share < 1) way(_penFor(line.lane)..color = ground);
+      way();
+      if (_motion?.hasDrops ?? false) {
+        _drops(
+          canvas,
+          line,
+          LaneGeometry.bend(x, top, to.dx, to.dy, level: level),
+          Offset(x, top),
+        );
+      }
     }
     canvas.restore();
+  }
+
+  bool _curvesBack(RowLane lane) =>
+      endings.keys.any((bend) => bend.lane.lane == lane.lane);
+
+  /// What is left of a lane below the bend with which it curves back goes into
+  /// its tab, which closes.
+  void _leaveTabs(Canvas canvas, double begin) {
+    for (final MapEntry(key: bend, value: (ending, share)) in endings.entries) {
+      final to = field._rows._tabs[ending.tab];
+      if (to == null || share * _curls >= 1) continue;
+      final pixels = _pixelsOf(bend.lane);
+      _curve(
+        canvas,
+        bend.lane,
+        _x(bend.from, pixels),
+        begin,
+        grid.x(to.dx, pixels),
+        to.dy + 1,
+        level:
+            field._rows._levels[ending.tab] ??
+            grid.y(to.dy - LaneGeometry.lead - LaneGeometry.corner, pixels),
+        corner: LaneGeometry.corner,
+        begin: share * _curls,
+      );
+    }
+  }
+
+  /// Something sent runs up its lane: along [way], which leads from [top] down
+  /// into the tab, and on to its node.
+  void _drops(Canvas canvas, LaneLine line, Path way, Offset top) {
+    for (final node in plan.nodes) {
+      final flight = _motion!.flightTo(node.row?.id);
+      if (flight == null || node.place != line.place) continue;
+      final metric = way.computeMetrics().first;
+      final total = metric.length + top.dy - node.at;
+      final left = metric.length - math.max(0, total) * flight;
+      final at = left > 0
+          ? metric.getTangentForOffset(left)!
+          : ui.Tangent(top.translate(0, left), const Offset(0, 1));
+      // As long as it is quick, and round when it arrives.
+      final stretch = 1 + _stretch * (1 - flight);
+      final drop = Rect.fromCenter(
+        center: Offset.zero,
+        width: 2 * LaneGeometry.node / math.sqrt(stretch),
+        height: 2 * LaneGeometry.node * stretch,
+      );
+      canvas
+        ..save()
+        ..translate(at.position.dx, at.position.dy)
+        ..rotate(math.atan2(at.vector.dy, at.vector.dx) - math.pi / 2)
+        ..drawOval(
+          drop.inflate(LaneGeometry.nodeRim * flight),
+          _fill..color = ground,
+        )
+        ..drawOval(drop, _fill..color = _colorOf(node.lane))
+        ..restore();
+    }
+  }
+
+  static const _stretch = 1.2;
+}
+
+/// A lane that swings within one row.
+final class _Swing {
+  const _Swing(this.lane, this.top, this.bottom, this.node, this.reach);
+
+  final RowLane lane;
+  final double top, bottom, node, reach;
+
+  /// Farthest at the node.
+  double at(double y) =>
+      reach *
+      LaneSwing.shape(
+        y < node
+            ? (y - top) / math.max(1, node - top) / 2
+            : 1 - (bottom - y) / math.max(1, bottom - node) / 2,
+      );
+
+  Path path(double x) {
+    final path = Path()..moveTo(x, top);
+    for (var y = top + 3; y < bottom; y += 3) {
+      path.lineTo(x + at(y), y);
+    }
+    return path..lineTo(x, bottom);
   }
 }
