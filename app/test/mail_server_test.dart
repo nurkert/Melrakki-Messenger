@@ -141,7 +141,7 @@ void main() {
                 .evaluate()
                 .isNotEmpty,
       );
-      Future<List<String>> at2(String user, String folder) async =>
+      Future<List<String>> headsIn(String user, String folder) async =>
           (await tester.runAsync(() async {
             final session = await imap(user);
             try {
@@ -177,7 +177,7 @@ void main() {
       );
       var got = const <String>[];
       for (var i = 0; got.isEmpty && i < 50; i++) {
-        got = await at2(ben, 'INBOX');
+        got = await headsIn(ben, 'INBOX');
         if (got.isEmpty) await app.settle();
       }
       expect(got, hasLength(1));
@@ -185,6 +185,14 @@ void main() {
       expect(got.single.toLowerCase(), contains('in-reply-to:'));
       expect(find.text('Not sent'), findsNothing);
       await app.picture('mail-real-conversation');
+
+      // The copy for Anna herself, which the app puts there.
+      var kept = const <String>[];
+      for (var i = 0; kept.isEmpty && i < 50; i++) {
+        kept = await headsIn(anna, 'Sent');
+        await app.settle();
+      }
+      expect(kept, hasLength(1));
 
       // Closed and opened again, everything is where it was.
       await app.lock();
@@ -214,11 +222,11 @@ void main() {
       await app.until(() => find.byType(MailTile).evaluate().isEmpty);
       var thrown = const <String>[];
       for (var i = 0; thrown.length < 3 && i < 50; i++) {
-        thrown = await at2(anna, 'Trash');
+        thrown = await headsIn(anna, 'Trash');
         await app.settle();
       }
       expect(thrown, hasLength(3));
-      expect(await at2(anna, 'INBOX'), isEmpty);
+      expect(await headsIn(anna, 'INBOX'), isEmpty);
     },
     skip: noServers != null,
     timeout: const Timeout(Duration(minutes: 4)),

@@ -130,7 +130,9 @@ class AppMailCard extends StatelessWidget {
             child: AppFocusRing(
               isVisible: isFocused,
               radius: AppRadii.xl,
-              corners: corners,
+              corners: AlwaysStoppedAnimation(
+                corners.resolve(Directionality.of(context)),
+              ),
               child: AnimatedOpacity(
                 opacity: isPending ? 0.62 : 1,
                 duration: theme.duration(AppDurations.base),
