@@ -96,13 +96,23 @@ final class FolderReader {
     } else {
       if (asksForAll) {
         scan.gone.addAll(opened.gone);
-        await _take(
-          session,
-          scan,
-          known,
-          opened.changed,
-          lowest: known.keys.firstOrNull ?? next,
-        );
+        await _take(session, scan, known, opened.changed);
+        // Somebody has taken back that they are deleted. This way of asking
+        // tells marks only.
+        final lowest = known.keys.firstOrNull ?? next;
+        for (final mail in opened.changed) {
+          final uid = mail.uid;
+          if (uid == null || uid < lowest || uid >= next) continue;
+          if (known.containsKey(uid)) continue;
+          if (mail.flags?.has(MailFlag.deleted) ?? true) continue;
+          await _take(
+            session,
+            scan,
+            known,
+            await session.mailsBetween(uid, uid),
+            lowest: lowest,
+          );
+        }
       } else {
         await _compare(
           session,
