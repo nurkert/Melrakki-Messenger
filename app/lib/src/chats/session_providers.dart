@@ -139,9 +139,142 @@ final class _JoinedPeople extends Notifier<JoinedPeople> {
   }
 }
 
+/// The conversation that is open, with all ways to the person. See [OpenWays].
+final openWaysProvider = NotifierProvider<OpenWaysKeeper, OpenWays?>(
+  OpenWaysKeeper.new,
+);
+
+/// An open conversation is that with a person and not one of its chats.
+final class OpenWays {
+  const OpenWays(this.page, this.ways);
+
+  /// The same for as long as it is open. It says nothing else.
+  final String page;
+
+  /// In an order that does not change. A new one comes last.
+  final List<Chat> ways;
+
+  bool holds(String chatId) => ways.any((way) => way.id == chatId);
+}
+
+/// Keeps what is open together until the user leaves it or says that these are
+/// different people. Whatever is not known for a moment stays as it was: while
+/// the members of a chat are loaded it can look like a group, have no bridge or
+/// be out of the list, and the conversation may not fall apart for that.
+///
+/// So somebody else who comes into one of the chats does not end it either.
+/// What they write has their name, and the next time that chat stands alone.
+final class OpenWaysKeeper extends Notifier<OpenWays?> {
+  OpenWays? _now;
+  String? _userId;
+
+  /// Who each way was with when it came, by the ID of the chat.
+  final _contacts = <String, String>{};
+
+  @override
+  OpenWays? build() {
+    final userId = ref.watch(userIdProvider);
+    final id = ref.watch(openChatProvider);
+    final people = ref.watch(joinedPeopleProvider);
+    final chats = ref.watch(chatsProvider);
+    // For a moment nobody is signed in, as while a session is renewed.
+    if (userId != null && userId != _userId) {
+      _userId = userId;
+      _now = null;
+    }
+    if (id == null || MailTalk.isIdOf(id)) return _now = null;
+    final now = _now;
+    return _now = now == null || !_goesOnWith(now, id, people, chats)
+        ? _begin(id, people, chats)
+        : _next(now, id, people, chats);
+  }
+
+  /// Whether [id] belongs to what is open already.
+  bool _goesOnWith(
+    OpenWays now,
+    String id,
+    JoinedPeople people,
+    List<Chat> chats,
+  ) {
+    if (now.holds(id)) return true;
+    final chat = chats.where((chat) => chat.id == id).firstOrNull;
+    final person = people.of(chat?.contactId);
+    return person != null &&
+        now.ways.any((way) => identical(people.of(_contacts[way.id]), person));
+  }
+
+  OpenWays _begin(String id, JoinedPeople people, List<Chat> chats) {
+    _contacts.clear();
+    final chat = chats.where((chat) => chat.id == id).firstOrNull;
+    final ways = chat == null ? const <Chat>[] : people.chatsWith(chat, chats);
+    for (final way in ways) {
+      if (way.contactId case final contact?) _contacts[way.id] = contact;
+    }
+    return OpenWays(id, ways);
+  }
+
+  OpenWays _next(
+    OpenWays now,
+    String id,
+    JoinedPeople people,
+    List<Chat> chats,
+  ) {
+    final byId = {for (final chat in chats) chat.id: chat};
+    // It can have been opened before it was known with whom it is.
+    final contact = _contacts[id] ?? byId[id]?.contactId;
+    final person = people.of(contact);
+    final ways = <Chat>[
+      for (final way in now.ways)
+        if (way.id == id ||
+            person != null && identical(people.of(_contacts[way.id]), person))
+          _newer(way, byId[way.id], isAlone: person == null),
+    ];
+    final here = {for (final way in ways) way.id};
+    if (person != null) {
+      for (final chat in chats) {
+        if (here.contains(chat.id) ||
+            !identical(people.of(chat.contactId), person) ||
+            people.chatsWith(chat, chats).length < 2) {
+          continue;
+        }
+        ways.add(chat);
+      }
+    } else if (ways.isEmpty) {
+      if (byId[id] case final chat?) ways.add(chat);
+    }
+    for (final way in ways) {
+      if (way.contactId case final contact?) _contacts[way.id] = contact;
+    }
+    final isSame =
+        ways.length == now.ways.length &&
+        ways.indexed.every((way) => identical(way.$2, now.ways[way.$1]));
+    return isSame ? now : OpenWays(now.page, ways);
+  }
+
+  /// What is known of [way] now, unless less is known than before.
+  Chat _newer(Chat way, Chat? next, {required bool isAlone}) {
+    if (next == null) return way;
+    if (isAlone) return next;
+    final isLess =
+        !next.isDirect ||
+        next.contactId != _contacts[way.id] ||
+        next.bridge == null && way.bridge != null;
+    return isLess ? way : next;
+  }
+
+  @override
+  bool updateShouldNotify(OpenWays? previous, OpenWays? next) =>
+      !identical(previous, next);
+}
+
 /// The chats with the person of a chat, by the ID of that, in the order in which
-/// the user has joined them. Empty if there is only this one.
+/// the user has joined them. Empty if there is only this one. Of what is open
+/// nothing goes, see [OpenWaysKeeper].
 final waysProvider = Provider.family<List<Chat>, String>((ref, chatId) {
+  final open = ref.watch(openWaysProvider);
+  if (open != null && open.holds(chatId)) {
+    return open.ways.length > 1 ? open.ways : const [];
+  }
   final chats = ref.watch(chatsProvider);
   final chat = chats.where((chat) => chat.id == chatId).firstOrNull;
   if (chat == null) return const [];
