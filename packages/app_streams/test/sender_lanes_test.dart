@@ -152,6 +152,19 @@ void main() {
     expect(state.tabs.map((tab) => tab.sender), ['n', 'b', 'a']);
   });
 
+  test('an own mail stays where it stood when its answer is known later', () {
+    final all = lanes();
+    final now = all.next(_rows('-nnss'), _all, hasOlder: true);
+    expect(now.laneOf('4'), _mainLane);
+    // An older page has the mail that it answers.
+    final later = all.next(
+      [(id: '4', sender: 's', isUnread: false), ..._rows('nnss')],
+      _all,
+      hasOlder: true,
+    );
+    expect(later.laneOf('4'), _mainLane);
+  });
+
   test('the tabs have every unread mail, also of who has none', () {
     final state = lanes().next(_rows('NsSX-Nn'), _all, hasOlder: false);
     expect(
