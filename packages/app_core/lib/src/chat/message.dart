@@ -184,8 +184,12 @@ final class Person {
 /// Reactions are not encrypted, also not in encrypted chats: the server can
 /// read them and could invent some.
 final class Reaction {
-  Reaction(this.symbol, List<Person> people, {required this.isMine})
-    : people = List.unmodifiable(people);
+  Reaction(
+    this.symbol,
+    List<Person> people, {
+    required this.isMine,
+    this.ownAtService = const {},
+  }) : people = List.unmodifiable(people);
 
   final String symbol;
 
@@ -195,6 +199,13 @@ final class Reaction {
   /// Whether the own account is among [people].
   final bool isMine;
 
+  /// Those of [people] who stand for the user themself at a service: they have
+  /// reacted in its own app. It cannot be taken back from here.
+  final Set<String> ownAtService;
+
+  /// Whether the user has reacted, wherever that was.
+  bool get isOwn => isMine || ownAtService.isNotEmpty;
+
   int get count => people.length;
 
   @override
@@ -202,6 +213,7 @@ final class Reaction {
       other is Reaction &&
       other.symbol == symbol &&
       other.isMine == isMine &&
+      other.isOwn == isOwn &&
       sameItems(other.people, people);
 
   @override

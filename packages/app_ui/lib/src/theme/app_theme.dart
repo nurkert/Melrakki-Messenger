@@ -114,6 +114,10 @@ final class AppThemeData {
     AppOwnBubbles.plain => [colors.accent],
   };
 
+  /// The ground of an own reaction. It belongs to the own bubbles and is the same
+  /// wherever on the screen it stands.
+  Color get ownReaction => ownGrounds.first;
+
   /// For words on an own bubble.
   Color get ownText =>
       ownBubbles == AppOwnBubbles.plain ? colors.onAccent : AppColors.own.text;

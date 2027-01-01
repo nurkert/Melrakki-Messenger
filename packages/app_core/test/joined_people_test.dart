@@ -179,44 +179,41 @@ void main() {
     expect(people.join([blank, other]).single.isFolded, isFalse);
   });
 
-  test(
-    'the name that people are called by goes before one that is made up',
-    () {
-      for (final (names, called) in [
-        (['lena 🌸', 'Lena Brandt'], 'Lena Brandt'),
-        (['Lena Brandt', 'lena 🌸'], 'Lena Brandt'),
-        (['lena.b_92', 'Lena'], 'Lena'),
-        (['+49 1555 0100', 'lena 🌸'], 'lena 🌸'),
-        (['𝓛𝓮𝓷𝓪', 'Lena'], 'Lena'),
-        // The whole name before a short one, in whatever order they were joined.
-        (['lena', 'Lena Brandt'], 'Lena Brandt'),
-        (['Lena', 'Lena Brandt'], 'Lena Brandt'),
-        (['Lena B.', 'Lena Brandt'], 'Lena Brandt'),
-        (['LB', 'Lena'], 'Lena'),
-        (['lenab', 'Lena 🌸'], 'Lena 🌸'),
-        (['Lena Brandt 🌸', 'Lena'], 'Lena'),
-        (['Mum', 'lena'], 'Mum'),
-        (['李娜 ✨', '李娜'], '李娜'),
-        (["Anne-Marie O'Neill 🎈", 'Anne-Marie'], 'Anne-Marie'),
+  test('the name that people are called by goes before one that is made up', () {
+    for (final (names, called) in [
+      (['lena 🌸', 'Lena Brandt'], 'Lena Brandt'),
+      (['Lena Brandt', 'lena 🌸'], 'Lena Brandt'),
+      (['lena.b_92', 'Lena'], 'Lena'),
+      (['+49 1555 0100', 'lena 🌸'], 'lena 🌸'),
+      (['𝓛𝓮𝓷𝓪', 'Lena'], 'Lena'),
+      // The whole name before a short one, in whatever order they were joined.
+      (['lena', 'Lena Brandt'], 'Lena Brandt'),
+      (['Lena', 'Lena Brandt'], 'Lena Brandt'),
+      (['Lena B.', 'Lena Brandt'], 'Lena Brandt'),
+      (['LB', 'Lena'], 'Lena'),
+      (['lenab', 'Lena 🌸'], 'Lena 🌸'),
+      (['Lena Brandt 🌸', 'Lena'], 'Lena'),
+      (['Mum', 'lena'], 'Mum'),
+      (['李娜 ✨', '李娜'], '李娜'),
+      (["Anne-Marie O'Neill 🎈", 'Anne-Marie'], 'Anne-Marie'),
+    ]) {
+      final people = _people({
+        'p': ['lena@i', 'lena@w'],
+      });
+      for (final chats in [
+        [
+          _chat('instagram', contact: 'lena@i', name: names[0]),
+          _chat('whatsapp', contact: 'lena@w', name: names[1]),
+        ],
+        [
+          _chat('whatsapp', contact: 'lena@w', name: names[1]),
+          _chat('instagram', contact: 'lena@i', name: names[0]),
+        ],
       ]) {
-        final people = _people({
-          'p': ['lena@i', 'lena@w'],
-        });
-        for (final chats in [
-          [
-            _chat('instagram', contact: 'lena@i', name: names[0]),
-            _chat('whatsapp', contact: 'lena@w', name: names[1]),
-          ],
-          [
-            _chat('whatsapp', contact: 'lena@w', name: names[1]),
-            _chat('instagram', contact: 'lena@i', name: names[0]),
-          ],
-        ]) {
-          expect(people.join(chats).single.name, called, reason: '$names');
-        }
+        expect(people.join(chats).single.name, called, reason: '$names');
       }
-    },
-  );
+    }
+  });
 
   test('a line is quiet or muted only if all of its ways are', () {
     final people = _people({
