@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../chats/used_ways.dart';
 import '../media/avatar_store.dart';
 import 'chat_names.dart';
 import 'chat_texts.dart';
@@ -40,10 +41,12 @@ class ChatAvatar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ways = chat?.joined ?? const [];
+    if (ways.length > 1) ref.watch(usedWaysProvider);
     final signs = [
       if (ways.length > 1)
-        // Always in the same order, whoever wrote last.
-        ...ways.map(_lookOf).toList()..sort((a, b) => a.index - b.index)
+        // The one that is used most lies on top.
+        for (final way in ref.read(usedWaysProvider.notifier).sorted(ways))
+          _lookOf(way)
       else if (chat case final chat?
           when chat.bridge != null || ref.watch(showsMatrixSignProvider))
         _lookOf(chat),

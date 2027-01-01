@@ -1037,6 +1037,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'link_previews': 'never here: this device shows none and has no switch',
     'link_previews_encrypted': 'the same',
     'ways_apart': 'never here: nobody is joined',
+    'used_ways': 'never here: nobody is joined',
     'bridge_bots': 'whether the bots of bridges are shown',
     'signed_out_chats':
         'never here: IDs of chats of a service at which an account is signed '

@@ -20,6 +20,7 @@ import '../start/waiting_picture.dart';
 import 'deletions.dart';
 import 'drafts.dart';
 import 'partings.dart';
+import 'used_ways.dart';
 
 // These exist only in the container of an open vault, see AppController.
 
@@ -451,7 +452,19 @@ final class OpenChat extends Notifier<String?> {
     final next = at < 0
         ? (by > 0 ? 0 : ids.length - 1)
         : (at + by).clamp(0, ids.length - 1);
-    this.open(ids[next]);
+    openLine(ids[next]);
+  }
+
+  /// Opens the line [id] of the list: of a person with several chats the one to
+  /// write to, see [UsedWays.toOpen].
+  void openLine(String id) {
+    final line = _list
+        .read(shownChatsProvider)
+        .where((chat) => chat.id == id)
+        .firstOrNull;
+    open(
+      line == null ? id : _list.read(usedWaysProvider.notifier).toOpen(line),
+    );
   }
 }
 

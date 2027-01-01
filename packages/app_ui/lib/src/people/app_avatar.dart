@@ -90,8 +90,9 @@ class AppAvatar extends StatelessWidget {
   /// Whose sign stands on it. Null for none.
   final ServiceLook? service;
 
-  /// More services through which somebody is reached. Their signs stand beside
-  /// that of [service], and from the third on there is only their number.
+  /// More services through which somebody is reached, the more important first.
+  /// The sign of one looks out beside that of [service], and of further ones
+  /// only their number.
   final List<ServiceLook> others;
   final double size;
 
@@ -307,14 +308,12 @@ class AppAvatar extends StatelessWidget {
     Widget sign(ServiceLook service) =>
         AppServiceBadge(service: service, size: size, ground: ground);
     if (others.isEmpty) return sign(service);
+    // The first one lies on top, at the place that it has alone.
     final signs = [
-      sign(service),
-      if (others.length == 1)
-        sign(others.single)
-      else ...[
-        sign(others.first),
+      if (others.length > 1)
         _MoreServices(others.length - 1, size: size, ground: ground),
-      ],
+      sign(others.first),
+      sign(service),
     ];
     // Each covers a part of the one before it.
     final step = size * 0.84;

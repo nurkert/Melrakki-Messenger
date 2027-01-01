@@ -37,6 +37,7 @@ export 'src/chat/sign_up.dart';
 export 'src/chat/thread.dart';
 export 'src/chat/timeline.dart';
 export 'src/chat/typed_place.dart';
+export 'src/chat/used_ways.dart';
 export 'src/chat/values.dart' show sameEntries, sameItems;
 export 'src/chat/web_links.dart';
 export 'src/ids.g.dart';

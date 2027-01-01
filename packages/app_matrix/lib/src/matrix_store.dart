@@ -575,6 +575,33 @@ SELECT chat FROM chats WHERE count < (
     return events;
   }
 
+  /// The most that are looked at for [useOf].
+  static const _mostForUse = 1000;
+
+  /// See [ChatAccount.useOf]. Nothing is opened for it: who wrote when is enough.
+  Future<int> useOf(Room room, DateTime since, Set<String> own) async {
+    const page = 200;
+    var use = 0;
+    DateTime? newest, oldest;
+    for (var start = 0; start < _mostForUse; start += page) {
+      final events = await super.getEventList(room, start: start, limit: page);
+      for (final event in events) {
+        final time = event.originServerTs;
+        if (time.isBefore(since)) return use;
+        newest ??= time;
+        oldest = time;
+        if (shownTypes.contains(event.type)) {
+          use += own.contains(event.senderId) ? ownCountsAs : 1;
+        }
+      }
+      if (events.length < page) return use;
+    }
+    // As if it had gone on like that.
+    final seen = newest!.difference(oldest!).inMinutes;
+    final all = newest.difference(since).inMinutes;
+    return seen <= 0 ? use : use * all ~/ seen;
+  }
+
   /// Every list of devices the SDK learns about passes here.
   @override
   Future<void> storeDeviceKeysList(DeviceKeysList deviceKeysList) async {

@@ -139,7 +139,7 @@ class _ChatListState extends ConsumerState<ChatList> {
       return false;
     }
     if (chats.firstOrNull?.id ?? mails.firstOrNull?.id case final id?) {
-      ref.read(openChatProvider.notifier).open(id);
+      ref.read(openChatProvider.notifier).openLine(id);
       _toComposer();
     } else {
       ref.read(searchResultsProvider.notifier).open(view.hits.single);

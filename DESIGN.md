@@ -678,7 +678,8 @@ Somebody who was joined out of several chats is one conversation with a lane for
 | Chosen again | Only this service, with the bar "Only WhatsApp", and once more all |
 | Colour of bubbles | As without lanes: whose message it is matters more than through what it came |
 | Screen reader | Each message begins with its service, and has "Next message on this service" and "Previous message on this service" |
-| Signs at the picture | In the list, at the top and in the title: two beside each other, and then "+1". The title names all of them |
+| Signs at the picture | In the list, at the top and in the title: the service that is used most with this person lies on top, at the place of a single sign. The next one looks out beside it, and then "+1". The title names all of them |
+| Opening | Begins with the service that is used most, or with the one of an unread newest message, and before both with one in which something was begun |
 
 ### Showing single lanes
 

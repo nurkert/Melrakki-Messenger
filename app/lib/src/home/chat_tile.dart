@@ -10,6 +10,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/chat_actions.dart';
 import '../chats/partings.dart';
 import '../chats/session_providers.dart';
+import '../chats/used_ways.dart';
 import '../media/attachment_texts.dart';
 import '../media/avatar_store.dart';
 import '../media/recording.dart';
@@ -235,7 +236,9 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     final colors = AppTheme.of(context).colors;
     // The words on the button say what will happen.
     final hides = onlyHides(chat, ref.watch(isFromBridgeProvider(chat.id)));
-    void open() => ref.read(openChatProvider.notifier).open(chat.id);
+    void open() => ref
+        .read(openChatProvider.notifier)
+        .open(ref.read(usedWaysProvider.notifier).toOpen(chat));
     void openMenu(Rect place) => openChatMenu(context, ref, chat, place);
     return Focus(
       canRequestFocus: false,

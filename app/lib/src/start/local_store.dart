@@ -71,14 +71,16 @@ final class LocalStore {
     'link_previews',
     'link_previews_encrypted',
     'bridge_bots',
-    'ways_apart',
+    'used_ways',
     'services_asked',
     'signed_out_chats',
     'thread:',
     'poll:',
     'pollChange:',
     'mail_draft:',
-    // Of earlier versions, see `former_drafts.dart`.
+    // Of earlier versions.
+    'ways_apart',
+    // The same, see `former_drafts.dart`.
     'draft:',
     'draftFor:',
     'draftBehind:',

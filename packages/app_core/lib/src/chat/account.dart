@@ -470,6 +470,15 @@ abstract interface class ChatAccount {
   /// then.
   Future<void> moveDrafts(Map<String, Draft> drafts);
 
+  /// How much was written to and fro in each of these chats since then, where a
+  /// message of the user counts [ownCountsAs] times. Only from what this device
+  /// has: no server is asked. Of a chat with very much it is worked out from a
+  /// part. Empty for one that is not here.
+  Future<Map<String, int>> useOf(
+    Iterable<String> chatIds, {
+    required DateTime since,
+  });
+
   /// What this device remembers of the lanes of a chat: their columns and which
   /// the user has finished. Leaving the chat deletes it.
   Future<List<LaneNote>> laneNotes(String chatId);
