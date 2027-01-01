@@ -502,7 +502,7 @@ SELECT chat FROM chats WHERE count < (
   @override
   Future<void> forgetRoom(RoomId roomId) async {
     _access.require();
-    await people.drop(roomId);
+    await people.forget(roomId);
     await super.forgetRoom(roomId);
     _limits?.forget(roomId);
     await _trust.forgetArrivalsIn(roomId);
