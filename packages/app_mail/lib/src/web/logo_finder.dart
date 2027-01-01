@@ -88,6 +88,8 @@ final class LogoFinder implements LogoSource {
           .take(LogoLimits.named),
       // Where phones look for it if the page names none.
       home!.resolve('/apple-touch-icon.png'),
+      // And browsers, for as long as there are icons. It is small.
+      home.resolve('/favicon.ico'),
     }) {
       try {
         final icon = await _web.ask(

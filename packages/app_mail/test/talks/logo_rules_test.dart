@@ -35,6 +35,24 @@ void main() {
     expect(_domain([]), isNull, reason: 'the user has only written there');
   });
 
+  test('several addresses of one house have its logo', () {
+    expect(
+      _domain([
+        _mail(from: 'no_reply@email.example.net', verdict: verified),
+        _mail(from: 'news@inside.example.net'),
+        _mail(from: 'shop@example.net', verdict: unverified),
+      ]),
+      'example.net',
+    );
+    // Joined by the user: the newest house, and only what it has sent counts.
+    final joined = [
+      _mail(from: 'a@example.com', verdict: unverified),
+      _mail(from: 'b@example.net', verdict: verified),
+    ];
+    expect(_domain(joined), isNull);
+    expect(_domain(joined.reversed.toList()), 'example.net');
+  });
+
   test('unclear senders and the user have none', () {
     final mails = [_mail(verdict: verified)];
     expect(_domain(mails, ConversationKind.unclear), isNull);

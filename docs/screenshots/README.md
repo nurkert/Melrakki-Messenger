@@ -90,7 +90,6 @@ A mail in calm letters: no picture is loaded from the web without a press, and a
 
 <p>
 <a href="mail-phone.webp"><img src="small/mail-phone.webp" width="250" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (phone)"></a>
-<a href="mail-phone-german.webp"><img src="small/mail-phone-german.webp" width="250" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (phone, German)"></a>
 <a href="mail-computer-dark.webp"><img src="small/mail-computer-dark.webp" width="520" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (computer, dark)"></a>
 </p>
 
@@ -98,20 +97,12 @@ Mails as a conversation: it always says that an answer goes out as a mail, and t
 
 <p>
 <a href="mail-conversation-phone.webp"><img src="small/mail-conversation-phone.webp" width="250" alt="Mails as a conversation: it always says that an answer goes out as a mail, and to whom. (phone)"></a>
-<a href="mail-conversation-computer-dark.webp"><img src="small/mail-conversation-computer-dark.webp" width="520" alt="Mails as a conversation: it always says that an answer goes out as a mail, and to whom. (computer, dark)"></a>
-</p>
-
-A company that writes from several addresses is one conversation, with a lane for each.
-
-<p>
-<a href="mail-lanes-phone.webp"><img src="small/mail-lanes-phone.webp" width="250" alt="A company that writes from several addresses is one conversation, with a lane for each. (phone)"></a>
 </p>
 
 One press unsubscribes from a newsletter, and says before who learns what.
 
 <p>
 <a href="mail-unsubscribe-phone.webp"><img src="small/mail-unsubscribe-phone.webp" width="250" alt="One press unsubscribes from a newsletter, and says before who learns what. (phone)"></a>
-<a href="mail-unsubscribe-computer-dark.webp"><img src="small/mail-unsubscribe-computer-dark.webp" width="520" alt="One press unsubscribes from a newsletter, and says before who learns what. (computer, dark)"></a>
 </p>
 
 Mail that belongs together becomes one line with one press. What is probably the same stands first.

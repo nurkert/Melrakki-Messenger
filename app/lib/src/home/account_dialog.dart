@@ -45,6 +45,8 @@ import 'account_page_dialog.dart';
 import 'full_swipe.dart';
 import 'identity_dialog.dart' show inGroups;
 import 'launcher_icon_dialog.dart';
+import 'list_lights.dart';
+import 'own_bubbles.dart';
 
 /// Who is signed in, and the way out.
 class AccountDialog extends ConsumerStatefulWidget {
@@ -211,6 +213,8 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                 ),
               const NoticesRow(),
               const ListensAtEarRow(),
+              const OwnBubblesRow(),
+              const ListLightsRow(),
               const FullSwipeRow(),
               const LauncherIconRow(),
               const MatrixSignRow(),

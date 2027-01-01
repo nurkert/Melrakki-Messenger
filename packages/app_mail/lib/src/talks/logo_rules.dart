@@ -30,6 +30,10 @@ typedef LogoWitness = ({
 /// - What was found to be false stands with the unclear senders, which never have
 ///   one.
 ///
+/// Several addresses that are one conversation have the logo of their house. If
+/// the user has joined different houses, it is that of the newest mail, and only
+/// the mails from there speak for it.
+///
 /// A list has one only if a single address writes to it, as with a letter to
 /// customers. Where people talk, it is the logo of none of them.
 ({String domain, MailAddress from})? logoOwner(
@@ -46,20 +50,23 @@ typedef LogoWitness = ({
       mail.from == null ? null : identities.of(mail.from!.address),
   };
   final from = newest.first.from;
-  if (from == null || senders.length != 1 || senders.single == null) {
-    return null;
-  }
-  final isConfirmed = newest.any(
+  if (from == null || senders.contains(null)) return null;
+  if (kind == ConversationKind.list && senders.length != 1) return null;
+  final domain = houseOf(from.address);
+  if (domain == null) return null;
+  final ofHouse = [
+    for (final mail in newest)
+      if (houseOf(mail.from!.address) == domain) mail,
+  ];
+  final isConfirmed = ofHouse.any(
     (mail) => mail.verdict == VerdictResult.verified,
   );
   final isUnknown =
-      newest.every((mail) => mail.verdict == null) &&
-      newest.any((mail) => !mail.isToBeChecked);
+      ofHouse.every((mail) => mail.verdict == null) &&
+      ofHouse.any((mail) => !mail.isToBeChecked);
   if (!isConfirmed && !isUnknown) return null;
   // A name that holds an address says that it is somebody else.
-  if (newest.any((mail) => mail.from!.name.contains('@'))) return null;
-  final domain = houseOf(from.address);
-  if (domain == null) return null;
+  if (ofHouse.any((mail) => mail.from!.name.contains('@'))) return null;
   // Behind a relay the domain that is shown counts, not that of the relay.
   final hidden = hiddenSender(from.address);
   final shown = hidden == null

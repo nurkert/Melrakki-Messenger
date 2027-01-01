@@ -564,7 +564,13 @@ final class FakeMailDesk implements MailDesk {
   }
 
   @override
-  Future<void> refresh() async => said.add('refresh');
+  Future<void> refresh() async {
+    said.add('refresh');
+    await looks?.future;
+  }
+
+  /// Holds [refresh] until it is completed.
+  Completer<void>? looks;
 
   @override
   Future<void> close() async {
@@ -679,8 +685,14 @@ final class FakeOpenTalk implements OpenMailTalk {
   }
 
   @override
-  Future<void> markRead({bool Function(MailContact? from)? whose}) async {
-    for (final mail in _talk.mails) {
+  Future<void> markRead({
+    String? upTo,
+    bool Function(MailContact? from)? whose,
+  }) async {
+    final from = upTo == null
+        ? 0
+        : _talk.mails.indexWhere((mail) => _desk._idOf(mail) == upTo);
+    for (final mail in _talk.mails.skip(from)) {
       if (whose?.call(_desk.itemOf(_talk, mail).from) ?? true) {
         mail.isUnread = false;
       }

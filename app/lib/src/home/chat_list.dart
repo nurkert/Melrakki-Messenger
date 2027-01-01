@@ -34,6 +34,7 @@ import '../start/system_power.dart';
 import '../workplace/kept_chats.dart';
 import 'account_dialog.dart';
 import 'chat_tile.dart';
+import 'list_lights.dart';
 
 class ChatList extends ConsumerStatefulWidget {
   const ChatList({super.key, required this.searchFocus});
@@ -282,13 +283,17 @@ class _ChatListState extends ConsumerState<ChatList> {
         ],
       ),
     );
+    final hasLights = ref.watch(listLightsProvider);
     final list = AppActions(
       handlers: {AppAction.scrollToTop: _toTop},
       child: Stack(
         fit: StackFit.expand,
         children: [
-          AppNorthernLights(mayMove: ref.watch(mayWanderProvider)),
+          if (hasLights)
+            AppNorthernLights(mayMove: ref.watch(mayWanderProvider)),
           AppOverLights(
+            key: const ValueKey('on the ground'),
+            isOn: hasLights,
             child: AppFloating(
               top: top,
               bottom: bottom,
@@ -860,80 +865,98 @@ class _ChatsState extends ConsumerState<_Chats> {
       container: true,
       explicitChildNodes: true,
       label: texts.chats,
-      child: _ListOfChats(
-        controller: widget.scroll,
-        covered: _covered,
-        slivers: [
-          SliverToBoxAdapter(child: SizedBox(height: _covered.top)),
-          if (rows.isEmpty && atTop.isEmpty && atEnd.isEmpty && quiet.isEmpty)
+      child: AppPull(
+        onPull:
+            !isTouchPlatform ||
+                ref.watch(mailNowProvider.select((m) => m.accounts.isEmpty))
+            ? null
+            : () => ref
+                  .read(mailDeskProvider)!
+                  .refresh()
+                  .timeout(AppDurations.wait),
+        top: _covered.top,
+        releaseText: texts.pullRelease,
+        lookingText: texts.pullLooks,
+        doneText: texts.pullDone,
+        builder: (context, room) => _ListOfChats(
+          controller: widget.scroll,
+          covered: _covered,
+          physics: isTouchPlatform ? AppPull.physics : null,
+          slivers: [
+            SliverToBoxAdapter(child: SizedBox(height: _covered.top + room)),
+            if (rows.isEmpty && atTop.isEmpty && atEnd.isEmpty && quiet.isEmpty)
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 20,
+                ),
+                sliver: SliverToBoxAdapter(child: _NoChats(isNarrow: isNarrow)),
+              ),
+            if (atTop.isNotEmpty) _kept(KeptPlace.top, atTop, now),
             SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-              sliver: SliverToBoxAdapter(child: _NoChats(isNarrow: isNarrow)),
-            ),
-          if (atTop.isNotEmpty) _kept(KeptPlace.top, atTop, now),
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            sliver: SliverKeepPlace(
-              covered: widget.covered.top,
-              ids: [for (final row in rows) _idOf(row)],
-              sliver: SliverList.builder(
-                itemCount: rows.length,
-                findChildIndexCallback: (key) {
-                  final i = rows.indexWhere((r) => ValueKey(_idOf(r)) == key);
-                  return i < 0 ? null : i;
-                },
-                itemBuilder: (context, i) {
-                  final row = rows[i];
-                  final id = _idOf(row);
-                  return AppCollapse(
-                    key: ValueKey(id),
-                    isGone: _going.contains(id),
-                    onGone: () => _onGone(id),
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: switch (row) {
-                        final Chat chat => _light(
-                          id,
-                          ChatTile(
-                            isAway: _going.contains(id),
-                            chat: chat,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              sliver: SliverKeepPlace(
+                covered: widget.covered.top,
+                ids: [for (final row in rows) _idOf(row)],
+                sliver: SliverList.builder(
+                  itemCount: rows.length,
+                  findChildIndexCallback: (key) {
+                    final i = rows.indexWhere((r) => ValueKey(_idOf(r)) == key);
+                    return i < 0 ? null : i;
+                  },
+                  itemBuilder: (context, i) {
+                    final row = rows[i];
+                    final id = _idOf(row);
+                    return AppCollapse(
+                      key: ValueKey(id),
+                      isGone: _going.contains(id),
+                      onGone: () => _onGone(id),
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: switch (row) {
+                          final Chat chat => _light(
+                            id,
+                            ChatTile(
+                              isAway: _going.contains(id),
+                              chat: chat,
+                              isNarrow: isNarrow,
+                              now: now,
+                              nodes: _nodes,
+                            ),
+                          ),
+                          final MailTalk talk => MailTile(
+                            talk: talk,
                             isNarrow: isNarrow,
                             now: now,
                             nodes: _nodes,
                           ),
-                        ),
-                        final MailTalk talk => MailTile(
-                          talk: talk,
-                          isNarrow: isNarrow,
-                          now: now,
-                          nodes: _nodes,
-                        ),
-                        final WaitingRow row => Focus(
-                          canRequestFocus: false,
-                          skipTraversal: true,
-                          onFocusChange: (hasFocus) => _asked = hasFocus
-                              ? id
-                              : _asked == id
-                              ? null
-                              : _asked,
-                          child: WaitingTile(
-                            row,
-                            avatarSize: listedAvatar(isNarrow: isNarrow),
+                          final WaitingRow row => Focus(
+                            canRequestFocus: false,
+                            skipTraversal: true,
+                            onFocusChange: (hasFocus) => _asked = hasFocus
+                                ? id
+                                : _asked == id
+                                ? null
+                                : _asked,
+                            child: WaitingTile(
+                              row,
+                              avatarSize: listedAvatar(isNarrow: isNarrow),
+                            ),
                           ),
-                        ),
-                        _ => const SizedBox(),
-                      },
-                    ),
-                  );
-                },
+                          _ => const SizedBox(),
+                        },
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
-          ),
-          ..._endOfList(quiet, shownQuiet, atEnd, now),
-          SliverToBoxAdapter(
-            child: SizedBox(height: widget.covered.bottom + 12),
-          ),
-        ],
+            ..._endOfList(quiet, shownQuiet, atEnd, now),
+            SliverToBoxAdapter(
+              child: SizedBox(height: widget.covered.bottom + 12),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -988,7 +1011,12 @@ final _placesProvider = Provider<_Places>(
 
 /// A type of its own: beside it, an open chat scrolls its messages.
 class _ListOfChats extends AppCoveredScroll {
-  const _ListOfChats({super.controller, super.slivers, required super.covered});
+  const _ListOfChats({
+    super.controller,
+    super.slivers,
+    super.physics,
+    required super.covered,
+  });
 }
 
 class _NoChats extends ConsumerWidget {

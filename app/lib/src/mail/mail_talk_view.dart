@@ -103,6 +103,11 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
   bool _isInFront = true;
   bool _isAtNewest = false;
   bool _isReading = false;
+
+  /// The newest one that somebody has come to. Waits a moment: whoever scrolls
+  /// passes many of them.
+  String? _seenTo;
+  Timer? _seenSoon;
   bool _isLoadingOlder = false;
   bool _isSending = false;
   MailFailure? _olderFailure;
@@ -134,6 +139,14 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
     unawaited(_begin());
   }
 
+  void _onSeen(String id) {
+    _seenTo = id;
+    _seenSoon ??= Timer(AppDurations.slow, () {
+      _seenSoon = null;
+      _checkRead();
+    });
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -142,6 +155,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
 
   @override
   void dispose() {
+    _seenSoon?.cancel();
     _look.dispose();
     _motion.dispose();
     _toTabs.dispose();
@@ -252,8 +266,10 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
       _scroll.hold(showsAll: true, hasHidden: true, moves: true);
     }
     setState(() {
-      // The view says it again once it stands.
+      // The view says it again once it stands. What was seen of one lane says
+      // nothing about the others.
       _isAtNewest = false;
+      _seenTo = null;
       _emptyPages = 0;
       if (only == null) {
         // What came meanwhile is new now.
@@ -406,19 +422,20 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
 
   void _checkRead() {
     final open = _open;
-    if (!mounted ||
-        open == null ||
-        _isReading ||
-        _staysUnread ||
-        !_isInFront ||
-        !_isAtNewest ||
-        !_lanes.shown.any((mail) => mail.isUnread)) {
+    if (!mounted || open == null || _isReading || _staysUnread || !_isInFront) {
       return;
     }
+    final seenTo = _isAtNewest ? null : _seenTo;
+    if (!_isAtNewest && seenTo == null) return;
+    final seen = seenTo == null
+        ? _lanes.shown
+        : _lanes.shown.skipWhile((mail) => mail.id != seenTo);
+    if (!seen.any((mail) => mail.isUnread)) return;
     _isReading = true;
     unawaited(
       open
           .markRead(
+            upTo: seenTo,
             // Nobody has seen what is hidden.
             whose: _lanes.now.filter.isAll ? null : _lanes.showsFrom,
           )
@@ -898,7 +915,8 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
   /// The mails end above what floats at the bottom, and above the bends of the
   /// lanes into their tabs.
   double _belowMails(double height, EdgeInsets safe) {
-    final least = height + 24 + safe.bottom;
+    // Nothing floats there if nobody can be answered.
+    final least = (height == 0 ? 14 : height + 24) + safe.bottom;
     if (_lanes.columns.isEmpty || _lanes.now.tabs.isEmpty) return least;
     return math.max(
       least,
@@ -1150,6 +1168,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
         dayAt: (i) =>
             (text: texts.day(mails[i].time, now), isLabelled: startsDay(i)),
         bottomPadding: bottom,
+        onSeen: _onSeen,
         onAtNewest: (isAtNewest) {
           _isAtNewest = isAtNewest;
           _checkRead();

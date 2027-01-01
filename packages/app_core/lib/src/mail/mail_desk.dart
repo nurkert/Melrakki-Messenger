@@ -466,9 +466,13 @@ abstract interface class OpenMailTalk {
     List<MailFileToSend> files = const [],
   });
 
-  /// Every mail of the conversation has been seen up to the newest of [mails],
-  /// with [whose] only those of which it says so for the sender.
-  Future<void> markRead({bool Function(MailContact? from)? whose});
+  /// Every mail of the conversation has been seen up to [upTo], or up to the
+  /// newest of [mails]. With [whose] only those of which it says so for the
+  /// sender: nobody has seen what is hidden between them.
+  Future<void> markRead({
+    String? upTo,
+    bool Function(MailContact? from)? whose,
+  });
 
   /// Marks the mail [mailId] as unread again, or the newest one that the user
   /// has got.
@@ -607,7 +611,8 @@ abstract interface class MailDesk {
     bool mayRepeat = false,
   });
 
-  /// Looks for new mail now, such as when the app comes to the front.
+  /// Looks for new mail now, such as when the app comes to the front. Ends once
+  /// every account has looked, or cannot.
   Future<void> refresh();
 
   /// Ends all connections and closes every [OpenMailTalk].

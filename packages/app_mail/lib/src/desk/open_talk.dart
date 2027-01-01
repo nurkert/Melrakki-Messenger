@@ -254,9 +254,10 @@ final class OpenTalk implements OpenMailTalk {
 
   @override
   Future<void> markRead({
+    String? upTo,
     bool Function(MailContact? from)? whose,
   }) => _guard(() async {
-    final newest = _filed.firstOrNull?.cursor;
+    final newest = (upTo == null ? _filed.firstOrNull : _mail(upTo))?.cursor;
     if (newest == null || (talk?.unread ?? 0) == 0) return;
     final work = <(int, EntryWork)>[];
     for (final one in await _all()) {

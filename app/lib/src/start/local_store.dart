@@ -54,6 +54,8 @@ final class LocalStore {
     'hidden:',
     'new_words:',
     'full_swipe',
+    'own_bubbles',
+    'list_lights',
     'notice_level',
     'notice_asked',
     'notice_ids',

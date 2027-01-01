@@ -184,7 +184,9 @@ final class AccountLine {
     final isOther = _network != null && _network != network;
     _network = network;
     if (_isClosed) return;
-    if (isOther || now.difference(before) > times.look * 3) refresh();
+    if (isOther || now.difference(before) > times.look * 3) {
+      unawaited(refresh());
+    }
   }
 
   /// What was written just before a lock should not have to wait for the next
@@ -217,6 +219,7 @@ final class AccountLine {
       }
     }
     _isClosed = true;
+    _endLooks();
     _looking?.cancel();
     _cut(const MailFault(MailProblem.cancelled));
     // Whoever still reads a mail finds the vault closed afterwards.
@@ -255,9 +258,23 @@ final class AccountLine {
   }
 
   /// Looks for new mail now, also if the next try was to be later.
-  void refresh() {
+  /// Ends once the inbox was looked at, or when that cannot be done now.
+  Future<void> refresh() {
+    if (_isClosed || _isStopped) return Future.value();
     _polled.clear();
+    final look = Completer<void>();
+    _looks.add(look);
     _wakeAll();
+    return look.future;
+  }
+
+  /// Who waits for the next look at the inbox.
+  final _looks = <Completer<void>>[];
+  void _endLooks() {
+    for (final look in _looks) {
+      look.complete();
+    }
+    _looks.clear();
   }
 
   /// There is another password. Everything goes on.
@@ -339,12 +356,14 @@ final class AccountLine {
           _refusals >= 3) {
         _isStopped = true;
         _show(MailAccountState.stopped, failureOf(fault));
+        _endLooks();
         _cut(fault);
         return;
       }
     }
     if (!isInbox || isUsual) return;
     _show(MailAccountState.offline, failureOf(fault));
+    _endLooks();
     // Nothing else can begin yet.
     if (!_hasFolders.isCompleted) _failRequests(fault);
   }
@@ -418,6 +437,7 @@ final class AccountLine {
       _show(MailAccountState.online, null);
       await _catchUp(session, inbox.id);
       await _noteArrivals(inbox.id, isLate: isLate);
+      _endLooks();
       isLate = false;
       _hasInbox = true;
       if (_isFirstSync) {

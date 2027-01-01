@@ -159,14 +159,14 @@ final class Chat {
   /// Whether the list folds it away at its end: not what the user keeps at a
   /// place, nor what names them, nor where their last message did not arrive.
   bool get isFolded =>
-      (isQuiet || goesOnIn != null || _isBlank) &&
+      (isQuiet || goesOnIn != null || isBlank) &&
       kept == null &&
       mentions == 0 &&
       !_isLastLost;
 
   /// A bridge makes a chat for everybody whom its service knows, also where
   /// nobody has ever written. Whoever joined two of them wants to find them.
-  bool get _isBlank =>
+  bool get isBlank =>
       joined.isEmpty &&
       bridge != null &&
       lastMessage == null &&

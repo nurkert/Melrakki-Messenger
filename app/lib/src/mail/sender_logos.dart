@@ -131,8 +131,10 @@ final logoStoreProvider = Provider<LogoStore?>((ref) {
 /// A longer side of a picture from a website than this is no icon.
 const _mostSide = 2048;
 
-/// The smallest that is not a blur.
-const _leastSide = 48;
+/// The smallest that fills a circle without a blur. A smaller one is shown small,
+/// and below the second it is only a few points.
+const _fillingSide = 48;
+const _leastSide = 32;
 
 /// Draws an icon from a website anew, to be stored as the logo of a sender: a
 /// square without holes that fills a circle. Null for one that is too small, too
@@ -148,6 +150,7 @@ Future<Uint8List?> drawnLogo(Uint8List file) async {
       side: LogoStore.side,
       isWhole: true,
       mostPixels: _mostSide * _mostSide,
+      mayBeIcon: true,
     );
     final ui.Image(:width, :height) = icon;
     final (long, short) = width > height ? (width, height) : (height, width);
@@ -161,7 +164,11 @@ Future<Uint8List?> drawnLogo(Uint8List file) async {
     const side = LogoStore.side * 1.0;
     final all = Offset.zero & const Size.square(side);
     // The corners of one with holes stay within the circle.
-    final scale = look.isFull ? side / short : side * 0.68 / long;
+    final scale = short < _fillingSide
+        ? side * 0.5 / long
+        : look.isFull
+        ? side / short
+        : side * 0.68 / long;
     Canvas(recorder)
       ..drawRect(
         all,
