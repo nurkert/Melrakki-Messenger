@@ -82,18 +82,23 @@ final shownMailProvider = Provider<List<MailTalk>>((ref) {
   ];
 });
 
-/// The conversations by mail that have the name of another one, so that the
-/// address has to stand below it.
-final mailNamesakesProvider = Provider<Set<String>>((ref) {
-  final byName = <String, List<String>>{};
+/// What tells the conversations by mail apart that have the name of another one,
+/// by their IDs, see [tellingAddress]. It stands below the name.
+final mailNamesakesProvider = Provider<Map<String, String>>((ref) {
+  final byName = <String, List<MailTalk>>{};
   for (final talk in ref.watch(mailTalksProvider)) {
     if (talk.name case final name? when talk.address.isNotEmpty) {
-      (byName[SearchText.fold(name)] ??= []).add(talk.id);
+      (byName[SearchText.fold(name)] ??= []).add(talk);
     }
   }
   return {
-    for (final ids in byName.values)
-      if (ids.length > 1) ...ids,
+    for (final talks in byName.values)
+      if (talks.length > 1)
+        for (final talk in talks)
+          talk.id: tellingAddress(talk.address, [
+            for (final other in talks)
+              if (other != talk) other.address,
+          ]),
   };
 });
 

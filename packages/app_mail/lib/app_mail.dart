@@ -26,6 +26,7 @@ export 'src/store/mail_values.dart';
 export 'src/store/unsubscribed.dart';
 export 'src/talks/conversation_values.dart';
 export 'src/talks/filing_rules.dart' show ConversationKind;
+export 'src/talks/telling_address.dart';
 export 'src/talks/hidden_senders.dart';
 export 'src/talks/mail_conversations.dart';
 export 'src/talks/sender_names.dart' show realName, talkName;

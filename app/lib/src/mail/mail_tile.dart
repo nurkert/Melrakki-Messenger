@@ -155,8 +155,8 @@ class _MailTileState extends ConsumerState<MailTile> {
     final colors = AppTheme.of(context).colors;
     final MailTile(:talk, :isNarrow, :now) = widget;
     final isOpen = ref.watch(openChatProvider.select((id) => id == talk.id));
-    final isNamesake = ref.watch(
-      mailNamesakesProvider.select((ids) => ids.contains(talk.id)),
+    final telling = ref.watch(
+      mailNamesakesProvider.select((all) => all[talk.id]),
     );
     final entries = mailTalkEntries(context, texts, ref, talk);
     final draft = isOpen
@@ -248,7 +248,7 @@ class _MailTileState extends ConsumerState<MailTile> {
                     isInList: true,
                   ),
                   name: name,
-                  address: isNamesake ? readableAddress(talk.address) : null,
+                  address: telling == null ? null : shownAddress(telling),
                   service: service,
                   preview: preview,
                   time: texts.listTime(context, talk.newest.time, now),

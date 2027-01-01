@@ -351,7 +351,11 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     final cut = view == null || source == null
         ? null
         : _cut(view, source.pictures);
-    final words = (mail.preview ?? '').trim();
+    final words = previewOf(
+      mail.preview ?? '',
+      subject: mail.subject,
+      sender: mail.isOwn ? '' : mail.from?.name ?? '',
+    );
     final failure = _failure;
     final (String?, (String, VoidCallback)?) inPlace = switch (now) {
       null when failure != null => (
