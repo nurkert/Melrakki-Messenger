@@ -84,6 +84,8 @@ class _View extends StatelessWidget {
   );
 }
 
+final _square = ValueNotifier(BorderRadius.zero);
+
 class _Row extends StatelessWidget {
   const _Row(this.i);
 
@@ -96,10 +98,13 @@ class _Row extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(
-          child: MetaData(
-            metaData: _row(i),
-            behavior: HitTestBehavior.opaque,
-            child: ColoredBox(color: _row(i)),
+          child: AppLit(
+            corners: _square,
+            child: MetaData(
+              metaData: _row(i),
+              behavior: HitTestBehavior.opaque,
+              child: ColoredBox(color: _row(i)),
+            ),
           ),
         ),
         if (_reaches(i))
@@ -270,6 +275,56 @@ void main() {
           );
         }
         await tester.pumpAndSettle();
+      },
+    );
+  }
+
+  for (final away in [0.0, 400.0]) {
+    testWidgets(
+      'one that is lit lies above all others on the way, $away away',
+      (tester) async {
+        screen(tester);
+        final controller = AppTimelineController();
+        Future<void> show(List<int> ids) =>
+            tester.pumpWidget(_View(ids: ids, controller: controller));
+        await show(all);
+        if (away > 0) {
+          await tester.drag(find.byType(AppTimelineView), Offset(0, away));
+          await tester.pumpAndSettle();
+        }
+        Finder row(int i) =>
+            find.byWidgetPredicate((w) => w is _Row && w.i == i);
+        // In the middle of a block.
+        final lit = [
+          for (final i in some)
+            if (i % 3 == 1 &&
+                row(i).evaluate().isNotEmpty &&
+                tester.getRect(row(i)).top > 60 &&
+                tester.getRect(row(i)).bottom < 580)
+              i,
+        ].first;
+        // On both sides of the fixed point.
+        for (final held in [lit, lit - 1, lit + 1]) {
+          for (final ids in [some, all]) {
+            controller.show('$lit');
+            await tester.pump();
+            controller.hold(first: '$held', moves: true);
+            await show(ids);
+            final motion = motionOf(tester);
+            expect(motion.isRunning, isTrue);
+            while (motion.isRunning) {
+              final top =
+                  tester.getRect(row(lit)).top + motion.shiftOf('$lit').dy;
+              expect(
+                at(await shoot(tester), 85, top.ceil() + 4),
+                _row(lit),
+                reason: '$held is held, ${ids.length} rows',
+              );
+              await tester.pump(const Duration(milliseconds: 40));
+            }
+            await tester.pumpAndSettle();
+          }
+        }
       },
     );
   }
