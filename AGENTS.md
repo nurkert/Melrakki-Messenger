@@ -20,7 +20,7 @@ Do not reopen decisions in section 12 of the plan. A feature that is not in the 
 1. **Tokens only.** Colours, type sizes, radii, shadows and durations come from `docs/design/tokens.json`. Never write such a value into a screen or component. If one is missing, add a token with a light and a dark value.
 2. **Shared components only.** Screens assemble components from `app_ui`. Build a missing component there, not in the screen. No Material, Cupertino or shadcn look.
 3. **Every state.** Normal, pressed, keyboard focus, disabled, light, dark, 130 % text, reduced motion.
-4. **Calm surfaces.** Content sits on calm surfaces. Glass is only for floating controls. No decorative gradients, except the quiet northern lights below the list of chats; what goes away behind fixed elements does so as `DESIGN.md` says in "What floats, and the lights".
+4. **Calm surfaces.** Content sits on calm surfaces. Glass is only for floating controls. No decorative gradients, except the quiet northern lights below the list of chats and those that run once around a message somebody went to; what goes away behind fixed elements does so as `DESIGN.md` says in "What floats, and the lights".
 5. **Colour has a meaning** (service, warning, selection, green for what is new) and is never the only cue.
 6. **Lanes** follow the "Lanes" section in `DESIGN.md`: parallel columns, round corners, no slanted lines, no crossings.
 7. **Motion explains something** or it goes; the northern lights are the one exception. Every motion has a reduced version.
@@ -73,7 +73,9 @@ sh tool/screenshots.sh         # after a visible change: draws docs/screenshots;
 
 `sh tool/with_homeserver.sh sh tool/with_element.sh sh tool/check_element.sh` runs our client against Element Web; it also needs Node and Chrome. Use it after a change to what is sent to a chat or read from it; CI does so only on `main` and by hand.
 
-`sh tool/with_mail_server.sh <command>` puts mail servers beside a command, also hostile ones; see `server/mail/README.md`.
+`sh tool/with_mail_server.sh <command>` puts mail servers beside a command, also hostile ones; see `server/mail/README.md`. Use it after changes in `app_mail`, as in `sh tool/with_mail_server.sh sh tool/check_app.sh app_mail`: without them the tests of everything that talks to a server are left out. CI always does.
+
+`sh tool/test_notices.sh` closes the window of the real app and looks whether a new message still gives a notice and the window comes back. Use it after a change to the window or the notices of a computer; CI does so on macOS and Linux.
 
 `sh tool/test_web.sh` signs in on the page of an invented service with the real web engine of this system and looks for what is left on the disk. Use it after a change in `app_web` or to the window for such a page; CI does so on macOS and Linux. `sh tool/test_web.sh iphone` does the same in a simulator, also with real fingers; it needs Xcode with a simulator of iOS. `python3 server/with_bridge.py env WEB_TARGET=integration_test/bridge_sign_in_test.dart sh tool/test_web.sh` goes through the screens of the app instead, beside the simulated bridge.
 

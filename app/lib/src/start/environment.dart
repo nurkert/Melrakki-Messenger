@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' show AppExitType;
 
 import 'package:app_bridges/app_bridges.dart' show ProfileBook;
 import 'package:app_core/app_core.dart';
+import 'package:app_mail/app_mail.dart';
 import 'package:app_matrix/app_matrix.dart';
 import 'package:app_matrix/native_library.dart';
 import 'package:app_matrix/pictures.dart';
@@ -11,9 +13,10 @@ import 'package:app_player/app_player.dart';
 import 'package:app_vault/app_vault.dart';
 import 'package:app_web/app_web.dart';
 import 'package:flutter/services.dart'
-    show AssetManifest, PlatformException, rootBundle;
+    show AssetManifest, PlatformException, ServicesBinding, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:sqflite_common/sqlite_api.dart' show Database;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../brand.g.dart';
@@ -38,6 +41,7 @@ final class AppEnvironment {
     this.tryPart = check.tryPart,
     this.endSignals,
     this.openAccount = _openAccount,
+    this.openMail = _openMail,
     this.brightnessFile = _brightnessFile,
     this.launcherIconFile = _launcherIconFile,
     this.openLink = _openLink,
@@ -55,6 +59,8 @@ final class AppEnvironment {
     this.now = clockTime,
     this.policy,
     this.computerLocks,
+    this.openIdle = SystemIdle.ofThisSystem,
+    this.endProgram = _endProgram,
     this.suspendsInBackground,
   });
 
@@ -75,6 +81,10 @@ final class AppEnvironment {
     OpenSearchIndex openSearchIndex,
   )
   openAccount;
+
+  /// The mail of the vault, or null where there is none.
+  final Future<MailDesk?> Function(DeviceProfile profile, VaultSession session)
+  openMail;
   final Future<File> Function() brightnessFile;
 
   /// Only where the system does not remember the icon itself.
@@ -113,6 +123,16 @@ final class AppEnvironment {
   /// Null uses what the system reports.
   final Stream<void>? computerLocks;
   final bool? suspendsInBackground;
+
+  /// Tells how long mouse and keyboard rest. Null where nothing does. Called
+  /// once for each time the vault is open.
+  final SystemIdle? Function() openIdle;
+
+  /// Ends the program without another question.
+  final Future<void> Function() endProgram;
+
+  static Future<void> _endProgram() =>
+      ServicesBinding.instance.exitApplication(AppExitType.required);
 
   static Future<Vault> _openVault(BiometricPromptText prompt) async =>
       platformVault(await vaultDirectory(), prompt);
@@ -155,6 +175,19 @@ final class AppEnvironment {
   static Future<File> _launcherIconFile() async =>
       File('${(await vaultDirectory()).parent.path}/icon');
 
+  /// A device at work has no mail yet: the clock that says which days it may keep
+  /// belongs to the account for chats.
+  static Future<MailDesk?> _openMail(
+    DeviceProfile profile,
+    VaultSession session,
+  ) async => profile is PersonalProfile
+      ? VaultMailDesk.open(
+          databases: _MailFiles(session),
+          profile: profile,
+          now: clockTime,
+        )
+      : null;
+
   static Future<ChatAccount> _openAccount(
     DeviceProfile profile,
     OpenDatabase openDatabase,
@@ -168,6 +201,19 @@ final class AppEnvironment {
     loadLibrary: loadEncryptionLibrary,
     uptime: timeSinceBoot,
   );
+}
+
+/// The files of the vault in which mail is kept.
+final class _MailFiles implements MailDatabases {
+  const _MailFiles(this._session);
+
+  final VaultSession _session;
+
+  @override
+  Future<Database> open(String name) => _session.openDatabase(name);
+
+  @override
+  Future<void> delete(String name) => _session.deleteDatabase(name);
 }
 
 /// The profiles of bridges that come with the app, all files of their folder.

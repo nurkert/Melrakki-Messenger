@@ -23,6 +23,7 @@ final class AppWindowState {
     this.right = const [],
     this.style = AppWindowStyle.round,
     this.systemControls,
+    this.isOpen = true,
     this.isActive = true,
     this.isMaximized = false,
     this.isFullScreen = false,
@@ -54,6 +55,7 @@ final class AppWindowState {
         ),
         _ => null,
       },
+      isOpen: map['open'] != false,
       isActive: map['active'] != false,
       isMaximized: map['maximized'] == true,
       isFullScreen: map['fullScreen'] == true,
@@ -76,6 +78,8 @@ final class AppWindowState {
   /// corner of the window. Null if it draws none.
   final Rect? systemControls;
 
+  /// False once it was closed while the app goes on. A minimized one is open.
+  final bool isOpen;
   final bool isActive;
   final bool isMaximized;
   final bool isFullScreen;
@@ -98,6 +102,7 @@ final class AppWindowState {
       listEquals(right, other.right) &&
       style == other.style &&
       systemControls == other.systemControls &&
+      isOpen == other.isOpen &&
       isActive == other.isActive &&
       isMaximized == other.isMaximized &&
       isFullScreen == other.isFullScreen &&
@@ -113,6 +118,7 @@ final class AppWindowState {
     Object.hashAll(right),
     style,
     systemControls,
+    isOpen,
     isActive,
     isMaximized,
     isFullScreen,

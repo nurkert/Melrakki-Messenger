@@ -11,11 +11,15 @@ resolution: workspace
 dependencies:
   app_core: any
   app_mail_native: any
+  # Speaks IMAP and SMTP. Only lib/src/server may name it, and it calls a file
+  # that the package does not export, so the version is fixed.
+  enough_mail: 3.0.0
   # Parses the markup; what may be shown of it is decided here.
   html: 0.15.7
   meta: any # Flutter fixes the version.
   # The databases arrive opened; this is only their interface.
   sqflite_common: 2.5.17
+  xml: 7.2.0 # Reads the settings that a provider has published.
 
 dev_dependencies:
   # Tests open encrypted databases as the app does.

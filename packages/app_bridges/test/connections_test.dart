@@ -68,6 +68,7 @@ final class _World {
   final seen = <ConnectionNow>[];
   final proven = <BridgeLogin>[];
   final signedOut = <BridgeLogin>[];
+  final listed = <Set<LoginId>>[];
   late InventedBot bot;
   late final BridgeRegistry registry;
   late final ConfirmedBridge bridge;
@@ -78,6 +79,7 @@ final class _World {
     looksLikeOwnKey: (entry) => entry.startsWith('EsTx'),
     onProven: (_, login) => proven.add(login),
     onSignedOut: (_, login) => signedOut.add(login),
+    onListed: (_, logins) => listed.add(logins),
     now: () => bot.time,
   );
   BridgeConnection get connection => connections[bridge.id]!;
@@ -648,6 +650,8 @@ void main() {
       expect(ends(), [null]);
       expect(world.now.logins!.single.id.value, '15550199');
       expect(world.signedOut.single.id.value, _account);
+      expect(world.listed.first, hasLength(2));
+      expect(world.listed.last.single.value, '15550199');
       expect(world.bot.accounts.keys, ['15550199']);
     });
 
@@ -718,6 +722,7 @@ void main() {
       loseTwo(world);
       expect(ends(), [FailReason.noAnswer]);
       expect(world.signedOut, isEmpty);
+      expect(world.listed.last, hasLength(2), reason: 'the one before');
     });
 
     _test('not while somebody signs in', accounts: two, (world) {

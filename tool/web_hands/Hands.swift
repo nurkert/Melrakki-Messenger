@@ -54,7 +54,12 @@ final class Hands: XCTestCase {
       .flatMap { try? JSONDecoder().decode(State.self, from: $0) }
   }
 
-  private func until(_ what: String, _ seconds: Double = 60, _ holds: () -> Bool) throws {
+  /// A simulator on GitHub needs more than a minute now and then until an
+  /// engine that has ended is there again. Waiting costs nothing where all is
+  /// well.
+  private nonisolated static let patience = 180.0
+
+  private func until(_ what: String, _ seconds: Double = Hands.patience, _ holds: () -> Bool) throws {
     let end = Date(timeIntervalSinceNow: seconds)
     while !holds() {
       if Date() > end {
@@ -66,7 +71,7 @@ final class Hands: XCTestCase {
   }
 
   @discardableResult
-  private func until(_ what: String, _ seconds: Double = 60, state holds: (State) -> Bool) throws -> State {
+  private func until(_ what: String, _ seconds: Double = Hands.patience, state holds: (State) -> Bool) throws -> State {
     var last: State?
     try until(what, seconds) {
       last = state()
@@ -141,6 +146,21 @@ final class Hands: XCTestCase {
   private func tap(_ one: XCUIElement) throws {
     try rest(one)
     one.tap()
+  }
+
+  /// Presses, and once more when nothing has come of it after a while: a first
+  /// press can be lost while something still moves.
+  private func insist(on what: String, press: () throws -> Void, until holds: () -> Bool) throws {
+    var pressed = Date.distantPast
+    let end = Date(timeIntervalSinceNow: Self.patience)
+    while !holds() {
+      if Date() > end { try until(what, 0) { holds() } }
+      if Date().timeIntervalSince(pressed) > 12 {
+        try press()
+        pressed = Date()
+      }
+      RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+    }
   }
 
   private func rest(_ one: XCUIElement) throws {
@@ -231,6 +251,8 @@ final class Hands: XCTestCase {
 
   private func type(_ text: String, into field: XCUIElement, id: String, _ name: String) throws {
     let isThere = { self.view()?.focus == id && self.keyboard.exists && self.keyboard.frame.height > 50 }
+    // The keyboard of the field before can lie over this one.
+    if page.frame.maxY > keyboardTop, !isSeen(field) { try scroll(to: field, name) }
     try tap(field)
     do {
       try until("the keyboard for \(id)", 10, isThere)
@@ -306,7 +328,10 @@ final class Hands: XCTestCase {
     while !isSeen(one), !wasPassed, drags < 40 {
       drags += 1
       let seen = page.frame
-      let (top, bottom) = (max(seen.minY, close.frame.maxY) + 4, min(seen.maxY, keyboardTop) - 4)
+      // Where the keyboard lies over the page, its row of buttons floats there
+      // and takes touches a little above itself too.
+      let edge: CGFloat = seen.maxY > keyboardTop ? 24 : 4
+      let (top, bottom) = (max(seen.minY, close.frame.maxY) + 4, min(seen.maxY, keyboardTop) - edge)
       // As far as it is away, but no further than the finger can go.
       let away = one.exists && one.frame.height > 0 ? one.frame.midY - (top + bottom) / 2 : .infinity
       let way = min(max(abs(away), 20), bottom - top)
@@ -329,6 +354,18 @@ final class Hands: XCTestCase {
   func test04KeyboardLargeText() throws { try fill(across: false, text: 2, desktop: false, dark: true) }
   func test05KeyboardAcrossLargeText() throws { try fill(across: true, text: 2, desktop: false, dark: false) }
   func test06KeyboardAsComputer() throws { try fill(across: false, text: 1, desktop: true, dark: false) }
+
+  /// A page that draws its fields anew whenever its size changes keeps the
+  /// keyboard, because the keyboard does not change it.
+  func test18DrawsAnew() throws {
+    try open("/anew")
+    for (label, id) in [("Name", "name"), ("Code", "code")] {
+      let field = page.textFields[label]
+      try until("the field \(id)") { field.exists }
+      try scroll(to: field, "anew")
+      try type("204", into: field, id: id, "anew")
+    }
+  }
 
   // MARK: What it may not have
 
@@ -358,8 +395,12 @@ final class Hands: XCTestCase {
           // Only a finger on "Paste" gives it away. One beside it does not.
           let paste = app.descendants(matching: .any)["Paste"].firstMatch
           if paste.exists {
-            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)).tap()
-            try until("the refusal") { $0.reports["clipboard"]?.hasPrefix("refused") ?? false }
+            let beside = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))
+            try insist(on: "the refusal") {
+              beside.tap()
+            } until: {
+              state()?.reports["clipboard"]?.hasPrefix("refused") ?? false
+            }
           }
         }
         expectNoQuestion(name)
@@ -388,16 +429,17 @@ final class Hands: XCTestCase {
     let words = page.staticTexts["Invented Service"].firstMatch
     try until("the words") { words.exists }
     let copy = app.menuItems["Copy"].firstMatch
-    // Whoever presses and sees nothing presses once more: a page that has just
-    // come can miss the first one.
-    var pressed = Date.distantPast
-    try until("the menu") {
-      if copy.exists { return true }
-      if Date().timeIntervalSince(pressed) > 12 {
-        words.press(forDuration: 1.2)
-        pressed = Date()
-      }
-      return copy.exists
+    // Within the first word. In the middle of both stands the end of what is
+    // chosen, and whoever presses there again holds that end.
+    let word = words.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))
+    // Now and then iOS chooses the word and shows no menu. Another long press
+    // does not bring it then, but a tap on what is chosen does.
+    var isChosen = false
+    try insist(on: "the menu") {
+      isChosen ? word.tap() : word.press(forDuration: 1.2)
+      isChosen.toggle()
+    } until: {
+      copy.exists
     }
     picture("menu-text")
     note("menu: \(app.menuItems.allElementsBoundByIndex.map(\.label))")
@@ -453,8 +495,13 @@ final class Hands: XCTestCase {
     try type("robin", into: page.textFields["Name"], id: "name", "locked")
     XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
     try until("the app to be behind") { self.app.state != .runningForeground }
-    XCUIDevice.shared.press(.home)
-    app.activate()
+    // Opens the lock, behind which the app stands. To call the app before the
+    // lock is open fails.
+    try insist(on: "the lock to open") {
+      XCUIDevice.shared.press(.home)
+    } until: {
+      self.app.state == .runningForeground
+    }
     try until("the page to be back") { self.page.textFields["Name"].exists }
     picture("locked-back")
     XCTAssertEqual(page.textFields["Name"].value as? String, "robin")
@@ -638,7 +685,12 @@ final class Hands: XCTestCase {
     XCTAssertNotEqual(try help("end the page"), [:])
     try until("the news") { $0.end == "crashed" }
     picture("crashed")
-    app.buttons["Start again"].tap()
+    let again = app.buttons["Start again"]
+    try insist(on: "a new start") {
+      if again.exists { try tap(again) }
+    } until: {
+      state()?.end != "crashed"
+    }
     try until("the page") { $0.phase == "open" && $0.host != "" && !$0.isLoading }
     try press("Sign in")
     try until("the values") { $0.result == "session" }

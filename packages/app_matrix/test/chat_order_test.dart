@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_server.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const bob = '@bob:example.test';
 
@@ -351,6 +352,7 @@ void main() {
       () => account!.chats,
       (chats) => chats.length == 2,
     );
-    expect(await noted(), 0);
+    // The list can be shown again before the store is done.
+    await comes('the end of the note', () async => await noted() == 0);
   });
 }

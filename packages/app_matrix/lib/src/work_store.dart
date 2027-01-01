@@ -104,6 +104,7 @@ final class WorkStore {
     BotChatStore.create,
     BotLoginStore.create,
     BotChatStore.addGroupRooms,
+    BotLoginStore.addReader,
   ];
 
   final Database _db;

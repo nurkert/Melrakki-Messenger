@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:math';
+
+import 'package:app_core/app_core.dart';
+import 'package:test/test.dart';
+
+Chat _chat(
+  String id, {
+  String? contact,
+  String name = 'Lena',
+  int unread = 0,
+  int? pinOrder,
+  ChatNotices notices = ChatNotices.all,
+  bool isQuiet = false,
+  String? goesOnIn,
+}) => Chat(
+  id: id,
+  name: name,
+  people: [name],
+  isDirect: contact != null,
+  contactId: contact,
+  isEncrypted: true,
+  unread: unread,
+  lastMessage: null,
+  pinOrder: pinOrder,
+  notices: notices,
+  isQuiet: isQuiet,
+  goesOnIn: goesOnIn,
+);
+
+JoinedPeople _people(Map<String, List<Object?>> values) => JoinedPeople({
+  for (final MapEntry(:key, :value) in values.entries) key: {'contacts': value},
+});
+
+void main() {
+  test('one line stands for all ways, at the place of the newest', () {
+    final people = _people({
+      'p': ['lena@w', 'lena@s'],
+    });
+    final chats = [
+      _chat('other', contact: 'ben'),
+      _chat('signal', contact: 'lena@s', name: 'L. B.', unread: 2),
+      _chat('group'),
+      _chat('whatsapp', contact: 'lena@w', unread: 1, pinOrder: 4),
+    ];
+    final lines = people.join(chats);
+    expect(lines.map((line) => line.id), ['other', 'signal', 'group']);
+    final lena = lines[1];
+    // The first one that was joined gives the name.
+    expect(lena.name, 'Lena');
+    expect(lena.contactId, 'lena@s');
+    expect(lena.unread, 3);
+    expect(lena.pinOrder, 4);
+    expect(lena.all.map((way) => way.id), ['signal', 'whatsapp']);
+    expect(lena.holds('whatsapp'), isTrue);
+    expect(lena.holds('other'), isFalse);
+    expect(people.chatsWith(chats[1], chats).map((way) => way.id), [
+      'whatsapp',
+      'signal',
+    ]);
+    expect(people.chatsWith(chats[0], chats), [chats[0]]);
+    expect(JoinedPeople.none.join(chats), same(chats));
+  });
+
+  test('a line is quiet or muted only if all of its ways are', () {
+    final people = _people({
+      'p': ['a', 'b'],
+    });
+    Chat line(Chat a, Chat b) => people.join([a, b]).single;
+    final muted = _chat('1', contact: 'a', notices: ChatNotices.none);
+    expect(line(muted, _chat('2', contact: 'b')).notices, ChatNotices.all);
+    expect(
+      line(muted, _chat('2', contact: 'b', notices: ChatNotices.none)).notices,
+      ChatNotices.none,
+    );
+    final quiet = _chat('1', contact: 'a', isQuiet: true);
+    expect(line(quiet, _chat('2', contact: 'b')).isFolded, isFalse);
+    expect(
+      line(quiet, _chat('2', contact: 'b', isQuiet: true)).isFolded,
+      isTrue,
+    );
+  });
+
+  test('a group, a replaced chat and a stranger stay out of it', () {
+    final people = _people({
+      'p': ['a', 'b'],
+    });
+    final chats = [
+      _chat('1', contact: 'a'),
+      _chat('group', name: 'Lena'),
+      _chat('old', contact: 'b', goesOnIn: 'x'),
+      _chat('stranger', contact: 'c', name: 'Lena'),
+    ];
+    expect(people.join(chats), chats);
+  });
+
+  test('what two devices said apart is the same on both', () {
+    final a = ['x', 'y'];
+    final b = ['y', 'z'];
+    for (final people in [
+      _people({'1': a, '2': b}),
+      _people({'2': b, '1': a}),
+    ]) {
+      expect(people.of('x')!.contacts, ['x', 'y']);
+      expect(people.of('y')!.id, '1');
+      expect(people.of('z'), isNull, reason: 'nobody said that x is z');
+    }
+  });
+
+  test('what cannot be read joins nobody', () {
+    expect(JoinedPeople({'p': const {}}).all, isEmpty);
+    expect(
+      JoinedPeople({
+        'p': const {'contacts': 'a'},
+      }).all,
+      isEmpty,
+    );
+    expect(
+      _people({
+        'p': ['a', 3, null, 'a'],
+      }).all,
+      isEmpty,
+    );
+  });
+
+  test('no chat is lost or doubled, however they are joined', () {
+    final random = Random(20270101);
+    for (var round = 0; round < 500; round++) {
+      final chats = [
+        for (var i = 0; i < 12; i++)
+          _chat(
+            '$i',
+            contact: random.nextInt(4) == 0 ? null : 'c${random.nextInt(9)}',
+          ),
+      ];
+      final people = _people({
+        for (var i = 0; i < random.nextInt(5); i++)
+          '$i': [
+            for (var j = 0; j < random.nextInt(4); j++) 'c${random.nextInt(9)}',
+          ],
+      });
+      final lines = people.join(chats);
+      expect(
+        [for (final line in lines) ...line.all.map((chat) => chat.id)]..sort(),
+        [for (final chat in chats) chat.id]..sort(),
+      );
+      // In the order of the newest of each.
+      final places = [
+        for (final line in lines) chats.indexWhere((c) => c.id == line.id),
+      ];
+      expect(places, [...places]..sort());
+    }
+  });
+
+  test('the same name only says that it is the same name', () {
+    expect(
+      areNamedAlike(
+        _chat('1', name: 'Lena  Brandt'),
+        _chat('2', name: 'lena brandt'),
+      ),
+      isTrue,
+    );
+    expect(areNamedAlike(_chat('1'), _chat('2', name: 'Ben')), isFalse);
+    expect(areNamedAlike(_chat('1', name: ''), _chat('2', name: '')), isFalse);
+  });
+}

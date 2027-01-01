@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/new_chat_controller.dart';
 import '../chats/session_providers.dart';
+import '../mail/mail_write_dialog.dart';
 import '../people/contact_dialog.dart';
 import '../people/people_chooser.dart';
 import '../people/people_finder.dart';
@@ -226,6 +227,7 @@ class _NewChatDialogState extends ConsumerState<NewChatDialog> {
             busyId: state.personId,
             onRoom: (link) => setState(() => _room = link),
             onService: _ask,
+            belowField: (typed) => MailWish(typed, onDone: _end),
             whenEmpty: [
               AppRow(
                 icon: AppIcons.group,

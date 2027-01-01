@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
-import 'dart:ffi';
 import 'dart:io';
 
 import 'package:dbus/dbus.dart';
@@ -102,25 +101,4 @@ Stream<void> linuxLockSignals({DBusClient? system, DBusClient? session}) {
     },
   );
   return all.stream;
-}
-
-/// Since when mouse and keyboard rest, for [AutoLock.systemIdle]. Null where
-/// no such function is known to us: everywhere but on macOS.
-Duration? Function()? systemIdleTime() {
-  if (!Platform.isMacOS) return null;
-  final seconds =
-      DynamicLibrary.open(
-        '/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics',
-      ).lookupFunction<
-        Double Function(Int32, Uint32),
-        double Function(int, int)
-      >('CGEventSourceSecondsSinceLastEventType');
-  const hardware = 1; // kCGEventSourceStateHIDSystemState
-  const anyInput = 0xFFFFFFFF; // kCGAnyInputEventType
-  return () {
-    final idle = seconds(hardware, anyInput);
-    return idle.isFinite && idle >= 0
-        ? Duration(milliseconds: (idle * 1000).round())
-        : null;
-  };
 }

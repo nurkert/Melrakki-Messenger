@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:math';
+
+import 'package:app/src/chats/timeline_controller.dart';
+import 'package:app/src/chats/timeline_rows.dart';
+import 'package:app/src/chats/way_rows.dart';
+import 'package:app_core/app_core.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/fake_account.dart';
+
+/// One conversation out of several ways to the same person.
+void main() {
+  final start = DateTime(2026, 1, 8, 12);
+  Message at(int minute, {String sender = '@lena:example.test'}) => message(
+    '$minute',
+    sender: sender,
+    time: start.add(Duration(minutes: minute)),
+  );
+  TimelineView viewOf(List<Message> messages, {bool hasOlder = false}) =>
+      TimelineView.closed().copyWith(
+        state: TimelineState(
+          messages: messages,
+          hasOlder: hasOlder,
+          issues: const [],
+        ),
+        rows: TimelineRows(messages),
+      );
+  WayView way(String id, List<Message> messages, {bool hasOlder = false}) =>
+      (chat: chat(id), view: viewOf(messages, hasOlder: hasOlder));
+  List<String> said(List<WayRow> rows) => [
+    for (final one in rows)
+      '${one.way?.chat.id ?? 'own'} ${(one.row.message.content as TextContent).text}',
+  ];
+
+  test('stands in the order of time, and each change of way is named', () {
+    final rows = mergeWays(TimelineRows([at(30), at(10), at(9)]).rows, [
+      way('signal', [at(20), at(8)]),
+    ], hasOlder: false);
+    expect(said(rows), ['own 30', 'signal 20', 'own 10', 'own 9', 'signal 8']);
+    expect(rows.map((r) => r.startsWay), [true, true, false, true, true]);
+    // Two bubbles of one person are one shape only side by side.
+    expect(rows[2].row.isFirst, isFalse);
+    expect(rows[3].row.isFirst, isTrue);
+    expect(rows.map((r) => r.row.startsDay), [
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
+  });
+
+  test('two that wrote at once in two ways are no block', () {
+    final rows = mergeWays(TimelineRows([at(3), at(1)]).rows, [
+      way('signal', [at(2)]),
+    ], hasOlder: false);
+    for (final WayRow(:row) in rows) {
+      expect((row.isFirst, row.isLast), (true, true));
+      expect((row.joinsOlder, row.joinsNewer), (false, false));
+    }
+  });
+
+  test('nothing stands beside a gap', () {
+    final others = [
+      way('signal', [at(20), at(5)]),
+    ];
+    expect(
+      said(mergeWays(TimelineRows([at(10)]).rows, others, hasOlder: true)),
+      ['signal 20', 'own 10'],
+    );
+    expect(
+      said(mergeWays(TimelineRows([at(10)]).rows, others, hasOlder: false)),
+      ['signal 20', 'own 10', 'signal 5'],
+    );
+  });
+
+  test('another way loads on until it reaches as far back', () {
+    final own = viewOf([at(30), at(10)]);
+    expect(isBehind(own, viewOf([at(20)], hasOlder: true)), isTrue);
+    expect(isBehind(own, viewOf([at(20), at(5)], hasOlder: true)), isFalse);
+    expect(isBehind(own, viewOf([at(20)])), isFalse);
+    expect(isBehind(own, TimelineView.closed()), isFalse);
+  });
+
+  test('each way keeps its order, whatever its clock says', () {
+    final random = Random(20270101);
+    for (var round = 0; round < 300; round++) {
+      List<Message> talk() => [
+        for (var i = 0; i < random.nextInt(8); i++) at(random.nextInt(600)),
+      ];
+      final own = talk();
+      final others = [way('a', talk()), way('b', talk())];
+      final rows = mergeWays(TimelineRows(own).rows, others, hasOlder: false);
+      List<String> of(String? id) => [
+        for (final one in rows)
+          if (one.way?.chat.id == id)
+            for (final m in one.row.messages.reversed) m.key,
+      ];
+      expect(of(null), [for (final m in own) m.key]);
+      for (final one in others) {
+        expect(of(one.chat.id), [for (final m in one.view.messages) m.key]);
+      }
+      for (final (i, one) in rows.indexed) {
+        final older = rows.elementAtOrNull(i + 1);
+        expect(
+          one.startsWay,
+          older?.way?.chat.id != one.way?.chat.id || older == null,
+        );
+      }
+    }
+  });
+}

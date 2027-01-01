@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 /// The ways in which something can stand in a file. Each has a reason:
@@ -106,6 +107,70 @@ final class Haystack {
       spellings.any(
         (one) => mark._needles[one]?.any(_hay[one]!.contains) ?? false,
       );
+}
+
+/// Says at once of most files that none of some marks is in them, in no
+/// [Spelling]. It never says so wrongly: what it cannot rule out is for a
+/// [Haystack], which looks through a file once for each way to write something.
+///
+/// Only the beginnings of all that is looked for count here, all of one length,
+/// and large and small letters are the same. It looks at two bytes where such a
+/// beginning could end. Nearly always they are in none of them, and the next
+/// place to look at is a whole length further on.
+final class Sieve {
+  Sieve(Iterable<Mark> marks) {
+    final all = <List<int>>{
+      for (final mark in marks)
+        for (final needles in mark._needles.values)
+          for (final needle in needles)
+            [for (final unit in needle.codeUnits) _fold[unit]],
+    };
+    _length = all.fold(254, (least, one) => min(least, one.length));
+    if (_length < 2) throw ArgumentError('too short to look for');
+    _begins = [for (final one in all) one.sublist(0, _length)];
+    _skips.fillRange(0, _skips.length, _length - 1);
+    for (final begin in _begins) {
+      for (var i = 0; i < _length - 1; i++) {
+        final pair = begin[i] << 8 | begin[i + 1];
+        _skips[pair] = min(_skips[pair], _length - 2 - i);
+      }
+    }
+  }
+
+  /// As [String.toLowerCase] does it with what [Haystack] makes of bytes.
+  static final _fold = Uint8List.fromList([
+    for (var byte = 0; byte < 256; byte++)
+      switch (String.fromCharCode(byte).toLowerCase().codeUnits) {
+        [final small] when small < 256 => small,
+        _ => byte,
+      },
+  ]);
+
+  late final int _length;
+  late final List<List<int>> _begins;
+  final _skips = Uint8List(1 << 16);
+
+  bool mayHave(Uint8List bytes) {
+    final fold = _fold;
+    final skips = _skips;
+    for (var end = _length - 1; end < bytes.length;) {
+      final skip = skips[fold[bytes[end - 1]] << 8 | fold[bytes[end]]];
+      if (skip > 0) {
+        end += skip;
+        continue;
+      }
+      final from = end - _length + 1;
+      for (final begin in _begins) {
+        var i = 0;
+        while (i < _length && fold[bytes[from + i]] == begin[i]) {
+          i++;
+        }
+        if (i == _length) return true;
+      }
+      end++;
+    }
+    return false;
+  }
 }
 
 /// Where each of [marks] stands below [folder], also in the names of files:

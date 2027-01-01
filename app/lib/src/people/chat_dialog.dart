@@ -22,6 +22,8 @@ import '../media/recording.dart';
 import '../scheduled/scheduled_dialog.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../search/chat_finder.dart';
+import '../services/service_dialog.dart';
+import '../services/service_providers.dart';
 import '../shared/ability_texts.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_names.dart';
@@ -33,6 +35,7 @@ import 'contact_dialog.dart';
 import 'member_pages.dart';
 import 'people_chooser.dart';
 import 'picture_dialog.dart';
+import 'same_person_dialog.dart';
 
 /// A page above the first one. [_Member] and [_Out] say whom they are about.
 sealed class _Page {
@@ -761,6 +764,16 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                 Navigator.pop(context);
               },
             ),
+            if (canJoin(ref, chat))
+              AppRow(
+                icon: AppIcons.person,
+                title: texts.samePerson,
+                text: switch (ref.watch(waysProvider(chat.id))) {
+                  [] => texts.samePersonHint,
+                  final ways => ways.map(texts.way).toSet().join(', '),
+                },
+                onPressed: () => unawaited(openSamePerson(context, chat.id)),
+              ),
             AppRow(
               icon: AppIcons.group,
               title: texts.membersTitle,
@@ -823,6 +836,18 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                 icon: AppIcons.person,
                 title: texts.contactMore,
                 onPressed: () => _go(_Member(contactId)),
+              ),
+            if (ref.watch(chatServiceProvider(chat.id)) case final service?)
+              AppRow(
+                key: const ValueKey('service'),
+                icon: AppIcons.link,
+                title: texts.serviceOfChat(foreignName(service.name)),
+                text: ref.watch(outServiceProvider(chat.id)) != null
+                    ? texts.serviceNotConnectedRow
+                    : texts.serviceOfChatText,
+                onPressed: () => unawaited(
+                  openService(context, service, login: bridge?.account),
+                ),
               ),
             AppRow(
               icon: AppIcons.info,

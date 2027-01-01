@@ -7,6 +7,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import '../../../packages/app_matrix/test/support/disk_search.dart';
 
@@ -92,7 +93,10 @@ Map<String, List<String>> _find(
     for (final MapEntry(:key, :value) in words.entries) Mark(key, value),
   ];
   final found = <String, List<String>>{};
-  void look(String place, List<int> bytes) {
+  // A simulator writes some gigabytes, and nearly nothing of it is ours.
+  final sieve = Sieve([any]);
+  void look(String place, Uint8List bytes) {
+    if (!sieve.mayHave(bytes)) return;
     final hay = Haystack(bytes);
     if (!hay.has(any)) return;
     for (final mark in marks) {

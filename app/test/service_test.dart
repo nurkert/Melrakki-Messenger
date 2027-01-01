@@ -242,9 +242,15 @@ void main() {
       of: inDialog(find.text(text)),
       matching: find.widgetWithText(AppRow, '\u2068$name\u2069'),
     );
-    expect(row('Photos', 'Your account there, and signing in'), findsOneWidget);
+    expect(
+      row('Photos', 'Your account there, signing in and out'),
+      findsOneWidget,
+    );
     expect(row('Sounds', 'No chats from there yet. Sign in'), findsOneWidget);
-    expect(row('Papers', 'Your account there'), findsOneWidget);
+    expect(
+      row('Papers', 'Your account there, and signing out'),
+      findsOneWidget,
+    );
     expect(
       inDialog(find.widgetWithText(AppRow, '\u2068Stamps\u2069')),
       findsNothing,

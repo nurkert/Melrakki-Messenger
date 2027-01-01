@@ -3,7 +3,16 @@ import FlutterMacOS
 
 @main
 class AppDelegate: FlutterAppDelegate {
+  /// It goes on in the Dock, or nobody would hear of new messages.
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+    return false
+  }
+
+  /// A click in the Dock, or the app opened once more.
+  override func applicationShouldHandleReopen(
+    _ sender: NSApplication, hasVisibleWindows: Bool
+  ) -> Bool {
+    if !hasVisibleWindows { sender.showMainWindow() }
     return true
   }
 
@@ -13,6 +22,17 @@ class AppDelegate: FlutterAppDelegate {
 
   override func application(_ application: NSApplication, open urls: [URL]) {
     urls.last.map(SystemLinks.shared.open)
+    application.showMainWindow()
+  }
+}
+
+extension NSApplication {
+  /// Also one that was closed or lies in the Dock. There is only this one.
+  func showMainWindow() {
+    guard let window = windows.first(where: { $0 is MainFlutterWindow }) else { return }
+    if window.isMiniaturized { window.deminiaturize(nil) }
+    window.makeKeyAndOrderFront(nil)
+    activate(ignoringOtherApps: true)
   }
 }
 

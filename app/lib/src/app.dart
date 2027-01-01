@@ -5,6 +5,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/app_vault.dart' show BiometricPromptText;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -22,8 +23,10 @@ import 'protection/protection_screens.dart';
 import 'setup/setup_screen.dart';
 import 'start/app_controller.dart';
 import 'start/appearance.dart';
+import 'start/environment.dart';
 import 'start/start_screens.dart';
 import 'window/app_menu.dart';
+import 'window/window_channel.dart';
 import 'window/window_frame.dart';
 
 /// Root of the interface: theme, keyboard, and the phase that is shown.
@@ -50,6 +53,13 @@ class _AppState extends ConsumerState<App> {
     super.initState();
     _lifecycle = AppLifecycleListener(
       onExitRequested: () async {
+        // On Linux this asks for the end of the window. The others ask only
+        // when the program is to end.
+        if (defaultTargetPlatform == TargetPlatform.linux &&
+            _controller.goesOnWithoutWindow) {
+          await WindowChannel.hide();
+          return AppExitResponse.cancel;
+        }
         // Closes the files and stores what is unfinished.
         await _controller.end();
         return AppExitResponse.exit;
@@ -67,6 +77,18 @@ class _AppState extends ConsumerState<App> {
     _lifecycle.dispose();
     super.dispose();
   }
+
+  /// Closed while the app goes on.
+  bool _isWindowClosed = false;
+
+  void _onClosed() {
+    _isWindowClosed = true;
+    _controller.windowClosed();
+  }
+
+  void _quit() => unawaited(
+    _controller.end().whenComplete(ref.read(environmentProvider).endProgram),
+  );
 
   bool _onKey(KeyEvent event) {
     _controller.used();
@@ -86,6 +108,11 @@ class _AppState extends ConsumerState<App> {
   Widget build(BuildContext context) {
     ref.listen(appControllerProvider, (previous, _) {
       if (previous is! Unlocked) return;
+      // Locked, it has nothing to tell, and on Linux nobody would know that it
+      // is still there. A Mac shows it in the Dock.
+      if (_isWindowClosed && defaultTargetPlatform == TargetPlatform.linux) {
+        _quit();
+      }
       PaintingBinding.instance.imageCache
         ..clear()
         ..clearLiveImages();
@@ -129,6 +156,9 @@ class _AppState extends ConsumerState<App> {
             child: NotificationListener(
               onNotification: _onTyped,
               child: WindowFrame(
+                onClosed: _onClosed,
+                onOpened: () => _isWindowClosed = false,
+                onQuit: _quit,
                 child: AppMenu(
                   isUnlocked: isUnlocked,
                   shortcuts: _shortcuts,

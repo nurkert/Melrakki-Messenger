@@ -116,6 +116,7 @@ class MessageView extends ConsumerWidget {
     required this.isMember,
     required this.canReply,
     this.canStartThread = false,
+    this.wayLabel,
     this.lane,
     this.showsLane = true,
     this.startsLane = false,
@@ -161,6 +162,9 @@ class MessageView extends ConsumerWidget {
   /// Whether a thread can branch off here, or goes on from here.
   final bool canStartThread;
 
+  /// Stands above it where another way to the same person goes on.
+  final Widget? wayLabel;
+
   /// The thread it stands in. Null in the main lane.
   final MessageLane? lane;
 
@@ -203,8 +207,9 @@ class MessageView extends ConsumerWidget {
   /// What it leaves free on both sides: as much as the field below.
   static const side = 14.0;
 
-  /// Between two people, and between messages of the same person.
-  static const _gap = 8.0, _near = 2.0;
+  /// Between two people, and between messages of the same person. That is a thin
+  /// line, the same with every density.
+  static const _gap = 8.0, _near = 1.0;
 
   /// More would hide the conversation behind them.
   static const _mostReactions = 8;
@@ -216,6 +221,7 @@ class MessageView extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (row.startsDay) AppDayLabel(texts.day(row.message.time, now)),
+        ?wayLabel,
         for (final (i, part) in _lockedParts.indexed) ...[
           if (startsNew && i == _lockedParts.length - 1)
             AppNewLabel(texts.newMessages),
@@ -546,6 +552,7 @@ class MessageView extends ConsumerWidget {
         children: [
           if (label.isNotEmpty)
             AppDayLabel(label.join(' · '), isSilence: silence != null),
+          ?wayLabel,
           if (startsNew) AppNewLabel(texts.newMessages),
           AppBubble(
             // A place or a poll stands above it, and a sticker is a picture.
@@ -629,7 +636,7 @@ class MessageView extends ConsumerWidget {
                     onOpen: () => actions.openLink(preview.link),
                   ),
             corner: corner,
-            gapAbove: theme.space(isFirst ? _gap : _near),
+            gapAbove: isFirst ? theme.space(_gap) : _near,
             isInGroup: isGroup,
             readers: readers.isEmpty || isGone || !showsReaders
                 ? null

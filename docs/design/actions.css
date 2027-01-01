@@ -10,7 +10,11 @@
 .come .rg{animation:come var(--turn) cubic-bezier(.3,.7,.2,1)}@keyframes come{from{rotate:-200deg;opacity:0}30%{opacity:.75}}
 .yes .rg{stroke:var(--new);opacity:1}.yes .rg circle{stroke-dasharray:var(--w) 0}.yes .av{filter:none;opacity:1}.yes .tx strong{color:var(--ink)}.yes .an{opacity:0;transition:opacity var(--fast)}
 #toast.lowtoast{bottom:84px}.qb{cursor:pointer}
-.lit{position:relative;animation:lift var(--lit) cubic-bezier(.22,.9,.3,1)}.lit::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:0 0 0 2px var(--base),0 0 0 4px var(--new),0 0 26px 6px color-mix(in srgb,var(--new) 48%,transparent);animation:ring var(--lit) ease both}
-@keyframes lift{18%{scale:1.035}45%,100%{scale:1}}@keyframes ring{0%{opacity:0}18%,60%{opacity:1}100%{opacity:0}}@keyframes still{0%,60%{opacity:1}100%{opacity:0}}
-@media(prefers-reduced-motion:reduce){.come .rg,.lit{animation:none}.lit::after{animation-name:still}.rg,.rg circle,.ask .av,.ask .tx>*,.swrow .row.mv,.swa button{transition:none}}
-#app[data-ruhe] .come .rg,#app[data-ruhe] .lit{animation:none}#app[data-ruhe] .lit::after{animation-name:still}
+/* The northern lights around a message that somebody went to: the ring runs around it once, the glow follows. */
+@property --run{syntax:"<angle>";inherits:false;initial-value:400deg}
+.lit{position:relative;animation:lift var(--lit) cubic-bezier(.22,.9,.3,1),glow var(--lit) ease both}.lit::after{content:"";position:absolute;inset:-4px;padding:2px;border-radius:inherit;pointer-events:none;background:conic-gradient(var(--ring-1),var(--ring-2),var(--ring-3),var(--ring-4),var(--ring-5),var(--ring-4),var(--ring-3),var(--ring-2),var(--ring-1));mask:conic-gradient(#000 calc(var(--run) - 40deg),#0000 var(--run)),linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:intersect,exclude;animation:run var(--lit) ease-in-out both}
+@keyframes lift{18%{scale:1.035}45%,100%{scale:1}}@keyframes run{0%{--run:0deg}50%{--run:400deg}62%{opacity:1}100%{--run:400deg;opacity:0}}@keyframes still{0%,62%{opacity:1}100%{opacity:0}}
+@keyframes glow{0%,100%{box-shadow:0 0 0 0 transparent,0 0 0 0 transparent,0 0 0 0 transparent}45%,62%{box-shadow:0 -5px 20px 3px color-mix(in srgb,var(--ring-1) 40%,transparent),9px 2px 22px 2px color-mix(in srgb,var(--ring-3) 40%,transparent),-6px 6px 24px 2px color-mix(in srgb,var(--ring-5) 32%,transparent)}}
+@keyframes glow-still{0%,62%{box-shadow:0 0 22px 4px color-mix(in srgb,var(--ring-3) 40%,transparent)}100%{box-shadow:0 0 22px 4px transparent}}
+@media(prefers-reduced-motion:reduce){.come .rg{animation:none}.lit{animation-name:none,glow-still}.lit::after{animation-name:still}.rg,.rg circle,.ask .av,.ask .tx>*,.swrow .row.mv,.swa button{transition:none}}
+#app[data-ruhe] .come .rg{animation:none}#app[data-ruhe] .lit{animation-name:none,glow-still}#app[data-ruhe] .lit::after{animation-name:still}

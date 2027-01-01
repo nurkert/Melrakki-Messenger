@@ -20,6 +20,10 @@ import '../identity/comparison_dialog.dart';
 import '../identity/identity_providers.dart';
 import '../identity/identity_screen.dart';
 import '../lanes/lanes_controller.dart';
+import '../mail/mail_files.dart';
+import '../mail/mail_providers.dart';
+import '../mail/mail_talk_view.dart';
+import '../mail/mail_write_dialog.dart';
 import '../media/playing.dart';
 import '../media/sound_views.dart';
 import '../notices/notice_center.dart';
@@ -164,15 +168,25 @@ class _ChatsState extends ConsumerState<_Chats> {
   /// otherwise the open one.
   Chat? _target() {
     final id = ref.watch(focusedChatProvider) ?? ref.watch(openChatProvider);
-    return ref.watch(
-      chatsProvider.select((c) => c.where((c) => c.id == id).firstOrNull),
-    );
+    // The line of the list, which can stand for several ways to one person.
+    return ref
+        .watch(joinedPeopleProvider)
+        .join(ref.watch(chatsProvider))
+        .where((chat) => chat.holds(id))
+        .firstOrNull;
   }
 
   /// What came from outside, once everything else is closed: nobody is taken
   /// away from a question.
   void _openWaiting() {
     if (!mounted || _isCovered) return;
+    // On a phone the new mail was gone while somebody chose a file for it.
+    if (ref
+            .read(waitingFilesProvider)
+            .of(ref.read(userIdProvider), newMailFiles) !=
+        null) {
+      return unawaited(writeMail(context, ref));
+    }
     if (_picture.take() case (:final userId, :final chatId, :final file)
         when userId == ref.read(userIdProvider)) {
       return unawaited(_open(PictureDialog(chatId: chatId, picture: file)));
@@ -205,6 +219,10 @@ class _ChatsState extends ConsumerState<_Chats> {
         if (key == InvitationNotice.only &&
             ref.read(requestsProvider).isNotEmpty) {
           unawaited(_open(const RequestsDialog()));
+        }
+      case final talkId when MailTalk.isIdOf(talkId):
+        if (ref.read(mailTalksProvider).any((talk) => talk.id == talkId)) {
+          open.open(talkId);
         }
       case final chatId:
         if (ref.read(chatsProvider).any((chat) => chat.id == chatId)) {
@@ -353,9 +371,12 @@ class _ChatsState extends ConsumerState<_Chats> {
         AppAction.markUnread: about((c) => unawaited(actions.toggleRead(c))),
         AppAction.muteChat: about((c) => unawaited(actions.toggleMute(c))),
         AppAction.quietChat: about((c) => unawaited(actions.toggleQuiet(c))),
-        AppAction.leaveChat: about(
-          (c) => unawaited(ref.read(partingsProvider.notifier).leave(c)),
-        ),
+        AppAction.leaveChat: target?.joined.isNotEmpty ?? false
+            // Nobody means all of the ways with one key.
+            ? null
+            : about(
+                (c) => unawaited(ref.read(partingsProvider.notifier).leave(c)),
+              ),
         AppAction.pinChat: about((c) => unawaited(actions.togglePin(c.id))),
         for (final (action, by) in const [
           (AppAction.pinnedChatForward, -1),
@@ -409,7 +430,9 @@ class _ChatsState extends ConsumerState<_Chats> {
                 : AppKeyboardSpace(
                     key: ValueKey(openId),
                     child: AppGlidePage(
-                      child: ConversationView(chatId: openId),
+                      child: MailTalk.isIdOf(openId)
+                          ? MailTalkView(talkId: openId)
+                          : ConversationView(chatId: openId),
                     ),
                   ),
             empty: isWorkplace && !hasChats

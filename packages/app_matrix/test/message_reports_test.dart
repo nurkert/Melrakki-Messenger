@@ -185,48 +185,67 @@ void main() {
     for (final message in timeline.state.messages) message.id,
   };
 
-  for (final isWord in [true, false]) {
-    test('a new device that finds ${isWord ? 'only a word' : 'a message'} of '
-        'the bot last, and then confirms the bridge', () async {
-      // It is told only of marks, so it has to ask for the message.
-      final others = server.overrides['/rooms/']!;
-      final last = notice('no keys', about: isWord ? r'$one' : r'$gone');
-      var asked = 0;
-      server.overrides['/rooms/'] = (call) {
-        if (!call.path.endsWith('/messages')) return others(call);
-        asked++;
-        final chunk = [last, mine(r'$one', 'One')];
-        return (200, {'chunk': chunk, 'start': '0'});
-      };
-      final mark = event('m.reaction', {
-        'm.relates_to': {
-          'rel_type': 'm.annotation',
-          'event_id': r'$one',
-          'key': '1',
-        },
-      });
-      world.push({
-        _dm: world.room(_dm, timeline: [mark]),
-      });
-      await account.signInTo(server);
-      await account.looks(_dm, (one) => one.lastMessage?.sender.id == bot);
-      await account.confirm();
-      await account.looks(
-        _dm,
-        (one) =>
-            one.bridge != null &&
-            one.lastMessage?.id == (isWord ? r'$one' : last['event_id']) &&
-            asked == 2 &&
-            // The answer is in, not only the question out.
-            !one.isLastUnknown,
-      );
-      // And not again and again.
-      world.happens(_dm, events: [mark]);
-      await staysSo(() => (asked, account.chat(_dm)!.isLastUnknown), (
-        2,
-        false,
-      ), time: const Duration(milliseconds: 500));
-    });
+  for (final (isWord, isBusy) in [
+    (true, false),
+    (false, false),
+    (true, true),
+    (false, true),
+  ]) {
+    test(
+      'a new device that finds ${isWord ? 'only a word' : 'a message'} of '
+      'the bot last, and then confirms the bridge'
+      '${isBusy ? ', while the list is shown again and again' : ''}',
+      () async {
+        // It is told only of marks, so it has to ask for the message.
+        final others = server.overrides['/rooms/']!;
+        final last = notice('no keys', about: isWord ? r'$one' : r'$gone');
+        var asked = 0;
+        server.overrides['/rooms/'] = (call) {
+          if (!call.path.endsWith('/messages')) return others(call);
+          asked++;
+          final chunk = [last, mine(r'$one', 'One')];
+          return (200, {'chunk': chunk, 'start': '0'});
+        };
+        final mark = event('m.reaction', {
+          'm.relates_to': {
+            'rel_type': 'm.annotation',
+            'event_id': r'$one',
+            'key': '1',
+          },
+        });
+        world.push({
+          _dm: world.room(_dm, timeline: [mark]),
+        });
+        await account.signInTo(server);
+        await account.looks(_dm, (one) => one.lastMessage?.sender.id == bot);
+        if (isBusy) {
+          // Each time the app looks for chats without a last message, also in
+          // the middle of storing that nobody knows it.
+          final again = Timer.periodic(Duration.zero, (_) {
+            account
+              ..hidesBots = !account.hidesBots
+              ..hidesBots = !account.hidesBots;
+          });
+          addTearDown(again.cancel);
+        }
+        await account.confirm();
+        await account.looks(
+          _dm,
+          (one) =>
+              one.bridge != null &&
+              one.lastMessage?.id == (isWord ? r'$one' : last['event_id']) &&
+              asked == 2 &&
+              // The answer is in, not only the question out.
+              !one.isLastUnknown,
+        );
+        // And not again and again.
+        world.happens(_dm, events: [mark]);
+        await staysSo(() => (asked, account.chat(_dm)!.isLastUnknown), (
+          2,
+          false,
+        ), time: const Duration(milliseconds: 500));
+      },
+    );
   }
 
   test(
