@@ -479,6 +479,11 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
 void explainSender(BuildContext context, MailItem mail, VoidCallback onCheck) {
   final texts = AppLocalizations.of(context);
   final MailItem(:mark, :reasons, :domain, :from, :mayCheck) = mail;
+  // What was found to be false is shown only as it stands there.
+  final passedOn =
+      from != null &&
+      mark != SenderMark.isFalse &&
+      hiddenSender(from.address) != null;
   unawaited(
     showAppDialog<void>(
       context,
@@ -509,9 +514,19 @@ void explainSender(BuildContext context, MailItem mail, VoidCallback onCheck) {
               if (from != null) ...[
                 AppFact(
                   label: texts.mailFromField,
-                  value: texts.mailSender(from),
+                  value: passedOn
+                      ? texts.mailNoticeSender(from)
+                      : texts.mailSender(from),
                 ),
                 const SizedBox(height: 14),
+                if (passedOn) ...[
+                  AppFact(
+                    label: texts.mailAddressWritten,
+                    value: shownAddress(from.address),
+                  ),
+                  const SizedBox(height: 14),
+                  said(texts.mailThroughRelay),
+                ],
               ],
               for (final text in {
                 for (final reason in reasons) texts.mailReason(reason, domain),
