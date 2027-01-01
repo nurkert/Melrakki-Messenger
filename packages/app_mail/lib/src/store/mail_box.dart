@@ -691,13 +691,18 @@ final class MailBox {
 
   /// Stores the whole mail as it came. Fails if it does not begin with the
   /// header block that is stored: then these are the bytes of another mail.
-  Future<void> saveRaw(int mailId, Stream<List<int>> bytes) =>
-      _saveRaw(mailId, bytes, isOnlyCopy: false);
+  /// With [isSame] the caller has found out that they are not, see `isSameMail`.
+  Future<void> saveRaw(
+    int mailId,
+    Stream<List<int>> bytes, {
+    bool isSame = false,
+  }) => _saveRaw(mailId, bytes, isOnlyCopy: false, isSame: isSame);
 
   Future<void> _saveRaw(
     int mailId,
     Stream<List<int>> bytes, {
     required bool isOnlyCopy,
+    bool isSame = false,
   }) => _read((db) async {
     final rows = await db.query(
       'heads',
@@ -709,7 +714,7 @@ final class MailBox {
     await _saveBytes(
       mailId,
       RawStore.wholeMail,
-      _beginsWith(head, bytes),
+      isSame ? bytes : _beginsWith(head, bytes),
       isOnlyCopy: isOnlyCopy,
     );
     await checks.lookAgain(mailId);

@@ -55,9 +55,13 @@ enum MailFailure {
 
 /// Carries no words of a server, which could hold an address or a subject.
 final class MailException implements Exception {
-  const MailException(this.failure);
+  const MailException(this.failure, [this.code]);
 
   final MailFailure failure;
+
+  /// What exactly went wrong, from a fixed list of ours, for whoever looks for
+  /// the cause. Shown with a failure that says nothing else.
+  final String? code;
 
   @override
   String toString() => 'MailException(${failure.name})';
