@@ -360,7 +360,8 @@ void main() {
       FakeContacts.entry('lena', 'Lena Vogt', numbers: ['+4915550100200']),
     ];
     contacts.change();
-    await app.settle();
+    // The word of the system comes from outside of the time of the test.
+    await app.until(() => contacts.heard);
     await tester.pump(const Duration(seconds: 2));
     await app.settle();
     expect(named(app, 'wa').entry!.name, 'Lena Vogt');

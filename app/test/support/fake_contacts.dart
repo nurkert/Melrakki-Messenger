@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui';
 
@@ -14,11 +15,7 @@ final class FakeContacts {
       ..setMockMethodCallHandler(_channel, _handle)
       ..setMockStreamHandler(
         _changes,
-        MockStreamHandler.inline(
-          onListen: (_, events) {
-            _events = events;
-          },
-        ),
+        MockStreamHandler.inline(onListen: (_, _) {}),
       );
     binding.platformDispatcher.localeTestValue = const Locale('de', 'DE');
     addTearDown(() {
@@ -31,7 +28,6 @@ final class FakeContacts {
 
   static const _channel = MethodChannel('flutter_contacts');
   static const _changes = EventChannel('flutter_contacts/simple_listener');
-  MockStreamHandlerEventSink? _events;
 
   static Map<String, Object?> entry(
     String id,
@@ -115,5 +111,19 @@ final class FakeContacts {
   }
 
   /// Somebody has changed an entry in another app.
-  void change() => _events?.success(null);
+  void change() => unawaited(_tell());
+
+  /// Whether the app has got the word of the last [change].
+  var heard = false;
+
+  Future<void> _tell() async {
+    heard = false;
+    await TestWidgetsFlutterBinding.instance.defaultBinaryMessenger
+        .handlePlatformMessage(
+          _changes.name,
+          const StandardMethodCodec().encodeSuccessEnvelope(null),
+          (_) {},
+        );
+    heard = true;
+  }
 }
