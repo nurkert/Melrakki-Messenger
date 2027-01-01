@@ -14,6 +14,7 @@ import '../chats/partings.dart';
 import '../chats/session_providers.dart';
 import '../identity/identity_note.dart';
 import '../mail/mail_providers.dart';
+import '../mail/mail_tidy_dialog.dart';
 import '../mail/mail_tile.dart';
 import '../media/avatar_store.dart';
 import '../media/sound_views.dart';
@@ -251,6 +252,7 @@ class _ChatListState extends ConsumerState<ChatList> {
           if (!isSearching) const ServicesNote(),
           if (!isSearching) const ProtectNotes(),
           if (!isSearching) const NoticesNote(),
+          if (!isSearching) const MailTidyNote(),
         ],
       ),
     );

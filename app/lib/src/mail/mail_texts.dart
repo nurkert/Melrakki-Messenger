@@ -111,6 +111,13 @@ extension MailWords on AppLocalizations {
           : readableAddress(talk.address),
   };
 
+  /// What [talk] would be called without the user: as its mails say, or by its
+  /// address.
+  String mailClaimedName(MailTalk talk) => switch (talk.claimedName) {
+    null => readableAddress(talk.address),
+    final name => foreignName(name),
+  };
+
   String mailSubject(String subject) =>
       subject.trim().isEmpty ? mailNoSubject : subject;
 

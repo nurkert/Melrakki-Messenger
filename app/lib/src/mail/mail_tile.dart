@@ -16,6 +16,7 @@ import '../shared/chat_texts.dart';
 import 'mail_avatar.dart';
 import 'mail_join_dialog.dart';
 import 'mail_providers.dart';
+import 'mail_rename_dialog.dart';
 import 'mail_texts.dart';
 import 'mail_unsubscribe.dart';
 
@@ -53,6 +54,11 @@ List<AppContextMenuEntry> mailTalkEntries(
       () => unawaited(toasts.putAway(talk, MailShelf.trash)),
     ),
     if (canJoinMail(talk)) ...[
+      AppContextMenuEntry(
+        texts.mailRename,
+        AppIcons.edit,
+        () => unawaited(openMailRename(context, talk)),
+      ),
       AppContextMenuEntry(
         texts.mailJoin,
         AppIcons.link,
@@ -349,6 +355,10 @@ class ListToast extends ConsumerWidget {
       child: AppToast(
         text: switch (toast) {
           MailToast(:final failure?) => texts.mailFailure(failure),
+          MailToast(:final joined?, :final isOwnName?) =>
+            isOwnName
+                ? texts.mailRenamed(shortName(joined))
+                : texts.mailRenamedBack(shortName(joined)),
           MailToast(:final joined?) =>
             toast.count > 0
                 ? texts.toastJoined(shortName(joined))

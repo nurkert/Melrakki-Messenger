@@ -6293,8 +6293,70 @@
       }
     }
   },
+  "mailRename": "Rename",
+  "mailRenameHint": "Only you see this name. Leave it empty for the name from the mails.",
+  "mailRenameReal": "In the mails",
+  "mailRenamed": "You call it {name} now.",
+  "@mailRenamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mailRenamedBack": "It is called {name} again, as in the mails.",
+  "@mailRenamedBack": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mailTidy": "Tidy up mail",
+  "mailTidyHint": "Put conversations together that belong together",
+  "mailTidyText": "These probably belong together, by their name or domain. Only you can know.",
+  "mailTidyNone": "Nothing more looks as if it belonged together.",
+  "mailTidyCount": "{talks, plural, other{{talks} conversations}}, {mails, plural, =1{1 mail} other{{mails} mails}}",
+  "@mailTidyCount": {
+    "placeholders": {
+      "talks": {
+        "type": "int"
+      },
+      "mails": {
+        "type": "int"
+      }
+    }
+  },
+  "mailTidyGo": "Tidy up",
+  "mailTidyAll": "{count, plural, =2{Put both together} other{Put all {count} together}}",
+  "@mailTidyAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailTidyJoined": "One conversation now",
+  "mailTidyApart": "Stays apart and is not proposed again",
+  "mailKeepApart": "Keep apart",
+  "mailTidyNote": "{count, plural, other{{count} groups of mail probably belong together.}}",
+  "@mailTidyNote": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailTidyNever": "Do not show again",
   "mailJoinedNow": "One conversation now",
-  "mailTakeOut": "Take out",
+  "mailTakeOut": "Take {address} out",
+  "@mailTakeOut": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
   "mailSeparateAll": "Separate all",
   "mailAddresses": "{count, plural, =1{1 address} other{{count} addresses}}",
   "@mailAddresses": {

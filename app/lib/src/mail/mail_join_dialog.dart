@@ -180,16 +180,16 @@ class _MailJoinDialogState extends ConsumerState<MailJoinDialog> {
           AppPersonRow(
             key: ValueKey('is in it: $address'),
             title: readableAddress(address),
-            actions: [
-              AppButton(
-                label: texts.mailTakeOut,
-                onPressed: _isBusy
-                    ? null
-                    : () => unawaited(
-                        _run(() => toasts.separate(talk, address: address)),
-                      ),
-              ),
-            ],
+            end: AppIconButton(
+              icon: AppIcon(AppIcons.minus),
+              label: texts.mailTakeOut(readableAddress(address)),
+              touch: isTouchPlatform,
+              onPressed: _isBusy
+                  ? null
+                  : () => unawaited(
+                      _run(() => toasts.separate(talk, address: address)),
+                    ),
+            ),
           ),
         Wrap(
           spacing: 8,
@@ -198,10 +198,12 @@ class _MailJoinDialogState extends ConsumerState<MailJoinDialog> {
             if (hidden > 0)
               AppButton(
                 label: texts.mailMoreAddresses(hidden),
+                kind: AppButtonKind.quiet,
                 onPressed: () => setState(() => _showsAll = true),
               ),
             AppButton(
               label: texts.mailSeparateAll,
+              kind: AppButtonKind.quiet,
               onPressed: _isBusy
                   ? null
                   : () => unawaited(_run(() => toasts.separate(talk))),
