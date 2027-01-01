@@ -508,6 +508,45 @@ void main() {
       expect(desk.said, contains('answer "Hut" "Me" to all'));
     });
 
+    testWidgets('what is taken back goes to the same people again', (
+      tester,
+    ) async {
+      final desk = _desk(
+        mails: [
+          FakeMailItem('Newest', subject: 'Other', lane: '2', time: _ago(1)),
+          FakeMailItem(
+            'Who comes?',
+            time: _ago(3),
+            others: const [MailContact('ben@example.org', 'Ben')],
+          ),
+        ],
+      );
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'Who comes?');
+      AppMailBar bar() => tester.widget(find.byType(AppMailBar));
+      final older = find.byWidgetPredicate(
+        (w) => w is AppMailCard && w.label.contains('Hut'),
+      );
+      // The card itself is as wide as the conversation.
+      await tester.tap(
+        find.descendant(of: older, matching: _said('Who comes?')).first,
+        buttons: kSecondaryButton,
+      );
+      await app.settle();
+      await tester.tap(find.text('Answer this mail'));
+      await app.settle();
+      expect(bar().subject, 'Hut');
+      await tester.tap(find.text('To all'));
+      await app.settle();
+      await tester.enterText(_composer, 'Me');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await app.until(() => find.text('Take back').evaluate().isNotEmpty);
+      await tester.tap(find.text('Take back'));
+      await app.settle();
+      expect(bar().subject, 'Hut');
+      expect(bar().isToAll, isTrue);
+    });
+
     testWidgets('an answer that goes elsewhere says so', (tester) async {
       final desk = _desk(
         mails: [
@@ -808,6 +847,28 @@ void main() {
         contains('write ben'),
       ]);
       expect(waiting.value, isNull);
+    });
+
+    testWidgets('that is taken back is there to write on', (tester) async {
+      final desk = _desk();
+      final app = await _start(tester, desk);
+      await app.run(AppAction.newConversation);
+      await app.settle();
+      await tester.tap(find.widgetWithText(AppRow, 'Write a mail'));
+      await app.settle();
+      await tester.enterText(_field('To'), 'ben@example.org');
+      await tester.enterText(_field('Subject'), 'Cheese');
+      await tester.enterText(_field('Text'), 'Not finished');
+      await tester.ensureVisible(find.text('Send mail'));
+      await tester.tap(find.text('Send mail'));
+      await app.until(() => find.text('Take back').evaluate().isNotEmpty);
+      await tester.tap(find.text('Take back'));
+      await app.settle();
+      expect(find.byType(MailWriteDialog), findsOneWidget);
+      for (final kept in ['ben@example.org', 'Cheese', 'Not finished']) {
+        expect(find.text(kept), findsOneWidget);
+      }
+      expect(desk.talks, hasLength(1));
     });
 
     testWidgets('is kept when everything closes', (tester) async {

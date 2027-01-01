@@ -20,6 +20,7 @@ import 'mail_item_view.dart';
 import 'mail_providers.dart';
 import 'mail_texts.dart';
 import 'mail_tile.dart';
+import 'mail_write_dialog.dart';
 
 /// A conversation by mail. It looks like a chat and says at every moment that it
 /// is none: below the name, and above the field.
@@ -66,8 +67,9 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
   /// arrives afterwards must not change where a text goes.
   String? _target;
 
-  /// The files of what was sent from here, for whoever takes it back.
-  final _sent = <String, ChosenFiles>{};
+  /// What was sent from here: which mail it answered, whether to all, and its
+  /// files. For whoever takes it back.
+  final _sent = <String, ({String to, bool toAll, ChosenFiles? files})>{};
 
   bool _isToAll = false;
 
@@ -187,18 +189,15 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
     final files = chosen;
     try {
       final going = await preparedFiles();
-      await open!.answer(
-        answered.id,
-        text,
-        toAll: _isToAll && answered.others.isNotEmpty,
-        files: going,
-      );
+      final toAll = _isToAll && answered.others.isNotEmpty;
+      await open!.answer(answered.id, text, toAll: toAll, files: going);
       if (!mounted) return;
-      if (files != null) {
-        if (open.mails.firstOrNull case final sent?) _sent[sent.id] = files;
-        waiting.clear();
+      if (open.mails.firstOrNull case final sent? when sent.isOwn) {
+        _sent[sent.id] = (to: answered.id, toAll: toAll, files: files);
       }
-      _text.clear();
+      if (files != null) waiting.clear();
+      // What was typed while it was made ready stays.
+      if (_text.text.trim() == text) _text.clear();
       _scroll.toNewest();
       setState(() {
         _target = null;
@@ -222,20 +221,40 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
   }
 
   Future<void> _takeBack(MailItem mail) async {
-    final talk = _talk;
-    if (talk == null) return;
+    final (talk, open) = (_talk, _open);
+    if (talk == null || open == null) return;
+    // Its conversation goes with it, and the field here too.
+    final isOnly = open.mails.length == 1 && !open.hasOlder;
     try {
       final text = await ref
           .read(mailDeskProvider)!
           .takeBackMail(talk.accountId, mail.id);
-      // It may have been the only mail, and its conversation has gone with it.
-      if (!mounted) {
+      final sent = _sent.remove(mail.id);
+      if (isOnly && mail.to.isNotEmpty) {
+        final input = NewMailInput(_store);
+        final before = input.typed.$3;
+        input.keep(
+          mail.to.first.address,
+          mail.subject,
+          before.trim().isEmpty ? text : '$text\n\n$before',
+        );
+        if (!mounted) return;
+        unawaited(writeMail(context, ref));
+        ref.read(openChatProvider.notifier).open(null);
         return;
       }
+      if (!mounted) return;
       final now = _text.text.trim();
+      // It goes to the same people as before, not to whoever wrote last.
+      if (sent != null && now.isEmpty) {
+        setState(() {
+          _target = sent.to;
+          _isToAll = sent.toAll;
+        });
+      }
       _text.text = now.isEmpty ? text : '$text\n\n$now';
       // Its files too, unless others have been chosen since.
-      if (_sent.remove(mail.id) case final files? when chosen == null) {
+      if (sent?.files case final files? when chosen == null) {
         waiting.change(files);
       }
       _focus.requestFocus();
