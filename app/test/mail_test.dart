@@ -99,6 +99,14 @@ Finder get _composer => find.descendant(
 
 Finder _said(String text) => find.textContaining(text, findRichText: true);
 
+/// Names of others stand between signs that keep their direction to themselves.
+String _bare(String text) => text.replaceAll(RegExp('[\u2066-\u2069]'), '');
+
+/// A text with [words] in it, whatever signs stand around the names.
+Finder _bareText(String words) => find.byWidgetPredicate(
+  (w) => w is Text && _bare(w.data ?? '').contains(words),
+);
+
 /// Of the user, so that the mails beside it are shown whole.
 FakeMailItem _answered() =>
     FakeMailItem('Thank you', isOwn: true, time: _ago(90));
@@ -174,7 +182,11 @@ void main() {
     }
 
     Future<void> press(AppTester app, String label) async {
-      await app.tester.tap(find.widgetWithText(AppButton, label).last);
+      await app.tester.tap(
+        find
+            .byWidgetPredicate((w) => w is AppButton && _bare(w.label) == label)
+            .last,
+      );
       await app.settle();
     }
 
@@ -200,13 +212,13 @@ void main() {
       await tester.pump();
       // One quiet line says what goes on.
       expect(
-        find.text('Looking for the servers of example.org …'),
+        _bareText('Looking for the servers of example.org …'),
         findsOneWidget,
       );
       searching.complete();
       await app.until(
         () =>
-            find.text('Signing in at imap.example.org …').evaluate().isNotEmpty,
+            _bareText('Signing in at imap.example.org …').evaluate().isNotEmpty,
       );
       signingIn.complete();
       await app.settle();
@@ -243,13 +255,13 @@ void main() {
         'anna@gmial.com',
         const MailProviderHint(didYouMean: 'anna@gmail.com'),
       );
-      expect(find.text('Did you mean anna@gmail.com?'), findsOneWidget);
+      expect(_bareText('Did you mean anna@gmail.com?'), findsOneWidget);
       desk.hint = const MailProviderHint();
       await press(app, 'Use anna@gmail.com');
       await tester.pump(AppDurations.base);
       await app.settle();
       expect(find.text('anna@gmail.com'), findsOneWidget);
-      expect(find.textContaining('Did you mean'), findsNothing);
+      expect(_bareText('Did you mean'), findsNothing);
 
       await change(
         'anna@example.com',
@@ -424,10 +436,7 @@ void main() {
         'smtp.example.org',
       );
       await press(app, 'Sign in');
-      expect(
-        find.textContaining('no server called imap.exmaple.org'),
-        findsOneWidget,
-      );
+      expect(_bareText('no server called imap.exmaple.org'), findsOneWidget);
       desk.typed = foundAt();
       await press(app, 'Use imap.example.org');
       await tester.enterText(_field('User name'), 'u1234');
@@ -455,7 +464,7 @@ void main() {
       await press(app, 'Sign in');
       expect(find.text('Is this your provider?'), findsOneWidget);
       expect(
-        find.textContaining('at imap.example.net and smtp.example.net.'),
+        _bareText('at imap.example.net and smtp.example.net.'),
         findsOneWidget,
       );
       expect(desk.said, ['search $ownMail']);
@@ -490,14 +499,14 @@ void main() {
       await tester.enterText(_field('Password'), 'four words');
       await press(app, 'Sign in');
       expect(desk.accounts.last.name, 'Anna Berg');
-      await tester.tap(find.text('anna@example.net'));
+      await tester.tap(_bareText('anna@example.net'));
       await app.settle();
       await tester.tap(find.text('Your name, as others see it'));
       await app.settle();
       await tester.enterText(_field('Your name, as others see it'), 'Anna B.');
       await press(app, 'Save');
       expect(desk.said.last, 'call Anna B.');
-      expect(find.text('Anna B.'), findsOneWidget);
+      expect(_bareText('Anna B.'), findsOneWidget);
     });
 
     testWidgets('servers and password change without a new account', (
@@ -517,7 +526,7 @@ void main() {
       await openAccounts(app);
       await tester.tap(find.textContaining(ownMail).last);
       await app.settle();
-      expect(find.text('imap.example.org, smtp.example.org'), findsOneWidget);
+      expect(_bareText('imap.example.org, smtp.example.org'), findsOneWidget);
       await tester.tap(find.text('Servers'));
       await app.settle();
       expect(find.text('imap.example.org'), findsOneWidget);
@@ -531,7 +540,7 @@ void main() {
         desk.said.last,
         'move to mail.example.org smtp.example.org as null',
       );
-      expect(find.text('mail.example.org, smtp.example.org'), findsOneWidget);
+      expect(_bareText('mail.example.org, smtp.example.org'), findsOneWidget);
 
       await tester.tap(find.text('Change the password'));
       await app.settle();
@@ -1376,7 +1385,9 @@ void main() {
       expect(tester.takeException(), isNull);
       await app.picture('$name-accounts');
       Future<void> go(String label) async {
-        final button = find.widgetWithText(AppButton, label).last;
+        final button = find
+            .byWidgetPredicate((w) => w is AppButton && _bare(w.label) == label)
+            .last;
         await tester.ensureVisible(button);
         await app.settle();
         await tester.tap(button);
