@@ -45,6 +45,7 @@ void main() {
     String? unread,
   }) async {
     final app = await AppTester.create(tester);
+    app.hasLaneTabs = true;
     await app.createVault();
     app.account = FakeAccount(
       chats: [for (final id in ids) way(id, unread: id == unread ? 1 : 0)],
@@ -198,6 +199,7 @@ void main() {
 
   testWidgets('with nobody joined nothing is asked', (tester) async {
     final app = await AppTester.create(tester);
+    app.hasLaneTabs = true;
     await app.createVault();
     app.account = FakeAccount(chats: [way('signal')]);
     await app.start();

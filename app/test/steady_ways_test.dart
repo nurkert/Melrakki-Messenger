@@ -62,6 +62,7 @@ final class _World {
     otherClock = () => _start.add(const Duration(days: 1));
     addTearDown(() => otherClock = null);
     final app = await AppTester.create(tester);
+    app.hasLaneTabs = true;
     await app.createVault();
     List<Message> talk(int by) => [
       for (var minute = 900; minute > 700; minute -= by)
@@ -358,6 +359,7 @@ void main() {
     otherClock = () => _start.add(const Duration(days: 1));
     addTearDown(() => otherClock = null);
     final app = await AppTester.create(tester);
+    app.hasLaneTabs = true;
     await app.createVault();
     Message say(int minute, {String? thread}) => Message(
       id: 'm$minute',

@@ -20,6 +20,7 @@ import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../chats/timeline_rows.dart';
 import '../chats/way_rows.dart';
+import '../lanes/lane_choice.dart';
 import '../lanes/lane_lines.dart';
 import '../lanes/lane_tabs.dart';
 import '../lanes/lane_texts.dart';
@@ -301,6 +302,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final watched = _watched;
     // Nothing may change while widgets go.
     scheduleMicrotask(() => watched.leave(widget.chatId));
+    _hint.hide();
     final beside = _beside;
     scheduleMicrotask(() => beside.show(widget.chatId, const {}));
     unawaited(_draftChanges.cancel());
@@ -587,6 +589,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     // Its command comes and goes with the server.
     ref.watch(scheduleLimitsProvider);
     final lanes = ref.watch(lanesProvider(widget.chatId));
+    ref.watch(laneTabsProvider);
     ref.listen(lanesProvider(widget.chatId), (last, next) {
       if (next.lost > (last?.lost ?? 0)) say(texts.threadLost);
       // At the opening nothing has changed yet.
@@ -1023,19 +1026,22 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                       color: way.colorIn(AppTheme.of(context)),
                     ),
                   },
-                  wayTabs: wayLanes?.tabs(
-                    context,
-                    lanes,
-                    isStill: !_hasGrown,
-                    key: _tabs,
-                    link: _toTabs,
-                    onPressed: _pressWay,
-                    onMenu: _openWayMenu,
-                    onLook: _lookAtWay,
-                    onThread: chooseLane,
-                    onThreadMenu: openLaneMenu,
-                    onRest: _openOtherWays,
-                  ),
+                  hidesTabs: wayLanes != null && !_hasWayTabs(lanes),
+                  wayTabs: !_hasWayTabs(lanes)
+                      ? null
+                      : wayLanes?.tabs(
+                          context,
+                          lanes,
+                          isStill: !_hasGrown,
+                          key: _tabs,
+                          link: _toTabs,
+                          onPressed: _pressWay,
+                          onMenu: _openWayMenu,
+                          onLook: _lookAtWay,
+                          onThread: chooseLane,
+                          onThreadMenu: openLaneMenu,
+                          onRest: _openOtherWays,
+                        ),
                   actions: this,
                 ),
               ),
@@ -1333,6 +1339,28 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     if (!isTouchPlatform) composerFocus.requestFocus();
   }
 
+  /// Without tabs the lines themselves are pressed, see [laneTabsProvider]. A
+  /// thread of the open way is left by its tab, so then they are there.
+  bool _hasWayTabs(LanesView lanes) =>
+      ref.read(laneTabsProvider) || lanes.selected?.threadId != null;
+
+  final _hint = AppLaneHint();
+
+  /// From a line, at [place], or from a screen reader.
+  void _chooseWay(WayLane way, Offset? place) {
+    AppHaptics.of(context).mark();
+    if (place != null) {
+      _hint.show(
+        context,
+        at: place,
+        symbol: AppLaneSymbol(way.look.icon),
+        name: way.name,
+        color: way.colorIn(AppTheme.of(context)),
+      );
+    }
+    _pressWay(way);
+  }
+
   VoidCallback? _wayBeside(int by) {
     final ways = _wayLanes!.ways;
     final to = ways.indexWhere((way) => way.chat.id == widget.chatId) + by;
@@ -1575,7 +1603,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     required bool canSend,
   }) {
     final least = height + 24 + safe.bottom;
-    final hasTabs = _wayLanes != null || canSend && lanes.tabs.isNotEmpty;
+    final hasTabs = _wayLanes != null
+        ? _hasWayTabs(lanes)
+        : canSend && lanes.tabs.isNotEmpty;
     if (!hasTabs || _columns.isEmpty) return least;
     return math.max(
       least,
@@ -1756,12 +1786,13 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                   wayLanes.graphOf(rows[i].message.key),
                   hasNode: rows[i].isFirst || startsNew(i),
                 ),
-                tabs: _toTabs,
+                tabs: _hasWayTabs(lanes) ? _toTabs : null,
                 edge: 14 + (_isRtl ? safe.right : safe.left),
                 side: MessageView.side,
                 top: topOfLanes,
                 look: _look,
                 motion: _motion,
+                onChosen: _chooseWay,
                 onFirst: (way) {
                   final first = rows.lastWhere(
                     (row) => wayLanes.graphOf(row.message.key)?.own == way.lane,

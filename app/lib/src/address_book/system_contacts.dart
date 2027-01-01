@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -42,6 +43,37 @@ final class SystemContacts {
     _ => false,
   };
 
+  /// Where a file with contacts takes their place, because the system has none
+  /// that an app could read.
+  static bool get takesFile => switch (defaultTargetPlatform) {
+    TargetPlatform.linux || TargetPlatform.windows => true,
+    _ => false,
+  };
+
+  /// The contacts in a vCard file. Null if it is none. Somebody else may have
+  /// made it, so it is read beside the screen, and no part of it is trusted.
+  static Future<List<SystemEntry>?> inFile(Uint8List file) async {
+    try {
+      return await compute(_readFile, file);
+    } on Object {
+      return null;
+    }
+  }
+
+  static List<SystemEntry> _readFile(Uint8List file) => [
+    for (final one in FlutterContacts.vCard.import(
+      utf8.decode(file, allowMalformed: true),
+    ))
+      if (_entryOf(one, '') case final entry)
+        (
+          // It has no ID that stays. The same entry is the same in the next file.
+          id: [entry.name, ...entry.numbers, ...entry.addresses].join('|'),
+          name: entry.name,
+          numbers: entry.numbers,
+          addresses: entry.addresses,
+        ),
+  ];
+
   /// The system says that some entry is another one now. Only to be heard once
   /// it may be read: Android refuses it before. Never what has changed, for
   /// which the package would read everything of every entry.
@@ -68,15 +100,16 @@ final class SystemContacts {
     final all = await FlutterContacts.getAll(properties: _fields);
     return [
       for (final one in all)
-        if (one.id case final id? when id.isNotEmpty)
-          (
-            id: id,
-            name: _nameOf(one),
-            numbers: [for (final phone in one.phones) phone.number],
-            addresses: [for (final email in one.emails) email.address],
-          ),
+        if (one.id case final id? when id.isNotEmpty) _entryOf(one, id),
     ];
   });
+
+  static SystemEntry _entryOf(Contact one, String id) => (
+    id: id,
+    name: _nameOf(one),
+    numbers: [for (final phone in one.phones) phone.number],
+    addresses: [for (final email in one.emails) email.address],
+  );
 
   static String _nameOf(Contact one) =>
       [

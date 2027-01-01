@@ -543,7 +543,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
           title: texts.mailsAdd,
           onPressed: () => _go(_Step.add),
         ),
-        if (accounts.isNotEmpty) const MailFoldersRow(),
+        const MailFoldersRow(),
         if (accounts.isNotEmpty) const MailTidyRow(),
         if (accounts.isNotEmpty) const SenderLogosRow(),
       ],

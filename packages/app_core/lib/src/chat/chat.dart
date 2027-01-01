@@ -305,6 +305,7 @@ final class ChatBridge {
     required this.bot,
     List<Person> hidden = const [],
     this.own = const {},
+    this.ownNumber,
     this.people = const {},
     this.botChatId,
   }) : hidden = List.unmodifiable(hidden);
@@ -333,6 +334,9 @@ final class ChatBridge {
 
   /// IDs of those who stand for the user themself at the service.
   final Set<String> own;
+
+  /// The telephone number of the user there, see [Chat.number].
+  final String? ownNumber;
 
   /// IDs of all others that the bridge has made for people at the service.
   /// Empty like [hidden].

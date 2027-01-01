@@ -719,6 +719,7 @@ final class ImapSession {
     _forgetTold();
     _selected = (path: path, uidValidity: validity);
     _keeps = {for (final name in box.permanentMessageFlags) name.toLowerCase()};
+    _reaches = next;
     return opened;
   }
 
@@ -741,6 +742,20 @@ final class ImapSession {
 
   /// The name of a folder in the letters that people read.
   static String readablePath(String path) => _boxOf(path).path;
+
+  /// The open folder is known up to here, without this one.
+  var _reaches = 0;
+
+  /// Lets the server look again if the open folder was smaller when it was
+  /// opened. Of a mail that has come since then it says nothing until it is
+  /// asked what is new: it reads none, marks none and moves none, and calls each
+  /// of these done.
+  Future<void> reach(int uid) async {
+    if (uid < _reaches) return;
+    await ask();
+    _forgetTold();
+    _reaches = uid + 1;
+  }
 
   MailFault _unreadable() {
     _socket.break_(MailProblem.unreadable);

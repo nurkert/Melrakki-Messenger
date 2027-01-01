@@ -28,12 +28,16 @@ Future<void> openMailFolders(
   builder: (_) => MailFoldersDialog(folderId: folderId, mailId: mailId),
 );
 
-/// The way to them from the page of the mail accounts.
-class MailFoldersRow extends StatelessWidget {
+/// The way to them, in the dialog for the own account and on the page of the
+/// mail accounts. Not there without one.
+class MailFoldersRow extends ConsumerWidget {
   const MailFoldersRow({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(mailNowProvider.select((now) => now.accounts.isEmpty))) {
+      return const SizedBox();
+    }
     final texts = AppLocalizations.of(context);
     return AppRow(
       icon: AppIcons.folder,

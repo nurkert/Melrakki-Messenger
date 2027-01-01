@@ -7,6 +7,7 @@ import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/avatars.dart';
 import 'mail_providers.dart';
 import 'mail_texts.dart';
 import 'sender_logos.dart';
@@ -128,11 +129,22 @@ class _MailAvatarState extends ConsumerState<MailAvatar> {
         setState(_look);
       });
     final MailAvatar(:talk, :size, :isEnd) = widget;
+    if (talk.entry?.pictureId case final picture?) {
+      return PictureAvatar(
+        id: talk.address.toLowerCase(),
+        name: talk.entry!.name,
+        service: ServiceLook.mail,
+        pictureId: picture,
+        chatId: null,
+        size: size,
+        isEnd: isEnd,
+      );
+    }
     return AppAvatar(
       id: talk.address.isEmpty ? talk.kind.name : talk.address.toLowerCase(),
-      name: (talk.name ?? '').trim().isEmpty
+      name: (talk.shownName ?? '').trim().isEmpty
           ? readableAddress(talk.address)
-          : talk.name!,
+          : talk.shownName!,
       service: ServiceLook.mail,
       picture: _picture,
       isLogo: _picture != null,

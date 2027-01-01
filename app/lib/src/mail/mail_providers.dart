@@ -8,6 +8,7 @@ import 'package:app_ui/app_ui.dart' show AppDurations;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../address_book/address_book.dart';
 import '../chats/session_providers.dart';
 import 'mail_texts.dart' show readableAddress;
 
@@ -57,9 +58,11 @@ final class MailNowNotifier extends Notifier<MailNow> {
 
 /// The conversations by mail for the list, the newest first. Mail belongs to the
 /// vault and not to the account for chats, and is shown once that is there.
-final mailTalksProvider = Provider<List<MailTalk>>(
-  (ref) => ref.watch(mailNowProvider.select((now) => now.talks)),
-);
+final mailTalksProvider = Provider<List<MailTalk>>((ref) {
+  final talks = ref.watch(mailNowProvider.select((now) => now.talks));
+  final book = ref.watch(bookedPeopleProvider.select((people) => people.book));
+  return book.isEmpty ? talks : [for (final talk in talks) talk.inBook(book)];
+});
 
 /// The conversations by mail whose name, address or newest subject fits to the
 /// search above the list. Only those that the list has loaded.
@@ -73,7 +76,7 @@ final shownMailProvider = Provider<List<MailTalk>>((ref) {
   if (words.isEmpty) return const [];
   return [
     for (final talk in ref.watch(mailTalksProvider))
-      if ('${talk.name ?? ''} ${readableAddress(talk.address)} '
+      if ('${talk.entry?.name ?? ''} ${talk.name ?? ''} ${readableAddress(talk.address)} '
               '${talk.addresses.take(20).join(' ')} ${talk.address} '
               '${talk.newest.subject}'
           case final said
@@ -88,7 +91,7 @@ final shownMailProvider = Provider<List<MailTalk>>((ref) {
 final mailNamesakesProvider = Provider<Map<String, String>>((ref) {
   final byName = <String, List<MailTalk>>{};
   for (final talk in ref.watch(mailTalksProvider)) {
-    if (talk.name case final name? when talk.address.isNotEmpty) {
+    if (talk.shownName case final name? when talk.address.isNotEmpty) {
       (byName[SearchText.fold(name)] ??= []).add(talk);
     }
   }
@@ -286,12 +289,12 @@ final class MailToasts extends Notifier<MailToast?> {
       _mark(talk, (open) => open.markRead());
 
   /// The newest mail, so that the conversation is found again.
-  Future<void> markUnread(MailTalk talk) async {
-    await _mark(talk, (open) => open.markUnread());
-    // An open one would be read again at once.
-    if (ref.mounted && ref.read(openChatProvider) == talk.id) {
+  Future<void> markUnread(MailTalk talk) {
+    // First of all: an open one would be read again at once.
+    if (ref.read(openChatProvider) == talk.id) {
       ref.read(openChatProvider.notifier).open(null);
     }
+    return _mark(talk, (open) => open.markUnread());
   }
 
   Future<void> _mark(

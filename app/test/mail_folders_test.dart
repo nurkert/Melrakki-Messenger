@@ -6,7 +6,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:app/src/home/link_dialog.dart';
-import 'package:app/src/mail/mail_accounts_dialog.dart';
 import 'package:app/src/mail/mail_folders_dialog.dart';
 import 'package:app/src/mail/mail_reading.dart';
 import 'package:app/src/mail/mail_spam_note.dart';
@@ -100,7 +99,7 @@ Future<void> _openMail(AppTester app, String name) async {
 }
 
 void main() {
-  testWidgets('a way from the accounts to a mail in spam, and back again', (
+  testWidgets('a way from the account to a mail in spam, and back again', (
     tester,
   ) async {
     final desk = _desk([
@@ -115,8 +114,6 @@ void main() {
     ]);
     final app = await _start(tester, desk);
     await app.run(AppAction.openAccount);
-    await app.settle();
-    await app.tap(find.byType(MailRow));
     await app.settle();
     await app.tap(find.byType(MailFoldersRow));
     await app.settle();
@@ -214,17 +211,17 @@ void main() {
       FakeMailFolder(MailFolderKind.spam, mails: [lost]),
     ])..knownSpam.add(lost);
     final app = await _start(tester, desk);
-    const says = 'A mail in spam says it is from jonas@example.net.';
+    const says = 'In spam, from jonas@example.net';
     Finder line() => find.descendant(
       of: find.byType(MailSpamNote),
       matching: find.byWidgetPredicate(
         (w) =>
-            w is AppNotice &&
+            w is AppNoticeLine &&
             w.text.replaceAll(RegExp('[\u2066-\u2069]'), '') == says,
       ),
     );
     expect(line(), findsOneWidget);
-    await app.tap(find.text('Have a look'));
+    await app.tap(find.text('Look'));
     await app.until(() => find.byType(MailReading).evaluate().isNotEmpty);
     await app.settle();
     // It was read, so there is nothing more to say.
@@ -239,7 +236,7 @@ void main() {
     await app.tap(
       find.descendant(
         of: find.byType(MailSpamNote),
-        matching: find.text('Close'),
+        matching: find.bySemanticsLabel('Close'),
       ),
     );
     await app.settle();

@@ -81,6 +81,7 @@ Future<AppTester> _open(
   Brightness brightness = Brightness.light,
 }) async {
   final app = await AppTester.create(tester);
+  app.hasLaneTabs = true;
   app.mail = FakeMailDesk(talks: [talk], now: () => _now);
   await app.createVault();
   await app.start(
@@ -257,7 +258,7 @@ void main() {
       expect(find.byType(AppDialog), findsOneWidget);
     });
 
-    testWidgets('a relay names who wrote, only if it is the relay itself', (
+    testWidgets('a relay names who wrote, in one form, unless it is false', (
       tester,
     ) async {
       const relay =
@@ -268,21 +269,29 @@ void main() {
           _from(relay, 5),
           _from('news@hut.example.org', 4),
           _from(relay, 3, mark: SenderMark.notConfirmed),
+          _from('news@hut.example.org', 2),
+          _from(relay, 1, mark: SenderMark.isFalse),
         ]),
       );
       expect(_origins(tester), [
-        // Whoever forges it gets the address that stands there.
+        // Of a false one the address that stands there.
         relay,
         'news@hut.example.org',
         'support@shop.example.com',
+        'news@hut.example.org',
+        'support@shop.example.com',
       ]);
-      expect(
-        tester
-            .widgetList<AppMailOrigin>(find.byType(AppMailOrigin))
-            .singleWhere((line) => line.local == 'support')
-            .way,
-        'via icloud.com',
-      );
+      final through = [
+        for (final line in tester.widgetList<AppMailOrigin>(
+          find.byType(AppMailOrigin),
+        ))
+          if (line.local == 'support') line,
+      ];
+      expect(through.map((line) => line.way), everyElement('via icloud.com'));
+      expect(through.map((line) => line.doubt).toSet(), {
+        null,
+        'Sender not confirmed',
+      });
     });
 
     testWidgets('no name, letter or sign imitates it', (tester) async {
@@ -411,8 +420,13 @@ void main() {
         _names(tester),
         unorderedEquals([
           'Newsletter', 'Hut Shop', //
-          'post@hut.example.org', 'info@hut.example.org',
+          // All are at one domain, which a tab need not say. It is read aloud.
+          'post', 'info',
         ]),
+      );
+      expect(
+        _tabs(tester).tabs.map((tab) => tab.label),
+        contains(contains('post@hut.example.org')),
       );
     });
   });

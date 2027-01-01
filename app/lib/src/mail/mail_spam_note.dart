@@ -94,13 +94,14 @@ class MailSpamNote extends ConsumerWidget {
     final isOne = known.length == 1;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-      child: AppNotice(
+      child: AppNoticeLine(
         icon: AppIcon(AppIcons.spam),
         text: isOne
             ? texts.mailSpamKnown(shownAddress(first.mail.from!.address))
             : texts.mailSpamKnownMany(known.length),
-        actions: [
-          AppButton(
+        onPressed: null,
+        end: [
+          AppTextLink(
             label: texts.mailSpamLook,
             onPressed: () => unawaited(
               openMailFolders(
@@ -110,9 +111,10 @@ class MailSpamNote extends ConsumerWidget {
               ),
             ),
           ),
-          AppButton(
+          AppIconButton(
+            icon: AppIcon(AppIcons.close, size: AppTextSizes.body),
             label: texts.close,
-            kind: AppButtonKind.quiet,
+            touch: isTouchPlatform,
             onPressed: () =>
                 ref.read(mailSpamClosedProvider.notifier).close(known),
           ),

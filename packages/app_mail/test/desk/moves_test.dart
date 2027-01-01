@@ -190,6 +190,72 @@ void main() {
     );
   });
 
+  test(
+    'a look changes no conversation, until that loads older mails',
+    () async {
+      final archive = await box.folder('Archive', role: FolderRole.archive);
+      await arrive(inbox, const Letter(subject: 'New'));
+      await arrive(archive, const Letter(subject: 'Kept'));
+      Future<void> look(int folder, int uid, String subject) => box.applyNews(
+        FolderNews(
+          folderId: folder,
+          uidValidity: 1,
+          isLook: true,
+          arrived: [
+            ArrivedMail(
+              uid,
+              MailFlags.none,
+              Letter(subject: subject)
+                  .toMail(uid, received: now.subtract(Duration(days: uid))),
+            ),
+          ],
+        ),
+      );
+      await look(archive, 90, 'Old');
+      await look(work, 91, 'Own');
+      await look(all, 92, 'All');
+      await desk.readNow();
+      final talk = desk.talks.single;
+      expect((talk.count, talk.unread), (2, 2));
+      expect((await open(archive)).mails, hasLength(2));
+      expect((await open(work)).mails.single.subject, 'Own');
+
+      expect(await box.looked(archive), [90]);
+      await box.showLooked(archive, [90]);
+      await desk.readNow();
+      expect(desk.talks.single.count, 3);
+      expect(await box.looked(archive), isEmpty);
+    },
+  );
+
+  test('what is in no folder any more goes, but not an own mail', () async {
+    await arrive(inbox, const Letter(subject: 'His'));
+    await arrive(sent, const Letter(from: 'anna@example.org', to: 'z@x.test'));
+    await desk.readNow();
+    expect(desk.talks, hasLength(2));
+    for (final folder in [inbox, sent]) {
+      await box.applyNews(
+        FolderNews(folderId: folder, uidValidity: 1, gone: const [(1, 9)]),
+      );
+    }
+    await desk.readNow();
+    expect(desk.talks, hasLength(2), reason: 'it can be on its way');
+    await box.hideLost(await box.lost());
+    await desk.readNow();
+    expect(desk.talks.single.newest.isOwn, isTrue);
+    // It was only late.
+    final his = (await box.allMails()).first;
+    await box.applyNews(
+      FolderNews(
+        folderId: inbox,
+        uidValidity: 1,
+        arrived: [ArrivedCopy(12, MailFlags.none, his.id)],
+      ),
+    );
+    await desk.readNow();
+    expect(desk.talks, hasLength(2));
+  });
+
   test('the folders have an order, and the inbox is none of them', () async {
     expect(
       [for (final one in await desk.folders()) (one.kind, one.name)],

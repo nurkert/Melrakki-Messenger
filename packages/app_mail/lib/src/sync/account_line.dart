@@ -454,6 +454,7 @@ final class AccountLine {
       // Whoever has signed in is there, also while mails are still coming.
       _show(MailAccountState.online, null);
       await _catchUp(session, inbox.id);
+      await _seekLost();
       await _noteArrivals(inbox.id, isLate: isLate);
       _endLooks();
       isLate = false;
@@ -479,6 +480,34 @@ final class AccountLine {
       }
     }
   });
+
+  /// Mails that are in no folder, as far as it is known.
+  var _lost = const <int>{};
+
+  /// Those of them for which the other folders are looked through now.
+  var _sought = const <int>{};
+
+  /// Another program has put them somewhere else, or deleted them. Until that is
+  /// found out they stand in their conversations, so nobody waits for the next
+  /// round.
+  Future<void> _seekLost() async {
+    final lost = await _box.lost();
+    if (!_lost.containsAll(lost)) {
+      for (final folder in await _box.folders()) {
+        if (_readByItself.contains(folder.role)) _polled.remove(folder.id);
+      }
+      _sought = lost;
+    }
+    _lost = lost;
+  }
+
+  /// Every folder was read since [sought] were seen nowhere. Whatever became of
+  /// them, they are not where anybody would read them.
+  Future<void> _giveUp(Set<int> sought) async {
+    if (sought.isEmpty) return;
+    _sought = _sought.difference(sought);
+    await _box.hideLost(sought);
+  }
 
   Future<void> _noteArrivals(int folderId, {required bool isLate}) async {
     final before = _lastRound, now = _now();
@@ -551,9 +580,17 @@ final class AccountLine {
       }
       if (await _queue.doNext(session) case final changed?) {
         _pollAgain(changed);
+        // A server that does not say where it has put a mail leaves it to the
+        // next round. Of the inbox that is the other connection's.
+        final inbox = await _folderFor(FolderRole.inbox);
+        if (changed.contains(inbox?.id) && (await _box.lost()).isNotEmpty) {
+          _inboxSignal.give();
+        }
         continue;
       }
+      final sought = _sought;
       if (await _pollNext(session)) continue;
+      await _giveUp(sought);
       if (await _loadNext(session)) continue;
       _checkSignal.give();
       var pause = times.sent;
@@ -600,11 +637,17 @@ final class AccountLine {
       for (final folder in folders)
         if (folder.role != FolderRole.inbox &&
             !_first.contains(folder.role) &&
-            folder.uidValidity != null)
+            (folder.uidValidity != null || folder.role == FolderRole.trash))
           folder,
     ]) {
       if (!folder.canOpen) continue;
       final role = folder.role;
+      // The trash matters only for what is put there from now on, here or in
+      // another program, until somebody looks there.
+      if (role == FolderRole.trash && folder.uidNext == null) {
+        await _reader.beginAtEnd(session, folder.id);
+        return true;
+      }
       final often = role == FolderRole.sent ? times.sent : times.others;
       final before = _polled[folder.id];
       final isChanged = _changedFolders.remove(folder.id);
@@ -861,7 +904,9 @@ final class AccountLine {
     for (final place in await _box.placesOf(mailId)) {
       final folder = folders[place.folderId];
       if (folder == null ||
-          !await QueueRunner.open(session, folder, place.uidValidity)) {
+          !await QueueRunner.open(session, folder, place.uidValidity, [
+            place.uid,
+          ])) {
         continue;
       }
       for (final inParts in [

@@ -7,14 +7,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../chats/session_providers.dart';
 import 'address_book.dart';
+import 'book_shelf.dart';
 
 /// Every picture that the app shows of people and chats. Those of the address
-/// book come from the system of this device each time, are not stored, and no
-/// server is ever asked for one.
+/// book lie in the vault in small, see [BookShelf], and come from the system of
+/// this device in large. No server is ever asked for one.
 final shownPicturesProvider = Provider<ProfilePictures>(
   (ref) => _ShownPictures(
     ref.watch(accountProvider).pictures,
-    (id) => ref.read(addressBookProvider.notifier).pictureOf(id),
+    (id, {required isLarge}) =>
+        ref.read(addressBookProvider.notifier).pictureOf(id, isLarge: isLarge),
   ),
 );
 
@@ -22,7 +24,8 @@ final class _ShownPictures implements ProfilePictures {
   _ShownPictures(this._account, this._ofEntry);
 
   final ProfilePictures _account;
-  final Future<Uint8List?> Function(String entryId) _ofEntry;
+  final Future<Uint8List?> Function(String entryId, {required bool isLarge})
+  _ofEntry;
 
   /// A small picture is far below that.
   static const _mostBytes = 4 * 1024 * 1024;
@@ -40,8 +43,14 @@ final class _ShownPictures implements ProfilePictures {
     if (!BookEntry.isPicture(pictureId)) {
       return _account.read(pictureId, size, chatId: chatId);
     }
+    return _ofBook(pictureId, isLarge: false);
+  }
+
+  Future<Uint8List?> _ofBook(String pictureId, {required bool isLarge}) async {
     final entry = BookEntry.entryOfPicture(pictureId);
-    final bytes = entry == null ? null : await _ofEntry(entry);
+    final bytes = entry == null
+        ? null
+        : await _ofEntry(entry, isLarge: isLarge);
     return bytes == null || bytes.length > _mostBytes ? null : bytes;
   }
 
@@ -51,7 +60,7 @@ final class _ShownPictures implements ProfilePictures {
     ProfileSize size, {
     required String? chatId,
   }) => BookEntry.isPicture(pictureId)
-      ? _BookWish(read(pictureId, size, chatId: chatId))
+      ? _BookWish(_ofBook(pictureId, isLarge: true))
       : _account.load(pictureId, size, chatId: chatId);
 
   @override

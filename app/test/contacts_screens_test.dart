@@ -33,6 +33,7 @@ Chat _chat(
     service: service.toLowerCase(),
     name: service,
     bot: Person('@${service.toLowerCase()}bot:example.org', 'Bot'),
+    ownNumber: service == 'WhatsApp' ? '+4915550100900' : null,
   ),
   last: message('See you on Saturday', sender: '@$id:example.org'),
 );
@@ -94,6 +95,10 @@ void main() {
     await app.settle();
     await app.picture('$name-before');
     await app.tap(find.widgetWithText(AppSwitchRow, texts.contactsUse));
+    await app.until(
+      () =>
+          inside.read(chatsProvider).any((chat) => chat.entry?.picture != null),
+    );
     await app.pictures();
     await app.picture('$name-on');
     expect(find.byType(WayToChoose), findsNWidgets(2));
@@ -108,7 +113,10 @@ void main() {
       await app.pictures();
       await app.picture('$name-$rest');
       if (rest == 'alike') {
-        await app.tap(find.text(texts.contactsSameName));
+        expect(find.text(texts.contactsSameName), findsOneWidget);
+        await app.tap(find.text(texts.contactsChoose));
+        await app.picture('$name-choose');
+        await app.tap(find.text('Flora Winter').last);
         await app.picture('$name-question');
       }
       Navigator.pop(context());

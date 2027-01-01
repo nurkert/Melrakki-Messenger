@@ -90,6 +90,22 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
   void initState() {
     super.initState();
     if (!_isShort && widget.mail.size <= _byItself) unawaited(_load());
+    _waitToSend();
+  }
+
+  /// Once the time of a mail has come and it is still here, something else
+  /// stands below it. Nothing tells of that.
+  Timer? _sends;
+
+  void _waitToSend() {
+    _sends?.cancel();
+    final left = widget.mail.sendsAt?.difference(clockTime());
+    if (left == null || left.isNegative) return;
+    // A timer counts in whole milliseconds and could be a little early.
+    _sends = Timer(
+      Duration(microseconds: left.inMicroseconds + 1000),
+      () => setState(() {}),
+    );
   }
 
   /// Only its beginning is shown, which is stored, so nothing has to be read.
@@ -105,10 +121,19 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
         widget.mail.preview != null) {
       unawaited(_load());
     }
+    // Somebody has answered, so it is shown whole.
+    if (old.isShort &&
+        !widget.isShort &&
+        _failure == null &&
+        widget.mail.size <= _byItself) {
+      unawaited(_load());
+    }
+    if (old.mail.sendsAt != widget.mail.sendsAt) _waitToSend();
   }
 
   @override
   void dispose() {
+    _sends?.cancel();
     _source?.pictures.dispose();
     super.dispose();
   }

@@ -6001,7 +6001,7 @@
   },
   "mailInSpam": "In spam. No pictures are loaded from the web, and links show first where they lead.",
   "mailSpamLink": "This mail is in spam. Open the link only if you expected it.",
-  "mailSpamKnown": "A mail in spam says it is from {address}.",
+  "mailSpamKnown": "In spam, from {address}",
   "@mailSpamKnown": {
     "placeholders": {
       "address": {
@@ -6009,7 +6009,7 @@
       }
     }
   },
-  "mailSpamKnownMany": "{count, plural, other{{count} mails in spam say they are from people you know.}}",
+  "mailSpamKnownMany": "{count, plural, other{In spam, {count} from people you know}}",
   "@mailSpamKnownMany": {
     "placeholders": {
       "count": {
@@ -6017,7 +6017,7 @@
       }
     }
   },
-  "mailSpamLook": "Have a look",
+  "mailSpamLook": "Look",
   "actionUnsubscribe": "Unsubscribe from mails like this",
   "mailUnsubscribe": "Unsubscribe",
   "mailUnsubscribed": "Unsubscribed on {date}",
@@ -6236,6 +6236,9 @@
   },
   "sharedPeople": "who is the same person",
   "contacts": "Contacts",
+  "contactsFile": "Choose a vCard file",
+  "contactsOtherFile": "Read another file",
+  "contactsNoFile": "No contacts were found in this file.",
   "contactsOn": "On",
   "contactsHint": "Names and pictures that you know",
   "contactsWhy": "Chats get the name and picture from your contacts where the number fits. You also see who writes to you in several ways.",
@@ -6278,6 +6281,7 @@
   "contactsSameName": "The same name in your contacts. That proves nothing.",
   "contactsChoose": "Choose from your contacts",
   "contactsSearch": "Search contacts",
+  "contactsMail": "Mail with the same contact, in a line of its own",
   "contactsNobody": "No contact found",
   "contactsAsk": "Is this the same person?",
   "contactsAskText": "The chat gets the name and the picture from your contacts, only on this device. Nobody has checked who writes there.",
@@ -6638,5 +6642,18 @@
   },
   "wayNext": "Next message on this service",
   "wayPrevious": "Previous message on this service",
-  "mailLaneSeparate": "Separate this address"
+  "mailLaneSeparate": "Separate this address",
+  "contactsOffer": "Is this {name} from your contacts?",
+  "@contactsOffer": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "contactsAlike": "Only the same name",
+  "contactsAlikeText": "The service gives no number of these people. The name proves nothing, so choose only those whom you know there.",
+  "contactsAll": "Choose all",
+  "contactsNone": "Choose none",
+  "contactsAssign": "These are my contacts"
 }

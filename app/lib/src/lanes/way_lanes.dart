@@ -153,7 +153,7 @@ final class WayLanes {
   AppLaneLines? lines(
     BuildContext context, {
     required AppLaneRow Function(int index) rowAt,
-    required AppLaneTabsLink tabs,
+    required AppLaneTabsLink? tabs,
     required double edge,
     required double side,
     required double top,
@@ -161,11 +161,17 @@ final class WayLanes {
     required AppLaneMotion motion,
     required ValueChanged<WayLane> onFirst,
     required void Function(WayLane way, Rect place) onMenu,
+    required void Function(WayLane way, Offset? place) onChosen,
   }) {
     if (columns.isEmpty) return null;
+    final texts = AppLocalizations.of(context);
     final theme = AppTheme.of(context);
     final gap = AppLaneLines.gapOf(context);
-    final start = edge + AppLaneTabs.firstSymbol(context);
+    final start =
+        edge +
+        (tabs == null
+            ? AppLaneLines.freeStart
+            : AppLaneTabs.firstSymbol(context));
     final shared = ways.where((way) => way.isShared);
     return AppLaneLines(
       columns: columns,
@@ -195,6 +201,22 @@ final class WayLanes {
       onPin: (lane) {
         if (ofLane(lane) case final way?) onFirst(way);
       },
+      onLine: tabs != null
+          ? null
+          : (lane, place) {
+              if (ofLane(lane) case final way?) onChosen(way, place);
+            },
+      spoken: [
+        if (tabs == null)
+          for (final way in ways)
+            if (!way.isShared && columns.contains(way.column))
+              (
+                lane: way.lane,
+                label: spoken(texts, way),
+                isSelected: way.chat.id == openId,
+                onPressed: () => onChosen(way, null),
+              ),
+      ],
       look: look,
       motion: motion,
       onMenu: (lane, place) {

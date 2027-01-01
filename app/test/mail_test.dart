@@ -17,6 +17,7 @@ import 'package:app/src/mail/mail_texts.dart';
 import 'package:app/src/mail/mail_tile.dart';
 import 'package:app/src/mail/mail_write_dialog.dart';
 import 'package:app/src/media/chosen_files.dart';
+import 'package:app/src/shared/clock.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -791,6 +792,40 @@ void main() {
       expect(find.byType(AppMailCard), findsNWidgets(3));
     });
 
+    testWidgets('a first answer shows the mails before it whole', (
+      tester,
+    ) async {
+      final desk = _desk(mails: [FakeMailItem('Who comes?', time: _ago(3))]);
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'Who comes?');
+      expect(desk.said, isNot(contains('source')));
+      await app.press('Answer');
+      await tester.enterText(_composer, 'Me');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await app.until(() => find.byType(AppMailCard).evaluate().length == 2);
+      await app.until(() => desk.said.contains('source'));
+      expect(find.textContaining('Load mail'), findsNothing);
+    });
+
+    testWidgets('a mail whose time has come and that is still here says so', (
+      tester,
+    ) async {
+      final desk = _desk();
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'See you on Friday');
+      await tester.enterText(_composer, 'See you there');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await app.settle();
+      expect(find.text('Goes out in a moment'), findsOneWidget);
+      // Nothing tells of it: without a connection nothing happens.
+      addTearDown(() => otherClock = null);
+      otherClock = () => DateTime.now().add(const Duration(seconds: 10));
+      await tester.pump(const Duration(seconds: 10));
+      await app.settle();
+      expect(find.text('Goes out in a moment'), findsNothing);
+      expect(find.text('Waits for a connection'), findsOneWidget);
+    });
+
     testWidgets('files go with an answer, and come back with it', (
       tester,
     ) async {
@@ -974,6 +1009,41 @@ void main() {
       // Although it is still in sight.
       desk.tell();
       await app.settle();
+      expect(desk.talks.single.unread, 1);
+    });
+
+    testWidgets('what comes while the others are marked as read is read too', (
+      tester,
+    ) async {
+      final desk = _desk();
+      final isDone = Completer<void>();
+      desk.reading = () => isDone.future;
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'See you on Friday');
+      final talk = desk.stored.single;
+      talk.mails = [
+        FakeMailItem('And bring wood', time: DateTime.now(), isUnread: true),
+        ...talk.mails,
+      ];
+      desk.tell();
+      await app.settle();
+      expect(desk.talks.single.unread, 1);
+      isDone.complete();
+      await app.settle();
+      expect(desk.talks.single.unread, 0);
+    });
+
+    testWidgets('the open one is unread again from the list, and stays so', (
+      tester,
+    ) async {
+      final desk = _desk(mails: [FakeMailItem('Later', time: _ago(3))]);
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'Later');
+      await tester.tap(find.byType(MailTile), buttons: kSecondaryButton);
+      await app.settle();
+      await tester.tap(find.text('Mark as unread'));
+      await app.settle();
+      expect(find.byType(AppMailCard), findsNothing);
       expect(desk.talks.single.unread, 1);
     });
 

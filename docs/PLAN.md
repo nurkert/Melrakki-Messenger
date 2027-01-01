@@ -520,11 +520,11 @@ Tests: Dovecot, a server without CONDSTORE, a UIDVALIDITY change, connection los
 - A mail from the user belongs to its recipient; with several, to the first one, with the others shown. A reply that goes where a mail asked for it, to a `Reply-To` or to its list, stays in the lane of that mail. One that goes to somebody else belongs there. A Message-ID that a mail of the user has, or that leads to several conversations, says nothing here, because everybody who got a mail can copy its ID.
 - A lane holds the mails of one conversation that have or name a common Message-ID, also that of a mail which is missing. It never reaches into another conversation: whoever names the mail of somebody else stays in the own one. In the view of the whole thread, mails from people to whom nobody in it has written are marked.
 - The order in which mails arrive changes nothing. If a late mail joins two lanes, the one that this device has known longer gives the ID; whatever hangs on the other one still finds the lane. If the mail goes, both are back with their IDs and names. An ID belongs to one conversation: a mail that is away for a while, in the trash or with the unclear senders, comes back to its ID, its name and what the user had joined.
-- Mails in spam, trash and drafts are in the folder view only.
+- Conversations are made of what the app reads by itself: the inbox, the sent mails and the archive, and for those who have no archive what was put into the folder with all mails from here. Mails that are only in spam, trash, drafts or a folder of the user's own are in the folder view only. So a look into a folder never changes the list of conversations, also not for the older mails of the archive that it brings here.
 - `Reply-To` is used for replying, never for identity. The display name is only a label. If it contains another address or matches a known contact with a different address, the mail shows a warning.
 - Assigning to a topic never moves mail on the server unless a rule says so.
 - The classic folder view is always available, from the page of the mail accounts and the palette. It leaves out the inbox, because that is what the conversations are.
-- **Folders** (2027-01-01). Spam is read with the inbox, at first its newest 200 mails, header blocks only. Every other folder is read once somebody opens it, in portions of 200, and followed from then on. As soon as they are known, the mails of the user's own folders stand in the conversations too, like those of the archive. How much is unread is the count of the server (STATUS), and is said only for spam and own folders.
+- **Folders** (2027-01-01). Spam is read with the inbox, at first its newest 200 mails, header blocks only. Every other folder is read once somebody opens it, in portions of 200, and followed from then on. What comes here by such a look stands in no conversation until that loads its older mails itself. How much is unread is the count of the server (STATUS), and is said only for spam and own folders.
 - **Spam and back.** "Spam" moves the mails of others to the junk folder and marks them `$Junk`, "Not spam" moves one to the inbox and marks it `$NotJunk`. Where a server keeps no such marks they are left out. Both wait a few seconds like archiving, and undoing brings the marks from before back. Out of the trash a mail goes to where it belongs: the inbox, the sent mails or the drafts. A mail that was in spam or the trash first gives no notice when it comes to the inbox.
 - **A mail in spam by mistake.** If one that is unread and at most two weeks old says it is from an address to which the user has written, or that is in the contacts, one line above the list says so, with the address and never with the name. It gives no notice and does not claim that the mail is honest. If the provider says that the sender is false, there is no line. Closing it holds for the mails that are there.
 
@@ -638,7 +638,7 @@ Pattern detection runs on the device. Regexes run on RE2 in linear time, so a cr
 
 **Person.** A person has a random ID and any number of identities: bridge, login and remote user ID; a Matrix ID; or a mail address. Ghost ID, room ID, phone number and name are attributes, not keys. If a bridge replaces a ghost or room, the identity is updated and the link stays.
 
-Suggestions need the same phone number or address from a confirmed bridge or verified mail, or one entry of the system address book that holds both, see below. The same name never causes a suggestion; it only sorts the manual merge dialog and is marked as not proven. Manual merging is one action from any chat. Every merge shows the identifiers and can be undone. A new identity never becomes the reply channel on its own.
+Suggestions need the same phone number or address from a confirmed bridge or verified mail, or one entry of the system address book that holds both, see below. The same name never causes a merge: it sorts the manual merge dialog, and it offers the entry of the address book that alone has it, always marked as not proven. Manual merging is one action from any chat. Every merge shows the identifiers and can be undone. A new identity never becomes the reply channel on its own.
 
 **Built first, before the rest of stage 4** (wish of the maintainer, 2027-01-01): joining chats by hand.
 
@@ -667,16 +667,19 @@ Tests: changed WhatsApp IDs, room replacement, two strangers with one name, undo
 |---|---|
 | iPhone, iPad, Mac | The system's contacts |
 | Android | The system's contacts |
-| Linux | No common interface. GNOME's contacts where present, otherwise an imported vCard file |
-| Windows | Checked at the start of stage 7, otherwise an imported vCard file |
+| Linux | No common interface: a vCard file that the user chooses |
+| Windows | The same |
 
-**Built on 2027-01-01** for iPhone, iPad and Mac, with a small channel of our own (`SystemContacts.swift`) and no package:
+**Built on 2027-01-01** for iPhone, iPad, Mac and Android with `flutter_contacts` 2.6.4 (MIT, chosen by the maintainer), and for Linux and Windows with a vCard file that its reader opens:
 
+- **Only `SystemContacts` in the app uses the package,** which could write as well. The app asks for the right to read, has no right to write on Android, and no entitlement for notes. It reads names, numbers, mail addresses and the organisation, which is the name of an entry without one.
 - **Where a number comes from:** the ID of somebody at WhatsApp, if the profile knows it as a number and not as an internal one (`lid-`), and the topic of a private chat at Signal, if the bot itself has written it (on by default in its settings). Telegram, Instagram, Messenger, LinkedIn and Discord name none. What the API of a bridge says of its contacts would close the gap at WhatsApp; it is not asked yet.
-- **Without a number** the user chooses the entry by hand, and one of the same name comes first. That choice stays on this device. Somebody who is joined has the entry in all ways that one of them leads to.
-- **Numbers without a country** get the one of the region of the device only where a zero before them or ten digits in North America make that sure. Everything else fits nobody. This is the place for an established library, which needs the maintainer's yes.
-- **The copy** has names, numbers and addresses. Pictures are asked of the system each time and not stored. Notices do not use the entry.
-- **Open:** Android, Linux, Windows and the import of a vCard; entries in the search for a new chat; mail and chats of one entry in one line.
+- **Without a number** somebody at a confirmed bridge who has the name of exactly one entry, and is the only one of that name there, is offered: in the details of the chat, under "Same person", and for all at once in "Contacts", where nobody is chosen in advance. Any other entry can be chosen by hand. Nothing of it happens by itself, and it stays on this device. Whoever is joined has the entry in all ways that one of them leads to.
+- **The name:** what the user has given by hand, then the entry, then the services.
+- **Numbers without a country** get the one of the user's own number, if a bridge says it, or else the one that at least three numbers and two thirds of them have, and only where a zero before them or ten digits in North America make it sure. The language of the device says nothing. Everything else fits nobody. This is the place for an established library, which needs the maintainer's yes.
+- **The copy** has names, numbers and addresses, and is there in the first frame after unlocking. Of those who stand in a chat or a mail a small drawn picture lies there too, of 192 points, and goes with the contact, a new picture and the switch; the large one is asked of the system. Notices do not use the entry.
+- **Mail** of an address that one entry has gets its name and picture, unless the newest mail is not confirmed. Conversations by mail with one entry are proposed to be one.
+- **Open:** entries in the search for a new chat; mail and chats of one entry in one line; names in groups.
 
 The way for each system, above all inside the Mac and Flatpak sandboxes, is tried out at the start of stage 2. Import of a vCard file works everywhere as the fallback.
 

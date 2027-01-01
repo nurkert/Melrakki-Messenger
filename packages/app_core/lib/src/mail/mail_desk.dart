@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:typed_data';
 
+import '../chat/address_book.dart';
 import '../chat/chat.dart';
 import '../chat/pins.dart';
 import '../notices/news.dart';
@@ -311,6 +312,7 @@ final class MailTalk {
     this.logo,
     this.pinOrder,
     this.endOrder,
+    this.entry,
   });
 
   /// Stays the same on this device for as long as the conversation has a mail,
@@ -357,21 +359,56 @@ final class MailTalk {
   final int? pinOrder;
   final int? endOrder;
 
+  /// Whom it is with in the address book of this device. That proves nothing, and
+  /// a mail that is not confirmed stays so, see [Chat.entry].
+  final BookEntry? entry;
+
+  /// What the user calls it, then the address book, then [name]. Only to be
+  /// shown: what is stored with the mails never has a name from the address book.
+  String? get shownName => ownName ?? entry?.name ?? name;
+
   /// The same conversation with [number] at [place], or in the ordinary list.
-  MailTalk keptAt(KeptPlace? place, int? number) => MailTalk(
+  MailTalk keptAt(KeptPlace? place, int? number) => _with(
+    entry,
+    pinOrder: place == KeptPlace.top ? number : null,
+    endOrder: place == KeptPlace.end ? number : null,
+  );
+
+  /// The same with what [book] says about the person. Nothing for an address that
+  /// several entries have, and while the newest mail is not confirmed: whoever
+  /// forges the address of a friend must not look like them.
+  MailTalk inBook(AddressBook book) {
+    if (kind != ConversationKind.person ||
+        !newest.isOwn && newest.mark != SenderMark.none) {
+      return this;
+    }
+    final entry = book.withAddress(address);
+    return entry == null
+        ? this
+        : _with(entry, pinOrder: pinOrder, endOrder: endOrder);
+  }
+
+  MailTalk _with(
+    BookEntry? entry, {
+    required int? pinOrder,
+    required int? endOrder,
+  }) => MailTalk(
     id: id,
     accountId: accountId,
     kind: kind,
     address: address,
     addresses: addresses,
     name: name,
+    ownName: ownName,
+    claimedName: claimedName,
     count: count,
     unread: unread,
     newest: newest,
     subscription: subscription,
     logo: logo,
-    pinOrder: place == KeptPlace.top ? number : null,
-    endOrder: place == KeptPlace.end ? number : null,
+    pinOrder: pinOrder,
+    endOrder: endOrder,
+    entry: entry,
   );
 
   KeptPlace? get kept => pinOrder != null

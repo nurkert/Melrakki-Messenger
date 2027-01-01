@@ -2034,7 +2034,12 @@ final class MessageIndex {
     return List.unmodifiable([
       for (final symbol in order)
         if (groups[symbol] case (final shown, final people))
-          Reaction(shown, [...people.values], isMine: people.containsKey(_me)),
+          Reaction(
+            shown,
+            [...people.values],
+            isMine: people.containsKey(_me),
+            ownAtService: {...people.keys.where(_isAtService)},
+          ),
     ]);
   }
 
