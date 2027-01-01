@@ -102,10 +102,7 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     final left = widget.mail.sendsAt?.difference(clockTime());
     if (left == null || left.isNegative) return;
     // A timer counts in whole milliseconds and could be a little early.
-    _sends = Timer(
-      Duration(microseconds: left.inMicroseconds + 1000),
-      () => setState(() {}),
-    );
+    _sends = Timer(left + AppDurations.press, () => setState(() {}));
   }
 
   /// Only its beginning is shown, which is stored, so nothing has to be read.
