@@ -42,13 +42,19 @@ extension MailWords on AppLocalizations {
   String mailFailure(MailFailure failure) => switch (failure) {
     MailFailure.invalidAddress => mailFailAddress,
     MailFailure.unknownSettings => mailFailSettings,
+    MailFailure.domainNotFound => mailFailDomain,
     MailFailure.noConnection => mailFailConnection,
+    MailFailure.portsBlocked => mailFailPorts,
     MailFailure.serverNotFound => mailFailServer,
     MailFailure.badCertificate => mailFailCertificate,
+    MailFailure.wrongName => mailFailName,
     MailFailure.notEncrypted => mailFailEncryption,
     MailFailure.wrongPassword => mailFailPassword,
     MailFailure.appPasswordNeeded => mailFailAppPassword,
     MailFailure.passwordNotTaken => mailFailNoPassword,
+    MailFailure.imapOff => mailFailImapOff,
+    MailFailure.passwordOrImapOff => mailFailPasswordOrImap,
+    MailFailure.sendingRefused => mailFailSending,
     MailFailure.tooManyAttempts => mailFailAttempts,
     MailFailure.alreadyAdded => mailFailAdded,
     MailFailure.noFolder => mailFailFolder,
@@ -58,6 +64,26 @@ extension MailWords on AppLocalizations {
     MailFailure.refused => mailFailRefused,
     MailFailure.closed || MailFailure.unexpected => mailFailUnexpected,
   };
+
+  /// What is wrong with a server, at the field with its name. Null if nothing is.
+  String? mailServerProblem(MailServerFinding finding) {
+    final host = foreignName(finding.host);
+    return switch (finding.failure) {
+      null => null,
+      MailFailure.unknownSettings => mailsServerMissing,
+      MailFailure.serverNotFound => mailsServerUnknown(host),
+      MailFailure.noConnection ||
+      MailFailure.portsBlocked => mailsServerSilent(host),
+      MailFailure.wrongName => switch (finding.otherName) {
+        null => mailsServerOtherName(host),
+        final other => mailsServerOther(host, foreignName(other)),
+      },
+      MailFailure.badCertificate => mailsServerUntrusted(host),
+      MailFailure.notEncrypted => mailsServerPlain(host),
+      MailFailure.passwordNotTaken => mailsServerNoPassword(host),
+      _ => mailsServerOdd(host),
+    };
+  }
 
   /// With the exact cause where the words alone help nobody.
   String mailFailureWith(MailFailure failure, String? code) =>

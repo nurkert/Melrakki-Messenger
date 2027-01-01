@@ -29,6 +29,8 @@ enum Question {
   txtAnswer,
   txtPieces,
   looks,
+  serverAnswer,
+  serverData,
 }
 
 /// Memory for the work of an isolate that may be ended in the middle of it. The

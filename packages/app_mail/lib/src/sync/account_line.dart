@@ -286,6 +286,15 @@ final class AccountLine {
     _wakeAll();
   }
 
+  /// There are other servers. Nothing stays with the former ones.
+  void reconnect() {
+    _polled.clear();
+    _resyncs = true;
+    _asksWhole = false;
+    _cut(const MailFault(MailProblem.lost));
+    signInAgain();
+  }
+
   void _show(MailAccountState state, MailFailure? problem) {
     if (_isClosed || _state == state && _problem == problem) return;
     _state = state;
@@ -340,6 +349,7 @@ final class AccountLine {
 
   static bool _isAboutSignIn(MailFault fault) => const {
     MailProblem.signInRefused, MailProblem.appPasswordNeeded, //
+    MailProblem.imapOff,
   }.contains(fault.problem);
 
   void _failed(
@@ -781,7 +791,7 @@ final class AccountLine {
       final SmtpSession session = await _open(
         (account, password) => _lines.smtp(
           account.outgoing,
-          userName: account.userName,
+          userName: account.outgoingUserName ?? account.userName,
           password: password,
           ending: ending,
         ),
@@ -843,6 +853,7 @@ MailFailure failureOf(MailFault fault) => switch (fault.problem) {
   MailProblem.noEncryption => MailFailure.notEncrypted,
   MailProblem.signInRefused => MailFailure.wrongPassword,
   MailProblem.appPasswordNeeded => MailFailure.appPasswordNeeded,
+  MailProblem.imapOff => MailFailure.imapOff,
   MailProblem.recipientRefused => MailFailure.recipientRefused,
   MailProblem.refused => switch (fault.code) {
     'LIMIT' || 'INUSE' || '421' => MailFailure.tooManyAttempts,

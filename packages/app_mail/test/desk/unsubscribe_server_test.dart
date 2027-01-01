@@ -41,6 +41,7 @@ void main() {
     await makeFolders(user, ['Sent']);
     await deliver(user, [latin1.encode(mail)]);
     await desk.addAccount(
+      confirmed: typedHere,
       address: user,
       password: password,
       settings: settingsOf(user),

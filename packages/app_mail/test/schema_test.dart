@@ -213,6 +213,8 @@ void main() {
       await storage.inspect('mail', (db) async {
         await db.execute('DROP TABLE own_addresses');
         await db.execute('DROP TABLE filed_with');
+        await db.execute('DROP TABLE known_servers');
+        await db.execute('ALTER TABLE accounts DROP COLUMN out_user_name');
         await db.execute('PRAGMA user_version = 1');
       });
     }

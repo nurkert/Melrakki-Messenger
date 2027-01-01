@@ -22,6 +22,9 @@ const _withAccount = 'with the account';
 const _withMail = 'with the mail';
 const _afterDays = 'after the days, with the mail';
 
+/// See `KnownServers.most`.
+const mostDomains = 100;
+
 /// By the kind of database.
 const Map<String, Map<String, MailTable>> mailTables = {
   'mail': {
@@ -35,6 +38,7 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'address': 'of the user',
         'name': 'chosen by the user',
         'user_name': 'for signing in',
+        'out_user_name': 'for sending, if it is another one',
         'in_host': 'the server for reading',
         'in_port': '',
         'in_security': 'never none',
@@ -46,6 +50,27 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'trusted_servers': 'whose word on senders counts, and where it stands',
         'checks_senders': 'whether by itself when a mail arrives',
         'is_leaving': 'is being removed, and nobody sees it',
+      },
+    ),
+    'known_servers': (
+      why:
+          'where signing in has worked for a domain, so that the next account '
+          'there is easy; no address, no name and no password',
+      goes:
+          'with the vault, or when $mostDomains newer ones are there; not with '
+          'an account',
+      goesAtWork: 'never there: such a device has no mail yet',
+      columns: {
+        'number': 'which is the newest',
+        'domain': 'of the addresses',
+        'in_host': 'the server for reading',
+        'in_port': '',
+        'in_security': 'never none',
+        'in_user': 'whether the whole address signs in or its first part',
+        'out_host': 'the server for sending',
+        'out_port': '',
+        'out_security': 'never none',
+        'out_user': 'as in_user',
       },
     ),
     'own_addresses': (

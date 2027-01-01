@@ -5707,6 +5707,162 @@
   "senderLogosText": "About once a month, this device gets the logo from the website of the domain a mail is from. The website learns your internet address and when, but not your mail address or what you read.",
   "mailsAdd": "Add mail account",
   "mailsConnect": "Sign in",
+  "mailsLooking": "Looking for the servers of {domain} …",
+  "@mailsLooking": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsSigningIn": "Signing in at {host} …",
+  "@mailsSigningIn": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsDidYouMean": "Did you mean {address}?",
+  "@mailsDidYouMean": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsUse": "Use {name}",
+  "@mailsUse": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsStrangerTitle": "Is this your provider?",
+  "mailsStrangerText": "The mail of {domain} seems to be at {hosts}. Only the name server says so, and somebody in your network could change that. Your password goes there if you agree.",
+  "@mailsStrangerText": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      },
+      "hosts": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsStrangerYes": "Yes, sign in there",
+  "mailsStrangerAnd": "{first} and {second}",
+  "@mailsStrangerAnd": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServers": "Servers",
+  "mailsNotFoundText": "Not every server was found. Your provider names them on its help pages, mostly under IMAP.",
+  "mailsServersText": "The connection is always encrypted, and the port is found by itself.",
+  "mailsServerName": "Such as {example}",
+  "@mailsServerName": {
+    "placeholders": {
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerFound": "Found, with encryption on port {port}",
+  "@mailsServerFound": {
+    "placeholders": {
+      "port": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerMissing": "Not found. Enter the name that your provider gives.",
+  "mailsServerEmpty": "Enter the name of the server.",
+  "mailsServerUnknown": "There is no server called {host}. Check how it is written.",
+  "@mailsServerUnknown": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerSilent": "{host} does not answer where mail servers do. Check the name, or try another network.",
+  "@mailsServerSilent": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerOther": "{host} has a certificate for {other} only. Nothing was sent to it.",
+  "@mailsServerOther": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "other": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerOtherName": "The certificate of {host} is for another name. Nothing was sent to it. Ask your provider for the right name.",
+  "@mailsServerOtherName": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerUntrusted": "The certificate of {host} is out of date, or nobody vouches for it. Somebody could be reading along, so nothing was sent to it. Try another network, or ask your provider.",
+  "@mailsServerUntrusted": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerPlain": "{host} offers no encryption, so your password does not go there. Ask your provider for another server.",
+  "@mailsServerPlain": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerNoPassword": "{host} lets no app sign in with a password.",
+  "@mailsServerNoPassword": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerOdd": "{host} does not answer as a mail server does. Check the name.",
+  "@mailsServerOdd": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsUserHint": "Only if your provider gave you one. Otherwise your address is used.",
+  "mailsSwitchOn": "How to switch it on",
+  "mailsNameHint": "It stands beside your address in the mails you send.",
+  "mailsNameNone": "None",
+  "mailsChangePassword": "Change the password",
+  "mailFailDomain": "There is no domain with this name. Check the address for a typing error.",
+  "mailFailPorts": "No mail server answers. Some networks, such as in hotels and offices, block mail. Try another network, such as that of your phone.",
+  "mailFailOffline": "There is no connection to the internet. Check it and try again.",
+  "mailFailName": "The certificate of the mail server is for another name. Nothing was sent to it. Check the name of the server.",
+  "mailFailImapOff": "IMAP is switched off for this mailbox. Switch it on at your provider and try again.",
+  "mailFailPasswordOrImap": "Your provider said no. Either the password is wrong, or IMAP is not switched on yet. You do that on its website.",
+  "mailFailSending": "Receiving works, but the server for sending refuses this password. Check that server, or ask your provider.",
   "mailsPasswordHint": "It stays in the vault of this device and goes only to your mail provider.",
   "mailsNameField": "Your name, as others see it",
   "mailsAppPassword": "{provider} wants a password made for apps, not your usual one. You make one on its website.",
@@ -5718,37 +5874,10 @@
     }
   },
   "mailsAppPasswordOpen": "How to make one",
-  "mailsUnknownTitle": "Which servers?",
-  "mailsUnknownText": "The servers of {domain} are not known here. Its provider may have published them. Asking tells it that somebody sets up mail, but not your address.",
-  "@mailsUnknownText": {
-    "placeholders": {
-      "domain": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsAsk": "Ask {domain}",
-  "@mailsAsk": {
-    "placeholders": {
-      "domain": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsByHand": "Enter by hand",
-  "mailsConfirmText": "Your password goes to these servers. Are they the ones of your provider?",
+  "mailsByHand": "Enter the servers",
   "mailsIncoming": "Server for receiving (IMAP)",
   "mailsOutgoing": "Server for sending (SMTP)",
   "mailsUser": "User name",
-  "mailsServerHint": "With its port, such as {example}. The connection is always encrypted.",
-  "@mailsServerHint": {
-    "placeholders": {
-      "example": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsServerWrong": "This is not a server with a port.",
   "mailsOnline": "Connected",
   "mailsConnecting": "Connecting …",
   "mailsFirstSync": "Your mails are coming …",
@@ -5763,7 +5892,7 @@
       }
     }
   },
-  "mailsRemoveText": "Its mails and the password are deleted from this device. With your provider everything stays.",
+  "mailsRemoveText": "Its mails and the password are deleted from this device. Which servers the provider has stays here for the next account. With your provider everything stays.",
   "mailsRemoveUnsent": "{count, plural, =1{1 mail has not gone out. It is lost then.} other{{count} mails have not gone out. They are lost then.}}",
   "@mailsRemoveUnsent": {
     "placeholders": {
@@ -5775,10 +5904,10 @@
   "mailFailAddress": "This is not a mail address.",
   "mailFailSettings": "No servers were found for this address.",
   "mailFailConnection": "The mail server does not answer. Check your connection and try again.",
-  "mailFailServer": "There is no mail server with this name.",
-  "mailFailCertificate": "The mail server cannot prove who it is. Nothing was sent to it.",
-  "mailFailEncryption": "This mail server offers no encryption. Nothing was sent to it.",
-  "mailFailPassword": "The mail server does not accept address and password. Many providers want a password made for apps.",
+  "mailFailServer": "There is no mail server with this name. Check how it is written.",
+  "mailFailCertificate": "The certificate of the mail server is out of date, or nobody vouches for it. Somebody could be reading along, so nothing was sent to it. Try another network.",
+  "mailFailEncryption": "This mail server offers no encryption, so your password does not go there. Ask your provider for another server.",
+  "mailFailPassword": "Address or password is wrong. Type the password again. Some providers want one that was made for apps.",
   "mailFailAppPassword": "This provider wants a password made for apps. You make one on its website.",
   "mailFailNoPassword": "This provider lets no app sign in with a password. That way is still missing here.",
   "mailFailAttempts": "Too many attempts. Wait a few minutes.",
@@ -6111,7 +6240,6 @@
   "mailPicturesLoad": "Load from the web",
   "mailUnreadableShort": "This mail cannot be shown here as usual.",
   "mailsPasswordMissing": "Enter the password.",
-  "mailsUserMissing": "Enter the user name.",
   "signOutMailStays": "Your mail accounts stay on this device until you remove them.",
   "mailsPassword": "Password",
   "mailFilesTooLarge": "Together these files are too large. A mail carries up to {size}.",

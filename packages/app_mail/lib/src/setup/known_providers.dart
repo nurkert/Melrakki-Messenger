@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app_core/app_core.dart';
 
+import 'server_names.dart';
+
 /// How a large provider is reached, from its own help pages.
 final class KnownProvider {
   const KnownProvider(
@@ -11,6 +13,8 @@ final class KnownProvider {
     this.help,
     this.takesPassword = true,
     this.keepsCopy = false,
+    this.startsSwitchedOff = false,
+    this.receivers = const [],
   });
 
   final List<String> domains;
@@ -24,6 +28,15 @@ final class KnownProvider {
 
   /// The server puts what it sends into the folder for sent mails by itself.
   final bool keepsCopy;
+
+  /// IMAP has to be switched on by the user first, which [help] shows.
+  final bool startsSwitchedOff;
+
+  /// How the servers are called that take mail for the domains of others here:
+  /// the end of their name.
+  final List<String> receivers;
+
+  Uri? get helpPage => help == null ? null : Uri.parse(help!);
 
   MailSettings settingsFor(String address) {
     MailServer server((String, int, TransportSecurity) at) =>
@@ -43,10 +56,41 @@ final class KnownProvider {
     return null;
   }
 
-  /// Whose server this is, for a domain of one's own at a large provider.
+  /// Whose server for receiving this is, for a domain of one's own at a large
+  /// provider.
   static KnownProvider? ofServer(String host) {
     for (final provider in _all) {
       if (provider._incoming.$1 == host.toLowerCase()) return provider;
+    }
+    return null;
+  }
+
+  /// The provider whose server [host] takes mail from others, as an MX record
+  /// says it.
+  static KnownProvider? ofReceiver(String host) {
+    final small = '.${host.toLowerCase()}';
+    for (final provider in _all) {
+      if (provider.receivers.any((end) => small.endsWith('.$end'))) {
+        return provider;
+      }
+    }
+    return null;
+  }
+
+  /// Whether the list has [host], for receiving or for sending.
+  static bool hasServer(String host) => _all.any(
+    (one) => [one._incoming.$1, one._outgoing.$1].contains(host.toLowerCase()),
+  );
+
+  /// The domain of a provider that [domain] misses by one letter. Short names are
+  /// too much alike: `mx.de` is no slip of `gmx.de`.
+  static String? nearlyNamed(String domain) {
+    final small = domain.toLowerCase();
+    if (of(small) != null) return null;
+    for (final provider in _all) {
+      for (final one in provider.domains) {
+        if (one.indexOf('.') >= 5 && isOneSlipAway(small, one)) return one;
+      }
     }
     return null;
   }
@@ -61,6 +105,7 @@ final class KnownProvider {
       ('smtp.gmail.com', 465, _tls),
       needsAppPassword: true,
       help: 'https://support.google.com/accounts/answer/185833',
+      receivers: ['google.com', 'googlemail.com'],
       keepsCopy: true,
     ),
     KnownProvider(
@@ -69,24 +114,29 @@ final class KnownProvider {
       ('smtp.mail.me.com', 587, _startTls),
       needsAppPassword: true,
       help: 'https://support.apple.com/102654',
+      receivers: ['mail.icloud.com'],
     ),
     KnownProvider(
       ['gmx.de', 'gmx.net', 'gmx.at', 'gmx.ch', 'gmx.eu', 'gmx.info'],
       ('imap.gmx.net', 993, _tls),
       ('mail.gmx.net', 465, _tls),
       help: 'https://hilfe.gmx.net/pop-imap/einschalten.html',
+      startsSwitchedOff: true,
     ),
     KnownProvider(
       ['gmx.com', 'gmx.us', 'gmx.co.uk', 'gmx.fr', 'gmx.es', 'gmx.it'],
       ('imap.gmx.com', 993, _tls),
       ('mail.gmx.com', 465, _tls),
       help: 'https://support.gmx.com/pop-imap/toggle.html',
+      startsSwitchedOff: true,
     ),
-    KnownProvider(['web.de'], ('imap.web.de', 993, _tls), (
-      'smtp.web.de',
-      587,
-      _startTls,
-    ), help: 'https://hilfe.web.de/pop-imap/einschalten.html'),
+    KnownProvider(
+      ['web.de'],
+      ('imap.web.de', 993, _tls),
+      ('smtp.web.de', 587, _startTls),
+      help: 'https://hilfe.web.de/pop-imap/einschalten.html',
+      startsSwitchedOff: true,
+    ),
     KnownProvider(
       ['t-online.de', 'magenta.de'],
       ('secureimap.t-online.de', 993, _tls),
@@ -104,11 +154,12 @@ final class KnownProvider {
       ('posteo.de', 993, _tls),
       ('posteo.de', 465, _tls),
     ),
-    KnownProvider(['mailbox.org'], ('imap.mailbox.org', 993, _tls), (
-      'smtp.mailbox.org',
-      465,
-      _tls,
-    )),
+    KnownProvider(
+      ['mailbox.org'],
+      ('imap.mailbox.org', 993, _tls),
+      ('smtp.mailbox.org', 465, _tls),
+      receivers: ['mailbox.org'],
+    ),
     KnownProvider(
       ['yahoo.com', 'yahoo.de', 'yahoo.co.uk', 'yahoo.fr', 'ymail.com'],
       ('imap.mail.yahoo.com', 993, _tls),
@@ -129,6 +180,7 @@ final class KnownProvider {
       ('smtp.fastmail.com', 465, _tls),
       needsAppPassword: true,
       help: 'https://www.fastmail.help/hc/en-us/articles/360058752854',
+      receivers: ['messagingengine.com'],
     ),
     // They ended passwords for other programs in 2024.
     KnownProvider(
@@ -140,6 +192,7 @@ final class KnownProvider {
       ('smtp-mail.outlook.com', 587, _startTls),
       takesPassword: false,
       keepsCopy: true,
+      receivers: ['mail.protection.outlook.com', 'mx.microsoft'],
     ),
   ];
 }

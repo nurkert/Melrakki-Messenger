@@ -6,7 +6,11 @@ import 'package:sqflite_common/sqlite_api.dart';
 /// and their numbers are given at the merge.
 abstract final class MailSteps {
   /// The one file that knows which accounts there are.
-  static const accounts = <SchemaStep>[_createAccounts, _createOwnAddresses];
+  static const accounts = <SchemaStep>[
+    _createAccounts,
+    _createOwnAddresses,
+    _createKnownServers,
+  ];
 
   /// A file for each account.
   static const box = <SchemaStep>[
@@ -54,6 +58,18 @@ abstract final class MailSteps {
       'CREATE TABLE filed_with (account_id TEXT NOT NULL, '
       'address TEXT NOT NULL, is_certain INTEGER NOT NULL, '
       'PRIMARY KEY (account_id, address)) WITHOUT ROWID',
+    );
+  }
+
+  /// What has worked for each domain. It outlives the accounts and names none.
+  static Future<void> _createKnownServers(Transaction t) async {
+    await t.execute('ALTER TABLE accounts ADD COLUMN out_user_name TEXT');
+    await t.execute(
+      'CREATE TABLE known_servers (number INTEGER PRIMARY KEY AUTOINCREMENT, '
+      'domain TEXT NOT NULL UNIQUE, in_host TEXT NOT NULL, '
+      'in_port INTEGER NOT NULL, in_security TEXT NOT NULL, in_user TEXT, '
+      'out_host TEXT NOT NULL, out_port INTEGER NOT NULL, '
+      'out_security TEXT NOT NULL, out_user TEXT)',
     );
   }
 
