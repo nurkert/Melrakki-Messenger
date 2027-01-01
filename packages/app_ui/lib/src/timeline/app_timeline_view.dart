@@ -292,10 +292,11 @@ class _AppTimelineViewState extends State<AppTimelineView> {
   /// The running animation of the view.
   _Glide? _glide;
 
-  /// The item that was gone to, until its light is out, and how often there was
-  /// one.
   /// The bubbles of the messages that are built.
   final _shapes = AppBubbleShapes();
+
+  /// The item that was gone to, until its light is out, and how often there was
+  /// one.
   String? _lit;
   int _shows = 0;
 
