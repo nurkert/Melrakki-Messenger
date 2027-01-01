@@ -74,6 +74,12 @@ for part in $parts; do
   else
     (cd "$dir" && dart test $jobs --coverage-path=coverage/lcov.info --reporter failures-only $files)
   fi
+  # The screens with the real mail below them need the same servers. In CI the app itself is tested without them.
+  if [ "$part" = app_mail ] && [ -n "${MAIL_HOST:-}" ]; then
+    case " $parts " in *" app "*) ;; *)
+      (cd app && flutter test --no-pub $jobs --reporter failures-only test/mail_server_test.dart test/mail_hands) ;;
+    esac
+  fi
 done
 # shellcheck disable=SC2086
 [ -z "$tested" ] || python3 tool/check_coverage.py $tested
