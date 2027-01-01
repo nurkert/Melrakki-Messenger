@@ -108,14 +108,15 @@ PICTURES = ("site/src/drawing/devices.mjs", "site/src/drawing/devices-style.mjs"
 SCENE = "site/src/styles/home/"
 SOFT = {"country.css": (".dusk",), "devices.css": (".mdv .mdv-fade",), "land.css": (".vlay > .vpool", ".dusk1", ".vwarm"),
         "light.css": (".lanelit",), "phone.css": (".fade",), "sky.css": (".dusk1",), "stage.css": (".disc1::before",)}
+# In the draft only the northern lights around a message that somebody went to, see "Going to a message" in DESIGN.md.
+LIT = {"docs/design/actions.css": (".lit::after",)}
 
 
 def is_soft(path, text, pos):
-    """Whether the rule around this place belongs to the scene of the website."""
-    if not path.startswith(SCENE):
-        return False
+    """Whether the rule around this place belongs to the scene of the website, or to the light around a message."""
+    soft = LIT.get(path) or path.startswith(SCENE) and SOFT.get(path.removeprefix(SCENE)) or ()
     selector = re.split(r"[{};]", re.sub(r"/\*.*?\*/", "", text[:text.rfind("{", 0, pos)], flags=re.S))[-1]
-    return " ".join(selector.split()) in SOFT.get(path.removeprefix(SCENE), ())
+    return " ".join(selector.split()) in soft
 
 
 def check_css(path, text):
