@@ -86,7 +86,13 @@ final class FakeMailTalk {
     this.accountId = 'one',
     required this.mails,
     this.older = const [],
+    this.logoDomain,
+    this.logo,
   });
+
+  /// Whose logo it may have, and the one that is here.
+  final String? logoDomain;
+  Uint8List? logo;
 
   final String id;
   final String address;
@@ -232,12 +238,29 @@ final class FakeMailDesk implements MailDesk {
           count: talk.mails.length,
           unread: talk.mails.where((mail) => mail.isUnread).length,
           newest: itemOf(talk, talk.mails.first),
+          logo: switch (talk.logoDomain) {
+            null => null,
+            final domain => SenderLogo(
+              domain,
+              talk.logo == null ? null : DateTime(2026),
+            ),
+          },
         );
 
   @override
   List<MailTalk> get talks =>
       [for (final talk in stored) ?talkOf(talk)]
         ..sort((a, b) => b.newest.time.compareTo(a.newest.time));
+
+  /// The conversations whose logo was asked for.
+  final wantedLogos = <String>[];
+
+  @override
+  void wantLogo(MailTalk talk) => wantedLogos.add(talk.id);
+
+  @override
+  Future<Uint8List?> logo(MailTalk talk) async =>
+      stored.where((one) => one.id == talk.id).firstOrNull?.logo;
 
   @override
   Future<List<MailSettingsProposal>> proposeSettings(

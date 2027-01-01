@@ -1015,6 +1015,7 @@ const Map<String, Map<String, String>> keptKinds = {
         'words typed for a scheduled message and not saved, by its chat',
     'full_swipe': 'what a swipe all the way does',
     'matrix_sign': 'whether chats of Matrix have a sign',
+    'sender_logos': 'never here: a workplace device has no mail',
     'notice_level': 'how much a notice shows',
     'notice_asked': 'whether the user was asked',
     'notice_ids': 'numbers of shown notices and their chats',

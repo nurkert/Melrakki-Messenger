@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:typed_data';
+
 import 'package:app_core/app_core.dart';
 
 import 'fake_mail.dart';
@@ -9,7 +11,9 @@ import 'story.dart';
 const hutsTalk = 'mail:one:1';
 
 /// The mails of Anna, as part of the one story.
-FakeMailDesk storyMail(Story story) {
+///
+/// [logos] are those of a tea shop and of a bookshop, as they are stored.
+FakeMailDesk storyMail(Story story, {(Uint8List, Uint8List)? logos}) {
   final t = story.t;
   DateTime at(int daysAgo, int hour, int minute) => DateTime(
     storyNow.year,
@@ -69,6 +73,40 @@ FakeMailDesk storyMail(Story story) {
           ),
         ],
       ),
+      if (logos != null) ...[
+        FakeMailTalk(
+          'mail:one:3',
+          'post@tea.example.net',
+          name: t('Lantern Tea', 'Laternentee'),
+          logoDomain: 'tea.example',
+          logo: logos.$1,
+          mails: [
+            FakeMailItem(
+              t('Your parcel is on its way.', 'Dein Paket ist unterwegs.'),
+              subject: t('Three kinds of tea', 'Drei Sorten Tee'),
+              time: at(0, 15, 40),
+              isUnread: true,
+            ),
+          ],
+        ),
+        FakeMailTalk(
+          'mail:one:4',
+          'news@books.example.net',
+          name: t('Night Owl Books', 'Nachteule Bücher'),
+          logoDomain: 'books.example',
+          logo: logos.$2,
+          mails: [
+            FakeMailItem(
+              t(
+                'Three books for long evenings.',
+                'Drei Bücher für lange Abende.',
+              ),
+              subject: t('New on the shelf', 'Neu im Regal'),
+              time: at(0, 13, 5),
+            ),
+          ],
+        ),
+      ],
       FakeMailTalk(
         'mail:one:2',
         'choir@lists.example.net',

@@ -53,6 +53,7 @@ class AppAvatar extends StatelessWidget {
     this.picture,
     this.isComing = false,
     this.fadesIn = false,
+    this.isLogo = false,
     this.label,
     this.icon,
     this.service,
@@ -77,6 +78,10 @@ class AppAvatar extends StatelessWidget {
   /// Whether [picture] fades in over the letters when it comes: where somebody
   /// has seen those for a while.
   final bool fadesIn;
+
+  /// [picture] is the logo of a company. Many are white to the edge, so the
+  /// circle has a thin line of its own.
+  final bool isLogo;
   final String? label;
   final AppIconData? icon;
 
@@ -217,6 +222,13 @@ class AppAvatar extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(color: colors.text),
+                ),
+              ),
+            if (isLogo && !(isEnd && theme.isDark))
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: colors.separator),
                 ),
               ),
             // In the dark the edge of the pill goes on above the picture, or a

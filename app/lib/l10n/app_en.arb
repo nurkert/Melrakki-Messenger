@@ -5678,6 +5678,8 @@
   "startNoAnswer": "The connection did not answer in time.",
   "mailsTitle": "Mail accounts",
   "mailsNone": "Mails appear between your chats, with one conversation for each person.",
+  "senderLogos": "Logos of senders",
+  "senderLogosText": "About once a month, this device gets the logo from the website of the domain a mail is from. The website learns your internet address and when, but not your mail address or what you read.",
   "mailsAdd": "Add mail account",
   "mailsConnect": "Sign in",
   "mailsPasswordHint": "It stays in the vault of this device and goes only to your mail provider.",

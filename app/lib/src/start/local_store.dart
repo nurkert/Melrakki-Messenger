@@ -65,6 +65,7 @@ final class LocalStore {
     protectLater,
     'lane_hint',
     'matrix_sign',
+    'sender_logos',
     'link_previews',
     'link_previews_encrypted',
     'bridge_bots',
