@@ -342,6 +342,10 @@ Nothing was taken away when the conversation became calmer. `app/test/facts_test
 - The words say what cannot be undone: that one needs somebody to be let in again, that nobody else can manage the group, and that a draft goes too. While that is being checked, no time runs.
 - **A chat that came through a bridge is hidden instead,** until somebody writes or it is opened from the search. Whether leaving it here would also leave the group at the service depends on how its server is set up, and the app cannot know that. A mark of a bridge in the chat is enough for this, confirmed or not. What is scheduled there still goes out, and the toast says so. The details of a chat still have "Leave".
 
+- **One person in several ways** is one line in the list. Above the conversation, below the title, stands a glass pill with each way: its sign, its name and what is new there. The open one has a ground and heavier words, and the title says "You write in Signal". The name and the picture stay the same whatever is open, without the sign of a service. The eye at the end shows the messages of all ways together, or only those of the open one.
+- **Where the way changes in the conversation** its sign and name stand in the middle, as the day does and below it. Bubbles on both sides of that are never one shape. The line of another way can be pressed and leads there.
+- Joining asks once, with both people and what tells them from others. "Separate" and "Undo" need no question.
+
 ## Pictures of people
 
 - **Letters or a symbol stand there first,** on the colour that belongs to the person. A picture that comes from the server fades in over them (`fast`), once. One that is on the device is there in the first frame, or a moment later on the empty ground: letters that vanish at once would flicker. Another picture takes the place of the old one without letters in between. Nothing ever changes its size.

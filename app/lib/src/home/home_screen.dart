@@ -167,9 +167,12 @@ class _ChatsState extends ConsumerState<_Chats> {
   /// otherwise the open one.
   Chat? _target() {
     final id = ref.watch(focusedChatProvider) ?? ref.watch(openChatProvider);
-    return ref.watch(
-      chatsProvider.select((c) => c.where((c) => c.id == id).firstOrNull),
-    );
+    // The line of the list, which can stand for several ways to one person.
+    return ref
+        .watch(joinedPeopleProvider)
+        .join(ref.watch(chatsProvider))
+        .where((chat) => chat.holds(id))
+        .firstOrNull;
   }
 
   /// What came from outside, once everything else is closed: nobody is taken
@@ -363,9 +366,12 @@ class _ChatsState extends ConsumerState<_Chats> {
         AppAction.markUnread: about((c) => unawaited(actions.toggleRead(c))),
         AppAction.muteChat: about((c) => unawaited(actions.toggleMute(c))),
         AppAction.quietChat: about((c) => unawaited(actions.toggleQuiet(c))),
-        AppAction.leaveChat: about(
-          (c) => unawaited(ref.read(partingsProvider.notifier).leave(c)),
-        ),
+        AppAction.leaveChat: target?.joined.isNotEmpty ?? false
+            // Nobody means all of the ways with one key.
+            ? null
+            : about(
+                (c) => unawaited(ref.read(partingsProvider.notifier).leave(c)),
+              ),
         AppAction.pinChat: about((c) => unawaited(actions.togglePin(c.id))),
         for (final (action, by) in const [
           (AppAction.pinnedChatForward, -1),
