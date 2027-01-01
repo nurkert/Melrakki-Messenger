@@ -118,6 +118,7 @@ void main() {
       addTearDown(desk.close);
       final user = someone('bert');
       await desk.addAccount(
+        confirmed: typedHere,
         address: user,
         password: password,
         settings: settingsOf(user, incoming: serverAt(fault.port)),

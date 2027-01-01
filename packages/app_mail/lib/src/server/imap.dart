@@ -102,7 +102,66 @@ final class ImapSession {
     SecurityContext? trusted,
     ServerLimits limits = const ServerLimits(),
     Ending? ending,
+    Dial dial = dialHost,
   }) async {
+    final session = await _connect(server, trusted, limits, ending, dial);
+    try {
+      session._signingIn = true;
+      await session._run((client) => client.login(userName, password));
+      session._signingIn = false;
+      // Asked again: before signing in a server tells only half of it.
+      await session._run((client) => client.capability());
+      // Nobody may use it without having said so (RFC 7162).
+      if (session.canResync) {
+        try {
+          await session._run((client) => client.enable(['QRESYNC']));
+        } on MailFault {
+          if (!session.isOpen) rethrow;
+          // It only says that it can.
+          session._isResyncRefused = true;
+        }
+      }
+      return session;
+    } on Object {
+      session.close();
+      rethrow;
+    }
+  }
+
+  /// Whether an IMAP server with a good certificate is there, and takes
+  /// passwords. It hears no name.
+  static Future<bool> takesPasswords(
+    MailServer server, {
+    SecurityContext? trusted,
+    ServerLimits limits = const ServerLimits(),
+    Ending? ending,
+    Dial dial = dialHost,
+    void Function(X509Certificate certificate)? refused,
+  }) async {
+    final session = await _connect(
+      server,
+      trusted,
+      limits,
+      ending,
+      dial,
+      refused,
+    );
+    try {
+      await session._run((client) => client.capability());
+      return !session._can('LOGINDISABLED');
+    } finally {
+      session.close();
+    }
+  }
+
+  static Future<ImapSession> _connect(
+    MailServer server,
+    SecurityContext? trusted,
+    ServerLimits limits,
+    Ending? ending,
+    Dial dial, [
+    void Function(X509Certificate certificate)? refused,
+  ]) async {
     final session = ImapSession._(limits);
     final socket = session._socket = await openGuarded(
       server.host,
@@ -112,6 +171,8 @@ final class ImapSession {
       trusted: trusted,
       limits: limits,
       ending: ending,
+      dial: dial,
+      refused: refused,
     );
     final client = session._client = _Client(session);
     socket
@@ -133,21 +194,6 @@ final class ImapSession {
       await Future.any([session._greeted.future, socket.ended])
           .timeout(limits.connect);
       if (socket.problem case final problem?) throw problem;
-      session._signingIn = true;
-      await session._run((client) => client.login(userName, password));
-      session._signingIn = false;
-      // Asked again: before signing in a server tells only half of it.
-      await session._run((client) => client.capability());
-      // Nobody may use it without having said so (RFC 7162).
-      if (session.canResync) {
-        try {
-          await session._run((client) => client.enable(['QRESYNC']));
-        } on MailFault {
-          if (!session.isOpen) rethrow;
-          // It only says that it can.
-          session._isResyncRefused = true;
-        }
-      }
       return session;
     } on TimeoutException {
       session.close();
@@ -528,6 +574,9 @@ final class ImapSession {
       }
       if (asksForAppPassword(error.message!)) {
         return const MailFault(MailProblem.appPasswordNeeded);
+      }
+      if (saysThatImapIsOff(error.message!)) {
+        return const MailFault(MailProblem.imapOff);
       }
       // These say that the server cannot, not that the password is wrong.
       if (const {

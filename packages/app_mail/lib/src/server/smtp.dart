@@ -38,7 +38,60 @@ final class SmtpSession {
     SecurityContext? trusted,
     ServerLimits limits = const ServerLimits(),
     Ending? ending,
+    Dial dial = dialHost,
   }) async {
+    final session = await _connect(server, trusted, limits, ending, dial);
+    try {
+      await session._run((client) {
+        final can = client.serverInfo.authMechanisms;
+        return client.authenticate(
+          userName,
+          password,
+          can.contains(AuthMechanism.login) &&
+                  !can.contains(AuthMechanism.plain)
+              ? AuthMechanism.login
+              : AuthMechanism.plain,
+        );
+      }, MailProblem.signInRefused);
+      return session;
+    } on Object {
+      session.close();
+      rethrow;
+    }
+  }
+
+  /// Whether an SMTP server with a good certificate is there, and takes
+  /// passwords. It hears no name.
+  static Future<bool> takesPasswords(
+    MailServer server, {
+    SecurityContext? trusted,
+    ServerLimits limits = const ServerLimits(),
+    Ending? ending,
+    Dial dial = dialHost,
+    void Function(X509Certificate certificate)? refused,
+  }) async {
+    final session = await _connect(
+      server,
+      trusted,
+      limits,
+      ending,
+      dial,
+      refused,
+    );
+    final can = session._client.serverInfo.authMechanisms;
+    session.close();
+    return can.contains(AuthMechanism.plain) ||
+        can.contains(AuthMechanism.login);
+  }
+
+  static Future<SmtpSession> _connect(
+    MailServer server,
+    SecurityContext? trusted,
+    ServerLimits limits,
+    Ending? ending,
+    Dial dial, [
+    void Function(X509Certificate certificate)? refused,
+  ]) async {
     final session = SmtpSession._(limits);
     final socket = session._socket = await openGuarded(
       server.host,
@@ -48,6 +101,8 @@ final class SmtpSession {
       trusted: trusted,
       limits: limits,
       ending: ending,
+      dial: dial,
+      refused: refused,
     );
     socket
       ..onAnswer = session._see
@@ -68,17 +123,6 @@ final class SmtpSession {
           .timeout(limits.connect);
       if (socket.problem case final problem?) throw problem;
       await session._run((client) => client.ehlo(), MailProblem.refused);
-      await session._run((client) {
-        final can = client.serverInfo.authMechanisms;
-        return client.authenticate(
-          userName,
-          password,
-          can.contains(AuthMechanism.login) &&
-                  !can.contains(AuthMechanism.plain)
-              ? AuthMechanism.login
-              : AuthMechanism.plain,
-        );
-      }, MailProblem.signInRefused);
       return session;
     } on TimeoutException {
       session.close();

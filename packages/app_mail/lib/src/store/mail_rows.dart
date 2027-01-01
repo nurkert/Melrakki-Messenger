@@ -191,6 +191,7 @@ Row rowOfAccount(MailAccount account) => {
   'address': account.address,
   'name': account.name,
   'user_name': account.userName,
+  'out_user_name': account.outgoingUserName,
   for (final (place, server) in [
     ('in', account.incoming),
     ('out', account.outgoing),
@@ -221,6 +222,7 @@ MailAccount accountIn(Row row) {
     address: row['address']! as String,
     name: row['name']! as String,
     userName: row['user_name']! as String,
+    outgoingUserName: row['out_user_name'] as String?,
     incoming: server('in'),
     outgoing: server('out'),
     signIn: SignInKind.values.byName(row['sign_in']! as String),

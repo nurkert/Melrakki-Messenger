@@ -33,6 +33,7 @@ void main() {
 
   Future<OwnMailAccount> add({MailServer? incoming, MailServer? outgoing}) =>
       desk.addAccount(
+        confirmed: typedHere,
         address: user,
         password: password,
         settings: settingsOf(user, incoming: incoming, outgoing: outgoing),
@@ -272,6 +273,7 @@ void main() {
     final theirs = await openDesk(storage);
     addTearDown(theirs.close);
     await theirs.addAccount(
+      confirmed: typedHere,
       address: other,
       password: password,
       settings: settingsOf(other),
@@ -438,6 +440,7 @@ void main() {
     // The signed mail is from the domain of the test server, which must not be
     // that of the user.
     await desk.addAccount(
+      confirmed: typedHere,
       address: 'bert@example.com',
       password: password,
       settings: settingsOf(user),
