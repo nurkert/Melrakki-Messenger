@@ -375,11 +375,13 @@ const _maxProfile = 10 * 1000 * 1000;
 /// what others send. Of one that moves only the first frame is ever decoded.
 ///
 /// It covers a square of [side] pixels, or with [isWhole] lies within one. The
-/// caller has to dispose it. Fails if it is no picture that can be shown.
+/// caller has to dispose it. With [mostPixels] a smaller file is the largest that
+/// is opened. Fails if it is no picture that can be shown.
 Future<Image> profilePicture(
   Uint8List file, {
   required int side,
   bool isWhole = false,
+  int? mostPixels,
 }) => _inTurn(() async {
   if (file.length > _maxProfile) throw _refused;
   final (:kind, :type) = typeOf(file, AttachmentKind.picture);
@@ -396,7 +398,9 @@ Future<Image> profilePicture(
       await ImmutableBuffer.fromUint8List(file),
       getTargetSize: (width, height) {
         pixels = width * height;
-        if (pixels > (type == 'image/jpeg' ? _maxReceivedJpeg : _maxReceived)) {
+        if (pixels >
+            (mostPixels ??
+                (type == 'image/jpeg' ? _maxReceivedJpeg : _maxReceived))) {
           throw _refused;
         }
         final scale = scaleFor(width, height);

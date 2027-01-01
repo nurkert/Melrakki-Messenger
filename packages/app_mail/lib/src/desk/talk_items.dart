@@ -67,6 +67,10 @@ final class TalkItems {
       count: conversation.count,
       unread: conversation.unread,
       newest: item,
+      logo: switch (await _box.logos.of(conversation.id, conversation.kind)) {
+        null => null,
+        (:final domain, :final loaded) => SenderLogo(domain, loaded),
+      },
     );
   }
 

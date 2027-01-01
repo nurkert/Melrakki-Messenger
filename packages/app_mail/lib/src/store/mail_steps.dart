@@ -13,6 +13,7 @@ abstract final class MailSteps {
     _createBox,
     _createConversations,
     _createChecks,
+    _createLogos,
   ];
 
   /// The bytes of its mails, in a file of their own.
@@ -331,6 +332,33 @@ abstract final class MailSteps {
         'CREATE INDEX written_to_by_$column ON written_to ($column)',
       );
     }
+  }
+
+  /// The logos of those who write, by the owner of a domain. Here and not in a
+  /// file for all accounts, so that they go with the account.
+  static Future<void> _createLogos(Transaction t) async {
+    await t.execute(
+      'CREATE TABLE logos (domain TEXT PRIMARY KEY, '
+      // Null if there was none that is fit.
+      'picture BLOB, loaded_at INTEGER, asked_at INTEGER NOT NULL, '
+      'due_at INTEGER NOT NULL) WITHOUT ROWID',
+    );
+    await t.execute(
+      'CREATE TABLE logo_talks (conversation_id INTEGER PRIMARY KEY, '
+      'domain TEXT NOT NULL)',
+    );
+    await t.execute('CREATE INDEX logo_talks_by_domain ON logo_talks (domain)');
+    // A logo goes with the last conversation that could show it, whatever
+    // deletes that.
+    await t.execute(
+      'CREATE TRIGGER logo_talks_left AFTER DELETE ON conversations BEGIN '
+      'DELETE FROM logo_talks WHERE conversation_id = old.id; END',
+    );
+    await t.execute(
+      'CREATE TRIGGER logos_left AFTER DELETE ON logo_talks '
+      'WHEN NOT EXISTS (SELECT 1 FROM logo_talks WHERE domain = old.domain) '
+      'BEGIN DELETE FROM logos WHERE domain = old.domain; END',
+    );
   }
 
   static Future<void> _createRaw(Transaction t) async {

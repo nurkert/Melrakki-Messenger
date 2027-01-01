@@ -26,8 +26,10 @@ import '../store/mail_values.dart';
 import '../sync/account_line.dart';
 import '../sync/mail_lines.dart';
 import '../talks/conversation_values.dart';
+import '../web/logo_finder.dart';
 import 'failures.dart';
 import 'in_turn.dart';
+import 'logo_keeper.dart';
 import 'open_talk.dart';
 import 'talk_items.dart';
 
@@ -62,17 +64,30 @@ final class VaultMailDesk implements MailDesk {
     this.undo,
     this._now,
     this._oldest,
-  );
+    LogoSource? logos,
+  ) {
+    if (logos == null) return;
+    _logos = LogoKeeper(
+      logos,
+      isOnline: (account) =>
+          _held[account.id]?.line.state == MailAccountState.online,
+      accounts: () => _held.values.map(_logosOf),
+      now: _now,
+      tell: _readSoon,
+    );
+  }
 
   /// Opens the accounts in [databases] and begins to look for new mail. Nothing
   /// waits for the network. On a workplace device [oldest] is the first day of
-  /// which mails may be kept, see [MailStore.open].
+  /// which mails may be kept, see [MailStore.open]. Without [logos] there are
+  /// no logos.
   ///
   /// The other parameters are there for tests.
   static Future<VaultMailDesk> open({
     required MailDatabases databases,
     required DeviceProfile profile,
     DateTime? oldest,
+    LogoSource? logos,
     KeyRecords? keys,
     MailLines lines = const MailLines(),
     SyncTimes times = const SyncTimes(),
@@ -98,6 +113,7 @@ final class VaultMailDesk implements MailDesk {
       undo,
       now,
       oldest,
+      logos,
     );
     for (final account in await store.accounts()) {
       await desk._hold(account);
@@ -130,6 +146,7 @@ final class VaultMailDesk implements MailDesk {
   final _open = <OpenTalk>{};
   final _updates = StreamController<void>.broadcast();
   final _news = StreamController<MailNews>.broadcast();
+  LogoKeeper? _logos;
   var _isClosed = false;
   Timer? _soon;
   final _sinceRead = Stopwatch();
@@ -219,6 +236,8 @@ final class VaultMailDesk implements MailDesk {
   }
 
   void _tell() {
+    // An account can have its connection back.
+    _logos?.go();
     if (!_updates.isClosed) _updates.add(null);
   }
 
@@ -608,6 +627,28 @@ final class VaultMailDesk implements MailDesk {
     return talk;
   });
 
+  // Logos
+
+  static LogoAccount _logosOf(HeldAccount held) =>
+      (id: held.account.id, logos: held.box.logos);
+
+  @override
+  void wantLogo(MailTalk talk) {
+    final held = _held[talk.accountId];
+    if ((talk.logo, TalkItems.partsOf(talk.id))
+        case (SenderLogo(:final domain), (_, final id)) when held != null) {
+      unawaited(_logos?.want(_logosOf(held), id, domain));
+    }
+  }
+
+  @override
+  Future<Uint8List?> logo(MailTalk talk) => _guard(() async {
+    final domain = talk.logo?.domain;
+    return domain == null
+        ? null
+        : await _account(talk.accountId).box.logos.picture(domain);
+  });
+
   // Writing
 
   /// Here, so that nothing of this object goes to the other isolate.
@@ -753,6 +794,7 @@ final class VaultMailDesk implements MailDesk {
     if (_isClosed) return;
     _isClosed = true;
     _soon?.cancel();
+    _logos?.close();
     // First of all, and all at once.
     final lines = [for (final held in _held.values) held.line.close()];
     for (final talk in _open.toList()) {

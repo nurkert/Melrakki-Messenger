@@ -32,8 +32,14 @@ abstract final class WebPictureLimits {
 
 /// Nothing is said about why: it could hold an address from the mail.
 final class WebPictureFailure implements Exception {
-  const WebPictureFailure();
+  const WebPictureFailure({this.isSilent = true});
+
+  /// No server has answered at all, as without a connection.
+  final bool isSilent;
 }
+
+/// What a server has answered, and where that was after all redirects.
+typedef WebAnswer = ({Uri address, Uint8List bytes});
 
 /// Loads pictures that a mail names, after somebody has asked for them.
 ///
@@ -62,12 +68,38 @@ final class WebPictures {
   final _waiting = <Completer<void>>[];
   var _beginning = 0;
 
+  final _clients = <HttpClient>{};
+  var _isClosed = false;
+
+  /// Ends what is on its way. Nothing is asked after it.
+  void close() {
+    _isClosed = true;
+    for (final client in [..._clients]) {
+      client.close(force: true);
+    }
+  }
+
   /// Connections that are not encrypted yet.
   @visibleForTesting
   int get beginning => _beginning;
 
   /// The bytes of the picture at [address]. Throws only [WebPictureFailure].
-  Future<Uint8List> load(Uri address) async {
+  Future<Uint8List> load(Uri address) async =>
+      (await ask(address, accept: 'image/*', takes: isPicture)).bytes;
+
+  /// What is at [address], if its type is one that [takes] says yes to. Throws
+  /// only [WebPictureFailure].
+  ///
+  /// [mayGo] is asked before each step, also after a redirect. Of more than
+  /// [most] bytes nothing is returned, or with [cuts] the beginning.
+  Future<WebAnswer> ask(
+    Uri address, {
+    required String accept,
+    required bool Function(ContentType? type) takes,
+    int most = WebPictureLimits.bytes,
+    bool cuts = false,
+    bool Function(Uri address)? mayGo,
+  }) async {
     if (_running >= WebPictureLimits.together) {
       final turn = Completer<void>();
       _waiting.add(turn);
@@ -76,18 +108,31 @@ final class WebPictures {
       _running++;
     }
     var isOver = false;
+    var isSilent = true;
     // One client for each picture, so that no server sees two over one line.
     final client = HttpClient(context: _trust)
       ..userAgent = null
       ..autoUncompress = false
       ..findProxy = ((_) => 'DIRECT')
       ..connectionFactory = (address, _, _) => _connect(address, () => isOver);
+    _clients.add(client);
     try {
-      return await _follow(client, address).timeout(_time);
+      if (_isClosed) throw const WebPictureFailure();
+      return await _follow(
+        client,
+        address,
+        accept: accept,
+        takes: takes,
+        most: most,
+        cuts: cuts,
+        mayGo: mayGo,
+        onAnswer: () => isSilent = false,
+      ).timeout(_time);
     } on Object {
-      throw const WebPictureFailure();
+      throw WebPictureFailure(isSilent: isSilent);
     } finally {
       isOver = true;
+      _clients.remove(client);
       client.close(force: true);
       if (_waiting.isEmpty) {
         _running--;
@@ -184,14 +229,24 @@ final class WebPictures {
   }
 
   /// What it claims. Whoever draws it looks at its first bytes.
-  static bool _isPicture(ContentType? type) =>
+  static bool isPicture(ContentType? type) =>
       type?.primaryType == 'image' && type?.subType != 'svg+xml' ||
       type?.mimeType == 'application/octet-stream';
 
-  Future<Uint8List> _follow(HttpClient client, Uri address) async {
+  Future<WebAnswer> _follow(
+    HttpClient client,
+    Uri address, {
+    required String accept,
+    required bool Function(ContentType? type) takes,
+    required int most,
+    required bool cuts,
+    required bool Function(Uri address)? mayGo,
+    required void Function() onAnswer,
+  }) async {
     var next = address;
     for (var step = 0; step <= WebPictureLimits.redirects; step++) {
       if (!next.isScheme('https') || next.host.isEmpty) break;
+      if (!(mayGo?.call(next) ?? true)) break;
       final request = await client.getUrl(
         // A name and a password in an address would be sent along.
         next.replace(userInfo: '').removeFragment(),
@@ -200,8 +255,9 @@ final class WebPictures {
         ..followRedirects = false
         ..persistentConnection = false
         ..headers.removeAll(HttpHeaders.acceptEncodingHeader)
-        ..headers.set(HttpHeaders.acceptHeader, 'image/*');
+        ..headers.set(HttpHeaders.acceptHeader, accept);
       final answer = await request.close();
+      onAnswer();
       if (answer.isRedirect) {
         final to = answer.headers.value(HttpHeaders.locationHeader);
         if (to == null || to.length > 8192) break;
@@ -209,19 +265,22 @@ final class WebPictures {
         continue;
       }
       if (answer.statusCode != HttpStatus.ok ||
-          answer.contentLength > WebPictureLimits.bytes ||
-          !_isPicture(answer.headers.contentType) ||
+          !cuts && answer.contentLength > most ||
+          !takes(answer.headers.contentType) ||
           answer.headers.value(HttpHeaders.contentEncodingHeader) != null) {
         break;
       }
       final bytes = BytesBuilder(copy: false);
       await for (final part in answer) {
-        if (bytes.length + part.length > WebPictureLimits.bytes) {
-          throw const WebPictureFailure();
+        final room = most - bytes.length;
+        if (part.length > room) {
+          if (!cuts) throw const WebPictureFailure();
+          bytes.add(part.sublist(0, room));
+          break;
         }
         bytes.add(part);
       }
-      return bytes.takeBytes();
+      return (address: next, bytes: bytes.takeBytes());
     }
     throw const WebPictureFailure();
   }
