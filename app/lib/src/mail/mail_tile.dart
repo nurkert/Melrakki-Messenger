@@ -17,6 +17,7 @@ import 'mail_avatar.dart';
 import 'mail_join_dialog.dart';
 import 'mail_providers.dart';
 import 'mail_rename_dialog.dart';
+import 'mail_selection.dart';
 import 'mail_texts.dart';
 import 'mail_unsubscribe.dart';
 
@@ -52,6 +53,11 @@ List<AppContextMenuEntry> mailTalkEntries(
       texts.mailTrash,
       AppIcons.trash,
       () => unawaited(toasts.putAway(talk, MailShelf.trash)),
+    ),
+    AppContextMenuEntry(
+      texts.mailSelect,
+      AppIcons.checks,
+      () => ref.read(mailSelectionProvider.notifier).start(talk.id),
     ),
     if (canJoinMail(talk)) ...[
       AppContextMenuEntry(
@@ -180,7 +186,13 @@ class _MailTileState extends ConsumerState<MailTile> {
       for (final entry in entries) entry.label: entry.onPressed,
     };
     final keptSize = AppPinnedGrid.avatarSize(touch: isNarrow);
-    void open() => ref.read(openChatProvider.notifier).open(talk.id);
+    // While several are selected a press checks a row, and nothing else happens.
+    final isChosen = ref.watch(
+      mailSelectionProvider.select((ids) => ids?.contains(talk.id)),
+    );
+    void open() => isChosen == null
+        ? ref.read(openChatProvider.notifier).open(talk.id)
+        : ref.read(mailSelectionProvider.notifier).toggle(talk.id);
     void openMenu(Rect place) => openMailTalkMenu(context, ref, talk, place);
     final found = ref.watch(
       foundMailProvider.select((one) => one?.id == talk.id ? one : null),
@@ -188,6 +200,28 @@ class _MailTileState extends ConsumerState<MailTile> {
     final service = talk.addresses.length > 1
         ? '${texts.mailService}, ${texts.mailAddresses(talk.addresses.length)}'
         : texts.mailService;
+    final tile = AppConversationTile(
+      avatar: MailAvatar(
+        talk,
+        size: listedAvatar(isNarrow: isNarrow),
+        isInList: true,
+      ),
+      name: name,
+      address: isNamesake ? readableAddress(talk.address) : null,
+      service: service,
+      preview: preview,
+      time: texts.listTime(context, talk.newest.time, now),
+      timeLabel: timeLabel,
+      unread: talk.unread,
+      unreadLabel: texts.unread(talk.unread),
+      selected: !isNarrow && isOpen,
+      isChosen: isChosen,
+      focusNode: _node,
+      onPressed: open,
+      menuHint: texts.messageMenu,
+      spokenActions: spokenActions,
+      onMenu: isChosen == null ? openMenu : null,
+    );
     return AppLightUp(
       shows: found?.times,
       child: Focus(
@@ -214,6 +248,8 @@ class _MailTileState extends ConsumerState<MailTile> {
                 menuHint: texts.messageMenu,
                 spokenActions: spokenActions,
               )
+            : isChosen != null
+            ? tile
             : AppSwipeActions(
                 towardsEnd: talk.unread == 0
                     ? AppSwipeAction(
@@ -247,27 +283,7 @@ class _MailTileState extends ConsumerState<MailTile> {
                     takesAway: true,
                   ),
                 ],
-                child: AppConversationTile(
-                  avatar: MailAvatar(
-                    talk,
-                    size: listedAvatar(isNarrow: isNarrow),
-                    isInList: true,
-                  ),
-                  name: name,
-                  address: isNamesake ? readableAddress(talk.address) : null,
-                  service: service,
-                  preview: preview,
-                  time: texts.listTime(context, talk.newest.time, now),
-                  timeLabel: timeLabel,
-                  unread: talk.unread,
-                  unreadLabel: texts.unread(talk.unread),
-                  selected: !isNarrow && isOpen,
-                  focusNode: _node,
-                  onPressed: open,
-                  menuHint: texts.messageMenu,
-                  spokenActions: spokenActions,
-                  onMenu: openMenu,
-                ),
+                child: tile,
               ),
       ),
     );
