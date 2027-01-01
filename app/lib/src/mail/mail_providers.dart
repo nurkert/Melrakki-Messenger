@@ -223,12 +223,12 @@ final class MailToasts extends Notifier<MailToast?> {
       _mark(talk, (open) => open.markRead());
 
   /// The newest mail, so that the conversation is found again.
-  Future<void> markUnread(MailTalk talk) async {
-    await _mark(talk, (open) => open.markUnread());
-    // An open one would be read again at once.
-    if (ref.mounted && ref.read(openChatProvider) == talk.id) {
+  Future<void> markUnread(MailTalk talk) {
+    // First of all: an open one would be read again at once.
+    if (ref.read(openChatProvider) == talk.id) {
       ref.read(openChatProvider.notifier).open(null);
     }
+    return _mark(talk, (open) => open.markUnread());
   }
 
   Future<void> _mark(

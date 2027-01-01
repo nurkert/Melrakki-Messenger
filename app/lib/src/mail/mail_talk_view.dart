@@ -168,6 +168,8 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
         _staysUnread ||
         !_isInFront ||
         !_isAtNewest ||
+        // It closes with the next frame.
+        ref.read(openChatProvider) != widget.talkId ||
         !open.mails.any((mail) => mail.isUnread)) {
       return;
     }

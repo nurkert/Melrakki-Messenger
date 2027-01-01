@@ -593,6 +593,20 @@ void main() {
       expect(desk.talks.single.unread, 1);
     });
 
+    testWidgets('the open one is unread again from the list, and stays so', (
+      tester,
+    ) async {
+      final desk = _desk(mails: [FakeMailItem('Later', time: _ago(3))]);
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'Later');
+      await tester.tap(find.byType(MailTile), buttons: kSecondaryButton);
+      await app.settle();
+      await tester.tap(find.text('Mark as unread'));
+      await app.settle();
+      expect(find.byType(AppMailCard), findsNothing);
+      expect(desk.talks.single.unread, 1);
+    });
+
     testWidgets('an address that takes no answers does not ask for one', (
       tester,
     ) async {
