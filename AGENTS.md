@@ -73,7 +73,7 @@ sh tool/screenshots.sh         # after a visible change: draws docs/screenshots;
 
 `sh tool/with_homeserver.sh sh tool/with_element.sh sh tool/check_element.sh` runs our client against Element Web; it also needs Node and Chrome. Use it after a change to what is sent to a chat or read from it; CI does so only on `main` and by hand.
 
-`sh tool/with_mail_server.sh <command>` puts mail servers beside a command, also hostile ones; see `server/mail/README.md`. Use it after changes in `app_mail`, as in `sh tool/with_mail_server.sh sh tool/check_app.sh app_mail`: without them the tests of everything that talks to a server are left out. CI always does.
+`sh tool/with_mail_server.sh <command>` puts mail servers beside a command, also hostile ones; see `server/mail/README.md`. Use it after changes in `app_mail`, as in `sh tool/with_mail_server.sh sh tool/check_app.sh app_mail`: without them the tests of everything that talks to a server are left out. CI always does. It also goes through the screens with the real mail below them, in `app/test/mail_hands`: `hands` press what a person presses and wait with `comes`; a failed random test says its `SEED`.
 
 `sh tool/test_notices.sh` closes the window of the real app and looks whether a new message still gives a notice and the window comes back. Use it after a change to the window or the notices of a computer; CI does so on macOS and Linux.
 
