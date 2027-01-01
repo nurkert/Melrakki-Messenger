@@ -45,15 +45,15 @@ const _cloud = 'icloud.com', _relay = 'privaterelay.appleid.com';
 
 const _at = '_at_';
 
-/// Letters and digits by chance, and eight hexadecimal digits. Nobody can choose
-/// such an address: a name at iCloud has 20 characters at most, and the shortest
-/// of these has 25. So both parts have to be there.
-final _ofCloud = RegExp(r'_[A-Za-z0-9]{6,}_[0-9a-fA-F]{8}$');
+/// Letters and digits by chance, in two parts, the last one with eight. Nobody
+/// can choose such an address: a name at iCloud has 20 characters at most, and
+/// the shortest of these has 27. So both parts have to be there.
+final _ofCloud = RegExp(r'_[A-Za-z0-9]{8,24}_[A-Za-z0-9]{8}$');
 
 /// Here the second part can be missing. What is left has to end like a domain,
 /// so the first part has to hold a digit there, which no top domain does.
 final _ofRelay = RegExp(
-  r'_(?=[A-Za-z]*[0-9])[A-Za-z0-9]{6,}(?:_[0-9a-fA-F]{8})?$',
+  r'_(?=[A-Za-z]*[0-9])[A-Za-z0-9]{6,}(?:_[A-Za-z0-9]{8})?$',
 );
 final _label = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$');
 final _top = RegExp(r'^(?:[a-z]{2,63}|xn--[a-z0-9-]+)$');
