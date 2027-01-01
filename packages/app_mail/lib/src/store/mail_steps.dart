@@ -18,6 +18,7 @@ abstract final class MailSteps {
     _createLogos,
     _createKept,
     _createTalks,
+    _createFilingRules,
   ];
 
   /// The bytes of its mails, in a file of their own.
@@ -478,6 +479,18 @@ abstract final class MailSteps {
       'INSERT OR IGNORE INTO unsettled SELECT id FROM conversations '
       'WHERE together = old.together ORDER BY id LIMIT 1; END',
     );
+  }
+
+  /// By which rules each mail was filed, see `Filing.rules`.
+  static Future<void> _createFilingRules(Transaction t) async {
+    await t.execute(
+      'ALTER TABLE filed ADD COLUMN rules INTEGER NOT NULL DEFAULT 0',
+    );
+    await t.execute('DROP INDEX filed_before');
+    await t.execute('CREATE INDEX filed_by_rules ON filed (rules, mail_id)');
+    for (final index in ['filed_by_caller', 'filed_plain']) {
+      await t.execute('DROP INDEX $index');
+    }
   }
 
   static Future<void> _createRaw(Transaction t) async {

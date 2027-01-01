@@ -34,6 +34,7 @@ const _people = [
 ];
 const _names = [
   'Example', 'example.net', 'The Example', 'the  EXAMPLE', 'Lea Berg', //
+  'Lantern', 'Info',
 ];
 const _mine = ['anna@example.org', 'anna.work@example.com'];
 const _lists = ['talk.example', 'news.example'];
@@ -68,7 +69,7 @@ List<Letter> _letters(Random random, int count) {
             : '${chance(5)
                       ? 'Name $i '
                       : chance(60)
-                      ? '${_names[random.nextInt(random.nextBool() ? 2 : 5)]} '
+                      ? '${_names[random.nextInt(_names.length)]} '
                       : ''}'
                   '<${author()}>',
         unsubscribe: chance(60) ? '<https://example.net/u>' : null,
@@ -660,6 +661,7 @@ final class _History {
     model.settle(deleted: before.difference(stored.keys.toSet()));
 
     _rows = await _readRows();
+    model.keepHands(_rows);
     model.sides.removeWhere((place, _) => !_rows.containsValue(place));
     // Who stands for each group: the oldest one.
     final heads = <Object, int>{};

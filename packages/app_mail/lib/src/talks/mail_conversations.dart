@@ -11,6 +11,7 @@ import '../store/mail_mirror.dart';
 import '../store/mail_rows.dart';
 import '../store/mail_values.dart';
 import '../store/written_to.dart' show looksOfName;
+import 'company_names.dart';
 import 'conversation_values.dart';
 import 'filing.dart';
 import 'filing_rules.dart';
@@ -285,6 +286,24 @@ final class MailConversations {
     };
   }
 
+  /// The shortest of the names that are used again and again, in a quarter of
+  /// [said] at least. Null if there is none: then the newest counts.
+  static String? _usualOf(List<String> said) {
+    final uses = <String, int>{};
+    for (final name in said) {
+      uses.update(shortCompanyName(name), (n) => n + 1, ifAbsent: () => 1);
+    }
+    final usual = [
+      for (final MapEntry(key: name, value: count) in uses.entries)
+        if (count > 1 && count * 4 >= said.length) name,
+    ];
+    if (usual.isEmpty) return null;
+    return usual.reduce((a, b) {
+      if (a.length != b.length) return a.length < b.length ? a : b;
+      return a.compareTo(b) <= 0 ? a : b;
+    });
+  }
+
   static List<String> _namesIn(
     ConversationKind kind,
     Set<String> people,
@@ -304,12 +323,13 @@ final class MailConversations {
       case ConversationKind.person:
         // Whoever could be somebody else does not name it, if there is another.
         for (final isDoubted in [false, true]) {
-          names.addAll([
+          final said = [
             for (final mail in ofOthers)
               if ((mail['verdict'] == VerdictResult.unverified.name) ==
                   isDoubted)
                 ?realName(mail['from_name'] as String? ?? ''),
-          ]);
+          ];
+          names.addAll([?_usualOf(said), ...said]);
         }
         if (names.isEmpty && mails.isNotEmpty) {
           // What the user has written there last.

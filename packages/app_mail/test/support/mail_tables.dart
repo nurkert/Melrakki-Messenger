@@ -289,6 +289,7 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'is_own': 'whether it says that the user wrote it',
         'caller': 'the name of the sender, as it is compared',
         'is_plain': 'whether a person may have sent it',
+        'rules': 'by which rules it was filed',
       },
     ),
     'knots': (

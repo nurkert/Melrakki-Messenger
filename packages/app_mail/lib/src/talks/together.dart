@@ -73,28 +73,28 @@ final class Together {
     final rows = await _t.rawQuery(
       'SELECT c.id, c.kind, c.key, c.side, c.bond, c.caller, c.together, '
       'c.talk_id, '
-      '${_caller('ASC')} AS first, ${_caller('DESC')} AS last, '
-      'EXISTS (SELECT 1 FROM filed f WHERE f.conversation_id = c.id '
-      'AND f.state = 0 AND f.is_own = 0 AND f.is_plain = 1) AS has_plain '
-      'FROM conversations c WHERE c.id $_in',
+      '${_caller()} AS newest FROM conversations c WHERE c.id $_in',
       [idList(ids)],
     );
+    final said = await _saidIn([
+      for (final row in rows)
+        if (row['kind'] == ConversationKind.person.name) row['id']! as int,
+    ]);
     final bonds = <int, String?>{
       for (final row in rows)
         row['id']! as int: row['kind'] == ConversationKind.person.name
-            ? bondOf(
-                row['key']! as String,
-                first: row['first'] as String?,
-                last: row['last'] as String?,
-                isAllMachineMade: row['has_plain'] == 0,
-                own: houses,
-              )
+            ? bondOf(row['key']! as String, said[row['id']]!, own: houses)
             : null,
     };
     for (final row in await _t.rawQuery(
       'SELECT bond, side FROM hands WHERE bond $_in',
       [
-        jsonEncode([...bonds.values.nonNulls.toSet()]),
+        jsonEncode([
+          ...{
+            ...bonds.values.nonNulls,
+            for (final row in rows) ?row['bond'] as String?,
+          },
+        ]),
       ],
     )) {
       hands[row['bond']! as String] = row['side'] as int?;
@@ -107,17 +107,24 @@ final class Together {
     for (final row in rows) {
       final id = row['id']! as int;
       final bond = bonds[id];
-      final side = (row['side'] ?? hands[bond]) as int?;
+      final before = row['bond'] as String?;
+      var own = row['side'] as int?;
+      // What the user has said of it by its former bond still holds.
+      if (own == null && before != bond && hands.containsKey(before)) {
+        own = hands[before] ?? id;
+      }
+      final side = own ?? hands[bond];
       final together = side != null
           ? 'hand $side'
           : bond == null || hands.containsKey(bond)
           ? null
           : 'bond $bond';
-      final caller = row['first'] as String?;
+      final caller = row['newest'] as String?;
       if (row['talk_id'] case final int talk) stale.add(talk);
       groups.addAll([?together, ?row['together'] as String?]);
       if (bond == row['bond'] &&
           caller == row['caller'] &&
+          own == row['side'] &&
           together == row['together'] &&
           row['talk_id'] != null &&
           (together != null || row['talk_id'] == id)) {
@@ -127,6 +134,7 @@ final class Together {
         'conversations',
         {
           'bond': bond,
+          'side': own,
           'caller': caller,
           'together': together,
           // That of a group comes below.
@@ -147,10 +155,32 @@ final class Together {
     return moved;
   }
 
-  static String _caller(String order) =>
+  /// Its newest name, for the search and for what is alike.
+  static String _caller() =>
       '(SELECT f.caller FROM filed f WHERE f.conversation_id = c.id '
       'AND f.state = 0 AND f.is_own = 0 AND f.caller IS NOT NULL '
-      'ORDER BY f.caller $order LIMIT 1)';
+      'ORDER BY f.received_at DESC, f.caller LIMIT 1)';
+
+  /// What the first mails of each address say. Of those that came in the same
+  /// moment none is the first, so their words decide.
+  Future<Map<int, List<SaidByMail>>> _saidIn(List<int> ids) async {
+    final lookups = _t.batch();
+    for (final id in ids) {
+      lookups.rawQuery(
+        'SELECT caller, is_plain FROM filed WHERE conversation_id = ? '
+        'AND state = 0 AND is_own = 0 '
+        'ORDER BY received_at, caller, is_plain LIMIT $mailsForBond',
+        [id],
+      );
+    }
+    return {
+      for (final (i, rows) in (await lookups.commit()).indexed)
+        ids[i]: [
+          for (final row in (rows! as List<Object?>).cast<Row>())
+            (caller: row['caller'] as String?, isPlain: row['is_plain'] == 1),
+        ],
+    };
+  }
 
   /// The oldest of [group] stands for all of it. Returns the numbers that stood
   /// for any of them.
@@ -195,6 +225,13 @@ final class Together {
       [list],
     );
   }
+
+  /// At those who have written [mails], though nothing of these has changed.
+  Future<void> lookAgainAt(List<int> mails) => _t.rawInsert(
+    'INSERT OR IGNORE INTO unsettled '
+    'SELECT DISTINCT conversation_id FROM filed WHERE mail_id $_in',
+    [idList(mails)],
+  );
 
   /// At the houses of [changed] colleagues write now, or not any more.
   Future<void> ownChanged(Set<String> changed) => _t.rawInsert(

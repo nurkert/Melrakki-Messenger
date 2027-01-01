@@ -10,6 +10,7 @@ import '../talks/filing_rules.dart';
 import '../talks/logo_rules.dart';
 import 'mail_checks.dart';
 import 'mail_limits.dart';
+import 'mail_rows.dart';
 import 'mail_values.dart';
 
 /// The logos of one account, and for which conversations they are. Nothing here
@@ -43,9 +44,12 @@ final class MailLogos {
       (db) async => [
         for (final row in await db.rawQuery(
           'SELECT m.from_address, m.from_name, m.verdict, m.check_due '
-          'FROM filed f JOIN mails m ON m.id = f.mail_id '
-          'WHERE f.state = ${FiledState.shown} AND f.conversation_id = ? '
-          'AND f.is_own = 0 ORDER BY f.received_at DESC LIMIT $_witnesses',
+          // Of all addresses that are one in the list.
+          'FROM (SELECT mail_id, received_at FROM filed '
+          'WHERE state = ${FiledState.shown} AND is_own = 0 '
+          'AND conversation_id IN (SELECT id FROM conversations '
+          'WHERE talk_id = ?) ORDER BY received_at DESC LIMIT $_witnesses) f '
+          'JOIN mails m ON m.id = f.mail_id ORDER BY f.received_at DESC',
           [conversationId],
         ))
           (
@@ -169,7 +173,14 @@ final class MailLogos {
     String domain,
     Iterable<int> conversations,
   ) async {
-    for (final id in conversations) {
+    // With each address that is one of them, or the logo would go with the first.
+    final members = await t.rawQuery(
+      'SELECT id FROM conversations WHERE talk_id IN (SELECT talk_id '
+      'FROM conversations WHERE id IN (SELECT value FROM json_each(?)))',
+      [idList(conversations)],
+    );
+    for (final row in members) {
+      final id = row['id']! as int;
       await t.delete(
         'logo_talks',
         where: 'conversation_id = ? AND domain <> ?',
@@ -177,7 +188,7 @@ final class MailLogos {
       );
       await t.rawInsert(
         'INSERT OR IGNORE INTO logo_talks (conversation_id, domain) '
-        'SELECT id, ?2 FROM conversations WHERE id = ?1',
+        'VALUES (?, ?)',
         [id, domain],
       );
     }

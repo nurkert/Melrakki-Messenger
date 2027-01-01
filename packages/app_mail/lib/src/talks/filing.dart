@@ -27,6 +27,10 @@ import 'sender_names.dart';
 final class Filing {
   Filing(this._t, this._changes, this._own);
 
+  /// Counts up when mails have to be filed once more: for a new rule in
+  /// `bondOf`, or in what it is given.
+  static const rules = 1;
+
   /// So many mails are looked at together. Only tests change it.
   static var portion = 500;
 
@@ -357,7 +361,7 @@ final class Filing {
         'SELECT m.id, m.received_at, m.message_id, m.from_address, '
         'm.to_people, m.cc_people, m.verdict, m.is_hidden, m.is_unread, '
         'm.from_name, l.refs, l.list_id, l.answers_to, l.is_machine_made, '
-        'f.caller, f.is_plain, f.conversation_id, f.lane_id, '
+        'f.caller, f.is_plain, f.rules, f.conversation_id, f.lane_id, '
         'f.state, f.received_at AS filed_at, f.is_unread AS filed_unread, '
         'f.is_own FROM mails m LEFT JOIN links l ON l.mail_id = m.id '
         'LEFT JOIN filed f ON f.mail_id = m.id WHERE m.id $_in ORDER BY m.id',
@@ -577,7 +581,8 @@ final class Filing {
         // Not its lane, which can have another number by now.
         rows.rawUpdate(
           'UPDATE filed SET state = ${FiledState.shown}, received_at = ?, '
-          'is_unread = ?, is_own = ?, caller = ?, is_plain = ? '
+          'is_unread = ?, is_own = ?, caller = ?, is_plain = ?, '
+          'rules = $rules '
           'WHERE mail_id = ?',
           [
             mail.receivedAt,
@@ -603,13 +608,14 @@ final class Filing {
 
   static void _file(Batch rows, _Mail mail, int? lane) => rows.rawInsert(
     'INSERT INTO filed (mail_id, conversation_id, lane_id, state, '
-    'received_at, is_unread, is_own, caller, is_plain) '
-    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) '
+    'received_at, is_unread, is_own, caller, is_plain, rules) '
+    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, $rules) '
     'ON CONFLICT (mail_id) DO UPDATE SET '
     'conversation_id = excluded.conversation_id, lane_id = excluded.lane_id, '
     'state = excluded.state, received_at = excluded.received_at, '
     'is_unread = excluded.is_unread, is_own = excluded.is_own, '
-    'caller = excluded.caller, is_plain = excluded.is_plain',
+    'caller = excluded.caller, is_plain = excluded.is_plain, '
+    'rules = excluded.rules',
     [
       mail.id,
       mail.conversation,
@@ -1323,6 +1329,7 @@ final class _Mail {
       (_row['filed_unread'] == 1) == isUnread &&
       _row['is_own'] == ownNumber &&
       (_row['state'] == FiledState.hidden) == isHidden &&
+      _row['rules'] == Filing.rules &&
       _row['caller'] == caller &&
       _row['is_plain'] == (isPlain ? 1 : 0);
 }

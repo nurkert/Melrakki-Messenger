@@ -1,23 +1,49 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import '../content/mail_head.dart' show MailDomain;
+import 'company_names.dart';
 import 'hidden_senders.dart';
 
 /// Words before the @ that name an office and no person, in English and German.
 const _offices = {
-  'account', 'accounts', 'admin', 'alert', 'alerts', 'anfrage', 'angebote', //
+  'account',
+  'accounts',
+  'activity',
+  'admin',
+  'alert',
+  'alerts',
+  'anfrage',
+  'angebote', //
   'antwort', 'benachrichtigung', 'benachrichtigungen', 'bestellung',
-  'bestellungen', 'billing', 'booking', 'bookings', 'buchhaltung', 'buchung',
+  'bestellungen', 'billing', 'booking', 'bookings', 'bot', 'buchhaltung',
+  'buchung', 'calendar', 'comment', 'comments', 'customers', 'daemon', 'help',
   'care', 'community', 'confirm', 'confirmation', 'contact', 'customer',
   'customerservice', 'delivery', 'digest', 'donotreply', 'email', 'feedback',
-  'hallo', 'hello', 'help', 'helpdesk', 'hilfe', 'info', 'information',
-  'invoice', 'invoices', 'kontakt', 'konto', 'kundendienst', 'kundenservice',
+  'hallo', 'hello', 'helpdesk', 'hilfe', 'info', 'information',
+  'invitation',
+  'invitations',
+  'invite',
+  'invites',
+  'invoice',
+  'invoices',
+  'kontakt',
+  'konto',
+  'kundendienst',
+  'kundenservice',
   'login', 'mail', 'mailer', 'mailing', 'marketing', 'member', 'members',
-  'message', 'messages', 'news', 'newsletter', 'noreply', 'notice',
+  'mention',
+  'mentions',
+  'message',
+  'messages',
+  'news',
+  'newsletter',
+  'noreply',
+  'notice',
   'notification', 'notifications', 'notify', 'offer', 'offers', 'office',
   'order', 'orders', 'password', 'payment', 'payments', 'post', 'privacy',
   'promo', 'promotions', 'rechnung', 'rechnungen', 'register', 'registration',
   'reminder', 'reply', 'sales', 'secure', 'security', 'service', 'services',
-  'shipping', 'shop', 'sicherheit', 'social', 'store', 'support', 'team',
+  'share', 'shares', 'sharing', 'shipping', 'shop', 'sicherheit', 'social',
+  'store', 'support', 'system', 'team',
   'ticket', 'tickets', 'update', 'updates', 'verification', 'verify',
   'versand', 'vertrieb', 'welcome', 'willkommen',
 };
@@ -60,6 +86,32 @@ bool isNobody(String local) {
       words.length > 1 && _noNames.contains(words.take(2).join()) ||
       words.length > 2 && _noNames.contains(words.take(3).join());
 }
+
+/// These are also how people are called.
+const _surnames = {'care', 'mail', 'post', 'shop', 'store', 'user'};
+
+/// Whether an office stands at the beginning or the end of [local], whatever
+/// else does, as in `news-berlin` or `reply+7f3a9c`. Enough to take it for an
+/// address of programs, but not to call it after its domain.
+bool _hasOffice(String local) {
+  final words = [
+    for (final word in local.toLowerCase().split(_between))
+      word.replaceFirst(_numberAtEnd, ''),
+  ];
+  return _offices.contains(words.first) ||
+      _offices.contains(words.last) && !_surnames.contains(words.last);
+}
+
+/// Whether a part of [local] was made by chance or counts something: then it is
+/// an address for one person or one case.
+bool _isByChance(String local) => local
+    .split(_between)
+    .any(
+      (word) =>
+          _digit.allMatches(word).length >= 4 ||
+          word.length >= 6 &&
+              _digit.hasMatch(word.replaceFirst(_numberAtEnd, '')),
+    );
 
 String _localOf(String address) =>
     hiddenSender(address)?.local ??
@@ -123,9 +175,17 @@ String? realListName(String name) {
 /// Stands for the name of the house itself, in whichever way it is written.
 const houseCaller = '=';
 
+/// Whether [name] says no more than which office it is, as "Info" or "Customer
+/// Service". Every other house has one of each.
+bool _isOfficeName(String name) {
+  final words = foldName(name).split(_noLetters).where((w) => w.isNotEmpty);
+  return words.every((w) => _offices.contains(w) || _besides.contains(w));
+}
+
 /// By which name a sender calls itself, so that two can be compared. Null
-/// without a name, and [houseCaller] if it is that of the owner of the domain:
-/// "Hut-Hosting", "HutHosting" and "hut-hosting.org" from `hut-hosting.org`.
+/// without a name or with that of an office, and [houseCaller] if it is that of
+/// the owner of the domain: "Hut-Hosting", "HutHosting" and "hut-hosting.org"
+/// from `hut-hosting.org`.
 String? callerOf(String name, String address) {
   final real = realName(name);
   if (real == null) return null;
@@ -133,50 +193,104 @@ String? callerOf(String name, String address) {
   // Such as Hangul without letters, which nobody sees.
   if (letters.isEmpty) return null;
   final house = houseOf(address);
-  return house != null &&
-          (letters == _lettersOf(_labelOf(house)) ||
-              letters == _lettersOf(_readable(house)))
-      ? houseCaller
-      : foldName(real);
+  if (house != null &&
+      (letters == _lettersOf(_labelOf(house)) ||
+          letters == _lettersOf(_readable(house)))) {
+    return houseCaller;
+  }
+  return _isOfficeName(real) ? null : foldName(real);
 }
+
+/// What one mail says for [bondOf]: the [callerOf] of its sender, and whether
+/// nothing in it says that a program has sent it.
+typedef SaidByMail = ({String? caller, bool isPlain});
+
+/// So many mails of an address, the oldest ones, say what it is.
+const mailsForBond = 200;
 
 /// What the mails of one address have in common with those of others that belong
 /// into the same conversation, or null if it stands alone.
 ///
-/// Several people of one company never share one. So an address joins only if all
-/// its mails have one name, and if it is none of a person: either an office such
-/// as `no-reply`, or one of which every mail was sent by a program or that nobody
-/// reads, such as `no-reply-7f3a9c`. In the second case the name has to be that of the house or to hold it, because a platform
-/// can write for each of its users from an address of his own.
+/// [oldest] are its first mails, in the order in which the server got them. What
+/// they say is decided by the earliest ones that are enough: a mail that comes
+/// later changes nothing any more, so nothing jumps to and fro. And it follows
+/// only from which mails there are, not from the order in which this device has
+/// got them.
 ///
-/// [address] is the identity, [first] and [last] are the first and the last of
-/// its [callerOf] in the order of the alphabet, and [own] the houses of the user,
-/// where colleagues write.
+/// An address is one of a program if it is called like an office, or once most of
+/// its mails up to one of them say so. The programs of one house are one
+/// conversation, with all products that have its name in theirs. With any other
+/// name an address joins only those of the same house and name: platforms write
+/// for many. For a person that is the only way too, so two people are one
+/// only if they have one name at one company.
+///
+/// Each address has one name here. If it could join by each of several, somebody
+/// who has used the name of his company once would bring all colleagues together.
+///
+/// [address] is the identity, and [own] are the houses of the user, where
+/// colleagues write.
 String? bondOf(
-  String address, {
-  required String? first,
-  required String? last,
-  required bool isAllMachineMade,
+  String address,
+  List<SaidByMail> oldest, {
   required Set<String> own,
 }) {
-  if (first != last) return null;
   final house = houseOf(address);
   if (house == null || own.contains(house)) return null;
   final local = _localOf(address);
   final label = _lettersOf(_labelOf(house));
-  final isByOffice =
-      isOffice(local, house) || label.isNotEmpty && _lettersOf(local) == label;
-  final holdsHouse =
-      first == houseCaller ||
-      first != null && label.length > 2 && _lettersOf(first).contains(label);
-  final isByNobody = isNobody(local);
-  if (!isByOffice &&
-      !(holdsHouse && (isAllMachineMade || isByNobody)) &&
-      !(first == null && isByNobody)) {
-    return null;
+
+  final uses = <String, int>{};
+  String? name;
+  var isNamed = false, isMostlyMade = false;
+  var made = 0;
+  for (final (i, (:caller, :isPlain)) in oldest.indexed) {
+    if (!isPlain) made++;
+    if (made * 2 > i + 1) isMostlyMade = true;
+    if (caller == null) continue;
+    name ??= caller;
+    final used = uses[caller] = (uses[caller] ?? 0) + 1;
+    // The first one that was no exception.
+    if (used == 2 && !isNamed) {
+      name = caller;
+      isNamed = true;
+    }
   }
-  return '$house\n${first == houseCaller ? '' : first ?? ''}';
+
+  final isStrictOffice =
+      isOffice(local, house) ||
+      isNobody(local) ||
+      label.isNotEmpty && _lettersOf(local) == label;
+  final isProgram = isStrictOffice || _hasOffice(local) || isMostlyMade;
+  String bond(String? name) =>
+      '$house\n${name == null || name == houseCaller ? '' : name}';
+  // One for each buyer or each case: two of them with the same first name are
+  // two people.
+  final isForOne = _isByChance(local) && !isMostlyMade;
+  if (!isProgram) return name == null || isForOne ? null : bond(name);
+  if (uses.keys.any((one) => _isOfHouse(one, label, isStrictOffice))) {
+    return bond(null);
+  }
+  if (name == null) return isStrictOffice || isMostlyMade ? bond(null) : null;
+  // The names of whoever has written something there.
+  if (uses.length > 2) return bond(null);
+  return isForOne ? null : bond(name);
 }
+
+/// Whether [caller] is the name of the house or of something that it makes.
+/// "Lea via Example" from an address of her own is Lea.
+bool _isOfHouse(String caller, String label, bool isOffice) {
+  if (caller == houseCaller) return true;
+  if (label.length < 3) {
+    return label.isNotEmpty && caller.split(_noLetters).contains(label);
+  }
+  if (!_lettersOf(caller).contains(label)) return false;
+  final through = _through.firstMatch(caller);
+  return isOffice ||
+      through == null ||
+      !_lettersOf(through[1]!).startsWith(label);
+}
+
+final _through = RegExp(r'\S\s+(?:via|über|on|auf)\s+(.+)$');
 
 /// The name under which a conversation stands everywhere: in the list, above
 /// it, in its circle, in a notice and for the search.
@@ -193,7 +307,7 @@ String talkName({
 }) {
   if (chosen != null && chosen.trim().isNotEmpty) return chosen;
   for (final name in names) {
-    if (realName(name) case final real?) return real;
+    if (realName(name) case final real?) return shortCompanyName(real);
   }
   final house = houseOf(address);
   final local = _localOf(address);

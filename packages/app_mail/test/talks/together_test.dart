@@ -113,21 +113,70 @@ void main() {
     expect((await conversationsOf(box)).first.id, one.id);
   });
 
-  test('a second name takes an address out again, without a loss', () async {
+  test('what is one stays one, whatever comes later', () async {
     final first = await arrive(
       const Letter(from: 'Lantern <info@example.net>', id: '1@x'),
     );
     final lane = (await box.conversations.mail(first))!.laneId;
     await box.conversations.nameLane(lane, 'Mine');
     await arrive(const Letter(from: 'Lantern <support@example.net>'));
-    expect(await lines(), ['info@example.net support@example.net']);
+    const both = ['info@example.net support@example.net'];
+    expect(await lines(), both);
     final other = await arrive(const Letter(from: 'Ben <support@example.net>'));
-    expect(await lines(), ['support@example.net', 'info@example.net']);
-    // That mail goes to the trash.
-    await box.enqueue([(other, MoveWork(from: inbox, to: trash))]);
-    expect(await lines(), ['info@example.net support@example.net']);
+    expect(await lines(), both);
+    // That mail goes to the trash and back.
+    final [entry] = await box.enqueue([
+      (other, MoveWork(from: inbox, to: trash)),
+    ]);
+    expect(await lines(), both);
+    await box.cancel([entry]);
+    expect(await lines(), both);
     final one = (await box.conversations.lane(lane))!;
     expect((one.id, one.name), (lane, 'Mine'));
+  });
+
+  test('what the user separated stays apart under another name too', () async {
+    await arrive(const Letter(from: 'Lantern <info@example.net>'));
+    await arrive(const Letter(from: 'Lantern <support@example.net>'));
+    await box.conversations.separate(await talkOf('info@example.net'));
+    expect(await lines(), hasLength(2));
+    // They belong to the house now, with everything else of it.
+    await arrive(const Letter(from: 'Example <info@example.net>'));
+    await arrive(const Letter(from: 'Example <support@example.net>'));
+    await arrive(const Letter(from: 'Example <news@example.net>'));
+    await arrive(const Letter(from: 'Example <help@example.net>'));
+    expect(await lines(), [
+      'help@example.net news@example.net', //
+      'support@example.net', 'info@example.net',
+    ]);
+  });
+
+  test('people of one house with other names never meet', () async {
+    for (final name in ['Lea Berg', 'Ben Tal', 'Uwe Gross']) {
+      final local = name.split(' ').first.toLowerCase();
+      await arrive(Letter(from: '$name <$local@example.net>'));
+      // Each has used the name of the firm once.
+      await arrive(Letter(from: '$name <$local@example.net>'));
+      await arrive(Letter(from: 'Example <$local@example.net>'));
+    }
+    await arrive(const Letter(from: 'Example <info@example.net>'));
+    expect(await lines(), hasLength(4));
+    // One person with two addresses is one.
+    await arrive(const Letter(from: 'Lea Berg <l.berg@example.net>'));
+    expect(await lines(), hasLength(4));
+  });
+
+  test('is called by the short name that is used often', () async {
+    for (final name in [
+      'Example Tea Ireland Limited', 'Example Tea', 'Example Tea', //
+      'Example Tea Ireland Limited', 'Example Tea Team', 'Lea via Example Tea',
+    ]) {
+      await arrive(Letter(from: '$name <info@example.net>'));
+    }
+    final one = (await conversationsOf(box)).single;
+    expect(one.claimedNames.first, 'Example Tea');
+    // What they really write stands there as well.
+    expect(one.claimedNames, contains('Example Tea Ireland Limited'));
   });
 
   test('the whole domain is the own one from now on', () async {
@@ -313,15 +362,14 @@ void main() {
         'Example <info@gmail.com>',
         'Example <info_at_example_net@icloud.com>',
         'Example <info_at_example_net_$_relay.example.com>',
-        // A person of the same house with the name of the house.
-        'Example <mallory@example.net>',
         // Letters that look alike.
         'Ex\u0430mple <support@example.net>',
       ]) {
         await arrive(Letter(from: from));
       }
       final all = await lines();
-      expect(all, hasLength(9));
+      // Two of them are at one house, but at that of the attacker.
+      expect(all, hasLength(7));
       expect(all.last, 'info@example.net news@example.net');
     });
 
@@ -402,12 +450,24 @@ void main() {
 
   group('a file of the version before', () {
     /// As that has filed them: newsletters as lists, and every address alone.
-    Future<void> makeOlder() async {
+    Future<void> makeOlder([int version = 4]) async {
       await store.close();
       await storage.closeAll();
       await storage.inspect('mail_1', (db) async {
-        await asOfVersion(db, 4);
+        await asOfVersion(db, version);
         await db.execute('UPDATE links SET read_with = 1');
+        if (version < 8) return;
+        // That one knew fewer signs, and joined less.
+        for (final sql in [
+          'UPDATE links SET is_machine_made = 0',
+          'UPDATE filed SET is_plain = 1',
+          'UPDATE conversations SET bond = NULL, together = NULL, talk_id = id',
+          'DELETE FROM talk_counts',
+          'INSERT INTO talk_counts SELECT conversation_id, mails, unread, '
+              'newest_at, newest_id FROM conversation_counts',
+        ]) {
+          await db.execute(sql);
+        }
       });
     }
 
@@ -463,8 +523,8 @@ void main() {
       // Nothing is left to do.
       final db = storage.opened['mail_1']!;
       for (final (table, where) in [
-        ('filed', 'is_plain IS NULL'),
-        ('links', 'read_with < 2'),
+        ('filed', 'is_plain IS NULL OR rules < 1'),
+        ('links', 'read_with < 3'),
         ('unsettled', '1'),
         ('conversations', 'talk_id IS NULL'),
       ]) {
@@ -495,10 +555,12 @@ void main() {
       });
       final wanted = await talksOf(box);
       final grouped = await lines();
-      await makeOlder();
-      await restart();
-      expect(await talksOf(box), wanted);
-      expect(await lines(), grouped);
+      for (final version in [4, 8]) {
+        await makeOlder(version);
+        await restart();
+        expect(await talksOf(box), wanted, reason: '$version');
+        expect(await lines(), grouped, reason: '$version');
+      }
       // Stopped on the way: it goes on the next time.
       await makeOlder();
       for (var i = 0; i < 5; i++) {

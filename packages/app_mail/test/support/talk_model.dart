@@ -405,32 +405,69 @@ final class TalkModel {
   };
   static const _offices = {'noreply', 'help', 'news'};
 
+  /// The bonds that were there after the step before.
+  final bonds = <Place, String?>{};
+
+  /// A bond of which the user has said something is not lost when it becomes
+  /// another one. [rows] are all conversations by their numbers.
+  void keepHands(Map<int, Place> rows) {
+    for (final MapEntry(key: id, value: place) in rows.entries) {
+      final bond = bondOf(place), before = bonds[place];
+      if (before != bond && !sides.containsKey(place)) {
+        if (hands.containsKey(before)) sides[place] = hands[before] ?? id;
+      }
+      bonds[place] = bond;
+    }
+    final there = rows.values.toSet();
+    bonds.removeWhere((place, _) => !there.contains(place));
+  }
+
   /// The house and the name that [place] has in common with others, or null.
   String? bondOf(Place place) {
     if (place.$1 != ConversationKind.person) return null;
     final [local, domain] = place.$2.split('@');
     final house = _houses[domain];
     if (house == null || own.any((one) => one.endsWith('@$house'))) return null;
+    // That of the other house is only a name, and "Info" is none.
+    String? caller(ModelLetter mail) =>
+        switch (mail.mail.from!.name.trim().toLowerCase()) {
+          '' || 'info' => null,
+          'example' => '',
+          final name when name == house => '',
+          final name => name.replaceAll(RegExp(' +'), ' '),
+        };
+    String order(ModelLetter mail) =>
+        '${mail.mail.received.millisecondsSinceEpoch}|'
+        '${switch (caller(mail)) {
+          null => '0',
+          '' => '1=',
+          final name => '1$name',
+        }}|${mail.mail.links.isMachineMade ? 0 : 1}';
     final from = [
       for (final mail in mails.values)
         if (mail.place == place && !isOwn(mail)) mail,
-    ];
-    final names = {
-      for (final mail in from)
-        if (mail.mail.from!.name.trim().toLowerCase() case final name
-            when name.isNotEmpty)
-          // That of the other house is only a name.
-          name == 'example' || name == house
-              ? ''
-              : name.replaceAll(RegExp(' +'), ' '),
-    };
-    if (names.length > 1) return null;
+    ]..sort((a, b) => order(a).compareTo(order(b)));
+    final names = [for (final mail in from) ?caller(mail)];
+    // The first one that is there for the second time, or the first of all.
+    String? name = names.firstOrNull;
+    for (var i = 1; i < names.length; i++) {
+      if (!names.take(i).contains(names[i])) continue;
+      name = names[i];
+      break;
+    }
+    final isMade = [
+      for (var i = 1; i <= from.length; i++)
+        from.take(i).where((mail) => mail.mail.links.isMachineMade).length * 2 >
+            i,
+    ].contains(true);
     final isOffice = _offices.contains(local);
-    final areMade = from.every((mail) => mail.mail.links.isMachineMade);
-    if (names.isEmpty) return isOffice ? '$house\n' : null;
-    final [name] = [...names];
-    final isOfHouse = name.isEmpty || name.contains(house.split('.').first);
-    return isOffice || areMade && isOfHouse ? '$house\n$name' : null;
+    if (!isOffice && !isMade) return name == null ? null : '$house\n$name';
+    if (names.isEmpty ||
+        names.any((one) => one.isEmpty || one.contains('example')) ||
+        names.toSet().length > 2) {
+      return '$house\n';
+    }
+    return '$house\n$name';
   }
 
   /// The same for all that are one conversation.
