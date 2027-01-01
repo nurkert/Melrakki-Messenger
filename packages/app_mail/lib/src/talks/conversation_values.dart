@@ -9,6 +9,7 @@ final class MailConversation {
     required this.id,
     required this.kind,
     required this.key,
+    this.addresses = const [],
     required this.address,
     required this.name,
     required this.claimedNames,
@@ -28,6 +29,10 @@ final class MailConversation {
   /// Otherwise empty. Only [address] is for showing and for writing.
   final String key;
 
+  /// All that are one here and show a mail, as [key], the one known longest
+  /// first.
+  final List<String> addresses;
+
   /// Of a person: as it stands in the newest mail that shows, before all in one
   /// from that person, otherwise in one to them. Empty for all others.
   final String address;
@@ -35,11 +40,10 @@ final class MailConversation {
   /// What the user calls it. Counts before [claimedNames].
   final String? name;
 
-  /// What the senders of the newest mails call themselves or their list, the
-  /// newest first. They choose it freely, so it never stands without [address] or
-  /// [key]. With
-  /// more than one, several people use the same address, or somebody has another
-  /// name now: then none of them names the conversation.
+  /// What the senders of the newest mails call themselves or their list, in the
+  /// order in which they count: a short one that is used often, then the newest
+  /// first, and behind them those of mails whose sender is not confirmed. Only real names, see `realName`. They are
+  /// chosen freely, so none stands without [address] or [key].
   final List<String> claimedNames;
 
   /// How many mails it shows.
@@ -139,16 +143,4 @@ final class MailThread {
 
   /// There is more than is shown, see [MailLimits.thread].
   final bool isCut;
-}
-
-/// Conversations with people that the user may want to see as one. Nothing is
-/// ever joined without a question.
-final class JoinSuggestion {
-  const JoinSuggestion(this.domain, this.conversations);
-
-  /// Of the organisation.
-  final String domain;
-
-  /// Their numbers, the oldest first.
-  final List<int> conversations;
 }

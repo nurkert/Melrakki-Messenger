@@ -137,6 +137,12 @@ const List<Kept> keptOnWorkplaceDevice = [
     goes: 'with the chat, also if others end it, or at sign-out',
   ),
   (
+    feature: 'Chats at the end of the list',
+    offered: 'yes, as on other devices: the server knows them',
+    stored: 'account data m.tag of a chosen chat: our tag and its order',
+    goes: 'with the chat',
+  ),
+  (
     feature: 'Confirmed bridges',
     offered: 'yes, so that their chats look native; nothing goes to a bot',
     stored:
@@ -1014,6 +1020,11 @@ const Map<String, Map<String, String>> keptKinds = {
     'new_words:':
         'words typed for a scheduled message and not saved, by its chat',
     'full_swipe': 'what a swipe all the way does',
+    'own_bubbles': 'which ground own messages have',
+    'list_lights': 'whether lights stand behind the list',
+    'matrix_sign': 'whether chats of Matrix have a sign',
+    'sender_logos': 'never here: a workplace device has no mail',
+    'mail_tidy_closed': 'the same',
     'notice_level': 'how much a notice shows',
     'notice_asked': 'whether the user was asked',
     'notice_ids': 'numbers of shown notices and their chats',
@@ -1027,6 +1038,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'link_previews': 'never here: this device shows none and has no switch',
     'link_previews_encrypted': 'the same',
     'ways_apart': 'never here: nobody is joined',
+    'used_ways': 'never here: nobody is joined',
     'bridge_bots': 'whether the bots of bridges are shown',
     'signed_out_chats':
         'never here: IDs of chats of a service at which an account is signed '

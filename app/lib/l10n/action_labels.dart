@@ -27,7 +27,9 @@ extension ActionLabels on AppLocalizations {
     AppAction.muteChat => actionMuteChat,
     AppAction.quietChat => actionQuietChat,
     AppAction.leaveChat => actionLeaveChat,
+    AppAction.unsubscribe => actionUnsubscribe,
     AppAction.pinChat => actionPinChat,
+    AppAction.endChat => actionEndChat,
     AppAction.pinnedChatForward => actionPinnedChatForward,
     AppAction.pinnedChatBack => actionPinnedChatBack,
     AppAction.chatDetails => actionChatDetails,
@@ -94,6 +96,7 @@ extension ActionLabels on AppLocalizations {
   /// What other programs call an action, for whoever looks for that.
   String? otherWords(AppAction action) => switch (action) {
     AppAction.pinChat ||
+    AppAction.endChat ||
     AppAction.pinnedChatForward ||
     AppAction.pinnedChatBack => otherWordsPinChat,
     _ => null,

@@ -16,6 +16,7 @@ import 'package:matrix/matrix.dart';
 import '../support/bot_talk.dart';
 import '../support/homeserver.dart';
 import '../support/meddler.dart';
+import '../support/pinning.dart';
 import '../support/storage.dart';
 import '../support/test_accounts.dart';
 import '../support/waiting.dart';

@@ -60,8 +60,8 @@ class AppFileRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
     final colors = theme.colors;
-    final color = onAccent ? colors.onAccent : colors.text;
-    final muted = onAccent ? color.withValues(alpha: 0.78) : colors.textMuted;
+    final color = onAccent ? theme.ownText : colors.text;
+    final muted = onAccent ? theme.ownMuted : colors.textMuted;
     final action = this.action;
     const side = AppControlSizes.touch;
     final facts = Text(
@@ -81,7 +81,7 @@ class AppFileRow extends StatelessWidget {
             alignment: Alignment.center,
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: onAccent ? colors.quoteOnAccent : colors.quoteTheirs,
+              color: onAccent ? theme.ownQuote : colors.quoteTheirs,
               borderRadius: theme.radius(
                 isRunning ? AppRadii.full : AppRadii.m,
               ),

@@ -149,4 +149,44 @@ void main() {
     expect(_read('From: $longest').author!.address, longest);
     expect(_read('From: a$longest').author, isNull);
   });
+
+  test('a list is one where people write to each other', () {
+    MailList? listOf(String lines) =>
+        _read('From: a@example.org\n$lines\nSubject: x').list;
+    for (final (lines, isForMany) in [
+      ('List-Id: <talk.example.org>', false),
+      ('List-Id: <talk.example.org>\nList-Post: NO', false),
+      ('List-Id: <talk.example.org>\nTo: me@example.net', false),
+      (
+        'List-Id: <talk.example.org>\nList-Post: <mailto:talk@example.org>',
+        true,
+      ),
+      ('List-Id: <talk.example.org>\nTo: Talk@example.org', true),
+      ('List-Id: <talk.example.org>\nTo: b@c.de\nCc: talk@example.org', true),
+    ]) {
+      expect(listOf(lines)!.isForMany, isForMany, reason: lines);
+    }
+  });
+
+  test('what a program has sent', () {
+    for (final (lines, isMade) in [
+      ('To: b@example.org', false),
+      ('List-Id: <x.example.org>', true),
+      ('List-Unsubscribe: <https://example.org/u>', true),
+      ('Auto-Submitted: auto-generated', true),
+      ('Auto-Submitted: auto-generated; type=x', true),
+      ('Auto-Submitted: no', false),
+      ('Precedence: bulk', true),
+      ('Precedence: first-class', false),
+      // Somebody is away.
+      ('Auto-Submitted: auto-replied', false),
+      ('Auto-Submitted: auto-replied\nPrecedence: bulk', false),
+    ]) {
+      expect(
+        _read('From: a@example.org\n$lines\nSubject: x').isMachineMade,
+        isMade,
+        reason: lines,
+      );
+    }
+  });
 }

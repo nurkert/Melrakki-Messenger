@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:typed_data';
+
 import 'package:app_core/app_core.dart';
 
 import 'fake_mail.dart';
@@ -8,8 +10,172 @@ import 'story.dart';
 /// The conversation with the people who let the hut.
 const hutsTalk = 'mail:one:1';
 
+/// Anna has had enough of these.
+const lanternTalk = 'mail:one:3';
+
+FakeMailTalk storyNewsletter(Story story) => FakeMailTalk(
+  lanternTalk,
+  'news@lantern.example.com',
+  name: story.t('Lantern Shop', 'Laternenladen'),
+  mails: [
+    FakeMailItem(
+      story.t(
+        'Ten lanterns for the dark days, and a candle on top.',
+        'Zehn Laternen für die dunklen Tage, und eine Kerze dazu.',
+      ),
+      subject: story.t('Light for January', 'Licht für den Januar'),
+      time: storyNow.subtract(const Duration(hours: 3)),
+      ways: [
+        UnsubscribeByClick(Uri.https('news.lantern.example.com', '/leave')),
+      ],
+    ),
+  ],
+);
+
+/// Writes from several addresses, so each is a lane.
+const teaTalk = 'mail:one:5';
+
+/// A shop with its newsletter, its orders and, with [hasMore], two more.
+FakeMailTalk storyShop(Story story, {bool hasMore = false}) {
+  final t = story.t;
+  final name = t('Lantern Tea', 'Laternentee');
+  FakeMailItem mail(
+    String local,
+    Duration ago,
+    String subject,
+    String text, {
+    bool isUnread = false,
+    // Sent by somebody whom nothing connects with the shop.
+    String? by,
+  }) => FakeMailItem(
+    text,
+    mark: by == null ? SenderMark.none : SenderMark.notConfirmed,
+    reasons: [if (by != null) VerdictReason.otherDomain],
+    domain: by,
+    passedBy: by,
+    subject: subject,
+    lane: subject,
+    from: MailContact('$local@tea.example.net', name),
+    time: storyNow.subtract(ago),
+    isUnread: isUnread,
+    ways: [
+      if (local == 'news')
+        UnsubscribeByClick(Uri.https('news.tea.example.net', '/leave')),
+    ],
+  );
+  return FakeMailTalk(
+    teaTalk,
+    'news@tea.example.net',
+    name: name,
+    addresses: [
+      for (final local in [
+        'news',
+        'orders',
+        if (hasMore) ...['billing', 'security'],
+      ])
+        '$local@tea.example.net',
+    ],
+    mails: [
+      mail(
+        'news',
+        const Duration(minutes: 50),
+        t('Tea for long nights', 'Tee für lange Nächte'),
+        t(
+          'Smoky, sweet or with a little ginger: three kinds that taste best '
+              'by the window.',
+          'Rauchig, süß oder mit etwas Ingwer: drei Sorten, die am Fenster am '
+              'besten schmecken.',
+        ),
+        isUnread: true,
+      ),
+      if (hasMore)
+        mail(
+          'security',
+          const Duration(hours: 3),
+          t('New sign-in', 'Neue Anmeldung'),
+          t(
+            'Somebody signed in to your account on a computer.',
+            'Jemand hat sich an einem Computer in deinem Konto angemeldet.',
+          ),
+          isUnread: true,
+        ),
+      mail(
+        'orders',
+        const Duration(hours: 5),
+        t('Your parcel is on its way', 'Dein Paket ist unterwegs'),
+        t(
+          'It should be with you on Saturday. The driver rings twice.',
+          'Am Samstag sollte es bei dir sein. Der Fahrer klingelt zweimal.',
+        ),
+      ),
+      if (hasMore)
+        mail(
+          'billing',
+          const Duration(hours: 6),
+          t('Your bill', 'Deine Rechnung'),
+          t('Thank you for your payment.', 'Vielen Dank für deine Zahlung.'),
+        ),
+      mail(
+        'news',
+        const Duration(days: 1, hours: 4),
+        t('How long should it steep?', 'Wie lange soll er ziehen?'),
+        t(
+          'Green tea wants patience, black tea wants a clock. A short guide.',
+          'Grüner Tee will Geduld, schwarzer eine Uhr. Eine kleine Anleitung.',
+        ),
+        by: 'letters.example.com',
+      ),
+      mail(
+        'orders',
+        const Duration(days: 1, hours: 6),
+        t('Thank you for your order', 'Danke für deine Bestellung'),
+        t(
+          'Three kinds of tea and a small pot. We are packing them now.',
+          'Drei Sorten Tee und eine kleine Kanne. Wir packen sie gerade ein.',
+        ),
+      ),
+      if (hasMore) ...[
+        mail(
+          'billing',
+          const Duration(days: 2),
+          t('Your bill for November', 'Deine Rechnung für November'),
+          t('It is attached.', 'Sie liegt bei.'),
+        ),
+        mail(
+          'security',
+          const Duration(days: 2, hours: 2),
+          t('Your new password', 'Dein neues Passwort'),
+          t('It counts from now on.', 'Es gilt ab jetzt.'),
+        ),
+      ],
+      mail(
+        'news',
+        const Duration(days: 3),
+        t('The first tea of winter', 'Der erste Wintertee'),
+        t(
+          'It comes from a small garden, and there is not much of it.',
+          'Er kommt aus einem kleinen Garten, und es gibt nicht viel davon.',
+        ),
+      ),
+      mail(
+        'news',
+        const Duration(days: 9),
+        t('Welcome', 'Willkommen'),
+        t('Good that you are here.', 'Schön, dass du da bist.'),
+      ),
+    ],
+  );
+}
+
 /// The mails of Anna, as part of the one story.
-FakeMailDesk storyMail(Story story) {
+///
+/// [logos] are those of a tea shop and of a bookshop, as they are stored. With
+/// [hasMore] the huts write from a second house, and somebody else does.
+FakeMailDesk storyMail(
+  Story story, {
+  (Uint8List, Uint8List)? logos,
+  bool hasMore = false,
+}) {
   final t = story.t;
   DateTime at(int daysAgo, int hour, int minute) => DateTime(
     storyNow.year,
@@ -69,6 +235,40 @@ FakeMailDesk storyMail(Story story) {
           ),
         ],
       ),
+      if (logos != null) ...[
+        FakeMailTalk(
+          'mail:one:3',
+          'post@tea.example.net',
+          name: t('Lantern Tea', 'Laternentee'),
+          logoDomain: 'tea.example',
+          logo: logos.$1,
+          mails: [
+            FakeMailItem(
+              t('Your parcel is on its way.', 'Dein Paket ist unterwegs.'),
+              subject: t('Three kinds of tea', 'Drei Sorten Tee'),
+              time: at(0, 15, 40),
+              isUnread: true,
+            ),
+          ],
+        ),
+        FakeMailTalk(
+          'mail:one:4',
+          'news@books.example.net',
+          name: t('Night Owl Books', 'Nachteule Bücher'),
+          logoDomain: 'books.example',
+          logo: logos.$2,
+          mails: [
+            FakeMailItem(
+              t(
+                'Three books for long evenings.',
+                'Drei Bücher für lange Abende.',
+              ),
+              subject: t('New on the shelf', 'Neu im Regal'),
+              time: at(0, 13, 5),
+            ),
+          ],
+        ),
+      ],
       FakeMailTalk(
         'mail:one:2',
         'choir@lists.example.net',
@@ -86,6 +286,38 @@ FakeMailDesk storyMail(Story story) {
           ),
         ],
       ),
+      if (hasMore) ...[
+        FakeMailTalk(
+          'mail:one:3',
+          'booking@harz-huts.example.net',
+          name: t('Harz Huts', 'Harzer Hütten'),
+          mails: [
+            FakeMailItem(
+              t(
+                'We have received your booking.',
+                'Wir haben deine Buchung erhalten.',
+              ),
+              subject: t('Your booking', 'Deine Buchung'),
+              time: at(12, 10, 3),
+            ),
+          ],
+        ),
+        FakeMailTalk(
+          'mail:one:4',
+          'paul@example.net',
+          name: 'Paul Ritter',
+          mails: [
+            FakeMailItem(
+              t(
+                'Shall I bring the songbooks?',
+                'Soll ich die Noten mitbringen?',
+              ),
+              subject: t('Songbooks', 'Noten'),
+              time: at(13, 19, 40),
+            ),
+          ],
+        ),
+      ],
     ],
   );
 }

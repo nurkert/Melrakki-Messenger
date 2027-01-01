@@ -6,7 +6,11 @@ import 'package:sqflite_common/sqlite_api.dart';
 /// and their numbers are given at the merge.
 abstract final class MailSteps {
   /// The one file that knows which accounts there are.
-  static const accounts = <SchemaStep>[_createAccounts, _createOwnAddresses];
+  static const accounts = <SchemaStep>[
+    _createAccounts,
+    _createOwnAddresses,
+    _createKnownServers,
+  ];
 
   /// A file for each account.
   static const box = <SchemaStep>[
@@ -14,6 +18,12 @@ abstract final class MailSteps {
     _createConversations,
     _createChecks,
     _createHeadRules,
+    _createUnsubscribed,
+    _createLogos,
+    _createKept,
+    _createTalks,
+    _createFilingRules,
+    _createApart,
   ];
 
   /// The bytes of its mails, in a file of their own.
@@ -50,6 +60,18 @@ abstract final class MailSteps {
       'CREATE TABLE filed_with (account_id TEXT NOT NULL, '
       'address TEXT NOT NULL, is_certain INTEGER NOT NULL, '
       'PRIMARY KEY (account_id, address)) WITHOUT ROWID',
+    );
+  }
+
+  /// What has worked for each domain. It outlives the accounts and names none.
+  static Future<void> _createKnownServers(Transaction t) async {
+    await t.execute('ALTER TABLE accounts ADD COLUMN out_user_name TEXT');
+    await t.execute(
+      'CREATE TABLE known_servers (number INTEGER PRIMARY KEY AUTOINCREMENT, '
+      'domain TEXT NOT NULL UNIQUE, in_host TEXT NOT NULL, '
+      'in_port INTEGER NOT NULL, in_security TEXT NOT NULL, in_user TEXT, '
+      'out_host TEXT NOT NULL, out_port INTEGER NOT NULL, '
+      'out_security TEXT NOT NULL, out_user TEXT)',
     );
   }
 
@@ -338,6 +360,177 @@ abstract final class MailSteps {
   static Future<void> _createHeadRules(Transaction t) => t.execute(
     'ALTER TABLE links ADD COLUMN read_with INTEGER NOT NULL DEFAULT 0',
   );
+
+  /// From which lists the user has unsubscribed, and by which mail, if by one.
+  /// That mail can be gone by now, and its number is never given again.
+  static Future<void> _createUnsubscribed(Transaction t) => t.execute(
+    'CREATE TABLE unsubscribed (sender TEXT NOT NULL, list TEXT NOT NULL, '
+    'ended_at INTEGER NOT NULL, mail_id INTEGER, '
+    'PRIMARY KEY (sender, list)) WITHOUT ROWID',
+  );
+
+  /// The logos of those who write, by the owner of a domain. Here and not in a
+  /// file for all accounts, so that they go with the account.
+  static Future<void> _createLogos(Transaction t) async {
+    await t.execute(
+      'CREATE TABLE logos (domain TEXT PRIMARY KEY, '
+      // Null if there was none that is fit.
+      'picture BLOB, loaded_at INTEGER, asked_at INTEGER NOT NULL, '
+      'due_at INTEGER NOT NULL) WITHOUT ROWID',
+    );
+    await t.execute(
+      'CREATE TABLE logo_talks (conversation_id INTEGER PRIMARY KEY, '
+      'domain TEXT NOT NULL)',
+    );
+    await t.execute('CREATE INDEX logo_talks_by_domain ON logo_talks (domain)');
+    // A logo goes with the last conversation that could show it, whatever
+    // deletes that.
+    await t.execute(
+      'CREATE TRIGGER logo_talks_left AFTER DELETE ON conversations BEGIN '
+      'DELETE FROM logo_talks WHERE conversation_id = old.id; END',
+    );
+    await t.execute(
+      'CREATE TRIGGER logos_left AFTER DELETE ON logo_talks '
+      'WHEN NOT EXISTS (SELECT 1 FROM logo_talks WHERE domain = old.domain) '
+      'BEGIN DELETE FROM logos WHERE domain = old.domain; END',
+    );
+  }
+
+  /// Where the user holds a conversation in the list, see `KeptTalks`.
+  static Future<void> _createKept(Transaction t) => t.execute(
+    'CREATE TABLE kept (conversation_id INTEGER PRIMARY KEY '
+    'REFERENCES conversations (id), place TEXT NOT NULL, '
+    'number INTEGER NOT NULL)',
+  );
+
+  /// Several addresses as one conversation, see `Together`.
+  static Future<void> _createTalks(Transaction t) async {
+    await t.execute(
+      'ALTER TABLE links ADD COLUMN is_machine_made INTEGER NOT NULL DEFAULT 0',
+    );
+    // By which name its sender calls itself, and whether a person may have sent
+    // it. Null until the mail is filed by these rules.
+    await t.execute('ALTER TABLE filed ADD COLUMN caller TEXT');
+    await t.execute('ALTER TABLE filed ADD COLUMN is_plain INTEGER');
+    await t.execute(
+      'CREATE INDEX filed_by_caller ON filed (conversation_id, caller) '
+      'WHERE state = 0 AND is_own = 0',
+    );
+    await t.execute(
+      'CREATE INDEX filed_plain ON filed (conversation_id) '
+      'WHERE state = 0 AND is_own = 0 AND is_plain = 1',
+    );
+    await t.execute(
+      'CREATE INDEX filed_before ON filed (mail_id) WHERE is_plain IS NULL',
+    );
+    for (final column in [
+      // Chosen by the user.
+      'side INTEGER',
+      // Derived from here on. The last one is never null after a step.
+      'bond TEXT',
+      'caller TEXT',
+      'together TEXT',
+      'talk_id INTEGER',
+    ]) {
+      await t.execute('ALTER TABLE conversations ADD COLUMN $column');
+    }
+    await t.execute('UPDATE conversations SET talk_id = id');
+    for (final column in ['bond', 'caller']) {
+      await t.execute(
+        'CREATE INDEX conversations_by_$column ON conversations ($column) '
+        'WHERE $column IS NOT NULL',
+      );
+    }
+    await t.execute(
+      'CREATE INDEX conversations_by_talk ON conversations (talk_id)',
+    );
+    await t.execute(
+      'CREATE INDEX conversations_together ON conversations (together, talk_id) '
+      'WHERE together IS NOT NULL',
+    );
+    // What the user wants of all that have a bond: where they belong, or null
+    // if each stands alone.
+    await t.execute(
+      'CREATE TABLE hands (bond TEXT PRIMARY KEY, side INTEGER) WITHOUT ROWID',
+    );
+    await t.execute('CREATE INDEX hands_by_side ON hands (side)');
+    await t.execute(
+      'CREATE TABLE talk_counts (talk_id INTEGER PRIMARY KEY, '
+      'mails INTEGER NOT NULL, unread INTEGER NOT NULL, '
+      'newest_at INTEGER NOT NULL, newest_id INTEGER NOT NULL)',
+    );
+    await t.execute(
+      'INSERT INTO talk_counts SELECT conversation_id, mails, unread, '
+      'newest_at, newest_id FROM conversation_counts',
+    );
+    await t.execute(
+      'CREATE INDEX talk_counts_by_time ON talk_counts (newest_at, talk_id)',
+    );
+    // Whose mails have changed in this step. Empty after it.
+    await t.execute(
+      'CREATE TABLE unsettled (conversation_id INTEGER PRIMARY KEY)',
+    );
+    String note(String row) =>
+        'INSERT INTO unsettled SELECT $row.conversation_id WHERE NOT EXISTS '
+        '(SELECT 1 FROM unsettled WHERE conversation_id = $row.conversation_id);';
+    await t.execute(
+      'CREATE TRIGGER filed_added AFTER INSERT ON filed '
+      'BEGIN ${note('new')} END',
+    );
+    await t.execute(
+      'CREATE TRIGGER filed_removed AFTER DELETE ON filed '
+      'BEGIN ${note('old')} END',
+    );
+    await t.execute(
+      'CREATE TRIGGER filed_changed AFTER UPDATE ON filed WHEN '
+      'old.conversation_id <> new.conversation_id OR old.state <> new.state '
+      'OR old.received_at <> new.received_at '
+      'OR old.is_unread <> new.is_unread OR old.is_own <> new.is_own '
+      'OR old.caller IS NOT new.caller OR old.is_plain IS NOT new.is_plain '
+      'BEGIN ${note('old')} ${note('new')} END',
+    );
+    // If it stood for others, one of those brings all of them along.
+    await t.execute(
+      'CREATE TRIGGER conversation_gone AFTER DELETE ON conversations BEGIN '
+      'DELETE FROM talk_counts WHERE talk_id = old.id; '
+      'INSERT OR IGNORE INTO unsettled SELECT id FROM conversations '
+      'WHERE together = old.together ORDER BY id LIMIT 1; END',
+    );
+  }
+
+  /// By which rules each mail was filed, see `Filing.rules`.
+  static Future<void> _createFilingRules(Transaction t) async {
+    await t.execute(
+      'ALTER TABLE filed ADD COLUMN rules INTEGER NOT NULL DEFAULT 0',
+    );
+    await t.execute('DROP INDEX filed_before');
+    await t.execute('CREATE INDEX filed_by_rules ON filed (rules, mail_id)');
+    for (final index in ['filed_by_caller', 'filed_plain']) {
+      await t.execute('DROP INDEX $index');
+    }
+  }
+
+  /// By what the user does not want conversations to be taken for one.
+  static Future<void> _createApart(Transaction t) async {
+    await t.execute(
+      'CREATE TABLE apart (likeness TEXT PRIMARY KEY) WITHOUT ROWID',
+    );
+    // Gives the numbers of what the user joins, none of them twice. Until now it
+    // was that of a conversation in it.
+    await t.execute(
+      'CREATE TABLE sides (id INTEGER PRIMARY KEY AUTOINCREMENT)',
+    );
+    await t.execute(
+      'INSERT INTO sides SELECT coalesce(max(id), 0) + 1 FROM conversations',
+    );
+    await t.execute('DELETE FROM sides');
+    // One that was kept at the end before it was joined has taken all others
+    // there with it. What the user kept since then has the number of the group.
+    await t.execute(
+      "DELETE FROM kept WHERE place = 'end' AND conversation_id IN "
+      '(SELECT id FROM conversations WHERE talk_id <> id)',
+    );
+  }
 
   static Future<void> _createRaw(Transaction t) async {
     await t.execute('CREATE TABLE owner (account_id TEXT NOT NULL)');

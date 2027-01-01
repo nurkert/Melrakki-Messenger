@@ -2,10 +2,17 @@
 //
 // Mail between the chats: the accounts, the list, a conversation and a new mail.
 
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/home/chat_list.dart';
 import 'package:app/src/home/new_chat_dialog.dart';
 import 'package:app/src/mail/mail_accounts_dialog.dart';
+import 'package:app/src/mail/mail_item_view.dart';
 import 'package:app/src/mail/mail_providers.dart';
+import 'package:app/src/mail/mail_talk_view.dart';
 import 'package:app/src/mail/mail_texts.dart';
 import 'package:app/src/mail/mail_tile.dart';
 import 'package:app/src/mail/mail_write_dialog.dart';
@@ -96,6 +103,14 @@ Finder get _composer => find.descendant(
 
 Finder _said(String text) => find.textContaining(text, findRichText: true);
 
+/// Names of others stand between signs that keep their direction to themselves.
+String _bare(String text) => text.replaceAll(RegExp('[\u2066-\u2069]'), '');
+
+/// A text with [words] in it, whatever signs stand around the names.
+Finder _bareText(String words) => find.byWidgetPredicate(
+  (w) => w is Text && _bare(w.data ?? '').contains(words),
+);
+
 /// Of the user, so that the mails beside it are shown whole.
 FakeMailItem _answered() =>
     FakeMailItem('Thank you', isOwn: true, time: _ago(90));
@@ -155,104 +170,393 @@ void main() {
       await tapRow(app);
     }
 
-    testWidgets('one is added with address and password', (tester) async {
+    Future<AppTester> begin(
+      WidgetTester tester,
+      FakeMailDesk desk, {
+      String address = ownMail,
+      Locale locale = const Locale('en'),
+    }) async {
+      final app = await _start(tester, desk, locale: locale);
+      await openAccounts(app);
+      final texts = lookupAppLocalizations(locale);
+      await tester.enterText(_field(texts.mailField), address);
+      await tester.enterText(_field(texts.mailsPassword), 'four words');
+      await app.settle();
+      return app;
+    }
+
+    Future<void> press(AppTester app, String label) async {
+      await app.tester.tap(
+        find
+            .byWidgetPredicate((w) => w is AppButton && _bare(w.label) == label)
+            .last,
+      );
+      await app.settle();
+    }
+
+    AppTextField field(WidgetTester tester, String label) => tester.widget(
+      find.byWidgetPredicate((w) => w is AppTextField && w.label == label),
+    );
+
+    testWidgets('address and password are enough', (tester) async {
+      final searching = Completer<void>(), signingIn = Completer<void>();
       final desk = FakeMailDesk(accounts: const [])
-        ..proposals = [_known(needsAppPassword: true)];
+        ..searching = searching.future
+        ..signingIn = signingIn.future;
       final app = await _start(tester, desk);
       await openAccounts(app);
-      await tester.tap(find.text('Sign in'));
-      await app.settle();
+      await press(app, 'Sign in');
       expect(find.text('This is not a mail address.'), findsOneWidget);
+      expect(find.text('Enter the password.'), findsOneWidget);
       expect(desk.said, isEmpty);
-      await tester.enterText(_field('Email address'), 'anna@example.org');
-      await app.settle();
-      await tester.pump(AppDurations.base);
-      await app.settle();
-      expect(find.textContaining('a password made for apps'), findsOneWidget);
+      expect(find.byType(AppTextField), findsNWidgets(2));
+      await tester.enterText(_field('Email address'), ownMail);
       await tester.enterText(_field('Password'), 'four invented words');
       await tester.tap(find.text('Sign in'));
+      await tester.pump();
+      // One quiet line says what goes on.
+      expect(
+        _bareText('Looking for the servers of example.org …'),
+        findsOneWidget,
+      );
+      searching.complete();
+      await app.until(
+        () =>
+            _bareText('Signing in at imap.example.org …').evaluate().isNotEmpty,
+      );
+      signingIn.complete();
       await app.settle();
-      expect(desk.said, ['add anna@example.org at imap.example.org']);
+      expect(desk.said, [
+        'search $ownMail', 'add $ownMail at imap.example.org', //
+      ]);
       expect(desk.password, 'four invented words');
       expect(find.text('Your mails are coming …'), findsOneWidget);
     });
 
-    testWidgets('each failure has its own words, and nothing is lost', (
-      tester,
-    ) async {
-      final desk = FakeMailDesk(accounts: const [])..proposals = [_known()];
-      final app = await _start(tester, desk);
-      await openAccounts(app);
-      await tester.enterText(_field('Email address'), 'anna@example.org');
-      await tester.enterText(_field('Password'), 'wrong');
-      final texts = <String>{};
-      for (final failure in [
-        MailFailure.wrongPassword,
-        MailFailure.badCertificate,
-        MailFailure.notEncrypted,
-        MailFailure.noConnection,
-      ]) {
-        desk.addFailure = failure;
-        await tester.tap(find.text('Sign in'));
+    testWidgets('the provider is known, or nearly', (tester) async {
+      final desk = FakeMailDesk(accounts: const [])
+        ..hint = MailProviderHint(
+          needsAppPassword: true,
+          help: Uri.https('example.org', '/help'),
+        );
+      final app = await begin(tester, desk);
+      await tester.pump(AppDurations.base);
+      await app.settle();
+      expect(find.textContaining('a password made for apps'), findsOneWidget);
+      await press(app, 'How to make one');
+      expect(find.textContaining('example.org/help'), findsWidgets);
+      await press(app, 'Copy address');
+
+      Future<void> change(String address, MailProviderHint hint) async {
+        desk.hint = hint;
+        await tester.enterText(_field('Email address'), address);
         await app.settle();
-        final notice = tester.widget<AppNotice>(find.byType(AppNotice).last);
-        texts.add(notice.text);
+        await tester.pump(AppDurations.base);
+        await app.settle();
       }
-      expect(texts, hasLength(4));
-      expect(find.text('anna@example.org'), findsOneWidget);
-    });
 
-    testWidgets('a provider is asked only after a press', (tester) async {
-      final desk = FakeMailDesk(accounts: const []);
-      final app = await _start(tester, desk);
-      await openAccounts(app);
-      await tester.enterText(_field('Email address'), 'anna@example.org');
-      await tester.enterText(_field('Password'), 'secret');
-      await tester.tap(find.text('Sign in'));
+      await change(
+        'anna@gmial.com',
+        const MailProviderHint(didYouMean: 'anna@gmail.com'),
+      );
+      expect(_bareText('Did you mean anna@gmail.com?'), findsOneWidget);
+      desk.hint = const MailProviderHint();
+      await press(app, 'Use anna@gmail.com');
+      await tester.pump(AppDurations.base);
       await app.settle();
-      expect(find.text('Which servers?'), findsOneWidget);
+      expect(find.text('anna@gmail.com'), findsOneWidget);
+      expect(_bareText('Did you mean'), findsNothing);
+
+      await change(
+        'anna@example.com',
+        const MailProviderHint(takesPassword: false),
+      );
+      expect(find.textContaining('no app sign in'), findsOneWidget);
       expect(desk.said, isEmpty);
-      desk.published = [_known(source: MailSettingsSource.provider)];
-      await tester.tap(find.textContaining('Ask '));
-      await app.settle();
-      // The servers are shown before the password goes there.
-      expect(desk.said, ['asked']);
-      expect(find.text('imap.example.org:993'), findsOneWidget);
-      await tester.tap(find.text('Sign in').last);
-      await app.settle();
-      expect(desk.said.last, 'add anna@example.org at imap.example.org');
     });
 
-    testWidgets('servers can be typed in, with the right encryption', (
+    for (final locale in [const Locale('en'), const Locale('de')]) {
+      final texts = lookupAppLocalizations(locale);
+
+      testWidgets('each failure says what to do, in ${locale.languageCode}', (
+        tester,
+      ) async {
+        final desk = FakeMailDesk(accounts: const []);
+        final app = await begin(tester, desk, locale: locale);
+        final said = <String>{};
+        Future<String> after(
+          void Function() prepare, {
+          bool hasFields = false,
+          String? help,
+        }) async {
+          desk
+            ..found = foundAt()
+            ..addFailure = null
+            ..findFailure = null;
+          prepare();
+          await press(app, texts.mailsConnect);
+          final notice = tester.widget<AppNotice>(find.byType(AppNotice).last);
+          expect(
+            [for (final one in notice.actions) (one as AppButton).label],
+            [?help, if (hasFields) texts.mailsByHand],
+            reason: notice.text,
+          );
+          said.add(notice.text);
+          return notice.text;
+        }
+
+        final page = Uri.https('example.org', '/help');
+        for (final failure in [
+          MailFailure.wrongPassword,
+          MailFailure.tooManyAttempts,
+          MailFailure.alreadyAdded,
+        ]) {
+          await after(() => desk.addFailure = failure);
+        }
+        for (final failure in [
+          MailFailure.sendingRefused,
+          MailFailure.badCertificate,
+          MailFailure.wrongName,
+          MailFailure.notEncrypted,
+          MailFailure.noConnection,
+          MailFailure.serverNotFound,
+          MailFailure.refused,
+        ]) {
+          await after(() => desk.addFailure = failure, hasFields: true);
+        }
+        for (final (failure, help) in [
+          (MailFailure.appPasswordNeeded, texts.mailsAppPasswordOpen),
+          (MailFailure.imapOff, texts.mailsSwitchOn),
+          (MailFailure.passwordOrImapOff, texts.mailsSwitchOn),
+        ]) {
+          await after(
+            () => desk
+              ..found = foundAt(help: page)
+              ..addFailure = failure,
+            help: help,
+          );
+        }
+        for (final failure in [
+          MailFailure.domainNotFound,
+          MailFailure.portsBlocked,
+          MailFailure.noConnection,
+          MailFailure.passwordNotTaken,
+        ]) {
+          await after(
+            () => desk.found = foundAt(
+              incomingFailure: MailFailure.unknownSettings,
+              outgoingFailure: MailFailure.unknownSettings,
+              failure: failure,
+            ),
+            hasFields: failure != MailFailure.passwordNotTaken,
+          );
+        }
+        // No two are alike, and nobody reads the same twice.
+        expect(said, hasLength(17));
+        expect(said, contains(texts.mailFailOffline));
+        // What was typed is still there.
+        expect(find.text(ownMail), findsOneWidget);
+      });
+
+      testWidgets('each server says what is wrong at its field, in '
+          '${locale.languageCode}', (tester) async {
+        final desk = FakeMailDesk(accounts: const [])
+          ..found = foundAt(
+            incomingFailure: MailFailure.unknownSettings,
+            outgoing: 'mail.example.org',
+          );
+        final app = await begin(tester, desk, locale: locale);
+        await press(app, texts.mailsConnect);
+        expect(find.text(texts.mailsNotFoundText), findsOneWidget);
+        // The best guess is there, and what is good is said to be.
+        expect(find.text('imap.example.org'), findsOneWidget);
+        expect(
+          field(tester, texts.mailsIncoming).error,
+          texts.mailsServerMissing,
+        );
+        expect(field(tester, texts.mailsOutgoing).error, isNull);
+        expect(
+          field(tester, texts.mailsOutgoing).hint,
+          texts.mailsServerFound('465'),
+        );
+        final said = <String>{};
+        for (final (failure, other) in [
+          (MailFailure.serverNotFound, null),
+          (MailFailure.noConnection, null),
+          (MailFailure.wrongName, null),
+          (MailFailure.wrongName, 'srv7.example.net'),
+          (MailFailure.badCertificate, null),
+          (MailFailure.notEncrypted, null),
+          (MailFailure.passwordNotTaken, null),
+          (MailFailure.refused, null),
+        ]) {
+          desk.typed = foundAt(
+            incoming: 'post${said.length}.example.org',
+            incomingFailure: failure,
+            otherName: other,
+            outgoing: 'mail.example.org',
+          );
+          await tester.enterText(
+            _field(texts.mailsIncoming),
+            'post${said.length}.example.org',
+          );
+          await app.settle();
+          expect(field(tester, texts.mailsIncoming).error, isNull);
+          await press(app, texts.mailsConnect);
+          final error = field(tester, texts.mailsIncoming).error!;
+          expect(error, contains('post${said.length}.example.org'));
+          if (other != null) expect(error, contains(other));
+          said.add(error);
+        }
+        expect(said, hasLength(8));
+        expect(desk.password, isNull);
+      });
+    }
+
+    testWidgets('a slip of the finger is put right with one press', (
       tester,
     ) async {
-      final desk = FakeMailDesk(accounts: const []);
+      final desk = FakeMailDesk(accounts: const [])
+        ..found = foundAt(
+          incomingFailure: MailFailure.unknownSettings,
+          outgoingFailure: MailFailure.unknownSettings,
+        );
+      final app = await begin(tester, desk);
+      await press(app, 'Sign in');
+      await tester.enterText(_field('Server for sending (SMTP)'), ' ');
+      await press(app, 'Sign in');
+      expect(find.text('Enter the name of the server.'), findsOneWidget);
+      desk.typed = foundAt(
+        incoming: 'imap.exmaple.org',
+        incomingFailure: MailFailure.serverNotFound,
+        didYouMean: 'imap.example.org',
+      );
+      await tester.enterText(
+        _field('Server for receiving (IMAP)'),
+        'imap.exmaple.org',
+      );
+      await tester.enterText(
+        _field('Server for sending (SMTP)'),
+        'smtp.example.org',
+      );
+      await press(app, 'Sign in');
+      expect(_bareText('no server called imap.exmaple.org'), findsOneWidget);
+      desk.typed = foundAt();
+      await press(app, 'Use imap.example.org');
+      await tester.enterText(_field('User name'), 'u1234');
+      await press(app, 'Sign in');
+      expect(desk.said.sublist(1), [
+        'look at imap.exmaple.org, smtp.example.org',
+        'look at imap.example.org, smtp.example.org',
+        // The user has typed them, and no port.
+        'add $ownMail at imap.example.org, '
+            'seen imap.example.org smtp.example.org',
+      ]);
+      expect(desk.accounts.single.settings!.userName, 'u1234');
+    });
+
+    testWidgets('a stranger is named before the password goes there', (
+      tester,
+    ) async {
+      final desk = FakeMailDesk(accounts: const [])
+        ..found = foundAt(
+          incoming: 'imap.example.net',
+          outgoing: 'smtp.example.net',
+          strangers: const ['imap.example.net', 'smtp.example.net'],
+        );
+      final app = await begin(tester, desk);
+      await press(app, 'Sign in');
+      expect(find.text('Is this your provider?'), findsOneWidget);
+      expect(
+        _bareText('at imap.example.net and smtp.example.net.'),
+        findsOneWidget,
+      );
+      expect(desk.said, ['search $ownMail']);
+      await press(app, 'Yes, sign in there');
+      expect(
+        desk.said.last,
+        'add $ownMail at imap.example.net, '
+        'seen imap.example.net smtp.example.net',
+      );
+      expect(desk.password, 'four words');
+    });
+
+    testWidgets('the name comes from another account, and can be changed', (
+      tester,
+    ) async {
+      final desk = FakeMailDesk(
+        accounts: [
+          OwnMailAccount(
+            id: 'one',
+            address: ownMail,
+            name: 'Anna Berg',
+            state: MailAccountState.online,
+            settings: ownSettings,
+          ),
+        ],
+      );
       final app = await _start(tester, desk);
       await openAccounts(app);
-      await tester.enterText(_field('Email address'), 'anna@example.org');
-      await tester.enterText(_field('Password'), 'secret');
-      await tester.tap(find.text('Sign in'));
+      await tester.tap(find.text('Add mail account').last);
       await app.settle();
-      await tester.tap(find.text('Enter by hand'));
+      await tester.enterText(_field('Email address'), 'anna@example.net');
+      await tester.enterText(_field('Password'), 'four words');
+      await press(app, 'Sign in');
+      expect(desk.accounts.last.name, 'Anna Berg');
+      await tester.tap(_bareText('anna@example.net'));
       await app.settle();
+      await tester.tap(find.text('Your name, as others see it'));
+      await app.settle();
+      await tester.enterText(_field('Your name, as others see it'), 'Anna B.');
+      await press(app, 'Save');
+      expect(desk.said.last, 'call Anna B.');
+      expect(_bareText('Anna B.'), findsOneWidget);
+    });
+
+    testWidgets('servers and password change without a new account', (
+      tester,
+    ) async {
+      final desk = FakeMailDesk(
+        accounts: [
+          OwnMailAccount(
+            id: 'one',
+            address: ownMail,
+            state: MailAccountState.online,
+            settings: ownSettings,
+          ),
+        ],
+      );
+      final app = await _start(tester, desk);
+      await openAccounts(app);
+      await tester.tap(find.textContaining(ownMail).last);
+      await app.settle();
+      expect(_bareText('imap.example.org, smtp.example.org'), findsOneWidget);
+      await tester.tap(find.text('Servers'));
+      await app.settle();
+      expect(find.text('imap.example.org'), findsOneWidget);
       await tester.enterText(
         _field('Server for receiving (IMAP)'),
         'mail.example.org',
       );
-      await tester.tap(find.text('Sign in').last);
-      await app.settle();
-      expect(find.text('This is not a server with a port.'), findsNWidgets(2));
-      await tester.enterText(
-        _field('Server for receiving (IMAP)'),
-        'mail.example.org:143',
+      desk.typed = foundAt(incoming: 'mail.example.org');
+      await press(app, 'Save');
+      expect(
+        desk.said.last,
+        'move to mail.example.org smtp.example.org as null',
       );
-      await tester.enterText(
-        _field('Server for sending (SMTP)'),
-        'mail.example.org:465',
-      );
-      await tester.tap(find.text('Sign in').last);
+      expect(_bareText('mail.example.org, smtp.example.org'), findsOneWidget);
+
+      await tester.tap(find.text('Change the password'));
       await app.settle();
-      expect(desk.said, ['add anna@example.org at mail.example.org']);
+      desk.addFailure = MailFailure.wrongPassword;
+      await tester.enterText(_field('Password'), 'wrong');
+      await press(app, 'Sign in');
+      expect(find.textContaining('password is wrong'), findsOneWidget);
+      desk.addFailure = null;
+      await tester.enterText(_field('Password'), 'better');
+      await press(app, 'Sign in');
+      expect(desk.password, 'better');
+      expect(find.text('Change the password'), findsOneWidget);
     });
 
     testWidgets('one that stopped asks for the password, and can go', (
@@ -260,12 +564,13 @@ void main() {
     ) async {
       final desk = _desk()
         ..unsent = 2
-        ..accounts = const [
+        ..accounts = [
           OwnMailAccount(
             id: 'one',
             address: ownMail,
             state: MailAccountState.stopped,
             problem: MailFailure.wrongPassword,
+            settings: ownSettings,
           ),
         ];
       final app = await _start(tester, desk);
@@ -299,7 +604,86 @@ void main() {
     });
   });
 
+  testWidgets('counts down and reads what was seen, down to the lower edge', (
+    tester,
+  ) async {
+    final desk = FakeMailDesk(
+      talks: [
+        FakeMailTalk(
+          _lea,
+          'no-reply@example.net',
+          name: 'Lantern',
+          mails: [
+            for (var i = 0; i < 40; i++)
+              FakeMailItem('Order $i', time: _ago(i + 1), isUnread: i < 30),
+          ],
+        ),
+      ],
+    );
+    final app = await _start(tester, desk, size: phone);
+    await _open(app, shows: 'Order 29');
+    int unread() => desk.talks.single.unread;
+    int left() {
+      final label = find.textContaining(RegExp(r'^\d+ new mails?$'));
+      return int.parse(tester.widget<Text>(label.first).data!.split(' ').first);
+    }
+
+    // Nobody can be answered here, so nothing lies below the button.
+    final screen = tester.getRect(find.byType(MailTalkView));
+    final button = tester.getRect(
+      find.textContaining(RegExp(r'^\d+ new mails?$')).first,
+    );
+    expect(screen.bottom - button.bottom, lessThan(40));
+
+    final first = left();
+    expect(first, lessThan(30));
+    await app.until(() => unread() == first);
+    await tester.drag(find.byType(AppTimelineView), const Offset(0, -500));
+    await app.settle();
+    expect(left(), lessThan(first));
+    final second = left();
+    await app.until(() => unread() == second);
+
+    await tester.tap(find.textContaining(RegExp(r'^\d+ new mails?$')).first);
+    await app.settle();
+    await app.until(() => unread() == 0);
+    final lowest = tester
+        .widgetList<MailItemView>(find.byType(MailItemView))
+        .map((one) => tester.getRect(find.byWidget(one)).bottom)
+        .reduce(math.max);
+    expect(screen.bottom - lowest, inInclusiveRange(8, 30));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   group('the list', () {
+    testWidgets('looks for new mail when a finger pulls it far enough', (
+      tester,
+    ) async {
+      final desk = _desk();
+      final app = await _start(tester, desk, size: phone);
+      final list = find.byType(ChatList);
+      Future<void> pull(double by) async {
+        final finger = await tester.startGesture(tester.getCenter(list));
+        for (var i = 0; i < 10; i++) {
+          await finger.moveBy(Offset(0, by / 10));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await finger.up();
+      }
+
+      await pull(70);
+      await app.settle();
+      expect(desk.said, isNot(contains('refresh')));
+      desk.looks = Completer();
+      await pull(420);
+      await app.until(() => desk.said.contains('refresh'));
+      await tester.pump();
+      expect(find.text('Looking for new mail'), findsOneWidget);
+      desk.looks!.complete();
+      await app.until(() => find.text('Up to date').evaluate().isNotEmpty);
+      await app.until(() => find.text('Up to date').evaluate().isEmpty);
+      expect(desk.said.where((one) => one == 'refresh'), hasLength(1));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
     testWidgets('has mail between the chats, and opens it', (tester) async {
       final app = await _start(tester, _desk());
       expect(find.byType(MailTile), findsOneWidget);
@@ -463,6 +847,7 @@ void main() {
       ];
       desk.tell();
       await app.settle();
+      await app.until(() => _said('Something else').evaluate().isNotEmpty);
       expect(tester.widget<AppMailBar>(find.byType(AppMailBar)).subject, 'Hut');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await app.settle();
@@ -1058,40 +1443,62 @@ void main() {
       content.read(openChatProvider.notifier).open(null);
       await app.settle();
       desk
-        ..proposals = [_known(needsAppPassword: true)]
-        ..addFailure = MailFailure.wrongPassword;
+        ..accounts = const []
+        ..hint = MailProviderHint(
+          needsAppPassword: true,
+          help: Uri.https('example.org', '/help'),
+        )
+        ..found = foundAt(
+          incoming: 'imap.history.university.example.org',
+          incomingFailure: MailFailure.wrongName,
+          otherName: 'server17.hosting.example.net',
+          didYouMean: 'server17.hosting.example.net',
+          outgoingFailure: MailFailure.noConnection,
+          strangers: const ['server17.hosting.example.net'],
+        )
+        ..tell();
       await app.run(AppAction.openAccount);
       await app.settle();
       await tapRow(app);
+      final texts = lookupAppLocalizations(Locale(locale));
+      await tester.enterText(_field(texts.mailField), ownMail);
+      await tester.enterText(_field(texts.mailsPassword), 'four words');
+      await tester.pump(AppDurations.base);
+      await app.settle();
       expect(tester.takeException(), isNull);
       await app.picture('$name-accounts');
+      Future<void> go(String label) async {
+        final button = find
+            .byWidgetPredicate((w) => w is AppButton && _bare(w.label) == label)
+            .last;
+        await tester.ensureVisible(button);
+        await app.settle();
+        await tester.tap(button);
+        await app.settle();
+        expect(tester.takeException(), isNull);
+      }
+
+      await go(texts.mailsConnect);
+      await app.picture('$name-servers');
+      desk.typed = foundAt(
+        strangers: const [
+          'server17.hosting.example.net', 'server18.hosting.example.net', //
+        ],
+      );
+      await go(texts.mailsUse('server17.hosting.example.net'));
+      await go(texts.mailsConnect);
+      await app.picture('$name-stranger');
+      desk.addFailure = MailFailure.sendingRefused;
+      await go(texts.mailsStrangerYes);
+      // What it says can be seen without looking for it.
+      final said = tester.getRect(find.text(texts.mailFailSending));
+      expect(said.top, greaterThan(0));
+      expect(said.top, lessThan(size.height - 100));
+      await app.picture('$name-refused');
     });
   }
 }
 
-MailSettingsProposal _known({
-  bool needsAppPassword = false,
-  MailSettingsSource source = MailSettingsSource.builtIn,
-}) => MailSettingsProposal(
-  MailSettings(
-    userName: ownMail,
-    incoming: MailServer(
-      host: 'imap.example.org',
-      port: 993,
-      security: TransportSecurity.tls,
-    ),
-    outgoing: MailServer(
-      host: 'smtp.example.org',
-      port: 465,
-      security: TransportSecurity.tls,
-    ),
-  ),
-  source,
-  needsAppPassword: needsAppPassword,
-  help: needsAppPassword ? Uri.https('example.org', '/help') : null,
-);
-
-/// The row for mail in the dialog of the account.
 Future<void> tapRow(AppTester app) async {
   final row = find.byType(MailRow);
   await app.tester.ensureVisible(row);

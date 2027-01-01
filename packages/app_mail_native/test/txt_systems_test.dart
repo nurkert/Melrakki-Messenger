@@ -3,12 +3,12 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:typed_data';
 
-import 'package:app_mail_native/app_mail_native.dart';
+import 'package:app_mail_native/src/key_records.dart';
 import 'package:app_mail_native/src/txt_systems.dart';
 import 'package:ffi/ffi.dart';
 import 'package:test/test.dart';
 
-import 'key_records_test.dart' show answerOf;
+import 'key_records_test.dart' show answerOf, serverData;
 
 const _limit = Duration(seconds: 20);
 
@@ -29,6 +29,18 @@ void main() {
     await asked.done;
   });
 
+  test('the system is asked for servers, and knows none there', () async {
+    for (final kind in [RecordKind.mx, RecordKind.srv]) {
+      final answer = await askForServers(
+        '_imaps._tcp.nowhere.localhost.',
+        kind,
+        limit: _limit,
+      );
+      expect(answer.state, isNot(TxtState.found));
+      expect(answer.servers, isEmpty);
+    }
+  });
+
   group('on Linux', () {
     /// As glibc 2.41 and musl 1.2 did it with a name server of our own.
     TxtAnswer asked(int size, List<int> bytes) =>
@@ -40,6 +52,21 @@ void main() {
 
     test('an answer is read', () {
       expect(shown(asked(one.length, one)), 'found v=DKIM1; p=ABCD');
+    });
+
+    test('servers are asked for and read', () {
+      final bytes = answerOf(
+        [],
+        others: [
+          (33, serverData([1, 2, 993], 'imap.example.org')),
+        ],
+      );
+      final answer = askLinux('a.b.c.', (_, _, type, answer, room) {
+        expect(type, 33);
+        answer.asTypedList(room).setAll(0, bytes);
+        return bytes.length;
+      }, kind: RecordKind.srv);
+      expect(readServer(answer.records.single).host, 'imap.example.org');
     });
 
     test('"none" and "nobody has answered" are told apart', () {
@@ -79,6 +106,7 @@ void main() {
       bool isReady = true,
       int begun = 0,
       int processed = 0,
+      RecordKind wanted = RecordKind.txt,
     }) => using((arena) {
       final ends = arena<Int32>(2);
       expect(pipe(ends), 0);
@@ -102,7 +130,10 @@ void main() {
         'a.b.c.',
         isReady ? _limit : const Duration(milliseconds: 100),
         (service, _, _, name, type, kind, callback, _) {
-          expect((name.toDartString(), type, kind), ('a.b.c.', 16, 1));
+          expect(
+            (name.toDartString(), type, kind),
+            ('a.b.c.', wanted.number, 1),
+          );
           reply = callback.asFunction();
           return begun;
         },
@@ -128,6 +159,7 @@ void main() {
           return processed;
         },
         (_) => isFreed = true,
+        kind: wanted,
       );
       expect(isFreed, begun == 0);
       close(ends[0]);
@@ -159,6 +191,18 @@ void main() {
       expect(askedApple([], isReady: false).state, TxtState.noAnswer);
       expect(askedApple([], begun: -65563).state, TxtState.noAnswer);
       expect(askedApple([], processed: -65563).state, TxtState.noAnswer);
+    });
+
+    test('on Apple, servers are read from their bare data', () {
+      final answer = askedApple([
+        (3, 0, 15, serverData([5], 'mx.example.net')),
+        (2, 0, 16, [1, 97]),
+        (2, 0, 15, serverData([9], 'mx2.example.net')),
+      ], wanted: RecordKind.mx);
+      expect(
+        [for (final one in answer.records) readServer(one).host],
+        ['mx.example.net', 'mx2.example.net'],
+      );
     });
 
     /// With an answer that is ready, or never comes.
@@ -257,6 +301,35 @@ void main() {
 
     test('the fields are where Windows has them', () {
       expect(sizeOf<WindowsRecord>(), 40);
+    });
+
+    test('servers are read from where they stand', () {
+      final answer = using((arena) {
+        final bytes = arena<Uint8>(windowsName + 16);
+        final record = bytes.cast<WindowsRecord>()
+          ..ref.next = nullptr
+          ..ref.type = 33
+          ..ref.flags = 1;
+        final name = (bytes + windowsName).cast<Pointer<Utf16>>();
+        name.value = 'imap.example.org'.toNativeUtf16(allocator: arena);
+        (name + 1).cast<Uint16>().asTypedList(3).setAll(0, [1, 2, 993]);
+        return askWindows(
+          'a.b.c.',
+          (_, type, _, _, found, _) {
+            expect(type, 33);
+            found.value = record;
+            return 0;
+          },
+          (_, _) {},
+          kind: RecordKind.srv,
+        );
+      });
+      expect(readServer(answer.records.single), (
+        order: 1,
+        weight: 2,
+        port: 993,
+        host: 'imap.example.org',
+      ));
     });
 
     test('a list of records is read', () {

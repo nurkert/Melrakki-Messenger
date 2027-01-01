@@ -83,6 +83,8 @@ class ComposerArea extends ConsumerStatefulWidget {
     required this.actions,
     this.tabsKey,
     this.tabsLink,
+    this.way,
+    this.wayTabs,
   });
 
   final String chatId;
@@ -105,6 +107,14 @@ class ComposerArea extends ConsumerStatefulWidget {
 
   /// For the lanes that run into them.
   final AppLaneTabsLink? tabsLink;
+
+  /// The service on which the person gets what is written, where they are
+  /// reached in several ways, and its colour. Null everywhere else.
+  final ({String name, Color color})? way;
+
+  /// The ways to choose from, in place of the tabs of the lanes. They are there
+  /// also where nothing can be written: another way may be open.
+  final AppLaneTabs? wayTabs;
 
   @override
   ConsumerState<ComposerArea> createState() => _ComposerAreaState();
@@ -423,8 +433,9 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
     ))
       EscapeStep.find,
     if (ref.watch(
-      lanesProvider(_chatId).select((lanes) => !lanes.filter.isAll),
-    ))
+          lanesProvider(_chatId).select((lanes) => !lanes.filter.isAll),
+        ) ||
+        ref.watch(aloneWayProvider.select((id) => id == _chatId)))
       EscapeStep.lane,
   });
 
@@ -479,13 +490,22 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
     final view = ref.watch(timelineProvider(_chatId));
     if (view.isOpen ? !view.state.isMember : widget.ending != null) {
       _afterwards(() => _openBars.close(_chatId));
-      return _Ended(chatId: _chatId, ending: widget.ending);
+      final ended = _Ended(chatId: _chatId, ending: widget.ending);
+      return switch (widget.wayTabs) {
+        null => ended,
+        final tabs => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [tabs, ended],
+        ),
+      };
     }
     if (view.isOpen && !view.state.rights.canSend) {
       return _area(
         texts,
         _bars(const []),
         AppNotice(icon: AppIcon(AppIcons.info), text: texts.readOnly),
+        tabs: widget.wayTabs,
       );
     }
     final actions = widget.actions;
@@ -496,6 +516,8 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
         .where(view.canEdit)
         .firstOrNull;
     final theme = AppTheme.of(context);
+    // A thread says it itself.
+    final way = lanes.selected?.threadId == null ? widget.way : null;
     final onSendMenu =
         ref.watch(scheduleLimitsProvider) != null &&
             _canSend(view) &&
@@ -534,10 +556,22 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
               onInserted: actions.takeInserted,
               focusNode: widget.focusNode,
               // An edit stays with its message, whatever is chosen.
-              label: isEdit ? texts.editTitle : texts.fieldLabel(lanes),
-              sendLabel: isEdit ? texts.editSave : texts.sendLabel(lanes),
+              label: isEdit
+                  ? texts.editTitle
+                  : way != null
+                  ? texts.wayField(way.name)
+                  : texts.fieldLabel(lanes),
+              sendLabel: isEdit
+                  ? texts.editSave
+                  : way != null
+                  ? texts.waySend(way.name)
+                  : texts.sendLabel(lanes),
               isChanging: isEdit,
-              color: isEdit || lanes.selected == null
+              color: isEdit
+                  ? null
+                  : way != null
+                  ? way.color
+                  : lanes.selected == null
                   ? null
                   : theme.laneColor(lanes.selected!.column),
               onChanged: (text) {
@@ -555,13 +589,15 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
               onSendMenu: onSendMenu,
             ),
           ),
-          tabs: laneTabs(
-            context,
-            lanes,
-            actions,
-            key: widget.tabsKey,
-            link: widget.tabsLink,
-          ),
+          tabs:
+              widget.wayTabs ??
+              laneTabs(
+                context,
+                lanes,
+                actions,
+                key: widget.tabsKey,
+                link: widget.tabsLink,
+              ),
         );
       },
     );

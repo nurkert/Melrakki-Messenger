@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
+import '../controls/app_choices.dart' show AppCheckMark;
 import '../controls/app_pressable.dart';
 import '../icons/app_icon.dart';
 import '../icons/icons.g.dart';
@@ -32,6 +33,7 @@ class AppConversationTile extends StatelessWidget {
     this.muted = false,
     this.mutedLabel,
     this.selected = false,
+    this.isChosen,
     this.focusNode,
     required this.onPressed,
     this.onMenu,
@@ -42,6 +44,10 @@ class AppConversationTile extends StatelessWidget {
        assert(!muted || mutedLabel != null);
 
   final Widget avatar;
+
+  /// While several are selected: whether this is one of them, which a mark at
+  /// its beginning shows.
+  final bool? isChosen;
   final String name;
   final String preview;
   final String time;
@@ -99,7 +105,7 @@ class AppConversationTile extends StatelessWidget {
     );
     final tile = AppPressable(
       onPressed: onPressed,
-      selected: selected,
+      selected: isChosen ?? selected,
       focusNode: focusNode,
       radius: AppRadii.l,
       label: [
@@ -124,6 +130,10 @@ class AppConversationTile extends StatelessWidget {
         ),
         child: Row(
           children: [
+            if (isChosen case final isOn?) ...[
+              AppCheckMark(isOn: isOn),
+              const SizedBox(width: 12),
+            ],
             avatar,
             const SizedBox(width: 12),
             Expanded(

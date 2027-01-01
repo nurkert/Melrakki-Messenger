@@ -375,15 +375,21 @@ const _maxProfile = 10 * 1000 * 1000;
 /// what others send. Of one that moves only the first frame is ever decoded.
 ///
 /// It covers a square of [side] pixels, or with [isWhole] lies within one. The
-/// caller has to dispose it. Fails if it is no picture that can be shown.
+/// caller has to dispose it. With [mostPixels] a smaller file is the largest that
+/// is opened. [mayBeIcon] is for the old icons of websites, which nobody sends.
+/// Fails if it is no picture that can be shown.
 Future<Image> profilePicture(
   Uint8List file, {
   required int side,
   bool isWhole = false,
+  int? mostPixels,
+  bool mayBeIcon = false,
 }) => _inTurn(() async {
   if (file.length > _maxProfile) throw _refused;
   final (:kind, :type) = typeOf(file, AttachmentKind.picture);
-  if (kind != AttachmentKind.picture) throw _refused;
+  if (kind != AttachmentKind.picture && !(mayBeIcon && _isIcon(file))) {
+    throw _refused;
+  }
   double scaleFor(int width, int height) => isWhole
       ? side / max(width, height)
       // Of a very long one only the middle is seen anyway.
@@ -396,7 +402,9 @@ Future<Image> profilePicture(
       await ImmutableBuffer.fromUint8List(file),
       getTargetSize: (width, height) {
         pixels = width * height;
-        if (pixels > (type == 'image/jpeg' ? _maxReceivedJpeg : _maxReceived)) {
+        if (pixels >
+            (mostPixels ??
+                (type == 'image/jpeg' ? _maxReceivedJpeg : _maxReceived))) {
           throw _refused;
         }
         final scale = scaleFor(width, height);
@@ -420,6 +428,14 @@ Future<Image> profilePicture(
     codec?.dispose();
   }
 });
+
+/// The format of `favicon.ico`.
+bool _isIcon(Uint8List file) =>
+    file.length > 6 &&
+    file[0] == 0 &&
+    file[1] == 0 &&
+    file[2] == 1 &&
+    file[3] == 0;
 
 /// The same cut to a circle, as its pixels and as a PNG: for others who draw it.
 Future<({int side, Uint8List pixels, Uint8List png})> roundPicture(

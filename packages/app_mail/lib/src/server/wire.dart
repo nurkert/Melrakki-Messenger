@@ -62,6 +62,9 @@ enum MailProblem {
   /// The provider takes only a password that was made for one program.
   appPasswordNeeded,
 
+  /// The server says that IMAP is not switched on for this account.
+  imapOff,
+
   /// The server does not take somebody to whom a mail goes.
   recipientRefused,
   refused,
@@ -80,6 +83,16 @@ final _appPassword = RegExp(
 /// Whether a server refuses a password because it is not one for programs. Its
 /// words go no further.
 bool asksForAppPassword(String words) => _appPassword.hasMatch(words);
+
+final _imapOff = RegExp(
+  r'(?:not (?:been )?enabled|disabled|turned off|switched off|deactivated)'
+  r'[^.]{0,40}\bimap\b|\bimap\b[^.]{0,40}'
+  r'(?:not (?:been )?enabled|disabled|turned off|switched off|deactivated)',
+  caseSensitive: false,
+);
+
+/// Whether a server refuses because IMAP has to be switched on first.
+bool saysThatImapIsOff(String words) => _imapOff.hasMatch(words);
 
 final class MailFault implements Exception {
   const MailFault(this.problem, [this.code]);
@@ -114,7 +127,16 @@ extension on Future<void> {
       then((_) => throw const MailFault(MailProblem.cancelled));
 }
 
+/// Begins a connection to a port. Tests replace it, to have several hosts on this
+/// computer.
+typedef Dial = Future<ConnectionTask<Socket>> Function(String host, int port);
+
+Future<ConnectionTask<Socket>> dialHost(String host, int port) =>
+    Socket.startConnect(host, port);
+
 /// Opens an encrypted connection whose certificate was checked, or fails.
+/// [refused] gets a certificate that does not hold, which changes nothing about
+/// that.
 Future<GuardedSocket> openGuarded(
   String host,
   int port, {
@@ -123,6 +145,8 @@ Future<GuardedSocket> openGuarded(
   SecurityContext? trusted,
   ServerLimits limits = const ServerLimits(),
   Ending? ending,
+  Dial dial = dialHost,
+  void Function(X509Certificate certificate)? refused,
 }) async {
   final clock = Stopwatch()..start();
   Duration left() => limits.connect - clock.elapsed;
@@ -133,7 +157,7 @@ Future<GuardedSocket> openGuarded(
   Socket? socket;
   try {
     if (ending?.isAsked ?? false) throw const MailFault(MailProblem.cancelled);
-    final task = await Socket.startConnect(host, port);
+    final task = await dial(host, port);
     final Socket connected;
     try {
       socket = connected = await inTime(task.socket);
@@ -149,7 +173,15 @@ Future<GuardedSocket> openGuarded(
     if (security == TransportSecurity.startTls) {
       greeting = await _startTls(connected, protocol, limits, inTime);
     }
-    final handshake = SecureSocket.secure(socket, host: host, context: trusted);
+    final handshake = SecureSocket.secure(
+      socket,
+      host: host,
+      context: trusted,
+      onBadCertificate: (certificate) {
+        refused?.call(certificate);
+        return false;
+      },
+    );
     // Closed by the one it is handed to.
     // ignore: close_sinks
     final SecureSocket secure;

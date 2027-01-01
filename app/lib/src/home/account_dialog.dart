@@ -31,6 +31,7 @@ import '../scheduled/scheduled_providers.dart';
 import '../services/services_dialog.dart';
 import '../shared/avatars.dart';
 import '../shared/failure_text.dart';
+import '../shared/matrix_sign.dart';
 import '../sharing/sharing_dialog.dart';
 import '../sign_in/browser_sign_in_controller.dart';
 import '../sign_in/browser_steps.dart';
@@ -44,6 +45,8 @@ import 'account_page_dialog.dart';
 import 'full_swipe.dart';
 import 'identity_dialog.dart' show inGroups;
 import 'launcher_icon_dialog.dart';
+import 'list_lights.dart';
+import 'own_bubbles.dart';
 
 /// Who is signed in, and the way out.
 class AccountDialog extends ConsumerStatefulWidget {
@@ -210,8 +213,11 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                 ),
               const NoticesRow(),
               const ListensAtEarRow(),
+              const OwnBubblesRow(),
+              const ListLightsRow(),
               const FullSwipeRow(),
               const LauncherIconRow(),
+              const MatrixSignRow(),
               const LinkPreviewsRow(),
               const ServicesRow(),
               const MailRow(),

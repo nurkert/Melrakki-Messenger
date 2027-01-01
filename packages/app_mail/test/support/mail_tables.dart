@@ -22,6 +22,9 @@ const _withAccount = 'with the account';
 const _withMail = 'with the mail';
 const _afterDays = 'after the days, with the mail';
 
+/// See `KnownServers.most`.
+const mostDomains = 100;
+
 /// By the kind of database.
 const Map<String, Map<String, MailTable>> mailTables = {
   'mail': {
@@ -35,6 +38,7 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'address': 'of the user',
         'name': 'chosen by the user',
         'user_name': 'for signing in',
+        'out_user_name': 'for sending, if it is another one',
         'in_host': 'the server for reading',
         'in_port': '',
         'in_security': 'never none',
@@ -46,6 +50,27 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'trusted_servers': 'whose word on senders counts, and where it stands',
         'checks_senders': 'whether by itself when a mail arrives',
         'is_leaving': 'is being removed, and nobody sees it',
+      },
+    ),
+    'known_servers': (
+      why:
+          'where signing in has worked for a domain, so that the next account '
+          'there is easy; no address, no name and no password',
+      goes:
+          'with the vault, or when $mostDomains newer ones are there; not with '
+          'an account',
+      goesAtWork: 'never there: such a device has no mail yet',
+      columns: {
+        'number': 'which is the newest',
+        'domain': 'of the addresses',
+        'in_host': 'the server for reading',
+        'in_port': '',
+        'in_security': 'never none',
+        'in_user': 'whether the whole address signs in or its first part',
+        'out_host': 'the server for sending',
+        'out_port': '',
+        'out_security': 'never none',
+        'out_user': 'as in_user',
       },
     ),
     'own_addresses': (
@@ -154,6 +179,7 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'list_name': '',
         'answers_to': 'addresses, for writing only',
         'read_with': 'by which rules the header block was read',
+        'is_machine_made': 'whether it says that a program has sent it',
       },
     ),
     'written_to': (
@@ -169,16 +195,98 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'domain_look': 'the same as it looks',
       },
     ),
+    'unsubscribed': (
+      why: 'from which lists the user has unsubscribed, to say so in the menu',
+      goes: 'when the mail for it is taken back, or with the account',
+      goesAtWork: 'after the days, by when it was done',
+      columns: {
+        'sender': 'the address, as it is compared',
+        'list': 'its ID, or empty',
+        'ended_at': 'when it was done',
+        'mail_id': 'the mail that asked for it, if one did',
+      },
+    ),
     'conversations': (
       why: 'with whom there are mails',
-      goes: 'with the last mail, unless the user has named it',
+      goes:
+          'with the last mail, unless the user has named it or keeps it at a '
+          'place',
       goesAtWork: 'with the last mail, with its name',
       columns: {
         'id': 'of this row, never given again',
         'kind': '',
         'key': 'the address of the person or the ID of the list',
-        'domain': 'of its owner, for suggestions',
+        'domain': 'of its owner, to find what is alike',
         'name': 'chosen by the user',
+        'side': 'the user has joined it with all that have the same number',
+        'bond': 'the domain and name by which others belong to it',
+        'caller': 'the name that its sender uses, to find it by',
+        'together': 'the bond or side that counts',
+        'talk_id': 'the oldest one of these, which stands for all',
+      },
+    ),
+    'hands': (
+      why: 'what the user has joined or parted, also for who comes later',
+      goes: 'when the user takes it back, or with the account',
+      goesAtWork: 'with the last mail of all that have the bond',
+      columns: {'bond': 'as in the conversation', 'side': 'null if parted'},
+    ),
+    'apart': (
+      why: 'by which names nothing is to be proposed as one again',
+      goes: 'when the user takes it back, or with the account',
+      goesAtWork: 'with the last mail of all that are called so',
+      columns: {'likeness': 'a name or a part of a domain, in small letters'},
+    ),
+    'sides': (
+      why: 'gives the numbers of what the user joins',
+      goes: 'at the end of the same step; SQLite remembers the last number',
+      goesAtWork: 'as elsewhere',
+      columns: {'id': ''},
+    ),
+    'unsettled': (
+      why: 'whose mails have changed in a step',
+      goes: 'at the end of the same step',
+      goesAtWork: 'as elsewhere',
+      columns: {'conversation_id': ''},
+    ),
+    'talk_counts': (
+      why: 'the numbers of all that are one conversation in the list',
+      goes: 'with its last mail that is shown',
+      goesAtWork: _afterDays,
+      columns: {
+        'talk_id': '',
+        'mails': '',
+        'unread': '',
+        'newest_at': '',
+        'newest_id': '',
+      },
+    ),
+    'logos': (
+      why: 'the logo of who writes, from the website of the domain',
+      goes: 'with the last conversation that could show it',
+      goesAtWork: _afterDays,
+      columns: {
+        'domain': 'the part that belongs to somebody',
+        'picture': 'drawn anew; empty if there was none',
+        'loaded_at': 'when that came',
+        'asked_at': 'when the website was asked',
+        'due_at': 'when it may be asked again',
+      },
+    ),
+    'logo_talks': (
+      why: 'which conversations a logo is for, to let it go with them',
+      goes: 'with the conversation',
+      goesAtWork: _afterDays,
+      columns: {'conversation_id': '', 'domain': 'as in the logo'},
+    ),
+    'kept': (
+      why: 'the conversations at the top and at the end of the list',
+      goes: 'when the user takes it from there, or with the account',
+      goesAtWork: 'with the last mail; the app has no mail there',
+      columns: {
+        'conversation_id': 'which one',
+        'place': 'the top or the end',
+        'number': 'its order among the chats and conversations there',
       },
     ),
     'topics': (
@@ -216,6 +324,9 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'received_at': 'as in the mail, for the order',
         'is_unread': '',
         'is_own': 'whether it says that the user wrote it',
+        'caller': 'the name of the sender, as it is compared',
+        'is_plain': 'whether a person may have sent it',
+        'rules': 'by which rules it was filed',
       },
     ),
     'knots': (

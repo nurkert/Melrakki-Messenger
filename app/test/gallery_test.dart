@@ -3,8 +3,13 @@
 // What docs/screenshots shows. `sh tool/screenshots.sh` draws the pictures;
 // AGENTS.md says how to add one.
 import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/home/chat_list.dart';
 import 'package:app/src/lanes/lanes_controller.dart';
 import 'package:app/src/mail/mail_accounts_dialog.dart';
+import 'package:app/src/mail/mail_item_view.dart';
+import 'package:app/src/mail/mail_reading.dart';
+import 'package:app/src/mail/mail_tile.dart';
+import 'package:app/src/mail/sender_logos.dart' show drawnLogo;
 import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/start/start_record.dart';
 import 'package:app_bridges/app_bridges.dart' show LoginState;
@@ -12,6 +17,7 @@ import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/testing_vault.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show CustomScrollView;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
@@ -24,7 +30,7 @@ import 'support/fake_sound.dart';
 import 'support/fake_timeline.dart';
 import 'support/gallery.dart';
 import 'support/media_chat.dart';
-import 'support/sample_mail.dart';
+import 'support/sample_logos.dart';
 import 'support/sample_pictures.dart';
 import 'support/story.dart';
 import 'support/story_mail.dart';
@@ -206,18 +212,75 @@ void main() {
     Topic.conversation,
     'A mail in calm letters: no picture is loaded from the web without a press, '
         'and a link that leads elsewhere says so.',
-    places: [onPhone, onPhone.german, onComputer.dark],
+    places: [onPhone, onComputer.dark],
+    prepare: (app, story) => app.mail = storyMail(story),
     act: (at) async {
-      await showMail(at.tester, mailWith(hutMail(at.story.t)));
+      await at.open(hutsTalk);
+      final card = find.byWidgetPredicate(
+        (one) => one is MailItemView && one.mail.size > 1000,
+      );
+      await at.app.until(() => card.evaluate().isNotEmpty);
+      final (_, _, open) = at.tester
+          .widget<MailItemView>(card.first)
+          .ways
+          .firstWhere((way) => way.$2 == AppIcons.open);
+      open();
+      await at.app.until(() => find.byType(MailReading).evaluate().isNotEmpty);
     },
   );
+
+  late (Uint8List, Uint8List) logos;
+  setUpAll(() async {
+    Future<Uint8List> logo(Color ink, [Color? ground]) async =>
+        (await drawnLogo(await sampleIcon(ink, ground: ground)))!;
+    logos = (
+      await logo(AppColors.light.onColor, AppColors.light.lane3),
+      await logo(AppColors.light.linkedin),
+    );
+  });
 
   picture(
     'mail-list',
     Topic.chats,
-    'Mails stand between the chats, with one conversation for each person.',
+    'Mails stand between the chats, companies with the logo of their own '
+        'website, and each service has its sign.',
     places: [onPhone],
-    prepare: (app, story) => app.mail = storyMail(story),
+    prepare: (app, story) => app.mail = storyMail(story, logos: logos),
+    act: (at) => at.app.until(
+      () =>
+          find
+              .byWidgetPredicate((w) => w is AppAvatar && w.isLogo)
+              .evaluate()
+              .length ==
+          2,
+    ),
+  );
+
+  picture(
+    'end-of-list',
+    Topic.chats,
+    'What you seldom need waits in a row of its own, below everything else.',
+    places: [onPhone],
+    prepare: (app, story) {
+      for (final (i, id) in ['choir', 'house', 'books', 'lena'].indexed) {
+        story.account.kept[KeptPlace.end]![id] = i << 20;
+      }
+      story.account.chats = story.account.chats;
+      final mail = app.mail = storyMail(story);
+      mail.stored.last.endOrder = 1;
+    },
+    act: (at) async {
+      final list = at.tester
+          .widget<CustomScrollView>(
+            find.descendant(
+              of: find.byType(ChatList),
+              matching: find.byWidgetPredicate((w) => w is CustomScrollView),
+            ),
+          )
+          .controller!;
+      list.jumpTo(list.position.maxScrollExtent);
+      await at.settle();
+    },
   );
 
   picture(
@@ -225,7 +288,7 @@ void main() {
     Topic.conversation,
     'Mails as a conversation: it always says that an answer goes out as a '
         'mail, and to whom.',
-    places: [onPhone, onComputer.dark],
+    places: [onPhone],
     prepare: (app, story) => app.mail = storyMail(story),
     act: (at) async {
       await at.open(hutsTalk);
@@ -239,33 +302,64 @@ void main() {
   );
 
   picture(
+    'mail-lanes',
+    Topic.conversation,
+    'A company that writes from several addresses is one conversation, with a '
+        'lane for each.',
+    places: [onPhone],
+    prepare: (app, story) =>
+        app.mail = storyMail(story)..stored.add(storyShop(story)),
+    act: (at) => at.open(teaTalk),
+  );
+
+  picture(
+    'mail-unsubscribe',
+    Topic.conversation,
+    'One press unsubscribes from a newsletter, and says before who learns '
+        'what.',
+    places: [onPhone],
+    prepare: (app, story) =>
+        app.mail = storyMail(story)..stored.add(storyNewsletter(story)),
+    act: (at) async {
+      await at.open(lanternTalk);
+      await at.app.run(AppAction.unsubscribe);
+      await at.app.until(
+        () => find
+            .textContaining('news.lantern.example.com')
+            .evaluate()
+            .isNotEmpty,
+      );
+    },
+  );
+
+  picture(
+    'mail-join',
+    Topic.conversation,
+    'Mail that belongs together becomes one line with one press. What is '
+        'probably the same stands first.',
+    places: [onPhone],
+    prepare: (app, story) => app.mail = storyMail(story, hasMore: true),
+    act: (at) async {
+      await at.openMenu(
+        find.byWidgetPredicate((w) => w is MailTile && w.talk.id == hutsTalk),
+      );
+      await at.tap(find.text(at.story.t('Join with …', 'Zusammenlegen mit …')));
+    },
+  );
+
+  picture(
     'mail-account',
     Topic.settings,
-    'A mail account needs an address and a password. Nobody else is asked.',
+    'A mail account needs an address and a password. The app finds the '
+        'servers by itself.',
     places: [onPhone],
     prepare: (app, story) => app.mail = storyMail(story)
       ..accounts = const []
       ..stored = []
-      ..proposals = [
-        MailSettingsProposal(
-          MailSettings(
-            userName: ownMail,
-            incoming: MailServer(
-              host: 'imap.example.org',
-              port: 993,
-              security: TransportSecurity.tls,
-            ),
-            outgoing: MailServer(
-              host: 'smtp.example.org',
-              port: 465,
-              security: TransportSecurity.tls,
-            ),
-          ),
-          MailSettingsSource.builtIn,
-          needsAppPassword: true,
-          help: Uri.https('example.org', '/help'),
-        ),
-      ],
+      ..hint = MailProviderHint(
+        needsAppPassword: true,
+        help: Uri.https('example.org', '/help'),
+      ),
     act: (at) async {
       await at.run(AppAction.openAccount);
       await at.tap(find.byType(MailRow));
@@ -405,7 +499,7 @@ void main() {
     'commands',
     Topic.finding,
     'One shortcut leads to every chat and every command.',
-    places: [onComputer, onComputer.dark],
+    places: [onComputer.dark],
     act: (at) async {
       await at.open(Story.hut);
       await at.run(AppAction.openPalette);
@@ -468,8 +562,8 @@ void main() {
   picture(
     'one-person',
     Topic.people,
-    'Somebody you reach in several ways is one line in the list, and above the '
-        'chat you see where you write.',
+    'Somebody you reach in several ways is one conversation, with a line for '
+        'each service. The tab says where you write.',
     places: [onPhone],
     prepare: (app, story) async {
       story.addMiraElsewhere();

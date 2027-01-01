@@ -575,6 +575,19 @@ abstract final class AppIcons {
       fill: false,
     ),
   ]);
+  static final bottom = AppIconData('bottom', [
+    IconLayer(
+      Path()
+        ..moveTo(5, 19.5)
+        ..lineTo(19, 19.5)
+        ..moveTo(12, 4)
+        ..lineTo(12, 15)
+        ..moveTo(7, 10.5)
+        ..lineTo(12, 15.5)
+        ..lineTo(17, 10.5),
+      fill: false,
+    ),
+  ]);
   static final place = AppIconData('place', [
     IconLayer(
       Path()
@@ -1934,6 +1947,34 @@ abstract final class AppIcons {
       fill: false,
       strokeWidth: 2,
       cut: true,
+    ),
+  ]);
+  static final matrix = AppIconData('matrix', [
+    IconLayer(
+      Path()
+        ..moveTo(4.8, 4.5)
+        ..lineTo(10.4, 4.5)
+        ..lineTo(10.4, 7.2)
+        ..lineTo(7.7, 7.2)
+        ..lineTo(7.7, 16.8)
+        ..lineTo(10.4, 16.8)
+        ..lineTo(10.4, 19.5)
+        ..lineTo(4.8, 19.5)
+        ..close(),
+      fill: true,
+    ),
+    IconLayer(
+      Path()
+        ..moveTo(19.2, 4.5)
+        ..lineTo(13.6, 4.5)
+        ..lineTo(13.6, 7.2)
+        ..lineTo(16.3, 7.2)
+        ..lineTo(16.3, 16.8)
+        ..lineTo(13.6, 16.8)
+        ..lineTo(13.6, 19.5)
+        ..lineTo(19.2, 19.5)
+        ..close(),
+      fill: true,
     ),
   ]);
 }

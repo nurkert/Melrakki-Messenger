@@ -23,6 +23,7 @@ import '../lanes/lanes_controller.dart';
 import '../mail/mail_files.dart';
 import '../mail/mail_providers.dart';
 import '../mail/mail_talk_view.dart';
+import '../mail/mail_unsubscribe.dart';
 import '../mail/mail_write_dialog.dart';
 import '../media/playing.dart';
 import '../media/sound_views.dart';
@@ -176,6 +177,18 @@ class _ChatsState extends ConsumerState<_Chats> {
         .firstOrNull;
   }
 
+  /// The same, also for a conversation by mail: what can be kept at a place of
+  /// the list.
+  String? _keptTarget(Chat? chat) {
+    if (chat != null) return chat.id;
+    final id = ref.watch(focusedChatProvider) ?? ref.watch(openChatProvider);
+    return ref.watch(
+          mailTalksProvider.select((all) => all.any((talk) => talk.id == id)),
+        )
+        ? id
+        : null;
+  }
+
   /// What came from outside, once everything else is closed: nobody is taken
   /// away from a question.
   void _openWaiting() {
@@ -322,7 +335,12 @@ class _ChatsState extends ConsumerState<_Chats> {
     final hidesLanes = ref.watch(
       hiddenLanesProvider.select((h) => h != null && h.chatId == openId),
     );
+    final isWayAlone = ref.watch(
+      aloneWayProvider.select((id) => id != null && id == openId),
+    );
     final target = _target();
+    final leaves = ref.watch(unsubscribeTargetProvider);
+    final keptTarget = _keptTarget(target);
     final actions = ref.read(chatToastProvider.notifier);
     VoidCallback? about(void Function(Chat chat) action) =>
         target == null ? null : unlessDialog(() => action(target));
@@ -377,13 +395,24 @@ class _ChatsState extends ConsumerState<_Chats> {
             : about(
                 (c) => unawaited(ref.read(partingsProvider.notifier).leave(c)),
               ),
-        AppAction.pinChat: about((c) => unawaited(actions.togglePin(c.id))),
+        AppAction.unsubscribe: leaves == null
+            ? null
+            : unlessDialog(() => openUnsubscribe(ref, leaves)),
+        for (final (action, place) in const [
+          (AppAction.pinChat, KeptPlace.top),
+          (AppAction.endChat, KeptPlace.end),
+        ])
+          action: keptTarget == null
+              ? null
+              : unlessDialog(
+                  () => unawaited(actions.toggleKept(keptTarget, place)),
+                ),
         for (final (action, by) in const [
           (AppAction.pinnedChatForward, -1),
           (AppAction.pinnedChatBack, 1),
         ])
-          action: target != null && actions.canMovePin(target.id, by)
-              ? unlessDialog(() => unawaited(actions.movePin(target.id, by)))
+          action: keptTarget != null && actions.canMovePin(keptTarget, by)
+              ? unlessDialog(() => unawaited(actions.movePin(keptTarget, by)))
               : null,
         AppAction.chatDetails: about(
           (c) => unawaited(_open(ChatDialog(chatId: c.id))),
@@ -423,16 +452,25 @@ class _ChatsState extends ConsumerState<_Chats> {
                 ? ref.read(chatFinderProvider.notifier).close
                 : openId != null && hidesLanes
                 ? () => ref.read(lanesProvider(openId).notifier).showAll()
+                : isWayAlone
+                ? () => ref.read(aloneWayProvider.notifier).show(null)
                 : null,
             list: AppGlidePage(child: ChatList(searchFocus: _searchFocus)),
             detail: openId == null
                 ? null
                 : AppKeyboardSpace(
-                    key: ValueKey(openId),
+                    // All ways to one person are one page, whatever is known
+                    // of each of them now.
+                    key: ValueKey(
+                      ref.watch(
+                            openWaysProvider.select((open) => open?.page),
+                          ) ??
+                          openId,
+                    ),
                     child: AppGlidePage(
                       child: MailTalk.isIdOf(openId)
                           ? MailTalkView(talkId: openId)
-                          : ConversationView(chatId: openId),
+                          : ConversationPage(chatId: openId),
                     ),
                   ),
             empty: isWorkplace && !hasChats

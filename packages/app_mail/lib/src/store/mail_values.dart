@@ -47,6 +47,7 @@ final class MailAccount {
     required String address,
     String name = '',
     required String userName,
+    String? outgoingUserName,
     required this.incoming,
     required this.outgoing,
     this.signIn = SignInKind.password,
@@ -56,6 +57,9 @@ final class MailAccount {
   }) : address = nameOrRefuse(address, MailLimits.address),
        name = cleanName(name),
        userName = nameOrRefuse(userName, MailLimits.address),
+       outgoingUserName = outgoingUserName == null
+           ? null
+           : nameOrRefuse(outgoingUserName, MailLimits.address),
        trustedServers = List.unmodifiable(trustedServers) {
     if (trustedServers.length > MailLimits.trustedServers) {
       refuse(RefusalReason.tooLong);
@@ -67,6 +71,9 @@ final class MailAccount {
   final String address;
   final String name;
   final String userName;
+
+  /// For sending, if it is another one.
+  final String? outgoingUserName;
   final MailServer incoming;
   final MailServer outgoing;
   final SignInKind signIn;
@@ -79,6 +86,51 @@ final class MailAccount {
   /// Whether the name server of a sender is asked for the key of a signature by
   /// itself when a mail arrives. It can learn from that that the mail did.
   final bool checksSenders;
+
+  /// The same account under another [name].
+  MailAccount renamed(String name) => _with(name: name);
+
+  /// The same account at other servers. Whoever has checked senders at the former
+  /// ones says nothing any more if they belong to somebody else.
+  MailAccount movedTo({
+    required MailServer incoming,
+    required MailServer outgoing,
+    required String userName,
+    required String? outgoingUserName,
+    required SentCopy sentCopy,
+    required bool keepsTrust,
+  }) => _with(
+    incoming: incoming,
+    outgoing: outgoing,
+    userName: userName,
+    outgoingUserName: outgoingUserName,
+    isMoved: true,
+    sentCopy: sentCopy,
+    trustedServers: keepsTrust ? trustedServers : const [],
+  );
+
+  MailAccount _with({
+    String? name,
+    MailServer? incoming,
+    MailServer? outgoing,
+    String? userName,
+    String? outgoingUserName,
+    bool isMoved = false,
+    SentCopy? sentCopy,
+    List<TrustedServer>? trustedServers,
+  }) => MailAccount(
+    id: id,
+    address: address,
+    name: name ?? this.name,
+    userName: userName ?? this.userName,
+    outgoingUserName: isMoved ? outgoingUserName : this.outgoingUserName,
+    incoming: incoming ?? this.incoming,
+    outgoing: outgoing ?? this.outgoing,
+    signIn: signIn,
+    sentCopy: sentCopy ?? this.sentCopy,
+    trustedServers: trustedServers ?? this.trustedServers,
+    checksSenders: checksSenders,
+  );
 }
 
 /// An address the user writes from.
@@ -244,6 +296,7 @@ final class MailLinks {
     String? listId,
     String listName = '',
     Iterable<String> answersTo = const [],
+    this.isMachineMade = false,
   }) : references = List.unmodifiable(_few(references)),
        listId = nameOrNull(listId, 255),
        listName = cleanName(listName),
@@ -256,14 +309,19 @@ final class MailLinks {
     : references = const [],
       listId = null,
       listName = '',
-      answersTo = const [];
+      answersTo = const [],
+      isMachineMade = false;
 
   /// Message IDs of earlier mails: `References`, then `In-Reply-To`.
   final List<String> references;
 
-  /// `List-Id`, in small letters.
+  /// `List-Id`, in small letters. Null of a newsletter, see
+  /// `MailList.isForMany`.
   final String? listId;
   final String listName;
+
+  /// See `MailHead.isMachineMade`.
+  final bool isMachineMade;
 
   /// Where answers go besides the sender: `Reply-To`, and the address of the
   /// list. For writing only, never to tell who somebody is.

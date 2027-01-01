@@ -52,6 +52,7 @@ class AppTimelineView extends StatefulWidget {
     this.onUpDown,
     this.topPadding = 0,
     this.bottomPadding = 0,
+    this.onSeen,
   });
 
   /// One stable ID per item, newest first.
@@ -116,6 +117,10 @@ class AppTimelineView extends StatefulWidget {
   /// What floating controls cover at the edges.
   final double topPadding;
   final double bottomPadding;
+
+  /// The newest item that somebody has come to, each time it is a newer one. The
+  /// number of those that arrived goes down with it.
+  final ValueChanged<String>? onSeen;
 
   /// Whether the keyboard is at the item around [context].
   static bool isFocused(BuildContext context) =>
@@ -433,16 +438,40 @@ class _AppTimelineViewState extends State<AppTimelineView>
   bool _willLook = false;
 
   void _lookLater() {
-    if (_willLook || _sights.isEmpty && widget.dayAt == null) return;
+    if (_willLook || _sights.isEmpty && widget.dayAt == null && _arrived == 0) {
+      return;
+    }
     _willLook = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _willLook = false;
       if (!mounted) return;
       _findDay();
+      _seeNewer();
       for (final sight in [..._sights]) {
         sight._look();
       }
     });
+  }
+
+  /// What has come up from below was seen, also if it went by quickly.
+  void _seeNewer() {
+    final ids = widget.ids;
+    final known = ids.indexWhere(_seen.contains);
+    if (known <= 0 || _isPlacing || !_isPlaced) return;
+    final bottom = context.size!.height - widget.bottomPadding;
+    final room = bottom - widget.topPadding;
+    for (var i = 0; i < known; i++) {
+      final place = _placeOf(ids[i]);
+      // Of a long one it is enough to have begun.
+      if (place == null ||
+          place.top + math.min(place.height, room / 2) > bottom + 1) {
+        continue;
+      }
+      _seen = {..._seen, ids[i]};
+      if (_arrived != i) setState(() => _arrived = i);
+      widget.onSeen?.call(ids[i]);
+      return;
+    }
   }
 
   /// Whether at least half of [box] is neither outside nor below what floats at
@@ -578,6 +607,9 @@ class _AppTimelineViewState extends State<AppTimelineView>
     if (old.controller != widget.controller) {
       if (old.controller?._view == this) old.controller?._view = null;
       widget.controller?._view = this;
+      // Somebody else asks now, and has heard nothing yet.
+      _isAtNewest = null;
+      _checkLater();
     }
     if (old.notice == null && widget.notice != null) {
       _makesRoom = _isAtNewest ?? true;

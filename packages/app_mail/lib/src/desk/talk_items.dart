@@ -8,14 +8,20 @@ import '../content/mail_reader.dart';
 import '../store/mail_box.dart';
 import '../store/mail_entries.dart';
 import '../store/mail_values.dart';
+import '../store/unsubscribed.dart';
 import '../talks/conversation_values.dart';
 import '../talks/hidden_senders.dart';
+import '../talks/sender_names.dart';
+import '../unsubscribe/ways.dart';
 
-/// What an answer to a mail needs of its header block.
+/// What an answer to a mail needs of its header block, and the ways to get no
+/// more of its kind.
 typedef AnswerHead = ({
   MailContact? answersTo,
   List<MailContact> others,
   List<String> references,
+  List<UnsubscribeWay> ways,
+  String? listId,
 });
 
 /// Puts the mails of one account into the words of the interface.
@@ -52,22 +58,61 @@ final class TalkItems {
     final filed = await _box.conversations.mail(newest.id);
     if (filed == null) return null;
     final [item] = await items([filed], sends: sends);
+    // An answer of the user does not hide what the sender has said.
+    final received = filed.isOwn && conversation.count > 1
+        ? (await _box.conversations.mails(
+            conversation.id,
+            limit: 5,
+          )).mails.where((one) => !one.isOwn).firstOrNull
+        : null;
+    final address = conversation.kind == ConversationKind.person
+        ? conversation.address
+        : conversation.key;
+    final name = _nameOf(conversation, newest.from);
     return MailTalk(
       id: talkId(_accountId, conversation.id),
       accountId: _accountId,
       kind: conversation.kind,
-      address: conversation.kind == ConversationKind.person
-          ? conversation.address
-          : conversation.key,
-      name:
-          conversation.name ??
-          (conversation.claimedNames.length == 1
-              ? conversation.claimedNames.single
-              : null),
+      address: address,
+      addresses: conversation.addresses,
+      name: name == address || name == _readable(address) ? null : name,
+      ownName: conversation.name,
+      claimedName: conversation.claimedNames.firstOrNull,
       count: conversation.count,
       unread: conversation.unread,
       newest: item,
+      subscription: received == null
+          ? item.subscription
+          : (await items([received], sends: const {})).single.subscription,
+      logo: switch (await _box.logos.of(conversation.id, conversation.kind)) {
+        null => null,
+        (:final domain, :final loaded) => SenderLogo(domain, loaded),
+      },
     );
+  }
+
+  static String? _readable(String address) => switch (hiddenSender(address)) {
+    null => null,
+    (:final local, :final domain) => '$local@$domain',
+  };
+
+  static String? _nameOf(MailConversation talk, MailAddress? newest) {
+    final MailConversation(:name, :claimedNames, :address, :key) = talk;
+    return switch (talk.kind) {
+      ConversationKind.person => talkName(
+        chosen: name,
+        names: claimedNames,
+        address: address,
+      ),
+      // One whose name and ID say nothing is called after who wrote last.
+      ConversationKind.list =>
+        name ??
+            claimedNames.firstOrNull ??
+            (realListName(key.split('.').first) != null || newest == null
+                ? null
+                : talkName(names: [newest.name], address: newest.address)),
+      _ => name,
+    };
   }
 
   /// What is to be sent, by the mail.
@@ -85,10 +130,18 @@ final class TalkItems {
       for (final one in filed)
         if (!_heads.containsKey(one.mail.id)) one.mail,
     ]);
-    return [for (final one in filed) _item(one, waiting[one.mail.id])];
+    final ended =
+        filed.any((one) => _heads[one.mail.id]?.ways.isNotEmpty ?? false)
+        ? await _box.unsubscribed.all()
+        : const <(String, String), DateTime>{};
+    return [for (final one in filed) _item(one, waiting[one.mail.id], ended)];
   }
 
-  MailItem _item(FiledMail filed, MailEntry? send) {
+  MailItem _item(
+    FiledMail filed,
+    MailEntry? send,
+    Map<(String, String), DateTime> ended,
+  ) {
     final mail = filed.mail;
     final head = _heads[mail.id];
     final verdict = mail.verdict;
@@ -108,6 +161,13 @@ final class TalkItems {
       mark: mail.senderMark,
       reasons: mail.wasSent ? const [] : verdict?.reasons ?? const [],
       domain: verdict?.domain,
+      // Our own look at a foreign signature asks nobody for its key.
+      passedBy:
+          !mail.wasSent &&
+              verdict?.basis == VerdictBasis.providerHeader &&
+              verdict!.reasons.contains(VerdictReason.otherDomain)
+          ? verdict.domain
+          : null,
       mayCheck:
           !mail.wasSent &&
           (verdict == null || verdict.reasons.contains(VerdictReason.noAnswer)),
@@ -125,6 +185,12 @@ final class TalkItems {
       sendsAt: send?.state == EntryState.waiting && send?.tries == 0
           ? send?.due
           : null,
+      subscription: filed.isOwn || head == null || head.ways.isEmpty
+          ? null
+          : MailSubscription(
+              '${mail.id}',
+              ended: ended[Unsubscribed.keyOf(mail.from?.address, head.listId)],
+            ),
     );
   }
 
@@ -200,6 +266,8 @@ final class TalkItems {
         ...before.skip(before.length > 20 ? before.length - 19 : 0),
         ?head.messageId,
       ],
+      ways: waysIn(head.unsubscribe),
+      listId: head.list?.id,
     );
   }
 }

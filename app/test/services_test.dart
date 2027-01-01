@@ -215,7 +215,14 @@ void main() {
     // It waits in the account.
     await openSettings(app);
     expect(app.account.services.calls, ['look']);
-    expect(inDialog(find.byType(AppSwitchRow)), findsNWidgets(7));
+    expect(
+      // Behind it lies the one for the account, which has switches as well.
+      find.descendant(
+        of: find.byType(AppDialog).last,
+        matching: find.byType(AppSwitchRow),
+      ),
+      findsNWidgets(7),
+    );
     await _key(app, LogicalKeyboardKey.escape);
     await _key(app, LogicalKeyboardKey.escape);
     expect(note, findsNothing);

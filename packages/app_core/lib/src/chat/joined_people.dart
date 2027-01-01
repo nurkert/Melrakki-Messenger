@@ -11,7 +11,8 @@ final class JoinedPerson {
   final String id;
 
   /// Who that is in each way, see [Chat.contactId], in the order in which the
-  /// user has joined them. The first one gives the name and the picture.
+  /// user has joined them. The first one gives the name and the picture, unless
+  /// another is called more as people are, see [nameRank].
   final List<String> contacts;
 }
 
@@ -105,11 +106,14 @@ final class JoinedPeople {
         result.add(chat);
       } else if (identical(group.first, chat)) {
         int placeOf(Chat chat) => person.contacts.indexOf(chat.contactId!);
+        int rankOf(Chat chat) =>
+            nameRank(chat.name ?? chat.people.firstOrNull ?? '');
+        bool leads(Chat a, Chat b) => switch (rankOf(a) - rankOf(b)) {
+          0 => placeOf(a) < placeOf(b),
+          final by => by < 0,
+        };
         result.add(
-          Chat.joined(
-            group,
-            lead: group.reduce((a, b) => placeOf(b) < placeOf(a) ? b : a),
-          ),
+          Chat.joined(group, lead: group.reduce((a, b) => leads(b, a) ? b : a)),
         );
       }
     }

@@ -401,9 +401,9 @@ class AppVoiceMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
     final colors = theme.colors;
-    final color = onAccent ? colors.onAccent : colors.text;
-    final muted = onAccent ? color.withValues(alpha: 0.78) : colors.textMuted;
-    final ground = onAccent ? colors.quoteOnAccent : colors.quoteTheirs;
+    final color = onAccent ? theme.ownText : colors.text;
+    final muted = onAccent ? theme.ownMuted : colors.textMuted;
+    final ground = onAccent ? theme.ownQuote : colors.quoteTheirs;
     const button = AppControlSizes.touch, gap = 11.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -534,7 +534,7 @@ class AppWarningLine extends StatelessWidget {
     final theme = AppTheme.of(context);
     // On the dark bubble the warning colour is hard to read; the symbol and the
     // words say it.
-    final color = onAccent ? theme.colors.onAccent : theme.colors.warning;
+    final color = onAccent ? theme.ownText : theme.colors.warning;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

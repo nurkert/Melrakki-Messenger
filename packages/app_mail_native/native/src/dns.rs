@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 use hickory_proto::{
     op::{Message, MessageType, ResponseCode},
-    rr::RData,
+    rr::{RData, RecordType},
+    serialize::binary::{BinDecoder, Restrict},
 };
 
 use crate::{Answer, Refusal};
@@ -14,6 +15,67 @@ const NO_ANSWER: u32 = 2;
 /// Reads an answer as it came through the network, for the systems that hand it
 /// out like that: the TXT records in it, each put together from its pieces.
 pub fn txt_records(answer: &[u8], most: usize) -> Result<Answer, Refusal> {
+    records(answer, most, |data| match data {
+        RData::TXT(txt) => Some(txt.txt_data.concat()),
+        _ => None,
+    })
+}
+
+/// The same for the records of the type `kind` that name servers: who takes mail
+/// for a domain (MX) and where a service of it is (SRV).
+pub fn server_records(answer: &[u8], kind: u32, most: usize) -> Result<Answer, Refusal> {
+    let kind = server_kind(kind)?;
+    records(answer, most, |data| {
+        (data.record_type() == kind)
+            .then(|| server(data))
+            .flatten()
+            .map(|one| one.0)
+    })
+}
+
+/// The data of one such record, without the message around it.
+pub fn server_data(data: &[u8], kind: u32) -> Result<Answer, Refusal> {
+    let size = u16::try_from(data.len()).map_err(|_| Refusal::TooMuch)?;
+    let read = RData::read(
+        &mut BinDecoder::new(data),
+        server_kind(kind)?,
+        Restrict::new(size),
+    );
+    read.ok()
+        .as_ref()
+        .and_then(server)
+        .ok_or(Refusal::Unreadable)
+}
+
+fn server_kind(kind: u32) -> Result<RecordType, Refusal> {
+    match kind {
+        15 => Ok(RecordType::MX),
+        33 => Ok(RecordType::SRV),
+        _ => Err(Refusal::Unreadable),
+    }
+}
+
+/// Order, weight, port and name. An MX record has no weight and no port. The name
+/// is empty where a record says that there is no such server.
+fn server(data: &RData) -> Option<Answer> {
+    let (numbers, name) = match data {
+        RData::MX(mx) => ([mx.preference, 0, 0], &mx.exchange),
+        RData::SRV(srv) => ([srv.priority, srv.weight, srv.port], &srv.target),
+        _ => return None,
+    };
+    let mut answer = Answer::default();
+    for number in numbers {
+        answer.number(number.into());
+    }
+    answer.text(name.to_ascii().trim_end_matches('.'));
+    Some(answer)
+}
+
+fn records(
+    answer: &[u8],
+    most: usize,
+    of: impl Fn(&RData) -> Option<Vec<u8>>,
+) -> Result<Answer, Refusal> {
     let mut result = Answer::default();
     let message = Message::from_vec(answer).map_err(|_| Refusal::Unreadable)?;
     if message.metadata.message_type != MessageType::Response || message.metadata.truncation {
@@ -24,10 +86,7 @@ pub fn txt_records(answer: &[u8], most: usize) -> Result<Answer, Refusal> {
     let records: Vec<Vec<u8>> = message
         .answers
         .iter()
-        .filter_map(|record| match &record.data {
-            RData::TXT(txt) => Some(txt.txt_data.concat()),
-            _ => None,
-        })
+        .filter_map(|record| of(&record.data))
         .take(most + 1)
         .collect();
     if records.len() > most {

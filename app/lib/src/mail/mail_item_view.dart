@@ -14,6 +14,7 @@ import '../media/attachment_texts.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
 import '../shared/failure_text.dart';
+import 'mail_origin.dart';
 import 'mail_parts.dart';
 import 'mail_providers.dart';
 import 'mail_reading.dart';
@@ -31,6 +32,7 @@ class MailItemView extends ConsumerStatefulWidget {
     required this.isFocused,
     required this.label,
     required this.ways,
+    this.saysMark = true,
     required this.onMenu,
     required this.onCheck,
     required this.onTakeBack,
@@ -51,6 +53,9 @@ class MailItemView extends ConsumerStatefulWidget {
 
   /// What the menu offers, for a screen reader.
   final List<(String, AppIconData, VoidCallback)> ways;
+
+  /// False if the line above it says already what is known about the sender.
+  final bool saysMark;
   final ValueChanged<Rect> onMenu;
   final VoidCallback onCheck;
   final VoidCallback onTakeBack;
@@ -187,7 +192,7 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     );
   }
 
-  void _explain() => _explainSender(context, widget.mail, widget.onCheck);
+  void _explain() => explainSender(context, widget.mail, widget.onCheck);
 
   List<Widget> _notes(AppLocalizations texts) {
     final mail = widget.mail;
@@ -233,10 +238,9 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
       // That nobody has looked yet is no news of this mail, and would stand below
       // nearly each. The opened mail says it, and checks.
       if (texts.mailMark(mail.mark) case final said?
-          when mail.mark == SenderMark.isFalse ||
-              // A short card has nothing to press but the way to the mail, and
-              // there it stands above everything.
-              mail.mark == SenderMark.notConfirmed && !_isShort)
+          when widget.saysMark &&
+              (mail.mark == SenderMark.isFalse ||
+                  mail.mark == SenderMark.notConfirmed))
         note(
           said,
           icon: mail.mark == SenderMark.isFalse
@@ -351,7 +355,11 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     final cut = view == null || source == null
         ? null
         : _cut(view, source.pictures);
-    final words = (mail.preview ?? '').trim();
+    final words = mailPreviewOf(
+      mail.preview ?? '',
+      subject: mail.subject,
+      sender: mail.isOwn ? '' : mail.from?.name ?? '',
+    );
     final failure = _failure;
     final (String?, (String, VoidCallback)?) inPlace = switch (now) {
       null when failure != null => (
@@ -445,7 +453,8 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
 }
 
 /// Why the sender of [mail] has its mark, and how to have a look taken.
-void _explainSender(BuildContext context, MailItem mail, VoidCallback onCheck) {
+/// Why there is a mark on a mail, and the way to have a look.
+void explainSender(BuildContext context, MailItem mail, VoidCallback onCheck) {
   final texts = AppLocalizations.of(context);
   final MailItem(:mark, :reasons, :domain, :from, :mayCheck) = mail;
   unawaited(
@@ -710,8 +719,6 @@ class _MailPageState extends ConsumerState<MailPage> {
     final texts = AppLocalizations.of(context);
     final mail = widget.mail;
     final now = _now;
-    String people(List<MailContact> all) =>
-        all.map(texts.mailSender).join(', ');
     return AppDialog.pages(
       closeLabel: texts.close,
       backLabel: texts.back,
@@ -720,33 +727,38 @@ class _MailPageState extends ConsumerState<MailPage> {
         AppDialogPage(
           key: const ValueKey('mail'),
           title: texts.mailSubject(mail.subject),
+          hasTitle: false,
+          head: _MailHead(mail),
           isList: true,
           child: now == null
-              ? Center(
-                  child: _failure == null
-                      ? const AppLateSpinner()
-                      : Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: AppNotice(
-                            icon: AppIcon(AppIcons.warning),
-                            text: texts.mailFailureWith(_failure!, _code),
-                            actions: [
-                              AppButton(
-                                label: texts.tryAgain,
-                                onPressed: () {
-                                  setState(() => _failure = null);
-                                  unawaited(_load());
-                                },
-                              ),
-                            ],
+              ? SizedBox(
+                  height: 240,
+                  child: Center(
+                    child: _failure == null
+                        ? const AppLateSpinner()
+                        : Padding(
+                            padding: const EdgeInsets.all(20),
+                            child: AppNotice(
+                              icon: AppIcon(AppIcons.warning),
+                              text: texts.mailFailureWith(_failure!, _code),
+                              actions: [
+                                AppButton(
+                                  label: texts.tryAgain,
+                                  onPressed: () {
+                                    setState(() => _failure = null);
+                                    unawaited(_load());
+                                  },
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
+                  ),
                 )
               : MailReading(
                   viewed: now.viewed,
                   raw: now.raw,
                   loadPicture: ref.read(loadMailPictureProvider),
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
                   below: [
                     for (final file in _filesOf(now))
                       Padding(
@@ -755,19 +767,10 @@ class _MailPageState extends ConsumerState<MailPage> {
                       ),
                   ],
                   above: [
-                    if (mail.from case final from?)
-                      AppFact(
-                        label: texts.mailFromField,
-                        value: texts.mailSender(from),
-                      ),
-                    if (mail.to.isNotEmpty || mail.cc.isNotEmpty)
-                      AppFact(
-                        label: texts.mailToField,
-                        value: people([...mail.to, ...mail.cc]),
-                      ),
-                    AppFact(
-                      label: texts.mailSentAt,
-                      value: texts.moment(context, mail.time, clockTime()),
+                    Text(
+                      texts.mailSubject(mail.subject),
+                      style: AppTheme.of(context)
+                          .text(AppTextSizes.title, weight: FontWeight.w700),
                     ),
                     if (texts.mailMark(mail.mark) case final said?)
                       AppNotice(
@@ -784,7 +787,7 @@ class _MailPageState extends ConsumerState<MailPage> {
                           AppButton(
                             label: texts.mailWhy,
                             onPressed: () =>
-                                _explainSender(context, mail, widget.onCheck),
+                                explainSender(context, mail, widget.onCheck),
                           ),
                         ],
                       ),
@@ -792,6 +795,162 @@ class _MailPageState extends ConsumerState<MailPage> {
                 ),
         ),
       ],
+    );
+  }
+}
+
+/// Who sent a mail and when, in one line. A press shows everybody who got it,
+/// with the whole addresses.
+class _MailHead extends StatefulWidget {
+  const _MailHead(this.mail);
+
+  final MailItem mail;
+
+  @override
+  State<_MailHead> createState() => _MailHeadState();
+}
+
+class _MailHeadState extends State<_MailHead> {
+  bool _isOpen = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = AppLocalizations.of(context);
+    final theme = AppTheme.of(context);
+    final colors = theme.colors;
+    final mail = widget.mail;
+    final from = mail.from;
+    final origin = MailOrigin.of(mail);
+    final name = from == null
+        ? texts.mailUnclear
+        : from.name.trim().isEmpty
+        ? readableAddress(from.address)
+        : texts.mailPerson(from);
+    final time = texts.moment(context, mail.time, clockTime());
+    final to = mail.isOwn && mail.to.isNotEmpty
+        ? texts.mailTo(texts.mailPerson(mail.to.first))
+        : mail.peopleCount > 1
+        ? texts.mailToYouAnd(mail.peopleCount - 1)
+        : texts.mailToYou;
+    final quiet = theme.text(AppTextSizes.caption, color: colors.textMuted);
+    final line = Row(
+      children: [
+        AppAvatar(
+          id: (from?.address ?? '').toLowerCase(),
+          name: name,
+          size: 36,
+          icon: from == null ? AppIcons.warning : null,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.text(AppTextSizes.body, weight: FontWeight.w600),
+              ),
+              if (origin != null && origin.address != name)
+                Semantics(
+                  label: texts.mailOrigin(origin),
+                  child: AppMailOrigin(
+                    local: origin.local,
+                    domain: origin.domain,
+                    color: colors.text,
+                    way: switch (origin.via) {
+                      null => null,
+                      final via => texts.mailVia(via),
+                    },
+                  ),
+                ),
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      '$to · $time',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: quiet,
+                    ),
+                  ),
+                  const SizedBox(width: 3),
+                  AnimatedRotation(
+                    turns: _isOpen ? 0.5 : 0,
+                    duration: theme.duration(AppDurations.fast),
+                    child: AppIcon(
+                      AppIcons.chevronDown,
+                      size: AppTextSizes.caption,
+                      color: colors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    String people(List<MailContact> all) =>
+        all.map(texts.mailSender).join(', ');
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 12, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: MergeSemantics(
+                  child: Semantics(
+                    expanded: _isOpen,
+                    child: AppPressable(
+                      onPressed: () => setState(() => _isOpen = !_isOpen),
+                      radius: AppRadii.m,
+                      shrinks: false,
+                      minSize: AppControlSizes.touch,
+                      builder: (context, state) => Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: line,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              AppIconButton(
+                icon: AppIcon(AppIcons.close),
+                label: texts.close,
+                touch: isTouchPlatform,
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+          if (_isOpen)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 8, 6, 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (from != null)
+                    AppFact(
+                      label: texts.mailFromField,
+                      value: texts.mailSender(from),
+                    ),
+                  if (mail.to.isNotEmpty || mail.cc.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    AppFact(
+                      label: texts.mailToField,
+                      value: people([...mail.to, ...mail.cc]),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

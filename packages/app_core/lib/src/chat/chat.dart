@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'message.dart';
 import 'names.dart';
+import 'pins.dart';
 import 'service_report.dart';
 
 /// About which messages of a chat the user is told.
@@ -25,6 +26,7 @@ final class Chat {
     this.contactId,
     this.pictureId,
     this.pinOrder,
+    this.endOrder,
     this.isQuiet = false,
     this.goesOnIn,
     this.bridge,
@@ -37,9 +39,17 @@ final class Chat {
 
   /// One line for several chats with the same person, the newest one first. It
   /// stands for that one, and is called and looks like [lead].
+  ///
+  /// One in which nobody has written yet, such as a bridge makes for everybody
+  /// it knows, can come before those with messages: it says nothing for the
+  /// others, or the line would be folded away with it.
   factory Chat.joined(List<Chat> chats, {required Chat lead}) {
-    final first = chats.first;
-    final pins = [for (final chat in chats) ?chat.pinOrder];
+    final first = chats.firstWhere(
+      (chat) => chat.lastMessage != null,
+      orElse: () => chats.first,
+    );
+    int? lowest(Iterable<int> orders) =>
+        orders.isEmpty ? null : orders.reduce((a, b) => a < b ? a : b);
     final isMuted = chats.every((chat) => chat.notices == ChatNotices.none);
     return Chat(
       id: first.id,
@@ -61,11 +71,14 @@ final class Chat {
           : chats
                 .firstWhere((chat) => chat.notices != ChatNotices.none)
                 .notices,
-      pinOrder: pins.isEmpty ? null : pins.reduce((a, b) => a < b ? a : b),
+      pinOrder: lowest(chats.map((chat) => chat.pinOrder).nonNulls),
+      endOrder: lowest(chats.map((chat) => chat.endOrder).nonNulls),
       isQuiet: chats.every((chat) => chat.isQuiet),
       bridge: first.bridge,
       lastMessage: first.lastMessage,
-      isLastUnknown: first.isLastUnknown,
+      isLastUnknown: first.lastMessage == null
+          ? chats.any((chat) => chat.isLastUnknown)
+          : first.isLastUnknown,
       joined: chats,
     );
   }
@@ -112,9 +125,28 @@ final class Chat {
   final ChatNotices notices;
 
   /// Set for a chat that the user keeps at the top of the list: a lower number
-  /// stands before a higher one, and no two are equal.
+  /// stands before a higher one. Two devices can give the same one, see
+  /// [compareKept].
   final int? pinOrder;
   bool get isPinned => pinOrder != null;
+
+  /// The same for the end of the list. The server can read this one. If devices
+  /// that were apart have put a chat at both, the top counts.
+  final int? endOrder;
+  bool get isAtEnd => endOrder != null && !isPinned;
+
+  /// Where the user keeps it. Null for a chat in the ordinary list.
+  KeptPlace? get kept => isPinned
+      ? KeptPlace.top
+      : isAtEnd
+      ? KeptPlace.end
+      : null;
+
+  /// Its number at [place].
+  int? orderAt(KeptPlace place) => switch (place) {
+    KeptPlace.top => pinOrder,
+    KeptPlace.end => endOrder,
+  };
 
   /// Put aside by the user, or by a bridge for them, such as a chat that is
   /// archived at its service. The server can read this, unlike [pinOrder].
@@ -124,17 +156,18 @@ final class Chat {
   /// has replaced it. Nobody reads any more what is written here.
   final String? goesOnIn;
 
-  /// Whether the list folds it away at its end: not what the user keeps at the
-  /// top, nor what names them, nor where their last message did not arrive.
+  /// Whether the list folds it away at its end: not what the user keeps at a
+  /// place, nor what names them, nor where their last message did not arrive.
   bool get isFolded =>
       (isQuiet || goesOnIn != null || isBlank) &&
-      !isPinned &&
+      kept == null &&
       mentions == 0 &&
       !_isLastLost;
 
   /// A bridge makes a chat for everybody whom its service knows, also where
-  /// nobody has ever written.
+  /// nobody has ever written. Whoever joined two of them wants to find them.
   bool get isBlank =>
+      joined.isEmpty &&
       bridge != null &&
       lastMessage == null &&
       !isLastUnknown &&

@@ -11,9 +11,12 @@ import 'package:app_mail/app_mail.dart';
 import 'package:app_mail/src/server/imap.dart';
 import 'package:app_mail/src/server/smtp.dart';
 import 'package:app_mail/src/server/wire.dart';
+import 'package:app_mail/src/setup/published_settings.dart';
+import 'package:app_mail/src/setup/server_search.dart';
 import 'package:app_mail/src/sync/account_line.dart';
 import 'package:app_mail/src/sync/mail_lines.dart';
-import 'package:app_mail_native/app_mail_native.dart' show noTxtAnswer;
+import 'package:app_mail/src/unsubscribe/one_click.dart';
+import 'package:app_mail_native/app_mail_native.dart';
 
 export 'package:app_mail/src/server/imap.dart';
 export 'package:app_mail/src/server/smtp.dart';
@@ -195,19 +198,40 @@ KeyRecords silentKeys() => KeyRecords(
       (answer: Future.value(noTxtAnswer), done: Future.value()),
 );
 
+/// Nor for the servers of a domain.
+Future<ServerAnswer> namesNone(
+  String name,
+  RecordKind kind, {
+  required Duration limit,
+}) async => (state: TxtState.none, servers: const <NamedServer>[]);
+
+/// The servers here belong to no domain, as if the user had typed them in.
+const typedHere = {'localhost'};
+
 Future<VaultMailDesk> openDesk(
   MailDatabases storage, {
   SyncTimes times = quickTimes,
   Duration undo = Duration.zero,
   ServerLimits limits = const ServerLimits(),
+  KeyRecords? keys,
+  Future<OneClickEnd> Function(Uri address)? oneClick,
+  LogoSource? logos,
+  Dial dial = dialHost,
+  FetchSettings? fetch,
+  AskForServers records = namesNone,
+  SearchTimes searchTimes = const SearchTimes(),
 }) => VaultMailDesk.open(
   databases: storage,
   profile: const PersonalProfile(),
-  keys: silentKeys(),
-  lines: MailLines(trusted: trusted, limits: limits),
+  keys: keys ?? silentKeys(),
+  oneClick: oneClick,
+  logos: logos,
+  lines: MailLines(trusted: trusted, limits: limits, dial: dial),
   times: times,
   undo: undo,
-  fetch: (_) async => null,
+  fetch: fetch ?? (_) async => null,
+  records: records,
+  searchTimes: searchTimes,
 );
 
 MailSettings settingsOf(

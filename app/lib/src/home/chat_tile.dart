@@ -10,6 +10,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/chat_actions.dart';
 import '../chats/partings.dart';
 import '../chats/session_providers.dart';
+import '../chats/used_ways.dart';
 import '../media/attachment_texts.dart';
 import '../media/avatar_store.dart';
 import '../media/recording.dart';
@@ -20,6 +21,7 @@ import '../shared/apart.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import 'full_swipe.dart';
+import 'kept_entries.dart';
 
 /// What can be done with a chat in the list, by its menu, by a screen reader
 /// and in part by a swipe.
@@ -43,22 +45,9 @@ List<AppContextMenuEntry> _entriesFor(
       isMuted ? AppIcons.bell : AppIcons.bellOff,
       () => unawaited(actions.toggleMute(chat)),
     ),
-    AppContextMenuEntry(
-      chat.isPinned ? texts.menuUnpinChat : texts.menuPinChat,
-      AppIcons.top,
-      () => unawaited(actions.setPinned(chat.id, isPinned: !chat.isPinned)),
-    ),
-    for (final (label, icon, by) in [
-      (texts.menuPinForward, AppIcons.above, -1),
-      (texts.menuPinBack, AppIcons.below, 1),
-    ])
-      if (actions.canMovePin(chat.id, by))
-        AppContextMenuEntry(
-          label,
-          icon,
-          () => unawaited(actions.movePin(chat.id, by)),
-        ),
-    if (chat.isQuiet || chat.goesOnIn == null)
+    ...keptEntries(texts, ref, chat.id, now: chat.kept),
+    // What is kept at the end stands out of the way already.
+    if (!chat.isAtEnd && (chat.isQuiet || chat.goesOnIn == null))
       AppContextMenuEntry(
         chat.isQuiet ? texts.menuNotQuiet : texts.menuQuiet,
         AppIcons.archive,
@@ -129,8 +118,8 @@ class ChatTile extends ConsumerStatefulWidget {
     this.isAway = false,
   }) : isRow = true;
 
-  /// Only the picture and the name, for the chats at the top.
-  const ChatTile.pinned({
+  /// Only the picture and the name, for the chats at the top and at the end.
+  const ChatTile.kept({
     super.key,
     required this.chat,
     required this.isNarrow,
@@ -224,6 +213,10 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     final spokenActions = {
       for (final entry in entries) entry.label: entry.onPressed,
     };
+    // Of somebody who is reached in several ways.
+    final services = {
+      for (final way in chat.joined) way.bridge?.name ?? texts.wayMatrix,
+    };
     final isOut = switch (chat.bridge) {
       null => false,
       final bridge => ref.watch(
@@ -243,7 +236,9 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     final colors = AppTheme.of(context).colors;
     // The words on the button say what will happen.
     final hides = onlyHides(chat, ref.watch(isFromBridgeProvider(chat.id)));
-    void open() => ref.read(openChatProvider.notifier).open(chat.id);
+    void open() => ref
+        .read(openChatProvider.notifier)
+        .open(ref.read(usedWaysProvider.notifier).toOpen(chat));
     void openMenu(Rect place) => openChatMenu(context, ref, chat, place);
     return Focus(
       canRequestFocus: false,
@@ -261,7 +256,10 @@ class _ChatTileState extends ConsumerState<ChatTile> {
               hasDraft: draft.isNotEmpty,
               spoken: [
                 if (shownAddress == null) ?address,
-                if (apart is! ApartByService) ?chat.bridge?.name,
+                if (chat.joined.isNotEmpty)
+                  ...services
+                else if (apart is! ApartByService)
+                  ?chat.bridge?.name,
                 if (isMuted) texts.noticesNone,
                 if (unread > 0)
                   texts.unread(unread)
@@ -283,11 +281,7 @@ class _ChatTileState extends ConsumerState<ChatTile> {
                 isUnread ? AppIcons.check : AppIcons.unread,
                 () => unawaited(actions.toggleRead(chat)),
               ),
-              furtherTowardsEnd: AppSwipeAction(
-                chat.isPinned ? texts.swipeUnpinChat : texts.swipePinChat,
-                AppIcons.top,
-                () => unawaited(actions.togglePin(chat.id)),
-              ),
+              furtherTowardsEnd: topSwipe(texts, ref, chat.id, now: chat.kept),
               towardsStart: [
                 AppSwipeAction(
                   isMuted ? texts.swipeUnmute : texts.swipeMute,
@@ -324,10 +318,9 @@ class _ChatTileState extends ConsumerState<ChatTile> {
                 address: shownAddress,
                 service: [
                   if (shownAddress == null) ?address,
-                  if (chat.joined.isNotEmpty) ...{
-                    for (final way in chat.joined)
-                      way.bridge?.name ?? texts.wayMatrix,
-                  } else if (apart is! ApartByService)
+                  if (chat.joined.isNotEmpty)
+                    ...services
+                  else if (apart is! ApartByService)
                     ?chat.bridge?.name,
                 ].join(', '),
                 preview: preview,

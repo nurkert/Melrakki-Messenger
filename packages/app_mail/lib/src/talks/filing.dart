@@ -9,6 +9,9 @@ import '../store/mail_mirror.dart';
 import '../store/mail_rows.dart';
 import '../store/mail_values.dart';
 import 'filing_rules.dart';
+import 'hidden_senders.dart';
+import 'sender_names.dart';
+import 'together.dart';
 
 /// Puts mails into conversations and lanes. Works within a transaction of
 /// `MailBox`, right after whatever has changed the mails.
@@ -24,6 +27,10 @@ import 'filing_rules.dart';
 /// the own conversation.
 final class Filing {
   Filing(this._t, this._changes, this._own);
+
+  /// Counts up when mails have to be filed once more: for a new rule in
+  /// `bondOf`, or in what it is given.
+  static const rules = 1;
 
   /// So many mails are looked at together. Only tests change it.
   static var portion = 500;
@@ -201,18 +208,31 @@ final class Filing {
   }) async {
     if (conversations.isEmpty) return;
     _changes.conversations.addAll(conversations);
+    const empty =
+        'NOT EXISTS (SELECT 1 FROM filed '
+        'WHERE conversation_id = conversations.id) '
+        'AND NOT EXISTS (SELECT 1 FROM topics '
+        'WHERE conversation_id = conversations.id)';
+    if (forGood) {
+      await _t.rawDelete(
+        'DELETE FROM kept WHERE conversation_id IN '
+        '(SELECT id FROM conversations WHERE id $_in AND $empty)',
+        [idList(conversations)],
+      );
+    }
     await _t.rawDelete(
       'DELETE FROM conversations WHERE id $_in '
-      '${forGood ? '' : 'AND name IS NULL '}'
-      'AND NOT EXISTS (SELECT 1 FROM filed '
-      'WHERE conversation_id = conversations.id) '
-      'AND NOT EXISTS (SELECT 1 FROM topics '
-      'WHERE conversation_id = conversations.id)',
+      // What the user has said of it, or given a place, holds also if nothing is
+      // left for now.
+      '${forGood ? '' : 'AND name IS NULL AND side IS NULL AND id NOT IN '
+                '(SELECT conversation_id FROM kept) '}'
+      'AND $empty',
       [idList(conversations)],
     );
   }
 
-  /// On a workplace device a name of the user does not outlast the mails.
+  /// On a workplace device neither a name of the user nor a place in the list
+  /// outlasts the mails.
   Future<void> removeEmptyForGood() async {
     final rows = await _t.rawQuery(
       'SELECT id FROM conversations WHERE NOT EXISTS '
@@ -221,6 +241,19 @@ final class Filing {
     await _removeEmpty({
       for (final row in rows) row['id']! as int,
     }, forGood: true);
+    await _t.rawDelete(
+      'DELETE FROM hands WHERE bond NOT IN '
+      '(SELECT bond FROM conversations WHERE bond IS NOT NULL)',
+    );
+    final left = Together.likenessesOf(
+      await _t.query(
+        'conversations',
+        columns: ['id', 'kind', 'key', 'caller', 'bond'],
+      ),
+    );
+    await _t.rawDelete('DELETE FROM apart WHERE NOT likeness $_in', [
+      jsonEncode([...left.values.expand((some) => some).toSet()]),
+    ]);
   }
 
   /// Throws everything derived away and makes it again. Conversations and lanes
@@ -257,6 +290,54 @@ final class Filing {
     _isRebuilding = false;
   }
 
+  /// Once, before mails are filed by newer rules: a conversation that was a list,
+  /// but holds only the newsletters of one sender, is now the one with this
+  /// sender. So it keeps its number, and its lanes do too. Domains behind relays
+  /// were not known then either.
+  Future<void> renameNewsletters() async {
+    final isBefore = await _t.rawQuery(
+      'SELECT 1 FROM filed WHERE is_plain IS NULL LIMIT 1',
+    );
+    if (isBefore.isEmpty) return;
+    for (final row in await _t.rawQuery(
+      'SELECT c.id, min(m.from_address) AS first, max(m.from_address) AS last '
+      'FROM conversations c JOIN filed f ON f.conversation_id = c.id '
+      'AND f.is_own = 0 JOIN mails m ON m.id = f.mail_id '
+      'JOIN links l ON l.mail_id = f.mail_id '
+      "WHERE c.kind = 'list' GROUP BY c.id HAVING count(l.list_id) = 0 "
+      'ORDER BY c.id',
+    )) {
+      final sender = _identities.of(row['first'] as String? ?? '');
+      if (sender == null ||
+          _own.contains(sender) ||
+          sender != _identities.of(row['last']! as String)) {
+        continue;
+      }
+      await _t.update(
+        'conversations',
+        {'kind': ConversationKind.person.name, 'key': sender},
+        where: 'id = ?',
+        whereArgs: [row['id']],
+        // The sender has one already.
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+    for (final row in await _t.query(
+      'conversations',
+      columns: ['id', 'key', 'domain'],
+      where: "kind = 'person'",
+    )) {
+      final domain = _domainOf(row['key']! as String);
+      if (domain == row['domain']) continue;
+      await _t.update(
+        'conversations',
+        {'domain': domain},
+        where: 'id = ?',
+        whereArgs: [row['id']],
+      );
+    }
+  }
+
   /// The mails that addresses of the user decide about, if [changed] are those
   /// that came or went: from them, and own mails to them. An empty one stands for
   /// any address.
@@ -289,7 +370,8 @@ final class Filing {
       for (final row in await _t.rawQuery(
         'SELECT m.id, m.received_at, m.message_id, m.from_address, '
         'm.to_people, m.cc_people, m.verdict, m.is_hidden, m.is_unread, '
-        'l.refs, l.list_id, l.answers_to, f.conversation_id, f.lane_id, '
+        'm.from_name, l.refs, l.list_id, l.answers_to, l.is_machine_made, '
+        'f.caller, f.is_plain, f.rules, f.conversation_id, f.lane_id, '
         'f.state, f.received_at AS filed_at, f.is_unread AS filed_unread, '
         'f.is_own FROM mails m LEFT JOIN links l ON l.mail_id = m.id '
         'LEFT JOIN filed f ON f.mail_id = m.id WHERE m.id $_in ORDER BY m.id',
@@ -509,8 +591,17 @@ final class Filing {
         // Not its lane, which can have another number by now.
         rows.rawUpdate(
           'UPDATE filed SET state = ${FiledState.shown}, received_at = ?, '
-          'is_unread = ?, is_own = ? WHERE mail_id = ?',
-          [mail.receivedAt, mail.isUnread ? 1 : 0, mail.ownNumber, mail.id],
+          'is_unread = ?, is_own = ?, caller = ?, is_plain = ?, '
+          'rules = $rules '
+          'WHERE mail_id = ?',
+          [
+            mail.receivedAt,
+            mail.isUnread ? 1 : 0,
+            mail.ownNumber,
+            mail.caller,
+            mail.isPlain ? 1 : 0,
+            mail.id,
+          ],
         );
       }
       if (!mail.isHidden && mail.oldNumber != mail.ownNumber) {
@@ -527,11 +618,14 @@ final class Filing {
 
   static void _file(Batch rows, _Mail mail, int? lane) => rows.rawInsert(
     'INSERT INTO filed (mail_id, conversation_id, lane_id, state, '
-    'received_at, is_unread, is_own) VALUES (?, ?, ?, ?, ?, ?, ?) '
+    'received_at, is_unread, is_own, caller, is_plain, rules) '
+    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, $rules) '
     'ON CONFLICT (mail_id) DO UPDATE SET '
     'conversation_id = excluded.conversation_id, lane_id = excluded.lane_id, '
     'state = excluded.state, received_at = excluded.received_at, '
-    'is_unread = excluded.is_unread, is_own = excluded.is_own',
+    'is_unread = excluded.is_unread, is_own = excluded.is_own, '
+    'caller = excluded.caller, is_plain = excluded.is_plain, '
+    'rules = excluded.rules',
     [
       mail.id,
       mail.conversation,
@@ -540,6 +634,8 @@ final class Filing {
       mail.receivedAt,
       mail.isUnread ? 1 : 0,
       mail.ownNumber,
+      mail.caller,
+      mail.isPlain ? 1 : 0,
     ],
   );
 
@@ -603,13 +699,19 @@ final class Filing {
         'kind': place.kind.name,
         'key': place.key,
         'domain': place.kind == ConversationKind.person
-            ? ownerOf(place.key)
+            ? _domainOf(place.key)
             : null,
       });
     }
     await rows.commit(noResult: true);
     return find();
   }
+
+  /// Who owns the domain of [address], also behind a relay.
+  static String? _domainOf(String address) => switch (hiddenSender(address)) {
+    null => ownerOf(address),
+    final hidden => ownerOf('x@${hidden.domain}'),
+  };
 
   /// Takes [mails] out of their lanes. What is left of a lane can fall apart.
   Future<void> _leave(List<_Mail> mails) async {
@@ -1165,6 +1267,14 @@ final class _Mail {
   Object? get verdict => _row['verdict'];
   String? get listId => _row['list_id'] as String?;
 
+  /// What its sender says of itself, for `Together`.
+  late final String? caller = from == null
+      ? null
+      : callerOf(_row['from_name'] as String? ?? '', from!);
+
+  /// A person may have sent it.
+  bool get isPlain => _row['is_machine_made'] != 1;
+
   /// Without the own ID, which some programs name too.
   late final List<String> references = [
     for (final ref in textsIn(_row['refs']))
@@ -1228,5 +1338,8 @@ final class _Mail {
       _row['filed_at'] == receivedAt &&
       (_row['filed_unread'] == 1) == isUnread &&
       _row['is_own'] == ownNumber &&
-      (_row['state'] == FiledState.hidden) == isHidden;
+      (_row['state'] == FiledState.hidden) == isHidden &&
+      _row['rules'] == Filing.rules &&
+      _row['caller'] == caller &&
+      _row['is_plain'] == (isPlain ? 1 : 0);
 }

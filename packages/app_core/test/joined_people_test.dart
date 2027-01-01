@@ -10,6 +10,7 @@ Chat _chat(
   String name = 'Lena',
   int unread = 0,
   int? pinOrder,
+  int? endOrder,
   ChatNotices notices = ChatNotices.all,
   bool isQuiet = false,
   String? goesOnIn,
@@ -26,6 +27,7 @@ Chat _chat(
   bridge: bridge,
   lastMessage: last,
   pinOrder: pinOrder,
+  endOrder: endOrder,
   notices: notices,
   isQuiet: isQuiet,
   goesOnIn: goesOnIn,
@@ -80,6 +82,72 @@ void main() {
     expect(JoinedPeople.none.join(chats), same(chats));
   });
 
+  group('whoever was joined is not folded away', () {
+    Chat of(
+      String id,
+      String contact, {
+      Message? last,
+      bool isUnknown = false,
+    }) => Chat(
+      id: id,
+      name: 'Lena',
+      people: const ['Lena'],
+      isDirect: true,
+      contactId: contact,
+      isEncrypted: true,
+      unread: 0,
+      lastMessage: last,
+      isLastUnknown: isUnknown,
+      bridge: ChatBridge(
+        service: 'signal',
+        name: 'Signal',
+        bot: const Person('bot', 'Bot'),
+      ),
+    );
+    Message said(int minute) => Message(
+      id: 'm$minute',
+      senderId: 'a',
+      senderName: 'Lena',
+      content: TextContent('$minute'),
+      time: DateTime(2026, 1, 1, 12, minute),
+      protection: Protection.bridged,
+    );
+    final people = _people({
+      'p': ['a', 'b'],
+    });
+    for (final (what, chats, id) in [
+      (
+        'by a chat in which nobody has written',
+        [of('blank', 'a'), of('lively', 'b', last: said(1))],
+        'lively',
+      ),
+      (
+        'by one of which nobody knows yet',
+        [of('unknown', 'a', isUnknown: true), of('lively', 'b', last: said(1))],
+        'lively',
+      ),
+      ('though nobody has written at all', [of('1', 'a'), of('2', 'b')], '1'),
+    ]) {
+      test(what, () {
+        final line = people.join(chats).single;
+        expect(line.isFolded, isFalse);
+        expect(line.id, id);
+        expect(
+          line.lastMessage,
+          chats.map((c) => c.lastMessage).nonNulls.firstOrNull,
+        );
+      });
+    }
+
+    test('unless the user has put all of them aside', () {
+      final line = people.join([
+        _chat('1', contact: 'a', isQuiet: true),
+        _chat('2', contact: 'b', isQuiet: true),
+      ]).single;
+      expect(line.isFolded, isTrue);
+    });
+  });
+
   test('a way in which nobody has written does not hide the others', () {
     final people = _people({
       'p': ['lena@w', 'lena@i'],
@@ -106,10 +174,43 @@ void main() {
       // Its place is that of what was written.
       expect(lines.indexOf(lena), chats.first == written ? 0 : 1);
     }
-    // Where nobody has written anywhere the line is folded away as before.
+    // Whoever has just joined two blank ones looks for them.
     final other = _chat('whatsapp', contact: 'lena@w', bridge: _bridge);
-    expect(people.join([blank, other]).single.isFolded, isTrue);
+    expect(people.join([blank, other]).single.isFolded, isFalse);
   });
+
+  test(
+    'the name that people are called by goes before one that is made up',
+    () {
+      for (final (names, called) in [
+        (['lena 🌸', 'Lena Brandt'], 'Lena Brandt'),
+        (['Lena Brandt', 'lena 🌸'], 'Lena Brandt'),
+        (['lena.b_92', 'Lena'], 'Lena'),
+        (['+49 1555 0100', 'lena 🌸'], 'lena 🌸'),
+        (['𝓛𝓮𝓷𝓪', 'Lena'], 'Lena'),
+        // Both are names: the one that was joined first.
+        (['Lena B.', 'Lena Brandt'], 'Lena B.'),
+        (['李娜 ✨', '李娜'], '李娜'),
+        (["Anne-Marie O'Neill 🎈", 'Anne-Marie'], 'Anne-Marie'),
+      ]) {
+        final people = _people({
+          'p': ['lena@i', 'lena@w'],
+        });
+        for (final chats in [
+          [
+            _chat('instagram', contact: 'lena@i', name: names[0]),
+            _chat('whatsapp', contact: 'lena@w', name: names[1]),
+          ],
+          [
+            _chat('whatsapp', contact: 'lena@w', name: names[1]),
+            _chat('instagram', contact: 'lena@i', name: names[0]),
+          ],
+        ]) {
+          expect(people.join(chats).single.name, called, reason: '$names');
+        }
+      }
+    },
+  );
 
   test('a line is quiet or muted only if all of its ways are', () {
     final people = _people({
@@ -128,6 +229,20 @@ void main() {
       line(quiet, _chat('2', contact: 'b', isQuiet: true)).isFolded,
       isTrue,
     );
+  });
+
+  test('a line stands where one of its ways is kept, first at the top', () {
+    final people = _people({
+      'p': ['a', 'b'],
+    });
+    Chat line(Chat a, Chat b) => people.join([a, b]).single;
+    final ordinary = _chat('1', contact: 'a', isQuiet: true);
+    final end = _chat('2', contact: 'b', endOrder: 3, isQuiet: true);
+    expect(line(ordinary, end).kept, KeptPlace.end);
+    expect(line(ordinary, end).isFolded, isFalse);
+    final top = _chat('1', contact: 'a', pinOrder: 9);
+    expect(line(top, end).kept, KeptPlace.top);
+    expect(line(top, end).isAtEnd, isFalse);
   });
 
   test('a group, a replaced chat and a stranger stay out of it', () {

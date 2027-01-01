@@ -28,6 +28,7 @@ import 'bridge_sharing.dart';
 import 'bridged_chats.dart';
 import 'browser_attempt.dart';
 import 'chat_overviews.dart';
+import 'end_places.dart';
 import 'file_crypto.dart';
 import 'file_store.dart';
 import 'file_transfers.dart';
@@ -941,10 +942,12 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     _sincePublished.reset();
   }
 
-  Map<String, int> get _pins => {
-    if (_identity case final identity?)
-      for (final (i, id) in _work.pinsOf(identity.userId).ids.indexed) id: i,
+  Map<String, int> get _pins => switch (_identity) {
+    final identity? => _work.pinsOf(identity.userId).numbers,
+    null => const {},
   };
+
+  late final _ends = EndPlaces(onChanged: _publishChats);
 
   /// Whether the list has a line for [room].
   bool _isListed(Room room) =>
@@ -1186,6 +1189,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       isMarkedUnread: !isWithBot && _queue!.isMarkedUnread(room),
       notices: _noticeRules.of(client, room.id),
       pinOrder: pinOrder,
+      endOrder: isWithBot ? null : _ends.orderOf(room),
       goesOnIn: isWithBot ? null : _successorOf(client, room),
       isQuiet: !isWithBot && room.tags.containsKey(TagType.lowPriority),
       lastMessage: isWithBot ? null : _overviews!.lastMessage(room),
@@ -2112,25 +2116,73 @@ final class MatrixAccount implements ChatAccount, HasConnections {
   StateSharing? get sharing => _sharing.isAttached ? _sharing : null;
 
   @override
-  Future<void> pin(String chatId, {required String? after}) =>
-      quietly(() async {
-        _joined(chatId);
-        if (!_mayKeep(chatId) ||
-            _isBotChat(chatId) ||
-            after == chatId ||
-            after != null && !_work.pinsOf(_writer).ids.contains(after)) {
-          throw const AccountException(AccountFailure.wrongState);
-        }
-        final writing = _work.pin(_writer, chatId, after: after);
-        _publishChats();
-        await writing;
-      });
+  PinOrder orderAt(KeptPlace place) => switch (place) {
+    KeptPlace.top => PinOrder.of(_pins),
+    KeptPlace.end => PinOrder.of({
+      for (final room in _client?.rooms ?? const <Room>[])
+        if (_isListed(room)) room.id: ?_ends.orderOf(room),
+    }, place: place),
+  };
 
   @override
-  Future<void> unpin(String chatId) => quietly(() async {
+  Future<void> keep(KeptPlace place, Map<String, int> numbers) => quietly(
+    () async {
+      final pins = _pins;
+      final rooms = <Room, int>{};
+      for (final MapEntry(key: chatId, :value) in numbers.entries) {
+        // One that stands there already may be on another device only.
+        if (place == KeptPlace.top && pins.containsKey(chatId)) {
+          if (_client?.getRoomById(RoomId(chatId)) case final room?) {
+            rooms[room] = value;
+          }
+          continue;
+        }
+        rooms[_joined(chatId)] = value;
+        if (!_mayKeep(chatId) || _isBotChat(chatId)) {
+          throw const AccountException(AccountFailure.wrongState);
+        }
+      }
+      if (place == KeptPlace.top) {
+        final writing = _work.pin(_writer, numbers);
+        _publishChats();
+        await writing;
+        final ends = {
+          for (final room in rooms.keys)
+            if (_ends.orderOf(room) != null) room: null,
+        };
+        // Without a connection it stays there, and the top counts.
+        if (ends.isNotEmpty) _ends.set(ends).ignore();
+        return;
+      }
+      final before = {
+        for (final id in numbers.keys)
+          if (pins[id] case final order?) id: order,
+      };
+      final writing = [for (final id in before.keys) _work.unpin(_writer, id)];
+      final telling = _ends.set(rooms);
+      try {
+        await telling;
+      } on Object {
+        if (before.isNotEmpty) {
+          await _work.pin(_writer, before);
+          _publishChats();
+        }
+        rethrow;
+      } finally {
+        await writing.wait;
+      }
+    },
+  );
+
+  @override
+  Future<void> letGo(String chatId) => quietly(() async {
     final writing = _work.unpin(_writer, chatId);
     _publishChats();
     await writing;
+    final room = _client?.getRoomById(RoomId(chatId));
+    if (room != null && _ends.orderOf(room) != null) {
+      await _ends.set({room: null});
+    }
   });
 
   /// Also while the account is closing: a message that was just stored takes its
@@ -2215,6 +2267,26 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       for (final MapEntry(:key, :value) in drafts.entries)
         if (_mayKeep(key) && !_isBotChat(key)) key: value,
     });
+  });
+
+  @override
+  Future<Map<String, int>> useOf(
+    Iterable<String> chatIds, {
+    required DateTime since,
+  }) => quietly(() async {
+    final client = _signedIn;
+    final found = <String, int>{};
+    for (final id in chatIds) {
+      final room = client.getRoomById(RoomId(id));
+      if (room == null) continue;
+      final look = client.bridged?[id];
+      final own = {
+        ?client.userID,
+        if (look != null) ...client.bridged!.ownOf(look),
+      };
+      found[id] = await client.store.useOf(room, since, own);
+    }
+    return found;
   });
 
   @override

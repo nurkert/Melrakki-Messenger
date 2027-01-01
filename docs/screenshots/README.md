@@ -25,10 +25,16 @@ A chat is muted or deleted with one finger, and there is a way back.
 <a href="swiped-chat-phone-dark.webp"><img src="small/swiped-chat-phone-dark.webp" width="250" alt="A chat is muted or deleted with one finger, and there is a way back. (phone, dark)"></a>
 </p>
 
-Mails stand between the chats, with one conversation for each person.
+Mails stand between the chats, companies with the logo of their own website, and each service has its sign.
 
 <p>
-<a href="mail-list-phone.webp"><img src="small/mail-list-phone.webp" width="250" alt="Mails stand between the chats, with one conversation for each person. (phone)"></a>
+<a href="mail-list-phone.webp"><img src="small/mail-list-phone.webp" width="250" alt="Mails stand between the chats, companies with the logo of their own website, and each service has its sign. (phone)"></a>
+</p>
+
+What you seldom need waits in a row of its own, below everything else.
+
+<p>
+<a href="end-of-list-phone.webp"><img src="small/end-of-list-phone.webp" width="250" alt="What you seldom need waits in a row of its own, below everything else. (phone)"></a>
 </p>
 
 ## A conversation
@@ -84,7 +90,6 @@ A mail in calm letters: no picture is loaded from the web without a press, and a
 
 <p>
 <a href="mail-phone.webp"><img src="small/mail-phone.webp" width="250" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (phone)"></a>
-<a href="mail-phone-german.webp"><img src="small/mail-phone-german.webp" width="250" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (phone, German)"></a>
 <a href="mail-computer-dark.webp"><img src="small/mail-computer-dark.webp" width="520" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (computer, dark)"></a>
 </p>
 
@@ -92,7 +97,24 @@ Mails as a conversation: it always says that an answer goes out as a mail, and t
 
 <p>
 <a href="mail-conversation-phone.webp"><img src="small/mail-conversation-phone.webp" width="250" alt="Mails as a conversation: it always says that an answer goes out as a mail, and to whom. (phone)"></a>
-<a href="mail-conversation-computer-dark.webp"><img src="small/mail-conversation-computer-dark.webp" width="520" alt="Mails as a conversation: it always says that an answer goes out as a mail, and to whom. (computer, dark)"></a>
+</p>
+
+A company that writes from several addresses is one conversation, with a lane for each.
+
+<p>
+<a href="mail-lanes-phone.webp"><img src="small/mail-lanes-phone.webp" width="250" alt="A company that writes from several addresses is one conversation, with a lane for each. (phone)"></a>
+</p>
+
+One press unsubscribes from a newsletter, and says before who learns what.
+
+<p>
+<a href="mail-unsubscribe-phone.webp"><img src="small/mail-unsubscribe-phone.webp" width="250" alt="One press unsubscribes from a newsletter, and says before who learns what. (phone)"></a>
+</p>
+
+Mail that belongs together becomes one line with one press. What is probably the same stands first.
+
+<p>
+<a href="mail-join-phone.webp"><img src="small/mail-join-phone.webp" width="250" alt="Mail that belongs together becomes one line with one press. What is probably the same stands first. (phone)"></a>
 </p>
 
 A picture grows out of its place in the conversation and fills the screen.
@@ -161,7 +183,6 @@ The search finds chats, people and every message on this device.
 One shortcut leads to every chat and every command.
 
 <p>
-<a href="commands-computer.webp"><img src="small/commands-computer.webp" width="520" alt="One shortcut leads to every chat and every command. (computer)"></a>
 <a href="commands-computer-dark.webp"><img src="small/commands-computer-dark.webp" width="520" alt="One shortcut leads to every chat and every command. (computer, dark)"></a>
 </p>
 
@@ -192,10 +213,10 @@ A chat from another service looks like any other. How it gets there is said open
 <a href="service-chat-phone.webp"><img src="small/service-chat-phone.webp" width="250" alt="A chat from another service looks like any other. How it gets there is said openly. (phone)"></a>
 </p>
 
-Somebody you reach in several ways is one line in the list, and above the chat you see where you write.
+Somebody you reach in several ways is one conversation, with a line for each service. The tab says where you write.
 
 <p>
-<a href="one-person-phone.webp"><img src="small/one-person-phone.webp" width="250" alt="Somebody you reach in several ways is one line in the list, and above the chat you see where you write. (phone)"></a>
+<a href="one-person-phone.webp"><img src="small/one-person-phone.webp" width="250" alt="Somebody you reach in several ways is one conversation, with a line for each service. The tab says where you write. (phone)"></a>
 </p>
 
 Who is the same person is for you to say. Equal names only come first.
@@ -291,10 +312,10 @@ A new device is confirmed by comparing seven pictures.
 
 ## Your way
 
-A mail account needs an address and a password. Nobody else is asked.
+A mail account needs an address and a password. The app finds the servers by itself.
 
 <p>
-<a href="mail-account-phone.webp"><img src="small/mail-account-phone.webp" width="250" alt="A mail account needs an address and a password. Nobody else is asked. (phone)"></a>
+<a href="mail-account-phone.webp"><img src="small/mail-account-phone.webp" width="250" alt="A mail account needs an address and a password. The app finds the servers by itself. (phone)"></a>
 </p>
 
 Every command can have a shortcut of your own.

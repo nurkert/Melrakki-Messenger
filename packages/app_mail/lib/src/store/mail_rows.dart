@@ -42,7 +42,9 @@ Row rowOfMail(NewMail mail, int received) => {
 ///
 /// 1. An address can be longer, and a `From` need not be written well to say
 ///    whose the mail is.
-const headRules = 1;
+/// 2. A newsletter is from its sender and no list, and programs are known.
+/// 3. Programs are known by more signs.
+const headRules = 3;
 
 Row rowOfLinks(int mailId, MailLinks links) => {
   'read_with': headRules,
@@ -51,6 +53,7 @@ Row rowOfLinks(int mailId, MailLinks links) => {
   'list_id': links.listId,
   'list_name': links.listName,
   'answers_to': jsonEncode(links.answersTo),
+  'is_machine_made': links.isMachineMade ? 1 : 0,
 };
 
 /// A list of texts, as it is in the columns `refs` and `answers_to`.
@@ -189,6 +192,7 @@ Row rowOfAccount(MailAccount account) => {
   'address': account.address,
   'name': account.name,
   'user_name': account.userName,
+  'out_user_name': account.outgoingUserName,
   for (final (place, server) in [
     ('in', account.incoming),
     ('out', account.outgoing),
@@ -219,6 +223,7 @@ MailAccount accountIn(Row row) {
     address: row['address']! as String,
     name: row['name']! as String,
     userName: row['user_name']! as String,
+    outgoingUserName: row['out_user_name'] as String?,
     incoming: server('in'),
     outgoing: server('out'),
     signIn: SignInKind.values.byName(row['sign_in']! as String),
