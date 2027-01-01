@@ -219,7 +219,7 @@ final class _World {
     final mail = _Mail(
       name,
       'S${++_count}',
-      'M$_count',
+      'M$_count.',
       folder: 'INBOX',
       isHere: isOnline,
     );
@@ -254,7 +254,7 @@ final class _World {
   Future<void> answer() async {
     final talk = open!;
     final to = shownIn(talk).last;
-    final words = 'M${++_count}';
+    final words = 'M${++_count}.';
     log.add('answer ${to.person} ${to.subject} with $words');
     if (hands.composer.evaluate().isEmpty) await hands.pressText('Answer');
     await hands.nextSecond();
@@ -368,6 +368,8 @@ final class _World {
       ..shuffle(random);
     if (free.length < 2) return;
     final [talk, other, ...] = free;
+    // Joined, it is another one that is looked at, and that is read.
+    if (staysUnread) await leave();
     log.add('join $talk with $other');
     final name = nameOf(other);
     await hands.inMenu(nameOf(talk), 'Join with …');
