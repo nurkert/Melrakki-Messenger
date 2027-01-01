@@ -137,6 +137,12 @@ const List<Kept> keptOnWorkplaceDevice = [
     goes: 'with the chat, also if others end it, or at sign-out',
   ),
   (
+    feature: 'Chats at the end of the list',
+    offered: 'yes, as on other devices: the server knows them',
+    stored: 'account data m.tag of a chosen chat: our tag and its order',
+    goes: 'with the chat',
+  ),
+  (
     feature: 'Confirmed bridges',
     offered: 'yes, so that their chats look native; nothing goes to a bot',
     stored:

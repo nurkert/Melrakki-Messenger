@@ -390,9 +390,9 @@ final class WorkStore {
       chatId: ?row.record.value,
   });
 
-  /// See [PinOrder.place]. Holds at once and completes once it is written.
-  Future<void> pin(String accountId, String chatId, {required String? after}) {
-    final numbers = pinsOf(accountId).place(chatId, after: after);
+  /// With the numbers of [PinOrder.place]. Holds at once and completes once it is
+  /// written.
+  Future<void> pin(String accountId, Map<String, int> numbers) {
     for (final MapEntry(key: id, value: number) in numbers.entries) {
       final place = _pinOf(accountId, id);
       final value = PinOrder.valueOf(number);

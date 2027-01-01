@@ -10,6 +10,7 @@ import 'disk_search.dart';
 import 'fake_device.dart';
 import 'fake_server.dart';
 import 'kept_vault.dart';
+import 'pinning.dart';
 import 'storage.dart';
 
 /// What the words of one kind begin with. A second beginning without any letter

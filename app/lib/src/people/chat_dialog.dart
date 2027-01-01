@@ -15,6 +15,7 @@ import '../chats/partings.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../home/identity_dialog.dart';
+import '../home/kept_entries.dart';
 import '../home/reach_note.dart';
 import '../identity/identity_providers.dart';
 import '../identity/person_dialog.dart';
@@ -753,17 +754,20 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                 Navigator.pop(context);
               },
             ),
-            AppRow(
-              icon: AppIcons.top,
-              title: chat.isPinned ? texts.menuUnpinChat : texts.menuPinChat,
-              leads: false,
-              onPressed: () {
-                unawaited(
-                  ref.read(chatToastProvider.notifier).togglePin(chat.id),
-                );
-                Navigator.pop(context);
-              },
-            ),
+            for (final place in KeptPlace.values)
+              AppRow(
+                icon: keptIcon(place),
+                title: texts.keepAt(place, isThere: chat.kept == place),
+                leads: false,
+                onPressed: () {
+                  unawaited(
+                    ref
+                        .read(chatToastProvider.notifier)
+                        .toggleKept(chat.id, place),
+                  );
+                  Navigator.pop(context);
+                },
+              ),
             if (canJoin(ref, chat))
               AppRow(
                 icon: AppIcons.person,

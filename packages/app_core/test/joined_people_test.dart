@@ -10,6 +10,7 @@ Chat _chat(
   String name = 'Lena',
   int unread = 0,
   int? pinOrder,
+  int? endOrder,
   ChatNotices notices = ChatNotices.all,
   bool isQuiet = false,
   String? goesOnIn,
@@ -23,6 +24,7 @@ Chat _chat(
   unread: unread,
   lastMessage: null,
   pinOrder: pinOrder,
+  endOrder: endOrder,
   notices: notices,
   isQuiet: isQuiet,
   goesOnIn: goesOnIn,
@@ -79,6 +81,20 @@ void main() {
       line(quiet, _chat('2', contact: 'b', isQuiet: true)).isFolded,
       isTrue,
     );
+  });
+
+  test('a line stands where one of its ways is kept, first at the top', () {
+    final people = _people({
+      'p': ['a', 'b'],
+    });
+    Chat line(Chat a, Chat b) => people.join([a, b]).single;
+    final ordinary = _chat('1', contact: 'a', isQuiet: true);
+    final end = _chat('2', contact: 'b', endOrder: 3, isQuiet: true);
+    expect(line(ordinary, end).kept, KeptPlace.end);
+    expect(line(ordinary, end).isFolded, isFalse);
+    final top = _chat('1', contact: 'a', pinOrder: 9);
+    expect(line(top, end).kept, KeptPlace.top);
+    expect(line(top, end).isAtEnd, isFalse);
   });
 
   test('a group, a replaced chat and a stranger stay out of it', () {

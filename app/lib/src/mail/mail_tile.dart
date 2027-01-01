@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../home/chat_toast.dart';
+import '../home/kept_entries.dart';
 import '../media/avatar_store.dart' show listedAvatar;
 import '../shared/action_button.dart';
 import '../shared/chat_texts.dart';
@@ -38,6 +39,7 @@ List<AppContextMenuEntry> mailTalkEntries(
         () => unawaited(toasts.markUnread(talk)),
       ),
     ?unsubscribeEntry(texts, ref, talk, talk.subscription),
+    ...keptEntries(texts, ref, talk.id, now: talk.kept),
     AppContextMenuEntry(
       texts.mailArchive,
       AppIcons.archive,
@@ -77,8 +79,22 @@ class MailTile extends ConsumerStatefulWidget {
     required this.talk,
     required this.isNarrow,
     required this.now,
-  });
+    this.nodes,
+  }) : isRow = true;
 
+  /// Only the picture and the name, for what is kept at the top and at the end.
+  const MailTile.kept({
+    super.key,
+    required this.talk,
+    required this.isNarrow,
+    required this.now,
+    required this.nodes,
+  }) : isRow = false;
+
+  final bool isRow;
+
+  /// See [ChatTile.nodes].
+  final Map<String, FocusNode>? nodes;
   final MailTalk talk;
   final bool isNarrow;
   final DateTime now;
@@ -89,10 +105,22 @@ class MailTile extends ConsumerStatefulWidget {
 
 class _MailTileState extends ConsumerState<MailTile> {
   late final FocusedChat _focused = ref.read(focusedChatProvider.notifier);
+  final _node = FocusNode();
   bool _hasFocus = false;
 
   @override
+  void initState() {
+    super.initState();
+    widget.nodes?[widget.talk.id] = _node;
+  }
+
+  @override
   void dispose() {
+    // The other tile of the same conversation may be there already.
+    if (widget.nodes?[widget.talk.id] == _node) {
+      widget.nodes!.remove(widget.talk.id);
+    }
+    _node.dispose();
     if (_hasFocus) {
       final (focused, id) = (_focused, widget.talk.id);
       // Nothing may change while widgets go.
@@ -119,68 +147,102 @@ class _MailTileState extends ConsumerState<MailTile> {
               .replaceAll(RegExp(r'\s+'), ' ')
               .trim();
     final toasts = ref.read(mailToastProvider.notifier);
+    final name = texts.mailTalkName(talk);
+    final preview = draft.isEmpty
+        ? texts.mailPreview(talk)
+        : texts.previewDraft(draft);
+    final timeLabel = texts.listTimeSpoken(talk.newest.time, now);
+    final spokenActions = {
+      for (final entry in entries) entry.label: entry.onPressed,
+    };
+    final keptSize = AppPinnedGrid.avatarSize(touch: isNarrow);
+    void open() => ref.read(openChatProvider.notifier).open(talk.id);
+    void openMenu(Rect place) => openMailTalkMenu(context, ref, talk, place);
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
       onFocusChange: _onFocus,
-      child: AppSwipeActions(
-        towardsEnd: talk.unread == 0
-            ? AppSwipeAction(
-                texts.swipeUnread,
-                AppIcons.unread,
-                () => unawaited(toasts.markUnread(talk)),
-              )
-            : AppSwipeAction(
-                texts.swipeRead,
-                AppIcons.check,
-                () => unawaited(toasts.markRead(talk)),
+      child: !widget.isRow
+          ? AppPinnedTile(
+              avatar: MailAvatar(talk, size: keptSize, isInList: true),
+              avatarSize: keptSize,
+              name: name,
+              unread: talk.unread,
+              hasDraft: draft.isNotEmpty,
+              spoken: [
+                texts.mailService,
+                if (talk.unread > 0) texts.unread(talk.unread),
+                preview,
+                ?timeLabel,
+              ],
+              selected: !isNarrow && isOpen,
+              focusNode: _node,
+              onPressed: open,
+              onMenu: openMenu,
+              menuHint: texts.messageMenu,
+              spokenActions: spokenActions,
+            )
+          : AppSwipeActions(
+              towardsEnd: talk.unread == 0
+                  ? AppSwipeAction(
+                      texts.swipeUnread,
+                      AppIcons.unread,
+                      () => unawaited(toasts.markUnread(talk)),
+                    )
+                  : AppSwipeAction(
+                      texts.swipeRead,
+                      AppIcons.check,
+                      () => unawaited(toasts.markRead(talk)),
+                    ),
+              furtherTowardsEnd: topSwipe(texts, ref, talk.id, now: talk.kept),
+              towardsStart: [
+                AppSwipeAction(
+                  texts.mailArchive,
+                  AppIcons.archive,
+                  () => unawaited(toasts.putAway(talk, MailShelf.archive)),
+                  ground: colors.swipeMute,
+                ),
+                AppSwipeAction(
+                  texts.mailTrashShort,
+                  AppIcons.trash,
+                  () => unawaited(toasts.putAway(talk, MailShelf.trash)),
+                  ground: colors.swipeAway,
+                  takesAway: true,
+                ),
+              ],
+              child: AppConversationTile(
+                avatar: MailAvatar(
+                  talk,
+                  size: listedAvatar(isNarrow: isNarrow),
+                  isInList: true,
+                ),
+                name: name,
+                service: texts.mailService,
+                preview: preview,
+                time: texts.listTime(context, talk.newest.time, now),
+                timeLabel: timeLabel,
+                unread: talk.unread,
+                unreadLabel: texts.unread(talk.unread),
+                selected: !isNarrow && isOpen,
+                focusNode: _node,
+                onPressed: open,
+                menuHint: texts.messageMenu,
+                spokenActions: spokenActions,
+                onMenu: openMenu,
               ),
-        towardsStart: [
-          AppSwipeAction(
-            texts.mailArchive,
-            AppIcons.archive,
-            () => unawaited(toasts.putAway(talk, MailShelf.archive)),
-            ground: colors.swipeMute,
-          ),
-          AppSwipeAction(
-            texts.mailTrashShort,
-            AppIcons.trash,
-            () => unawaited(toasts.putAway(talk, MailShelf.trash)),
-            ground: colors.swipeAway,
-            takesAway: true,
-          ),
-        ],
-        child: AppConversationTile(
-          avatar: MailAvatar(
-            talk,
-            size: listedAvatar(isNarrow: isNarrow),
-            isInList: true,
-          ),
-          name: texts.mailTalkName(talk),
-          service: texts.mailService,
-          preview: draft.isEmpty
-              ? texts.mailPreview(talk)
-              : texts.previewDraft(draft),
-          time: texts.listTime(context, talk.newest.time, now),
-          timeLabel: texts.listTimeSpoken(talk.newest.time, now),
-          unread: talk.unread,
-          unreadLabel: texts.unread(talk.unread),
-          selected: !isNarrow && isOpen,
-          onPressed: () => ref.read(openChatProvider.notifier).open(talk.id),
-          menuHint: texts.messageMenu,
-          spokenActions: {
-            for (final entry in entries) entry.label: entry.onPressed,
-          },
-          onMenu: (place) => openMailTalkMenu(context, ref, talk, place),
-        ),
-      ),
+            ),
     );
   }
 }
 
-/// Loads older conversations by mail once the end of the list is near.
+/// Loads older conversations by mail once the end of the list is near, or after
+/// a press if something is kept below them: that would otherwise go further
+/// away whenever somebody comes near, and could not be reached among many mails.
 class MoreMail extends ConsumerStatefulWidget {
-  const MoreMail({super.key});
+  const MoreMail({super.key, required this.waits});
+
+  /// For a press.
+  final bool waits;
 
   @override
   ConsumerState<MoreMail> createState() => _MoreMailState();
@@ -204,6 +266,21 @@ class _MoreMailState extends ConsumerState<MoreMail> {
   @override
   Widget build(BuildContext context) {
     final hasMore = ref.watch(mailNowProvider.select((now) => now.hasMore));
+    if (widget.waits) {
+      return SliverToBoxAdapter(
+        child: !hasMore
+            ? const SizedBox()
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+                child: AppRow(
+                  icon: AppIcons.mail,
+                  title: AppLocalizations.of(context).mailOlder,
+                  leads: false,
+                  onPressed: () => unawaited(_load()),
+                ),
+              ),
+      );
+    }
     return SliverLayoutBuilder(
       builder: (context, constraints) {
         if (hasMore && constraints.remainingCacheExtent > 0) {

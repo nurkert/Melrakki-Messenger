@@ -179,7 +179,9 @@ final class Story {
         timeline.attachments.add(m.message, key, value);
       }
     }
-    if (pinOrder != null) account.pins.add(id);
+    if (pinOrder != null) {
+      account.kept[KeptPlace.top]![id] = pinOrder << 20;
+    }
     account.chats = [
       ...account.chats,
       chat(

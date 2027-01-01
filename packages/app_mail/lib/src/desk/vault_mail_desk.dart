@@ -27,6 +27,7 @@ import '../store/mail_values.dart';
 import '../sync/account_line.dart';
 import '../sync/mail_lines.dart';
 import '../talks/conversation_values.dart';
+import '../talks/kept_talks.dart';
 import '../unsubscribe/one_click.dart';
 import '../web/logo_finder.dart';
 import 'failures.dart';
@@ -52,6 +53,13 @@ final class HeldAccount {
 
   /// Those of them that nobody was told of yet.
   final fresh = <Arrival, Set<int>>{};
+}
+
+/// A new place that is being written, or none. Two of the same are two.
+final class _Placing {
+  _Placing(this.kept);
+
+  final Kept? kept;
 }
 
 /// The mail accounts of an open vault, in step with their servers.
@@ -369,6 +377,8 @@ final class VaultMailDesk implements MailDesk {
 
   Future<void> _readOnce() async {
     final all = <MailTalk>[];
+    final older = <MailTalk>[];
+    final kept = <String, Kept>{};
     final domains = <String>{};
     var hasMore = false;
     for (final held in [..._held.values]) {
@@ -389,14 +399,97 @@ final class VaultMailDesk implements MailDesk {
         if (after == null) break;
       }
       if (after != null) hasMore = true;
+      final here = {for (final talk in all) talk.id};
+      for (final MapEntry(key: number, :value)
+          in (await held.box.kept.all()).entries) {
+        final id = TalkItems.talkId(held.account.id, number);
+        kept[id] = value;
+        if (here.contains(id)) continue;
+        if (await held.box.conversations.conversation(number) case final one?) {
+          if (await held.items.talk(one, sends: sends) case final talk?) {
+            older.add(talk);
+          }
+        }
+      }
       domains.addAll(await held.box.checks.knownDomains());
     }
     all.sort((a, b) => b.newest.time.compareTo(a.newest.time));
     // What lies behind the last one of an account that has more is not known.
     hasMoreTalks = hasMore || all.length > _shown;
-    talks = List.unmodifiable(all.take(_shown));
+    _kept = kept;
+    _show([
+      ...all.take(_shown),
+      // What is kept at a place stands there, however old it is.
+      ...all.skip(_shown).where((talk) => kept.containsKey(talk.id)),
+      ...older,
+    ]);
     _domains = Set.unmodifiable(domains);
   }
+
+  /// Where the conversations are kept, as it was read last.
+  var _kept = const <String, Kept>{};
+
+  /// What is being written. It holds at once, whatever is read meanwhile.
+  final _placing = <String, _Placing>{};
+
+  void _show(Iterable<MailTalk> all) {
+    Kept? keptOf(String id) => switch (_placing[id]) {
+      final next? => next.kept,
+      null => _kept[id],
+    };
+    final placed = [
+      for (final talk in all)
+        talk.keptAt(keptOf(talk.id)?.place, keptOf(talk.id)?.number),
+    ]..sort((a, b) => b.newest.time.compareTo(a.newest.time));
+    talks = List.unmodifiable(placed);
+  }
+
+  Future<void> _place(
+    Map<String, Kept?> places,
+    Future<void> Function(MailBox box, Map<int, Kept?> places) write,
+  ) => _guard(() async {
+    final byAccount = <HeldAccount, Map<int, Kept?>>{};
+    for (final MapEntry(:key, :value) in places.entries) {
+      final (accountId, number) =
+          TalkItems.partsOf(key) ??
+          (throw const MailException(MailFailure.gone));
+      (byAccount[_account(accountId)] ??= {})[number] = value;
+    }
+    final placing = {
+      for (final MapEntry(:key, :value) in places.entries)
+        key: _placing[key] = _Placing(value),
+    };
+    _show(talks);
+    _tell();
+    try {
+      for (final MapEntry(key: held, value: some) in byAccount.entries) {
+        await write(held.box, some);
+      }
+      await _read();
+    } finally {
+      // Unless it was moved again meanwhile.
+      _placing.removeWhere((id, one) => placing[id] == one);
+      _show(talks);
+      _tell();
+    }
+  });
+
+  @override
+  Future<void> keep(KeptPlace place, Map<String, int> numbers) => _place(
+    numbers.map((id, number) => MapEntry(id, (place: place, number: number))),
+    (box, places) => box.kept.keep(place, {
+      for (final MapEntry(key: id, value: kept) in places.entries)
+        id: ?kept?.number,
+    }),
+  );
+
+  @override
+  Future<void> letGo(String talkId) =>
+      _place({talkId: null}, (box, places) async {
+        for (final id in places.keys) {
+          await box.kept.letGo(id);
+        }
+      });
 
   @override
   Future<void> loadMoreTalks() => _guard(() async {

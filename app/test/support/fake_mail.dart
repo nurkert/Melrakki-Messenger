@@ -96,6 +96,8 @@ final class FakeMailTalk {
     this.older = const [],
     this.logoDomain,
     this.logo,
+    this.pinOrder,
+    this.endOrder,
   });
 
   /// Whose logo it may have, and the one that is here.
@@ -113,6 +115,9 @@ final class FakeMailTalk {
 
   /// Come with each call for older ones.
   List<FakeMailItem> older;
+
+  /// Where the user keeps it, see [MailTalk.pinOrder].
+  int? pinOrder, endOrder;
 }
 
 /// Mail without a server. Nothing waits: what the real one does in the
@@ -261,6 +266,8 @@ final class FakeMailDesk implements MailDesk {
               talk.logo == null ? null : DateTime(2026),
             ),
           },
+          pinOrder: talk.pinOrder,
+          endOrder: talk.endOrder,
         );
 
   @override
@@ -343,9 +350,39 @@ final class FakeMailDesk implements MailDesk {
   @override
   Future<int> countUnsent(String accountId) async => unsent;
 
+  FakeMailTalk _talk(String id) => stored.firstWhere(
+    (one) => one.id == id,
+    orElse: () => throw const MailException(MailFailure.gone),
+  );
+
+  @override
+  Future<void> keep(KeptPlace place, Map<String, int> numbers) async {
+    said.add('keep ${place.name} ${numbers.keys.join(' ')}');
+    for (final MapEntry(key: id, value: number) in numbers.entries) {
+      _talk(id)
+        ..pinOrder = place == KeptPlace.top ? number : null
+        ..endOrder = place == KeptPlace.end ? number : null;
+    }
+    tell();
+  }
+
+  @override
+  Future<void> letGo(String talkId) async {
+    said.add('let go $talkId');
+    _talk(talkId)
+      ..pinOrder = null
+      ..endOrder = null;
+    tell();
+  }
+
+  /// Come with the next call for more.
+  List<FakeMailTalk> older = [];
+
   @override
   Future<void> loadMoreTalks() async {
     said.add('more talks');
+    stored.addAll(older);
+    older = [];
     hasMoreTalks = false;
     tell();
   }

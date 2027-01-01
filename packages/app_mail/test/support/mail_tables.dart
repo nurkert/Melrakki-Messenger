@@ -182,7 +182,9 @@ const Map<String, Map<String, MailTable>> mailTables = {
     ),
     'conversations': (
       why: 'with whom there are mails',
-      goes: 'with the last mail, unless the user has named it',
+      goes:
+          'with the last mail, unless the user has named it or keeps it at a '
+          'place',
       goesAtWork: 'with the last mail, with its name',
       columns: {
         'id': 'of this row, never given again',
@@ -209,6 +211,16 @@ const Map<String, Map<String, MailTable>> mailTables = {
       goes: 'with the conversation',
       goesAtWork: _afterDays,
       columns: {'conversation_id': '', 'domain': 'as in the logo'},
+    ),
+    'kept': (
+      why: 'the conversations at the top and at the end of the list',
+      goes: 'when the user takes it from there, or with the account',
+      goesAtWork: 'with the last mail; the app has no mail there',
+      columns: {
+        'conversation_id': 'which one',
+        'place': 'the top or the end',
+        'number': 'its order among the chats and conversations there',
+      },
     ),
     'topics': (
       why: 'the numbers of the lanes, also of those that have joined another',

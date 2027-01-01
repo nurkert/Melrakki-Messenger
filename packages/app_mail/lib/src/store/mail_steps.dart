@@ -16,6 +16,7 @@ abstract final class MailSteps {
     _createHeadRules,
     _createUnsubscribed,
     _createLogos,
+    _createKept,
   ];
 
   /// The bytes of its mails, in a file of their own.
@@ -375,6 +376,13 @@ abstract final class MailSteps {
       'BEGIN DELETE FROM logos WHERE domain = old.domain; END',
     );
   }
+
+  /// Where the user holds a conversation in the list, see `KeptTalks`.
+  static Future<void> _createKept(Transaction t) => t.execute(
+    'CREATE TABLE kept (conversation_id INTEGER PRIMARY KEY '
+    'REFERENCES conversations (id), place TEXT NOT NULL, '
+    'number INTEGER NOT NULL)',
+  );
 
   static Future<void> _createRaw(Transaction t) async {
     await t.execute('CREATE TABLE owner (account_id TEXT NOT NULL)');

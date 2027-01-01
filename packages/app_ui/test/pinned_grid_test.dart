@@ -84,6 +84,90 @@ void main() {
     });
   });
 
+  group('a row', () {
+    Widget row(String ids) => AppPinnedGrid.row(
+      touch: true,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      onMove: (id, {required after}) => moves.add('$id behind $after'),
+      items: [
+        for (final id in ids.split(''))
+          AppPinnedItem(
+            id,
+            onMenu: (_) => moves.add('menu $id'),
+            child: SizedBox(height: 80, child: Text(id)),
+          ),
+      ],
+    );
+
+    testWidgets('is one line that a finger scrolls sideways', (tester) async {
+      for (final direction in TextDirection.values) {
+        final isRtl = direction == TextDirection.rtl;
+        await show(tester, row('abcdefgh'), direction: direction);
+        await tester.pumpAndSettle();
+        expect({for (final id in 'abcdefgh'.split('')) at(tester, id).dy}, {0});
+        final a = tester.getRect(find.byKey(const ValueKey('a')));
+        expect(isRtl ? 300 - a.right : a.left, 8);
+        await tester.drag(
+          find.byType(AppPinnedGrid),
+          Offset(isRtl ? 2000 : -2000, 0),
+        );
+        await tester.pumpAndSettle();
+        final h = tester.getRect(find.byKey(const ValueKey('h')));
+        expect(isRtl ? h.left : 300 - h.right, 8);
+        expect(moves, isEmpty);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('a tile that is held goes along it, and it scrolls then', (
+      tester,
+    ) async {
+      await show(tester, row('abcdefgh'));
+      final finger = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('a'))),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await finger.moveBy(const Offset(100, 60));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(at(tester, 'a').dy, 0, reason: 'there is no other line');
+      await finger.moveTo(const Offset(290, 40));
+      for (var i = 0; i < 300; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(moves, ['a behind h']);
+    });
+
+    testWidgets('a wheel turns it, and at its end the list around it', (
+      tester,
+    ) async {
+      final list = ScrollController();
+      addTearDown(list.dispose);
+      await show(
+        tester,
+        SizedBox(
+          height: 200,
+          child: SingleChildScrollView(
+            controller: list,
+            child: Column(
+              children: [row('abcdefgh'), const SizedBox(height: 900)],
+            ),
+          ),
+        ),
+      );
+      final mouse = TestPointer(1, PointerDeviceKind.mouse)
+        ..hover(const Offset(100, 40));
+      await tester.sendEventToBinding(mouse.scroll(const Offset(0, 5000)));
+      await tester.pump();
+      expect(at(tester, 'a').dx, lessThan(-300));
+      expect(list.offset, 0);
+      await tester.sendEventToBinding(mouse.scroll(const Offset(0, 50)));
+      await tester.pump();
+      expect(list.offset, 50);
+    });
+  });
+
   testWidgets('a tile slides to its place, out of a move as well', (
     tester,
   ) async {
@@ -182,11 +266,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(at(tester, 'b').dx, 0, reason: 'it made room');
     // One that only touches another tile, and one that stays there.
-    final short = await tester.startGesture(third, pointer: 8);
+    final short = await tester.startGesture(third, pointer: 101);
     await tester.pump(const Duration(milliseconds: 50));
     await short.moveBy(const Offset(0, 40));
     await short.up();
-    final long = await tester.startGesture(third, pointer: 9);
+    final long = await tester.startGesture(third, pointer: 102);
     await tester.pump(const Duration(milliseconds: 600));
     await finger.moveTo(third);
     await tester.pumpAndSettle();

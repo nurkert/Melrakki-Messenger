@@ -74,6 +74,11 @@ enum AppAction {
     'alt+shift+U',
     apple: 'primary+alt+shift+U',
   ),
+  endChat(
+    ActionGroup.conversation,
+    'alt+shift+E',
+    apple: 'primary+alt+shift+E',
+  ),
   pinnedChatForward(
     ActionGroup.conversation,
     'alt+shift+ArrowUp',

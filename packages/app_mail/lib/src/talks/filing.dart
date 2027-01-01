@@ -201,18 +201,30 @@ final class Filing {
   }) async {
     if (conversations.isEmpty) return;
     _changes.conversations.addAll(conversations);
+    const empty =
+        'NOT EXISTS (SELECT 1 FROM filed '
+        'WHERE conversation_id = conversations.id) '
+        'AND NOT EXISTS (SELECT 1 FROM topics '
+        'WHERE conversation_id = conversations.id)';
+    if (forGood) {
+      await _t.rawDelete(
+        'DELETE FROM kept WHERE conversation_id IN '
+        '(SELECT id FROM conversations WHERE id $_in AND $empty)',
+        [idList(conversations)],
+      );
+    }
     await _t.rawDelete(
       'DELETE FROM conversations WHERE id $_in '
-      '${forGood ? '' : 'AND name IS NULL '}'
-      'AND NOT EXISTS (SELECT 1 FROM filed '
-      'WHERE conversation_id = conversations.id) '
-      'AND NOT EXISTS (SELECT 1 FROM topics '
-      'WHERE conversation_id = conversations.id)',
+      // What the user has named or given a place waits for the next mail.
+      '${forGood ? '' : 'AND name IS NULL AND id NOT IN '
+                '(SELECT conversation_id FROM kept) '}'
+      'AND $empty',
       [idList(conversations)],
     );
   }
 
-  /// On a workplace device a name of the user does not outlast the mails.
+  /// On a workplace device neither a name of the user nor a place in the list
+  /// outlasts the mails.
   Future<void> removeEmptyForGood() async {
     final rows = await _t.rawQuery(
       'SELECT id FROM conversations WHERE NOT EXISTS '

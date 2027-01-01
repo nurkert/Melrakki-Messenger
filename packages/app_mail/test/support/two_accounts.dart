@@ -2,6 +2,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:app_core/app_core.dart' show KeptPlace;
 import 'package:app_mail/app_mail.dart';
 
 import '../../../app_matrix/test/support/disk_search.dart';
@@ -184,6 +185,7 @@ final class MarkedAccount {
         due: start.add(const Duration(days: 30)),
       ),
     );
+    await box.kept.keep(KeptPlace.top, {talk.conversationId: 1});
     // Two lanes, for the user to join.
     final alone = await box.send(
       NewMail(

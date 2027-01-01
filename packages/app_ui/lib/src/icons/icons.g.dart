@@ -575,6 +575,19 @@ abstract final class AppIcons {
       fill: false,
     ),
   ]);
+  static final bottom = AppIconData('bottom', [
+    IconLayer(
+      Path()
+        ..moveTo(5, 19.5)
+        ..lineTo(19, 19.5)
+        ..moveTo(12, 4)
+        ..lineTo(12, 15)
+        ..moveTo(7, 10.5)
+        ..lineTo(12, 15.5)
+        ..lineTo(17, 10.5),
+      fill: false,
+    ),
+  ]);
   static final place = AppIconData('place', [
     IconLayer(
       Path()
