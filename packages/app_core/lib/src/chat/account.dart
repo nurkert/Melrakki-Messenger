@@ -9,6 +9,7 @@ import 'chat_services.dart';
 import 'chat_settings.dart';
 import 'directory.dart';
 import 'draft.dart';
+import 'joined_people.dart';
 import 'kept_chats.dart';
 import 'own_identity.dart';
 import 'profile_pictures.dart';
@@ -230,6 +231,9 @@ abstract interface class ChatAccount {
   /// Newest activity first.
   List<Chat> get chats;
   Stream<List<Chat>> get chatUpdates;
+
+  /// Who of [chats] is the same person, as the user has said.
+  PeopleJoins get joins;
 
   /// Whether chats of confirmed bridges look like chats with the people at the
   /// service. Otherwise everybody in them is shown, the bot too. True at first,

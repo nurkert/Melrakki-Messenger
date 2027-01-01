@@ -585,6 +585,20 @@ private final class PageView: WKWebView {
     private var scale: CGFloat?
     private var hears: [NSObjectProtocol] = []
 
+    /// The keyboard lies over the lower part of the page, whose size stays. So
+    /// that its last field can be brought up from below, as much as is covered
+    /// can be scrolled on.
+    private func makeRoom(for keyboard: CGRect) {
+      guard let window else { return }
+      let mine = convert(bounds, to: window)
+      let theirs = window.convert(keyboard, from: window.screen.coordinateSpace)
+      let covered = mine.intersection(theirs)
+      let room = covered.isNull ? 0 : max(0, covered.height)
+      guard abs(scrollView.contentInset.bottom - room) > 0.5 else { return }
+      scrollView.contentInset.bottom = room
+      scrollView.verticalScrollIndicatorInsets.bottom = room
+    }
+
     /// iOS comes closer to a field with small letters, and stays there. So the
     /// page gets its size back when the keyboard goes.
     override func didMoveToWindow() {
@@ -602,6 +616,13 @@ private final class PageView: WKWebView {
           self.closeFilm(in: other)
         },
         NotificationCenter.default.addObserver(
+          // After the engine has made its own room, if it does.
+          forName: UIResponder.keyboardDidChangeFrameNotification, object: nil, queue: .main
+        ) { [weak self] note in
+          guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+          self?.makeRoom(for: frame)
+        },
+        NotificationCenter.default.addObserver(
           forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main
         ) { [weak self] _ in
           guard let self, self.scale == nil else { return }
@@ -610,6 +631,7 @@ private final class PageView: WKWebView {
         NotificationCenter.default.addObserver(
           forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main
         ) { [weak self] _ in
+          self?.makeRoom(for: .null)
           guard let self, let scale = self.scale else { return }
           self.scale = nil
           if self.scrollView.zoomScale > scale {

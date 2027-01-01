@@ -328,6 +328,10 @@ Nothing was taken away when the conversation became calmer. `app/test/facts_test
 - The words say what cannot be undone: that one needs somebody to be let in again, that nobody else can manage the group, and that a draft goes too. While that is being checked, no time runs.
 - **A chat that came through a bridge is hidden instead,** until somebody writes or it is opened from the search. Whether leaving it here would also leave the group at the service depends on how its server is set up, and the app cannot know that. A mark of a bridge in the chat is enough for this, confirmed or not. What is scheduled there still goes out, and the toast says so. The details of a chat still have "Leave".
 
+- **One person in several ways** is one line in the list. Above the conversation, below the title, stands a glass pill with each way: its sign, its name and what is new there. The open one has a ground and heavier words, and the title says "You write in Signal". The name and the picture stay the same whatever is open, without the sign of a service. The eye at the end shows the messages of all ways together, or only those of the open one.
+- **Where the way changes in the conversation** its sign and name stand in the middle, as the day does and below it. Bubbles on both sides of that are never one shape. The line of another way can be pressed and leads there.
+- Joining asks once, with both people and what tells them from others. "Separate" and "Undo" need no question.
+
 ## Pictures of people
 
 - **Letters or a symbol stand there first,** on the colour that belongs to the person. A picture that comes from the server fades in over them (`fast`), once. One that is on the device is there in the first frame, or a moment later on the empty ground: letters that vanish at once would flicker. Another picture takes the place of the old one without letters in between. Nothing ever changes its size.
@@ -543,7 +547,7 @@ People want their chats, not a bridge. The main path therefore never says bridge
 - What the page wanted and did not get is named in one line, with the reason behind it, and the page stays where it was. "Signed in, but something is missing" is said there too, with "Start again"; it is never a success.
 - An unknown page is a question first: where it begins, which addresses can open, what the server gets from it, and whether it runs a script there. The keyboard is on "Cancel".
 - Where it cannot work, nothing opens. One page says why and on which devices it does, and offers the other ways. A new beginning is offered only where it can help.
-- Esc in the page leads the keyboard to the button that closes the window; Esc there closes it, which cancels the sign-in. While somebody types on a phone, nothing stands below the page; if the phone lies across, the surface also has no edge around it, so that a whole field stays above the keys.
+- Esc in the page leads the keyboard to the button that closes the window; Esc there closes it, which cancels the sign-in. The keyboard of a phone lies over the page, which keeps its size, as in the browser of the system: some pages draw themselves anew with every size, and the field with the keyboard would be gone. Only if the phone lies across the page ends above the keys, with nothing below it and no edge around it, so that a whole field stays in sight.
 
 **The picture** shows lanes and nothing else: those that are there run through it, the service stands beside them.
 

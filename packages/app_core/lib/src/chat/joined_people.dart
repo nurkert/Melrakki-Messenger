@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'chat.dart';
+import 'names.dart';
+
+/// One person whom the user reaches in several ways.
+final class JoinedPerson {
+  JoinedPerson(this.id, Iterable<String> contacts)
+    : contacts = List.unmodifiable({...contacts});
+
+  /// Made once for them. It says nothing about the person.
+  final String id;
+
+  /// Who that is in each way, see [Chat.contactId], in the order in which the
+  /// user has joined them. The first one gives the name and the picture.
+  final List<String> contacts;
+}
+
+/// Whom the user has joined. Nothing is joined by itself: a name proves nothing,
+/// and whoever takes the name of a friend must not end up in their chat.
+///
+/// It names people and no chats, so it holds when a bridge replaces a chat.
+final class JoinedPeople {
+  const JoinedPeople._(this.all, this._byContact);
+
+  /// From what is stored for each of them, by their ID. Two devices that were
+  /// apart can have joined somebody in two ways. Then the first ID counts on
+  /// every device, and nothing is joined that the user has not.
+  factory JoinedPeople(Map<String, Map<String, Object?>> values) {
+    final all = <JoinedPerson>[];
+    final byContact = <String, JoinedPerson>{};
+    for (final id in [...values.keys]..sort()) {
+      final contacts = [
+        if (values[id]![_field] case final List<Object?> list)
+          for (final contact in list)
+            if (contact is String && !byContact.containsKey(contact)) contact,
+      ];
+      final person = JoinedPerson(id, contacts);
+      if (person.contacts.length < 2) continue;
+      all.add(person);
+      for (final contact in person.contacts) {
+        byContact[contact] = person;
+      }
+    }
+    return JoinedPeople._(List.unmodifiable(all), byContact);
+  }
+
+  static const none = JoinedPeople._([], {});
+  static const _field = 'contacts';
+
+  static Map<String, Object?> valueOf(Iterable<String> contacts) => {
+    _field: [
+      ...{...contacts},
+    ],
+  };
+
+  final List<JoinedPerson> all;
+  final Map<String, JoinedPerson> _byContact;
+
+  /// Null for somebody who is joined with nobody.
+  JoinedPerson? of(String? contactId) => _byContact[contactId];
+
+  /// The chats with the person of [chat], which is one of them, in the order of
+  /// [JoinedPerson.contacts]. Only those with one person: in a group are others
+  /// too, and one that a stranger has come to is such a group at once.
+  List<Chat> chatsWith(Chat chat, Iterable<Chat> chats) {
+    final person = _personOf(chat);
+    if (person == null) return [chat];
+    final found = [
+      for (final contact in person.contacts)
+        for (final other in chats)
+          if (other.contactId == contact && identical(_personOf(other), person))
+            other,
+    ];
+    return found.any((other) => other.id == chat.id) ? found : [chat];
+  }
+
+  JoinedPerson? _personOf(Chat chat) =>
+      chat.isDirect && !chat.isWithBot && chat.goesOnIn == null
+      ? of(chat.contactId)
+      : null;
+
+  /// [chats] with one line for each person, at the place of their first chat.
+  /// The newest activity comes first there, so that is the newest one.
+  List<Chat> join(List<Chat> chats) {
+    if (all.isEmpty) return chats;
+    final byPerson = <JoinedPerson, List<Chat>>{};
+    for (final chat in chats) {
+      if (_personOf(chat) case final person?) {
+        (byPerson[person] ??= []).add(chat);
+      }
+    }
+    final result = <Chat>[];
+    for (final chat in chats) {
+      final person = _personOf(chat);
+      final group = byPerson[person];
+      if (person == null || group == null || group.length < 2) {
+        result.add(chat);
+      } else if (identical(group.first, chat)) {
+        int placeOf(Chat chat) => person.contacts.indexOf(chat.contactId!);
+        result.add(
+          Chat.joined(
+            group,
+            lead: group.reduce((a, b) => placeOf(b) < placeOf(a) ? b : a),
+          ),
+        );
+      }
+    }
+    return result;
+  }
+}
+
+/// What the user says about who is the same person. In the vault of this device,
+/// and with everything else that the devices of an account share.
+abstract interface class PeopleJoins {
+  JoinedPeople get now;
+  Stream<JoinedPeople> get changes;
+
+  /// Says that all of [contacts] are one person, together with everybody who was
+  /// joined with one of them. Returns what takes that back.
+  Future<Future<void> Function()> join(List<String> contacts);
+
+  /// Says that [contact] is somebody else than those they were joined with.
+  /// Returns what takes that back.
+  Future<Future<void> Function()> separate(String contact);
+}
+
+/// Whether the people of two chats are called the same. That proves nothing:
+/// it only puts somebody first where the user looks for the same person.
+bool areNamedAlike(Chat a, Chat b) {
+  Set<String> names(Chat chat) => {
+    for (final name in [?chat.name, ...chat.people])
+      if (comparableName(name) case final same when same.isNotEmpty) same,
+  };
+  return names(a).intersection(names(b)).isNotEmpty;
+}

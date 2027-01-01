@@ -130,6 +130,7 @@ final class NoticeCenter {
     watch(openChatProvider, (_) => _updateWatched());
     watch(identityPageProvider, (_) => _updateWatched());
     watch(hiddenLanesProvider, (_) => _updateWatched());
+    watch(waysBesideProvider, (_) => _updateWatched());
     watch(noticeLevelProvider, (_) => _updateLevel());
     watch(noticePermissionProvider, (_) => _updateLevel());
     watch(scheduledTroubleProvider, (_) => _updateScheduled());
@@ -192,6 +193,10 @@ final class NoticeCenter {
     _keeper.watch(
       chatId,
       hides: hidden?.chatId == chatId ? hidden?.hides : null,
+      beside: switch (_ref.read(waysBesideProvider)) {
+        final beside? when beside.chatId == chatId => beside.ids,
+        _ => const {},
+      },
     );
   }
 

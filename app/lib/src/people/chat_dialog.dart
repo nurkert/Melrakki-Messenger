@@ -33,6 +33,7 @@ import 'contact_dialog.dart';
 import 'member_pages.dart';
 import 'people_chooser.dart';
 import 'picture_dialog.dart';
+import 'same_person_dialog.dart';
 
 /// A page above the first one. [_Member] and [_Out] say whom they are about.
 sealed class _Page {
@@ -761,6 +762,16 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                 Navigator.pop(context);
               },
             ),
+            if (canJoin(ref, chat))
+              AppRow(
+                icon: AppIcons.person,
+                title: texts.samePerson,
+                text: switch (ref.watch(waysProvider(chat.id))) {
+                  [] => texts.samePersonHint,
+                  final ways => ways.map(texts.way).toSet().join(', '),
+                },
+                onPressed: () => unawaited(openSamePerson(context, chat.id)),
+              ),
             AppRow(
               icon: AppIcons.group,
               title: texts.membersTitle,

@@ -41,6 +41,7 @@ import 'matrix_bot_chats.dart';
 import 'matrix_bridges.dart';
 import 'matrix_client.dart';
 import 'matrix_directory.dart';
+import 'matrix_joins.dart';
 import 'matrix_kept_chats.dart';
 import 'matrix_pictures.dart';
 import 'matrix_services.dart';
@@ -213,6 +214,14 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       _publishChats();
       _lookAtGrounds();
     },
+  );
+
+  @override
+  late final MatrixJoins joins = MatrixJoins(
+    _work.shared,
+    account: () => _writer,
+    newId: () => _signedIn.generateUniqueTransactionId(),
+    now: _now,
   );
 
   /// What the levels of bridged messages rest on, by chat, as of the last look.
@@ -639,6 +648,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     _own.attach(client);
     pictures.attach(client);
     bridges.attach(client);
+    joins.attach();
     await botChats.attach(client);
     await _bridged.attach(client);
     _grounds = _bridged.grounds(client.vouchedDevicesOf);
@@ -1846,6 +1856,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     _lastMessages.detach();
     _logins?.detach();
     _bridged.detach();
+    joins.detach();
     _grounds = null;
     services.detach();
     _connections.clear();
@@ -2268,6 +2279,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     unawaited(_news.close());
     directory.close();
     services.close();
+    unawaited(joins.close());
     keptChats?.close();
     pictures.close();
     _sharing.close();

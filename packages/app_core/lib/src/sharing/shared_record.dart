@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 /// What the devices of one account share. Each kind is an entry of its own.
-enum SharedKind { drafts, pins, shortcuts, services }
+enum SharedKind { drafts, pins, shortcuts, services, people }
 
 /// When and where a version was made. Orders all versions of a record in the
 /// same way on every device.

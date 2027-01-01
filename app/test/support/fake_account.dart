@@ -7,6 +7,7 @@ import 'package:app_core/app_core.dart';
 import 'fake_connections.dart';
 import 'fake_directory.dart';
 import 'fake_identity.dart';
+import 'fake_joins.dart';
 import 'fake_kept_chats.dart';
 import 'fake_pictures.dart';
 import 'fake_scheduled.dart';
@@ -19,6 +20,7 @@ import 'fake_timeline.dart';
 
 export 'fake_connections.dart';
 export 'fake_directory.dart';
+export 'fake_joins.dart';
 export 'fake_kept_chats.dart';
 export 'fake_pictures.dart';
 export 'fake_scheduled.dart';
@@ -122,6 +124,9 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
 
   @override
   final FakeServices services = FakeServices();
+
+  @override
+  final FakeJoins joins = FakeJoins();
 
   @override
   final FakeConnections connections = FakeConnections();

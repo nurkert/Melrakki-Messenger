@@ -227,7 +227,7 @@ button{width:100%;padding:12px;margin-top:6px;border:0;border-radius:9px;backgro
           '<label>Code<input inputmode=numeric value="204 816"></label>',
     '/check' => '<p>A short check before you go on</p>',
     // Longer than a phone, and with letters so small that iOS comes closer.
-    '/form' =>
+    '/form' || '/anew' =>
       '<p>Sign in to go on</p><div class=small>'
           '<label>Name<input autocomplete=username id=name></label>'
           '<label>Password<input type=password id=secret '
@@ -239,6 +239,11 @@ button{width:100%;padding:12px;margin-top:6px;border:0;border-radius:9px;backgro
           'autocomplete=one-time-code></label></div>',
     _ => '<p>$path</p>',
   };
+
+  /// As some pages do whenever their size changes: what was pressed is gone.
+  static const _drawsAnew = '''
+addEventListener('resize',()=>{for(const e of document.querySelectorAll('input'))e.replaceWith(e.cloneNode())});
+''';
 
   static const _help = '''
 const post=(to,target)=>{let f=document.createElement('form');f.method='POST';f.action=to;if(target)f.target=target;document.body.append(f);f.submit()};
@@ -289,8 +294,9 @@ ask('notices',async()=>{if(await Notification.requestPermission()!=='granted')th
           "document.body.insertAdjacentHTML('beforeend','<input id=field>');",
     '/links' => "document.body.insertAdjacentHTML('beforeend','<a id=next href=\"https://check.service.test/ok\">next</a>');",
     // How much of it is seen, and what is typed.
-    '/form' =>
+    '/form' || '/anew' =>
       '''
+${path == '/anew' ? _drawsAnew : ''}
 document.cookie='visible=${marks.visible}; path=/; secure';localStorage.setItem('kept','${marks.storage}');
 const all=()=>{let v=window.visualViewport,o=(n)=>{let r=document.getElementById(n).getBoundingClientRect();
 return[r.top-v.offsetTop,r.bottom-v.offsetTop].map((y)=>Math.round(y*v.scale))};

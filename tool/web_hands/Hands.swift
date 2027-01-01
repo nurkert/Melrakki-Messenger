@@ -251,6 +251,8 @@ final class Hands: XCTestCase {
 
   private func type(_ text: String, into field: XCUIElement, id: String, _ name: String) throws {
     let isThere = { self.view()?.focus == id && self.keyboard.exists && self.keyboard.frame.height > 50 }
+    // The keyboard of the field before can lie over this one.
+    if page.frame.maxY > keyboardTop, !isSeen(field) { try scroll(to: field, name) }
     try tap(field)
     do {
       try until("the keyboard for \(id)", 10, isThere)
@@ -326,7 +328,10 @@ final class Hands: XCTestCase {
     while !isSeen(one), !wasPassed, drags < 40 {
       drags += 1
       let seen = page.frame
-      let (top, bottom) = (max(seen.minY, close.frame.maxY) + 4, min(seen.maxY, keyboardTop) - 4)
+      // Where the keyboard lies over the page, its row of buttons floats there
+      // and takes touches a little above itself too.
+      let edge: CGFloat = seen.maxY > keyboardTop ? 24 : 4
+      let (top, bottom) = (max(seen.minY, close.frame.maxY) + 4, min(seen.maxY, keyboardTop) - edge)
       // As far as it is away, but no further than the finger can go.
       let away = one.exists && one.frame.height > 0 ? one.frame.midY - (top + bottom) / 2 : .infinity
       let way = min(max(abs(away), 20), bottom - top)
@@ -349,6 +354,18 @@ final class Hands: XCTestCase {
   func test04KeyboardLargeText() throws { try fill(across: false, text: 2, desktop: false, dark: true) }
   func test05KeyboardAcrossLargeText() throws { try fill(across: true, text: 2, desktop: false, dark: false) }
   func test06KeyboardAsComputer() throws { try fill(across: false, text: 1, desktop: true, dark: false) }
+
+  /// A page that draws its fields anew whenever its size changes keeps the
+  /// keyboard, because the keyboard does not change it.
+  func test18DrawsAnew() throws {
+    try open("/anew")
+    for (label, id) in [("Name", "name"), ("Code", "code")] {
+      let field = page.textFields[label]
+      try until("the field \(id)") { field.exists }
+      try scroll(to: field, "anew")
+      try type("204", into: field, id: id, "anew")
+    }
+  }
 
   // MARK: What it may not have
 
