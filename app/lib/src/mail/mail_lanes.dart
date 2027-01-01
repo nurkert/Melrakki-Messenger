@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app_core/app_core.dart';
 import 'package:app_mail/app_mail.dart'
-    show SenderKind, realName, senderKind, senderLane;
+    show realName, SenderKind, senderKind, senderLane, tellingAddress;
 import 'package:app_streams/app_streams.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/foundation.dart';
@@ -181,7 +181,7 @@ final class MailLanes {
       ?.subscription;
 
   /// What each lane is called: the name of its sender if no other lane has the
-  /// same one, else what the address is for, else the address.
+  /// same one, else what the address is for, else what tells the addresses apart.
   Map<String, String> namesIn(AppLocalizations texts) {
     final senders = [for (final tab in _now.tabs) tab.sender];
     String? kind(String sender) => switch (senderKind(sender)) {
@@ -200,6 +200,7 @@ final class MailLanes {
     final kinds = count(senders.map(kind));
     bool isOnly(Map<String, int> all, String word) =>
         all[SearchText.fold(word)] == 1;
+    final hosts = {for (final sender in senders) _hostOf(sender)};
     return {
       for (final sender in senders)
         sender: switch ((_claimed[sender], kind(sender))) {
@@ -208,9 +209,21 @@ final class MailLanes {
             longest: 32,
           ),
           (_, final kind?) when isOnly(kinds, kind) => kind,
-          _ => foreignAddress(sender),
+          _ => foreignAddress(_short(sender, senders, hosts)),
         },
     };
+  }
+
+  static String _hostOf(String address) =>
+      address.substring(address.lastIndexOf('@') + 1).toLowerCase();
+
+  /// A tab has little room. Of several addresses at one domain only the part
+  /// before the @ says anything; the whole one stands above the mails and is read
+  /// aloud.
+  static String _short(String sender, List<String> senders, Set<String> hosts) {
+    final telling = tellingAddress(sender, senders);
+    final at = telling.lastIndexOf('@');
+    return at > 0 && hosts.length == 1 ? telling.substring(0, at) : telling;
   }
 
   static String foreignAddress(String sender) =>

@@ -20,9 +20,11 @@ final class MailOrigin {
     if (isOwn || at < 0) return null;
     final written = from!.address;
     final relay = _domainOf(written.substring(at + 1), mark);
-    // Anybody can write an address that looks as if a relay had made it. Only
-    // the relay itself has made one that is confirmed.
-    if (mark == SenderMark.none) {
+    // One form for all of them: who wrote, and the relay behind it. Anybody can
+    // write an address that looks as if a relay had made it, but just as well the
+    // other one itself. That nobody has confirmed it stands beside both. Only of
+    // what was found to be false the address is shown as it stands there.
+    if (mark != SenderMark.isFalse) {
       if (hiddenSender(written) case (:final local, :final domain)) {
         return MailOrigin._(
           _cleanLocal(local),
