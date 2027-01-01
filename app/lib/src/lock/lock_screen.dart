@@ -57,6 +57,15 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   /// itself needs no words: the ways in stand there.
   bool _wasPressed = false;
 
+  /// While the system asks for the owner of a phone.
+  bool _isAsking = false;
+
+  /// The sign of the app takes the place of the sheet from before the question
+  /// until it is answered. The system covers the app in the same way.
+  bool _isCovered(UnlockState state) =>
+      isTouchPlatform &&
+      (_isAsking && state.isBusy || _mayAsk && !_withPassphrase && !_withKey);
+
   bool get _hasDevice => widget.ways.contains(Slot.device);
   bool get _hasPassphrase => widget.ways.contains(Slot.passphrase);
 
@@ -65,7 +74,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     super.initState();
     _lifecycle = AppLifecycleListener(
       // The question of the system itself only makes the app inactive.
-      onHide: () => _mayAsk = _hasDevice,
+      onHide: () => setState(() => _mayAsk = _hasDevice),
       onResume: _askAtOnce,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) => _askAtOnce());
@@ -80,7 +89,13 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     if (!mounted || !_mayAsk || !isInFront) return;
     _mayAsk = false;
     if (_withPassphrase || _withKey) return;
-    unawaited(_unlock.withDevice());
+    unawaited(_askDevice());
+  }
+
+  Future<void> _askDevice() async {
+    setState(() => _isAsking = true);
+    await _unlock.withDevice();
+    if (mounted) setState(() => _isAsking = false);
   }
 
   @override
@@ -114,22 +129,41 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
     final state = ref.watch(unlockProvider);
+    final sheet = AppSheet(
+      onBack: state.isBusy
+          ? null
+          : () => setState(
+              () => _withKey ? _withKey = false : _withPassphrase = false,
+            ),
+      backCorner: (back) => BackCorner(onPressed: back),
+      pages: [
+        if (_hasDevice) _devicePage(texts, state),
+        if (_hasPassphrase && (_withPassphrase || !_hasDevice))
+          _passphrasePage(texts, state),
+        if (_withKey || !_hasPassphrase && !_hasDevice) _keyPage(texts, state),
+      ],
+    );
     return LongAway(
       uptime: ref.read(environmentProvider).uptime,
       onLongAway: _onLongAway,
-      child: AppSheet(
-        onBack: state.isBusy
-            ? null
-            : () => setState(
-                () => _withKey ? _withKey = false : _withPassphrase = false,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          sheet,
+          // There at once, and gone softly.
+          AnimatedSwitcher(
+            duration: Duration.zero,
+            reverseDuration: AppTheme.of(context).duration(AppDurations.fast),
+            transitionBuilder: (child, shown) => ListenableBuilder(
+              listenable: shown,
+              builder: (context, child) => IgnorePointer(
+                ignoring: shown.status == AnimationStatus.reverse,
+                child: child,
               ),
-        backCorner: (back) => BackCorner(onPressed: back),
-        pages: [
-          if (_hasDevice) _devicePage(texts, state),
-          if (_hasPassphrase && (_withPassphrase || !_hasDevice))
-            _passphrasePage(texts, state),
-          if (_withKey || !_hasPassphrase && !_hasDevice)
-            _keyPage(texts, state),
+              child: FadeTransition(opacity: shown, child: child),
+            ),
+            child: _isCovered(state) ? const AppCover() : null,
+          ),
         ],
       ),
     );
@@ -172,7 +206,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
         busy: state.isBusy,
         onPressed: () {
           _wasPressed = true;
-          unawaited(_unlock.withDevice());
+          unawaited(_askDevice());
         },
       ),
       below: [

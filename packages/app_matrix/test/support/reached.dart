@@ -126,12 +126,36 @@ Future<void> sendAsGhost(
 );
 
 /// Calls the [ghost] of the bridge [name], as the bridge does when it hears of
-/// another name at the service.
-Future<void> callGhost(String ghost, String name) => _asBridge(
-  ghost,
-  '/_matrix/client/v3/profile/$ghost/displayname',
-  {'displayname': name},
-);
+/// another name at the service. Completes once that stands in every chat of
+/// theirs on the server.
+///
+/// Synapse answers before that, and renames the member in a task of its own. A
+/// task that comes while it looks for others waits for the next look, which can
+/// be a minute later.
+Future<void> callGhost(String ghost, String name) async {
+  await _asBridge(ghost, '/_matrix/client/v3/profile/$ghost/displayname', {
+    'displayname': name,
+  });
+  final end = DateTime.now().add(const Duration(seconds: 90));
+  while (!await _isCalled(ghost, name)) {
+    if (DateTime.now().isAfter(end)) {
+      throw StateError('The server did not call $ghost $name');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+}
+
+Future<bool> _isCalled(String ghost, String name) async {
+  final all = await _asBridge(ghost, '/_matrix/client/v3/joined_rooms');
+  for (final room in all['joined_rooms']! as List) {
+    final member = await _asBridge(
+      ghost,
+      '/_matrix/client/v3/rooms/$room/state/m.room.member/$ghost',
+    );
+    if (member['displayname'] != name) return false;
+  }
+  return true;
+}
 
 /// Calls the private chat [room] so. The bridge does that together with
 /// [callGhost], as long as `private_chat_portal_meta` is on.
@@ -141,27 +165,36 @@ Future<void> callChat(String bot, String room, String name) => _asBridge(
   {'name': name},
 );
 
-Future<void> _asBridge(
-  String user,
-  String path,
-  Map<String, Object?> body,
-) async {
+/// What the bridge signs in with at the server.
+final Future<String> _bridgeToken = () async {
   final container = Platform.environment['BRIDGE_CONTAINER']!;
   final done = await Process.run('docker', [
     ...['exec', container, 'sh', '-c'],
     r"sed -n 's/^ *as_token: *//p' /data/config.yaml | tr -d '\042\047'",
   ]);
+  return '${done.stdout}'.trim();
+}();
+
+/// Puts [body] at [path], or only asks for what is there without one.
+Future<Map<String, Object?>> _asBridge(
+  String user,
+  String path, [
+  Map<String, Object?>? body,
+]) async {
+  final token = await _bridgeToken;
   final client = HttpClient();
   try {
-    final request = await client.putUrl(
+    final request = await client.openUrl(
+      body == null ? 'GET' : 'PUT',
       Uri.parse(homeserver!)
           .replace(path: path, queryParameters: {'user_id': user}),
     );
-    request.headers.set('authorization', 'Bearer ${'${done.stdout}'.trim()}');
-    request.write(jsonEncode(body));
+    request.headers.set('authorization', 'Bearer $token');
+    if (body != null) request.write(jsonEncode(body));
     final answer = await request.close();
-    await answer.drain<void>();
+    final said = await utf8.decodeStream(answer);
     if (answer.statusCode != 200) throw StateError('${answer.statusCode}');
+    return jsonDecode(said) as Map<String, Object?>;
   } finally {
     client.close();
   }

@@ -21,6 +21,10 @@ import 'untrusted.dart' show isEventId;
 /// are read. Only the part of a message that is made for programs counts, and
 /// that the server names the bot as its sender: whoever runs that could invent
 /// it, but it leads to nothing except one line in the list.
+///
+/// Of what the user has typed there, perhaps in another app, a bridge says
+/// nothing for programs, see [TypedSignOuts]. A list of the accounts that the
+/// app has asked for anyway tells the rest, see [listed].
 final class BotLogins {
   BotLogins(this._store, this._bridged, {required this._onChanged});
 
@@ -32,14 +36,18 @@ final class BotLogins {
   static const _pageSize = 100;
   static const _mostPages = 3;
 
+  /// How many messages before the new ones are looked at for the command that
+  /// they answer.
+  static const _context = 30;
+
   /// A message that only came along with the end of a session proves nothing.
   static const _least = Duration(minutes: 1);
 
   MatrixClient? _client;
   final _notes = <String, LoginNotes>{};
 
-  /// Messages of a bot whose key is not here, by their chat, the newest first.
-  /// On a new device it can still come from the backup.
+  /// Messages of a bot, and of the user to it, whose key is not here, by their
+  /// chat, the newest first. On a new device it can still come from the backup.
   final _locked = <String, List<Event>>{};
   static const _mostLocked = 20;
 
@@ -57,6 +65,11 @@ final class BotLogins {
 
   /// Tell that a key has come into a chat with such messages.
   final _keys = <String, StreamSubscription<void>>{};
+
+  /// What the bridges have listed last, and those lists that have to wait until
+  /// the notes are here.
+  final _lists = <BridgeId, Set<String>>{};
+  final _unheard = <ConfirmedBridge>{};
 
   /// The chats that are to be read, or read again.
   final _wanted = <String>{};
@@ -80,6 +93,8 @@ final class BotLogins {
     [..._notes.keys, ..._locked.keys, ..._keys.keys].forEach(_drop);
     _wanted.clear();
     _failed.clear();
+    _lists.clear();
+    _unheard.clear();
   }
 
   /// Whatever is known of [chatId] is read again if it is needed.
@@ -173,6 +188,7 @@ final class BotLogins {
       }
     }
     if (_client != client) return;
+    _hearLists();
     if (_failed.isEmpty) {
       _failures = 0;
     } else {
@@ -197,18 +213,19 @@ final class BotLogins {
         Event.fromJson(json, room),
     ];
     final locked = <Event>[];
+    // All that was opened, the newest first.
+    final seen = <String, Event>{};
+    bool isOfBoth(Event event) =>
+        event.senderId == bridge.bot || event.senderId == client.userID;
     // Opens what it can. The rest is asked for in the backup and tried again
     // once a key has come.
     Future<List<Event>> open(Iterable<Event> events) async {
       final opened = <Event>[];
       for (final event in events) {
-        final now = event.senderId == bridge.bot
-            ? await client.readHere(event)
-            : event;
+        final now = isOfBoth(event) ? await client.readHere(event) : event;
         opened.add(now);
-        if (now.senderId == bridge.bot && now.type == EventTypes.Encrypted) {
-          locked.add(now);
-        }
+        seen[now.eventId] = now;
+        if (isOfBoth(now) && now.type == EventTypes.Encrypted) locked.add(now);
       }
       return opened;
     }
@@ -270,13 +287,38 @@ final class BotLogins {
         newest = readTo;
       }
     }
-    if (_take(client, bridge, notes, await open(before))) hasChanged = true;
+    final late = await open(before);
+    if (_take(client, bridge, notes, late)) hasChanged = true;
+    if (late.any((event) => event.type != EventTypes.Encrypted)) {
+      // The answer to a command that could not be read before can be any.
+      for (final event in found) {
+        if (isOfBoth(event)) {
+          seen[event.eventId] ??= await client.readHere(event);
+        }
+      }
+    } else if (seen.isNotEmpty && readTo != null) {
+      for (final event
+          in found.skipWhile((e) => e.eventId != readTo).take(_context)) {
+        if (isOfBoth(event)) {
+          seen[event.eventId] ??= await client.readHere(event);
+        }
+      }
+    }
+    // In the order of the database, where two have the same time.
+    final inOrder = [
+      for (final event in found) ?seen.remove(event.eventId),
+      ...seen.values,
+    ];
+    if (_takeTyped(client, bridge, notes, inOrder)) hasChanged = true;
     if (_seeLife(client, bridge, notes)) hasChanged = true;
     if (!_isWanted(client, chatId)) return;
     // The same can be in the database and in the answer of the server.
     final left = _locked[chatId] = [
-      ...{for (final event in locked) event.eventId: event}.values
-          .take(_mostLocked),
+      for (final isOfBot in [true, false])
+        ...{
+          for (final event in locked)
+            if ((event.senderId == bridge.bot) == isOfBot) event.eventId: event,
+        }.values.take(_mostLocked),
     ];
     if (hasChanged) _onChanged();
     if (hasChanged || newest != readTo || left.length != wasLocked) {
@@ -338,12 +380,14 @@ final class BotLogins {
     ));
   }
 
-  /// The newest message in [chatId] that nobody can read here.
+  /// The newest message of the bot in [chatId] that nobody can read here.
   Event? _newestLocked(String chatId) {
+    final bot = _bridged.botChats[chatId]?.bot;
     Event? newest;
     for (final event in _locked[chatId] ?? const <Event>[]) {
-      if (newest == null ||
-          event.originServerTs.isAfter(newest.originServerTs)) {
+      if (event.senderId == bot &&
+          (newest == null ||
+              event.originServerTs.isAfter(newest.originServerTs))) {
         newest = event;
       }
     }
@@ -392,6 +436,73 @@ final class BotLogins {
     }
     return hasChanged;
   }
+
+  /// What somebody has typed to the bot, and what came of it, in
+  /// [events], the newest first.
+  bool _takeTyped(
+    MatrixClient client,
+    ConfirmedBridge bridge,
+    LoginNotes notes,
+    List<Event> events,
+  ) {
+    final profile = _bridged.openRegistry?.profileOf(bridge);
+    final server = partsOfUserId(bridge.bot)?.server;
+    if (profile == null || server == null) return false;
+    final sorted = [...events.reversed.indexed]
+      ..sort((a, b) {
+        final order = a.$2.originServerTs.compareTo(b.$2.originServerTs);
+        return order != 0 ? order : a.$1.compareTo(b.$1);
+      });
+    final words = TypedSignOuts(ReplyReader(profile, server: server)).read([
+      for (final (_, event) in sorted)
+        if (event.type == EventTypes.Message &&
+            (event.senderId == bridge.bot || event.senderId == client.userID))
+          (
+            isBot: event.senderId == bridge.bot,
+            message: BotMessage.fromContent(event.content),
+            time: event.originServerTs,
+          ),
+    ]);
+    var hasChanged = false;
+    void take(String login, LoginState state, DateTime time) {
+      final notice = AccountNotice(login: login, state: '');
+      if (notes.take(notice, state, time)) hasChanged = true;
+    }
+
+    for (final word in words) {
+      switch (word) {
+        case TypedSignOut(:final login, :final time):
+          final known = _knownAt(bridge);
+          if (login ?? (known.length > 1 ? null : known.firstOrNull ?? '')
+              case final login?) {
+            take(login, LoginState.signedOut, time);
+          }
+        case TypedSignIn(:final name, :final time):
+          // It does not say which account that is. Better one too many that
+          // counts as connected: nothing of it is out of sight then.
+          for (final MapEntry(key: (id, login), value: (_, one))
+              in _newest().entries) {
+            final isListed = _lists[id]?.contains(login) ?? true;
+            if (id == bridge.id &&
+                one.isOut &&
+                isListed &&
+                one.time.isBefore(time) &&
+                (one.name == null || one.name == name)) {
+              take(login, LoginState.connected, time);
+            }
+          }
+      }
+    }
+    return hasChanged;
+  }
+
+  /// The accounts at [bridge] of which its bot or a chat has spoken.
+  Set<String> _knownAt(ConfirmedBridge bridge) => {
+    for (final (id, login) in _newest().keys)
+      if (id == bridge.id && login.isNotEmpty) login,
+    for (final room in _client?.rooms ?? const <Room>[])
+      if (_bridged[room.id]?.bridge.id == bridge.id) ?_bridged.loginOf(room.id),
+  };
 
   /// A bridge need not say that an account is back. A message that somebody
   /// wrote to it since then is proof enough, where the chat belongs to it alone.
@@ -481,24 +592,127 @@ final class BotLogins {
       if (one.isOut) (gone[id] ??= {}).add(login);
     }
     if (gone.isEmpty) return const {};
+    final since = {
+      for (final MapEntry(key: (id, login), value: (_, one))
+          in _newest().entries)
+        if (one.isOut) (id, login): one.time,
+    };
     // A bridge need not have said anything about an account that works.
     for (final room in _client?.rooms ?? const <Room>[]) {
       if (_bridged.loginOf(room.id) case final login?) {
         known[_bridged[room.id]?.bridge.id]?.add(login);
       }
     }
+    for (final MapEntry(key: id, value: logins) in known.entries) {
+      // It stands for an account only as long as no other one is known.
+      if (logins.length > 1 && logins.remove('')) gone[id]?.remove('');
+    }
     return {
       for (final MapEntry(key: id, value: logins) in gone.entries)
-        id.value: AccountsOut(
-          logins,
-          isAll: known[id]!.length == logins.length,
-        ),
+        if (logins.isNotEmpty)
+          id.value: AccountsOut(
+            logins,
+            isAll: known[id]!.length == logins.length,
+            since: {for (final login in logins) login: since[(id, login)]!},
+          ),
     };
+  }
+
+  /// See [ServicesNow.signedIn].
+  Map<String, Map<String, DateTime>> get signedIn {
+    final result = <String, Map<String, DateTime>>{};
+    for (final MapEntry(key: (id, login), value: (_, one))
+        in _newest().entries) {
+      if (!one.isOut) (result[id.value] ??= {})[login] = one.time;
+    }
+    return result;
+  }
+
+  /// [bridge] has listed [logins] and no other ones. So an account that is known
+  /// here and not among them is signed out, whoever has done that.
+  void listed(ConfirmedBridge bridge, Set<String> logins) {
+    if (_client == null) return;
+    _lists[bridge.id] = {...logins};
+    _unheard.add(bridge);
+    if (_reading == null) _hearLists();
+  }
+
+  void _hearLists() {
+    for (final bridge in {..._unheard}) {
+      final logins = _lists[bridge.id];
+      final chats = [
+        for (final MapEntry(key: id, value: other) in _bridged.botChats.entries)
+          if (other.id == bridge.id) id,
+      ];
+      if (logins == null || !chats.any(_notes.containsKey)) continue;
+      _unheard.remove(bridge);
+      final known = _knownAt(bridge);
+      final hasChats = _client!.rooms.any(
+        (room) =>
+            !chats.contains(room.id) &&
+            _bridged[room.id]?.bridge.id == bridge.id,
+      );
+      final newest = _newest();
+      for (final login
+          in known.isEmpty && logins.isEmpty && hasChats
+              ? const ['']
+              : known.difference(logins)) {
+        if (newest[(bridge.id, login)]?.$2.isOut ?? false) continue;
+        _note(bridge, login, LoginState.signedOut);
+      }
+    }
+  }
+
+  /// The user has signed [login] out here, and the list of [bridge] shows it.
+  void leave(ConfirmedBridge bridge, String login, {String? name}) =>
+      _note(bridge, login, LoginState.signedOut, name: name);
+
+  /// Notes [state] in one chat with the bot, after all that was said there.
+  void _note(
+    ConfirmedBridge bridge,
+    String login,
+    LoginState state, {
+    String? name,
+  }) {
+    final client = _client;
+    if (client == null) return;
+    for (final MapEntry(key: chatId, value: other)
+        in _bridged.botChats.entries) {
+      final notes = _notes[chatId];
+      if (other.id != bridge.id || notes == null) continue;
+      // The times of the server, because those of the bot are too.
+      final times = [
+        for (final all in _notes.values)
+          if (all.all[login] case final one?)
+            one.time.add(const Duration(milliseconds: 1)),
+        ?client.getRoomById(RoomId(chatId))?.lastEvent?.originServerTs,
+      ];
+      if (times.isEmpty) continue;
+      final time = times.reduce((a, b) => a.isAfter(b) ? a : b);
+      if (!notes.take(
+        AccountNotice(login: login, state: '', name: name),
+        state,
+        time,
+      )) {
+        continue;
+      }
+      unawaited(quietly(() => _saveNotes(chatId)).onError((_, _) {}));
+      return _onChanged();
+    }
   }
 
   /// The list of [bridge] shows [login] as signed in. Counts from right after
   /// what was said before, so that anything later still tells of it.
   void prove(ConfirmedBridge bridge, String login) {
+    _lists[bridge.id]?.add(login);
+    // Otherwise an account without a chat would count for nothing beside one
+    // that is signed out.
+    final isKnown = _bridged.botChats.entries.any(
+      (chat) =>
+          chat.value.id == bridge.id &&
+          (_notes[chat.key]?.all.containsKey(login) ?? false),
+    );
+    if (!isKnown) return _note(bridge, login, LoginState.connected);
     var isNews = false;
     for (final MapEntry(key: chatId, value: other)
         in _bridged.botChats.entries) {

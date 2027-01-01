@@ -21,9 +21,14 @@ class ChatAvatar extends StatelessWidget {
     this.id = '',
     this.size = 40,
     this.isEnd = false,
+    this.hasSign = true,
   });
 
   final Chat? chat;
+
+  /// Whether the sign of the service stands on it. Not where a person is meant
+  /// whom the user reaches in several ways.
+  final bool hasSign;
 
   /// If the chat is not in the list yet.
   final String id;
@@ -41,7 +46,7 @@ class ChatAvatar extends StatelessWidget {
     // The colour somebody has everywhere else too.
     id: chat?.contactId ?? chat?.id ?? id,
     name: _letters(AppLocalizations.of(context).chatName(chat)),
-    service: switch (chat?.bridge) {
+    service: switch (hasSign ? chat?.bridge : null) {
       null => ServiceLook.matrix,
       final bridge => ServiceLook.named(bridge.service),
     },
@@ -78,8 +83,8 @@ class PersonAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => person.pictureId == null
-      // Nothing can come, so nobody has to wait for it. In a conversation there
-      // is one beside nearly every message.
+      // Nothing can come, so nobody has to wait for it. A long
+      // list has many of them.
       ? AppAvatar(
           id: person.id,
           name: person.shownName,

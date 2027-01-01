@@ -5,13 +5,22 @@
   "service": { "id": "example", "name": "Example" },
   "identify": { "bots": ["examplebot"], "protocols": ["example.invalid/simulated"], "programs": ["simbridge"], "ghosts": "example_.+" },
   "people": { "ids": "example_(?:(?P<phone>[1-9][0-9]{6,14})|lid-[0-9]+)", "endings": ["(EX)"], "nameless": "Unknown user" },
+  "elsewhere": "https://example\\.com/only-app/[!-~]+",
   "prefix": { "default": "!ex" },
   "logins": [{ "flow": "page", "kind": "web", "recommended": true }],
   "actions": {
+    "resolveIdentifier": { "params": { "person": { "kind": "person", "accepts": ["phone", "id"] } } },
     "createDm": { "params": { "person": { "kind": "person", "accepts": ["phone", "id"] } } },
-    "createGroup": { "group": { "minPeople": 2, "name": "required", "maxName": 30 } }
+    "createGroup": { "group": { "minPeople": 2, "name": "required", "maxName": 30 } },
+    "joinByLink": {
+      "send": "join {account} {link}",
+      "params": { "account": { "kind": "account" }, "link": { "kind": "link", "pattern": "https://example\\.com/join/[!-~]+" } },
+      "replies": [{ "when": "Successfully joined (?P<name>[^\\n]+)", "then": "done" }]
+    }
   },
   "fields": { "Nickname": "text" },
+  "helps": { "example-check": "openApp" },
+  "errors": { "COM.EXAMPLE.BUSY": "limitedByService" },
   "web": {
     "page": {
       "url": "https://www.service.test/login",

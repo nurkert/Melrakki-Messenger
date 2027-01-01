@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:math';
+
 import 'package:app_core/app_core.dart';
+
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +25,7 @@ import '../messages/poll_view.dart';
 import '../messages/sticker_view.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
+import 'locked_line.dart';
 
 /// What can be done with the messages of a conversation.
 abstract interface class MessageActions {
@@ -43,6 +47,9 @@ abstract interface class MessageActions {
   /// Only the symbols, beside the message.
   void openReactions(Message message, Rect place);
   void openDetails(Message message);
+
+  /// The page of whoever wrote it.
+  void openSender(Message message);
   void openLink(Uri address);
 
   /// The way to a map, which first says where it leads.
@@ -100,6 +107,7 @@ class MessageView extends ConsumerWidget {
     required this.gone,
     this.chosen,
     required this.startsNew,
+    this.newFrom,
     required this.endsBlock,
     required this.now,
     required this.chat,
@@ -108,6 +116,7 @@ class MessageView extends ConsumerWidget {
     required this.isMember,
     required this.canReply,
     this.canStartThread = false,
+    this.wayLabel,
     this.lane,
     this.showsLane = true,
     this.startsLane = false,
@@ -135,6 +144,9 @@ class MessageView extends ConsumerWidget {
 
   /// The line above the first unread message, and the end before it.
   final bool startsNew;
+
+  /// The key of that message.
+  final String? newFrom;
   final bool endsBlock;
   final DateTime now;
   final Chat? chat;
@@ -149,6 +161,9 @@ class MessageView extends ConsumerWidget {
 
   /// Whether a thread can branch off here, or goes on from here.
   final bool canStartThread;
+
+  /// Stands above it where another way to the same person goes on.
+  final Widget? wayLabel;
 
   /// The thread it stands in. Null in the main lane.
   final MessageLane? lane;
@@ -192,11 +207,41 @@ class MessageView extends ConsumerWidget {
   /// What it leaves free on both sides: as much as the field below.
   static const side = 14.0;
 
-  /// Between two people, and between messages of the same person.
-  static const _gap = 8.0, _near = 2.0;
+  /// Between two people, and between messages of the same person. That is a thin
+  /// line, the same with every density.
+  static const _gap = 8.0, _near = 1.0;
 
   /// More would hide the conversation behind them.
   static const _mostReactions = 8;
+
+  Widget _locked(AppLocalizations texts) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: side),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (row.startsDay) AppDayLabel(texts.day(row.message.time, now)),
+        ?wayLabel,
+        for (final (i, part) in _lockedParts.indexed) ...[
+          if (startsNew && i == _lockedParts.length - 1)
+            AppNewLabel(texts.newMessages),
+          LockedLine(
+            chatId: chatId,
+            messages: part,
+            sharedNames: sharedNames,
+            now: now,
+          ),
+        ],
+      ],
+    ),
+  );
+
+  /// Those before the first new one, if there are any, and the others.
+  List<List<Message>> get _lockedParts {
+    final all = row.messages;
+    final first = startsNew ? all.indexWhere((m) => m.key == newFrom) : 0;
+    return [if (first > 0) all.sublist(0, first), all.sublist(max(0, first))];
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -204,6 +249,7 @@ class MessageView extends ConsumerWidget {
     final theme = AppTheme.of(context);
     final message = row.message;
     final chat = this.chat;
+    if (row.isLocked) return _locked(texts);
     final isMine = message.isMine;
     final isFirst = row.isFirst || startsNew;
     final isLast = row.isLast || endsBlock;
@@ -403,7 +449,7 @@ class MessageView extends ConsumerWidget {
               .select((view) => messages.every(view.canTryAgain)),
         );
     // What needs words stands below the bubble. Everything else is at the end of
-    // its last line, once for each block, and at what is on its way.
+    // its last line.
     final reasons = [
       if (failed) ?state,
       ?unreached,
@@ -449,23 +495,17 @@ class MessageView extends ConsumerWidget {
                 ),
             ],
           );
-    final showsTime = isLast || isSending || isGoing;
     final corner = AppBubbleCorner(
       mark: mark,
       onMark: edit == null ? null : () => actions.openDetails(message),
-      time: !showsTime
-          ? null
-          : isGoing
+      time: isGoing
           ? texts.deleteWaits
           // A file says it itself.
           : file == null || file.kind.isSeen
           ? share ?? shownTime
           : shownTime,
-      sign: !showsTime
-          ? null
-          : failed ||
-                unreached != null ||
-                (reported?.report?.isFailure ?? false)
+      sign:
+          failed || unreached != null || (reported?.report?.isFailure ?? false)
           ? AppBubbleSign.problem
           : isSending || isGoing || answer == ServiceAnswer.trying
           ? AppBubbleSign.waiting
@@ -484,6 +524,11 @@ class MessageView extends ConsumerWidget {
         chat != null && texts.namesSender(chat, message) && !isMine && isFirst
         ? texts.nameInBubble(chat, message)
         : null;
+    // What a bridge calls theirs has no page of its own.
+    final leadsToSender =
+        isGroup &&
+        sender != null &&
+        !(chat.bridge?.own.contains(message.senderId) ?? false);
     final silence = beside == null || this.silence == null
         ? null
         : texts.silence(this.silence!);
@@ -499,6 +544,11 @@ class MessageView extends ConsumerWidget {
           startsChat && isSaid && message.protection == Protection.restored)
         texts.backupStarts,
     ];
+    final hasFailedChange =
+        !isGone &&
+        messages.any(
+          (m) => m.pending.any((c) => c.delivery == Delivery.failed),
+        );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: side),
       child: Column(
@@ -507,13 +557,16 @@ class MessageView extends ConsumerWidget {
         children: [
           if (label.isNotEmpty)
             AppDayLabel(label.join(' · '), isSilence: silence != null),
+          ?wayLabel,
           if (startsNew) AppNewLabel(texts.newMessages),
           AppBubble(
             // A place or a poll stands above it, and a sticker is a picture.
             text: place == null && poll == null && sticker == null ? text : '',
             isMine: isMine,
             isQuiet: !isPlain,
-            isLast: isLast,
+            isFirst: isFirst,
+            joinsAbove: row.joinsOlder && !isFirst,
+            joinsBelow: row.joinsNewer && !isLast,
             isPending: isSending || isGoing,
             isFocused: AppTimelineView.isFocused(context),
             isCurrentHit: isCurrentHit,
@@ -588,16 +641,8 @@ class MessageView extends ConsumerWidget {
                     onOpen: () => actions.openLink(preview.link),
                   ),
             corner: corner,
-            gapAbove: theme.space(isFirst ? _gap : _near),
-            hoverTime: showsTime ? null : time,
-            hasFaces: isGroup,
-            face: isGroup && !isMine && isLast
-                ? PersonAvatar(
-                    message.sender,
-                    chatId: chatId,
-                    size: AppBubble.faceSize,
-                  )
-                : null,
+            gapAbove: isFirst ? theme.space(_gap) : _near,
+            isInGroup: isGroup,
             readers: readers.isEmpty || isGone || !showsReaders
                 ? null
                 : AppReaders(
@@ -672,6 +717,9 @@ class MessageView extends ConsumerWidget {
                 ? () => actions.toggleReaction(message, heart)
                 : null,
             spokenActions: {
+              if (leadsToSender)
+                texts.actionOpenPerson(texts.sender(message)): () =>
+                    actions.openSender(message),
               if (canReply) texts.actionReply: () => actions.reply(message),
               if (canStartThread)
                 texts.actionReplyInThread: () => actions.replyInThread(message),
@@ -705,6 +753,9 @@ class MessageView extends ConsumerWidget {
                     sender.name,
                     id: sender.id,
                     color: theme.personText(message.senderId),
+                    onPressed: leadsToSender
+                        ? () => actions.openSender(message)
+                        : null,
                   ),
             lane: switch (lane) {
               final lane? when hasLaneLine => AppBubbleLane(
@@ -759,6 +810,7 @@ class MessageView extends ConsumerWidget {
                     gapBelow: isLast && note == null && seenBy == null
                         ? theme.space(_gap)
                         : 0,
+                    liesOnNext: !isLast && seenBy == null && !hasFailedChange,
                   ),
           ),
           for (final change in messages.expand((m) => m.pending))
@@ -792,7 +844,7 @@ class MessageView extends ConsumerWidget {
               alignment: isMine
                   ? AlignmentDirectional.centerEnd
                   : AlignmentDirectional.centerStart,
-              child: _aside(note, isGroup: isGroup, isMine: isMine),
+              child: note,
             ),
           if (seenBy case final name?)
             AppMessageNote(
@@ -804,18 +856,6 @@ class MessageView extends ConsumerWidget {
       ),
     );
   }
-
-  /// Below the bubble and not below the picture beside it.
-  static Widget _aside(
-    Widget note, {
-    required bool isGroup,
-    required bool isMine,
-  }) => Padding(
-    padding: EdgeInsetsDirectional.only(
-      start: isGroup && !isMine ? AppBubble.faceRoom : 0,
-    ),
-    child: note,
-  );
 
   List<Widget> _again(
     AppLocalizations texts,
@@ -887,6 +927,7 @@ class MessageView extends ConsumerWidget {
     List<Message> messages,
     List<Reaction> reactions, {
     required double gapBelow,
+    required bool liesOnNext,
   }) {
     // An own one is taken back where it is, a new one goes to the first.
     Message about(String symbol) => messages.firstWhere(
@@ -904,6 +945,7 @@ class MessageView extends ConsumerWidget {
     return AppReactions(
       arriving: arriving,
       gapBelow: gapBelow,
+      liesOnNext: liesOnNext,
       onDetails: () => actions.openDetails(messages.first),
       more: more > 0 ? more : 0,
       moreLabel: texts.reactionsMore(more),

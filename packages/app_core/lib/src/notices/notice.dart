@@ -2,6 +2,7 @@
 import '../chat/chat.dart';
 import '../chat/message.dart';
 import '../chat/values.dart';
+import '../mail/mail_desk.dart';
 
 /// What this device tells about new messages outside the app. The name of a
 /// value is stored: never rename one.
@@ -69,6 +70,28 @@ final class ChatNotice extends Notice {
       sameItems(other.chat?.nameless ?? const [], chat?.nameless ?? const []);
 }
 
+/// New mails in one conversation.
+final class MailNotice extends Notice {
+  const MailNotice(this.talkId, super.count, {this.mail});
+
+  final String talkId;
+
+  /// The newest one. Only with [NoticeLevel.full], and only if it is proven who
+  /// sent every mail that this stands for. Without it nothing is said about the
+  /// sender either: in a mail the name is a claim as well.
+  final MailItem? mail;
+
+  @override
+  String get key => talkId;
+
+  @override
+  bool looksLike(Notice other) =>
+      other is MailNotice &&
+      other.talkId == talkId &&
+      other.count == count &&
+      other.mail?.id == mail?.id;
+}
+
 /// Somebody wants the user in a chat.
 final class InvitationNotice extends Notice {
   const InvitationNotice(super.count, {this.inviterId});
@@ -109,7 +132,7 @@ final class ScheduledNotice extends Notice {
       other.areEarly == areEarly;
 }
 
-/// One instead of many, when a lot of chats have new messages.
+/// One instead of many, when a lot of chats have new messages or mails.
 final class ManyNotice extends Notice {
   const ManyNotice(super.count, this.chats);
 

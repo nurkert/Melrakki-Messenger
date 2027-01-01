@@ -23,6 +23,8 @@
   "actionCloseWindow": "Close window",
   "actionMinimizeWindow": "Minimise window",
   "actionToggleFullScreen": "Full screen on or off",
+  "actionQuit": "Quit",
+  "actionShowWindow": "Show window",
   "windowMaximize": "Maximise window",
   "windowRestore": "Restore window",
   "windowLeaveFullScreen": "Leave full screen",
@@ -199,6 +201,7 @@
   "chats": "Chats",
   "search": "Search",
   "searchClear": "Clear the search",
+  "searchClose": "Close the search",
   "searchNothing": "Nothing on this device matches.",
   "listEmpty": "New chats appear here.",
   "stateConnecting": "Connecting …",
@@ -229,6 +232,24 @@
   "takeBack": "Take back",
   "contentDeleted": "Message deleted",
   "contentLocked": "This message cannot be decrypted here",
+  "previewLocked": "Cannot be read here",
+  "lockedRun": "{count, plural, =1{One message cannot be read on this device} other{{count} messages cannot be read on this device}}",
+  "@lockedRun": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lockedBefore": "Written before this device was there",
+  "lockedMore": "What helps",
+  "lockedTitle": "Messages that cannot be read here",
+  "lockedWhy": "These messages are encrypted, and this device does not have the key for them.",
+  "lockedWhyBefore": "These messages are encrypted, and this device does not have the key for them. They were written before it was there.",
+  "lockedOther": "Another device of yours",
+  "lockedOtherText": "If another device can read them, open the app there and leave it open for a moment. If the backup is on, the keys then come here by themselves.",
+  "lockedBridge": "The bridge of this chat",
+  "lockedBridgeText": "The app has asked it too, but it gives old keys only to its admins. They can do everything there, also in the name of others, so nobody should become one just for this.",
   "contentUnsupported": "{appName} cannot show this yet",
   "messageUnencrypted": "Was not encrypted",
   "messageUnconfirmed": "Sender not confirmed",
@@ -387,6 +408,7 @@
   "actionDeleteMessage": "Delete the message",
   "actionPinMessage": "Pin or unpin the message",
   "actionShowAnswered": "Go to the answered message",
+  "actionOpenPerson": "Open the page of {name}",
   "actionMessageDetails": "Details of the message",
   "actionReportMessage": "Report the message",
   "actionOpenPins": "Pinned messages",
@@ -495,7 +517,7 @@
       }
     }
   },
-  "protectionRestored": "Encrypted. Its key came from the backup, which does not show who wrote it.",
+  "protectionRestored": "Encrypted. Its key came from the backup or was passed on by a bridge, which does not show who wrote it.",
   "versionsTitle": "Versions",
   "versionFirst": "First version",
   "versionNumber": "Version {number}",
@@ -546,6 +568,31 @@
   "toastMuted": "Muted",
   "toastUnmuted": "No longer muted",
   "toastUnmutedMentions": "No longer muted, but only for mentions",
+  "actionQuietChat": "Move the chat to the quiet ones or back",
+  "menuQuiet": "Move to quiet chats",
+  "menuNotQuiet": "Back to the list",
+  "quietChats": "Quiet chats",
+  "quietUnread": "{count}, {unread} unread",
+  "@quietUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "unread": {
+        "type": "int"
+      }
+    }
+  },
+  "toastQuiet": "Now with the quiet chats, at the end of the list",
+  "toastQuietOf": "Now with the quiet chats, at the end of the list. Nothing changes on {service}.",
+  "@toastQuietOf": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "toastNotQuiet": "Back in the list",
   "toastDeclined": "Invitation declined",
   "toastIgnore": "Ignore person",
   "toastIgnored": "You ignore {person}",
@@ -680,15 +727,51 @@
   "linkCopied": "Copied",
   "contactTitle": "Person without a name",
   "personUnnamed": "Person without a name ·{tail}",
-  "@personUnnamed": {"description": "tail: the last characters of the ID, to tell two of them apart", "placeholders": {"tail": {"type": "String"}}},
+  "@personUnnamed": {
+    "description": "tail: the last characters of the ID, to tell two of them apart",
+    "placeholders": {
+      "tail": {
+        "type": "String"
+      }
+    }
+  },
   "personShort": "Person ·{tail}",
-  "@personShort": {"description": "In the list of chats, where the sign of the service stands beside it", "placeholders": {"tail": {"type": "String"}}},
+  "@personShort": {
+    "description": "In the list of chats, where the sign of the service stands beside it",
+    "placeholders": {
+      "tail": {
+        "type": "String"
+      }
+    }
+  },
   "personAtService": "Person on {service} ·{tail}",
-  "@personAtService": {"placeholders": {"service": {"type": "String"}, "tail": {"type": "String"}}},
+  "@personAtService": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      },
+      "tail": {
+        "type": "String"
+      }
+    }
+  },
   "apartLast": "last message {time}",
-  "@apartLast": {"description": "Below the name of a chat, to tell it from another one with the same name", "placeholders": {"time": {"type": "String"}}},
+  "@apartLast": {
+    "description": "Below the name of a chat, to tell it from another one with the same name",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "apartNumber": "no. {number}",
-  "@apartNumber": {"placeholders": {"number": {"type": "int"}}},
+  "@apartNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
   "contactIsMe": "That is you",
   "contactOpenChat": "Open chat",
   "contactStartChat": "Write a message",
@@ -763,6 +846,7 @@
   "stateInvited": "Invited",
   "stateAsking": "Asks to join",
   "stateBanned": "Banned",
+  "memberGone": "No longer in this chat",
   "roleTitle": "Role",
   "roleSave": "Change role",
   "roleOwner": "Owner",
@@ -796,7 +880,13 @@
   "deleting": "“{name}” and its messages are being deleted. The other person keeps them.",
   "leavingGroup": "You are leaving “{name}”.",
   "leavingService": "It normally stays at {service}.",
-  "@leavingService": {"placeholders": {"service": {"type": "String"}}},
+  "@leavingService": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
   "leavingAsks": "Checking who else can manage it …",
   "leavingLast": "Nobody else can manage it then.",
   "leavingUnknown": "Whether somebody else can manage it could not be checked.",
@@ -819,9 +909,30 @@
   "fullSwipeMute": "Mute",
   "fullSwipeNothing": "Nothing",
   "fullSwipeNothingText": "Only the two buttons appear.",
+  "appIconTitle": "App icon",
+  "appIconName": "{icon, select, main{Asleep} awake{Awake} other{}}",
+  "appIconTextIphone": "iOS confirms every change with a message of its own.",
+  "appIconTextAndroid": "The icon changes when you leave the app. On some home screens it then has to be put in its place again.",
+  "appIconTextMac": "The Dock shows it while the app is running. In the Finder, and in the Dock once you quit, the icon that came with the app stays.",
+  "appIconTextWindows": "The window and the taskbar show it while the app is running. In the Start menu and on the desktop, the icon that came with the app stays.",
+  "appIconFailed": "The system did not take the new icon. The one before stays.",
+  "@appIconName": {
+    "placeholders": {
+      "icon": {
+        "type": "String"
+      }
+    }
+  },
   "endedRefused": "You were not let in",
   "@@locale": "en",
   "@noticeMessages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@noticeMails": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -1078,6 +1189,13 @@
       }
     }
   },
+  "@actionOpenPerson": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "@inviteDone": {
     "placeholders": {
       "person": {
@@ -1282,6 +1400,7 @@
   "identityShownWorks": "The set-up was interrupted, but the key shown last counts. Enter it to go on.",
   "identityShownWorthless": "The key shown last does not count. Cross it out. Next time you get a new one.",
   "noticeMessages": "{count, plural, =1{New message} other{{count} new messages}}",
+  "noticeMails": "{count, plural, =1{New mail} other{{count} new mails}}",
   "noticeInvitations": "{count, plural, =1{New invitation} other{{count} new invitations}}",
   "noticeKind": "Messages",
   "noticeChats": "In {count} chats",
@@ -1303,6 +1422,10 @@
   "noticesRefusedText": "You can allow notifications in the settings of your system. {appName} cannot ask again.",
   "noticesOpenSettings": "Open settings",
   "noticesMissing": "This system has no service that shows notifications.",
+  "noticesWindowClosed": "Closing the window does not change that.",
+  "noticesWindowEnds": "Closing the window ends {appName}, and then it cannot notify you.",
+  "windowGoesOnTitle": "{appName} goes on in the background",
+  "windowGoesOnText": "You still hear of new messages. Click here or start it again, and the window comes back. The command “Quit” ends it.",
   "paletteField": "Chat or command",
   "paletteNothing": "No chat or command matches.",
   "palettePlace": "{label}, {place} of {count}",
@@ -2675,7 +2798,7 @@
   "laneMainPrevious": "Previous message in the conversation",
   "laneNoMore": "There is no other message there.",
   "sharingTitle": "Shared between devices",
-  "sharingText": "Sharing keeps drafts, the chats at the top and shortcuts the same on all your devices. Shortcuts hold on devices of one kind: a Mac and a Linux computer keep their own. Everything is encrypted before it leaves this device.",
+  "sharingText": "Sharing keeps drafts, the chats at the top, shortcuts, your connections to other services and who is the same person the same on all your devices. Shortcuts hold on devices of one kind: a Mac and a Linux computer keep their own. Everything is encrypted before it leaves this device.",
   "sharingServer": "Your server sees when drafts, the chats at the top or shortcuts change and roughly how much, but not what is in them.",
   "sharingUnknown": "Not known yet",
   "sharingUnknownText": "Your server has not answered yet. Until then, what you write stays on this device.",
@@ -2751,6 +2874,7 @@
     }
   },
   "sharedDrafts": "Drafts",
+  "sharedServices": "Connections to other services",
   "sharedShortcuts": "Shortcuts",
   "sharingShortWaiting": "Waiting",
   "sharingShortKey": "Key needed",
@@ -3206,8 +3330,36 @@
       }
     }
   },
+  "servicesStopTitleUnchecked": "The connection to {name} is not checked here yet",
+  "@servicesStopTitleUnchecked": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "servicesStopTitleNotHere": "The connection to {name} is not the same here",
+  "@servicesStopTitleNotHere": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "servicesStopTitleNew": "Show {name} like this here too?",
+  "@servicesStopTitleNew": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "servicesStopText": "Its chats show everybody until you have looked at it.",
   "servicesStopOpen": "Look at it",
+  "servicesStopUnchecked": "You said yes to it on another device. This one could not ask your server yet whether it is the same. It tries again once it is online.",
+  "servicesStopNew": "You said yes to it on another device. Every device asks once for itself.",
+  "servicesStopNotHere": "You said yes to it on another device. This one looks for itself, and has found something else.",
+  "servicesStopTold": "Another of your devices has noticed this.",
   "servicesStopKey": "It has a new key. That happens when somebody sets it up anew on your server. If nobody told you, ask whoever runs your server first.",
   "servicesStopNoKey": "It has no key any more, though it had one. If nobody told you, ask whoever runs your server first.",
   "servicesStopOther": "It now speaks for other services as well: {names}",
@@ -3219,6 +3371,7 @@
     }
   },
   "servicesStopDescription": "What was added to describe it is not the same any more.",
+  "servicesStopNoDescription": "What was added there to describe it is not on this device.",
   "servicesStopOnce": "One yes counts for all chats of {name}.",
   "@servicesStopOnce": {
     "placeholders": {
@@ -3264,16 +3417,188 @@
     }
   },
   "servicesEach": "Services",
+  "servicesDoubtServer": "Another server runs it, not yours. Whoever runs that one gets what you write there and the key to your account at the service.",
+  "servicesDoubtNoChats": "It has made no chat for you yet. A name alone does not show what it is.",
+  "servicesDoubtNameKept": "Its name is not the usual one. Your server keeps such names also for the people whom a connection brings.",
+  "servicesDoubtNotSaid": "Your server does not say whose name this is. It can be an account like any other.",
+  "servicesFor": "What speaks for it",
+  "servicesForReserved": "Your server keeps this name for a program of its own. Nobody else can take it.",
+  "servicesForUsual": "It is on your own server and has the usual name of such a connection.",
+  "servicesForTyped": "You have entered its address yourself.",
+  "servicesReadsElsewhere": "Whoever runs the other server can read these chats, and so can whoever runs yours.",
+  "servicesUseThis": "Use it all the same",
+  "servicesUse": "Use it",
+  "servicesNever": "Never used",
+  "servicesByName": "Found by name",
+  "servicesByNameText": "These have the usual name of a connection and have made no chat for you yet. Look at each one first.",
+  "servicesByNameNone": "Nothing more was found under the usual names.",
+  "servicesByNameOpen": "Your server has not answered everything, so something may be missing. Try again later.",
+  "servicesSearch": "Look for connections",
+  "servicesSearchText": "Asks only your server, and writes to nobody.",
+  "servicesSearching": "Looking. This can take a moment.",
+  "servicesType": "Enter an address",
+  "servicesTypeText": "If whoever runs the connection has given you one.",
+  "servicesTypeMore": "Enter only an address that you have from whoever runs the connection. Nobody is written to before you have said yes.",
+  "servicesTypeLabel": "Full address",
+  "servicesTypeLook": "Look at it",
+  "servicesTypeWhich": "Which service is it for?",
+  "servicesTypeBad": "That is not a full address. One looks like @name:server.",
+  "servicesTypeOwn": "That is your own address.",
+  "servicesTypeKnown": "You use this connection already. It is in the list.",
+  "servicesTypeNobody": "Your server knows nobody with this address.",
+  "servicesTypeFailed": "That did not work. Try again.",
   "personStatedNumber": "{service} passes on this number as their name. Whether it is their telephone number has not been checked.",
-  "@personStatedNumber": {"description": "On the page about somebody whose name is a telephone number in quotation marks", "placeholders": {"service": {"type": "String"}}},
+  "@personStatedNumber": {
+    "description": "On the page about somebody whose name is a telephone number in quotation marks",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "blockTitle": "Ignore or block?",
+  "onlyHere": "Only here",
+  "ignoreNotThere": "Nothing new from them is shown here. This does not block them on {service}: what they write still arrives there.",
+  "blockThereNotSaid": "You ignore them here. The connection to {service} does not say that they are blocked there.",
+  "@blockThereNotSaid": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "@ignoreNotThere": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "blockThere": "Block on {service} too",
+  "@blockThere": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "blockThereText": "They are blocked on {service} as if you had done it there, and nothing new is shown here. You can take it back here.",
+  "@blockThereText": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "blockThereFinal": "They are blocked on {service} as if you had done it there, and nothing new is shown here. From here you cannot take it back, only in the app of {service}.",
+  "@blockThereFinal": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "blockThereDone": "Blocked on {service}, and ignored here",
+  "@blockThereDone": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "unblockThere": "Unblock on {service}",
+  "@unblockThere": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "unblockThereText": "They can write to you there again. Whether you ignore them here stays as it is.",
+  "blockedThere": "Blocked on {service}",
+  "@blockedThere": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "blockedThereText": "You can take this back only in the app of {service}.",
+  "@blockedThereText": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "thereAsking": "Waiting for {service} …",
+  "@thereAsking": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "thereUnknown": "Nobody has said whether this counts on {service}. Look in its app. It is not tried again by itself.",
+  "@thereUnknown": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "requestThere": "A request on {service}",
+  "@requestThere": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "requestThereText": "You have not let this person write to you on {service} yet. If you answer, you accept the request.",
+  "@requestThereText": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "requestThereAccept": "Accept",
+  "goesOnTitle": "This chat goes on elsewhere",
+  "goesOnText": "The connection to the service has moved it into another chat. What you write here does not arrive there.",
+  "goesOnOpen": "Open that chat",
   "ignoreTextService": "Nothing new from them is shown here. On {service} they are not blocked: what they write still arrives there. Block them there if you want that.",
-  "@ignoreTextService": {"placeholders": {"service": {"type": "String"}}},
+  "@ignoreTextService": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
   "leaveTextService": "It is deleted on this device, and the messages with it. The chat on {service} normally stays, and a new message can bring it back here.",
-  "@leaveTextService": {"placeholders": {"service": {"type": "String"}}},
+  "@leaveTextService": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
   "leaveTextServiceGroup": "It is deleted on this device, and the messages with it. Normally you stay in the group on {service}: leave it there as well if you want to be out. Some servers pass the leaving on, and then you are out there too.",
-  "@leaveTextServiceGroup": {"placeholders": {"service": {"type": "String"}}},
+  "@leaveTextServiceGroup": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
   "noticesNoneService": "New messages are only counted quietly in the list. {service} itself normally goes on notifying you.",
-  "@noticesNoneService": {"placeholders": {"service": {"type": "String"}}},
+  "@noticesNoneService": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
   "bridgeBotChat": "Only for the connection to a service",
   "encryptedBridged": "Encrypted up to the bridge",
   "encryptedBridgedText": "The bridge on your server opens the messages to pass them on to {service}. Whoever runs it could read them.",
@@ -4376,7 +4701,7 @@
   "exportOpenedOpen": "You see a copy. It is deleted when the app is closed or opened again. Save the file here to keep it.",
   "protectWithoutDevice": "The next try goes without fingerprint and face. Your passphrase is enough.",
   "actionOpenServices": "Chats from other services",
-  "serviceOpenRow": "Your account there, and signing in",
+  "serviceOpenRow": "Your account there, signing in and out",
   "serviceNotConnected": "{name} is not connected",
   "@serviceNotConnected": {
     "placeholders": {
@@ -4386,6 +4711,59 @@
     }
   },
   "serviceNotConnectedRow": "Not connected",
+  "serviceDeadTitle": "You are signed out of {name}",
+  "@serviceDeadTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceDeadText": "{count, plural, =1{1 chat from there is still in the list. Hide it until you sign in again? Search still finds it, and nothing is deleted.} other{{count} chats from there are still in the list. Hide them until you sign in again? Search still finds them, and nothing is deleted.}}",
+  "@serviceDeadText": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serviceDeadHide": "{count, plural, =1{Hide 1 chat} other{Hide {count} chats}}",
+  "@serviceDeadHide": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serviceDeadHideShort": "Hide",
+  "serviceDeadHideText": "Until you sign in again. Search still finds them, and nothing is deleted.",
+  "serviceDeadShow": "{count, plural, =1{Show 1 hidden chat again} other{Show {count} hidden chats again}}",
+  "@serviceDeadShow": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serviceDeadShowText": "Once you sign in again, they come back by themselves.",
+  "serviceDeadRow": "{count, plural, =1{1 chat hidden} other{{count} chats hidden}}",
+  "@serviceDeadRow": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serviceSignOutHint": "To sign out, open the account.",
+  "serviceOfChat": "Your account at {name}",
+  "@serviceOfChat": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceOfChatText": "Signing in and signing out",
   "serviceAsking": "Asking the connection for your accounts",
   "serviceNoAccount": "No account of yours is signed in there.",
   "serviceStateIn": "Connected",
@@ -4540,6 +4918,37 @@
       }
     }
   },
+  "serviceFailFinishInApp": "{name} wants something from you first. Open the app or the website of {name}, finish it there, then sign in here again.",
+  "@serviceFailFinishInApp": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceHelpWait": "There is nothing for you to do. It goes on by itself.",
+  "serviceHelpSignIn": "Sign in again, then your messages come once more.",
+  "serviceHelpOpenApp": "{name} wants something from you. Open the app of {name} and finish it there. Signing in again here does not help.",
+  "@serviceHelpOpenApp": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceHelpUnknown": "Your server does not say what would help.",
+  "serviceWishBack": "Back",
+  "serviceWishBackAnew": "This sign-in ends, and you enter everything once more.",
+  "serviceWishSendAgain": "Send the code again",
+  "serviceWishSendAgainAnew": "For a new code this sign-in ends, and you enter everything once more.",
+  "serviceCheckDone": "Your server says that {name} has accepted the check. Send your message once more to see whether it gets through.",
+  "@serviceCheckDone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "serviceFailCancelled": "You have ended the sign-in. Nothing was connected.",
   "serviceFailBusy": "Another sign-in is still open, perhaps on another device of yours.",
   "serviceFailTooMany": "No more accounts are possible there. Sign one of them out first.",
@@ -4555,8 +4964,8 @@
       }
     }
   },
-  "serviceFailOtherWay": "The connection wants to go on in a way that this app cannot show yet. The sign-in was ended.",
-  "serviceFailNotSupported": "The connection does not offer to sign in on the page of {name}. Perhaps it is too old or too new for this app.",
+  "serviceFailOtherWay": "The connection wants to go on in a way that this app cannot show yet, such as a passkey. The sign-in was ended.",
+  "serviceFailNotSupported": "The connection does not offer this way to sign in to {name}. Perhaps it is too old or too new for this app.",
   "@serviceFailNotSupported": {
     "placeholders": {
       "name": {
@@ -4587,6 +4996,161 @@
   "serviceEntryOwnKey": "This looks like a recovery key. No service needs it, so it was not sent.",
   "serviceEntryNotAnOption": "Choose one of these.",
   "serviceEntryWrongForm": "This does not have the right form.",
+  "serviceSignOut": "Sign out",
+  "serviceSignOutTitle": "Sign out of {name}?",
+  "@serviceSignOutTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceSignOutText": "Your server ends the sign-in of {account} at {name}. After that nothing comes from there, and nothing you write there arrives. Normally your chats stay here.",
+  "@serviceSignOutText": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceSignedOut": "{account} is signed out.",
+  "@serviceSignedOut": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceChooseAgain": "Several accounts are signed out. Choose the one you want to sign in to again.",
+  "serviceOtherWay": "Another way",
+  "serviceWaysTitle": "How do you want to sign in?",
+  "serviceWaysExperts": "For experts",
+  "serviceWayPhone": "With your telephone number",
+  "serviceWayPhoneText": "A code follows",
+  "serviceWayPage": "On the page of {name}",
+  "@serviceWayPage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceWayPageText": "Opens in a window of this app",
+  "serviceWayPassword": "With name and password",
+  "serviceWayPasswordText": "Both go to your server, which signs you in with them",
+  "serviceWayToken": "With a token",
+  "serviceWayTokenText": "Only if you know what that is",
+  "serviceWayScan": "With a code to scan",
+  "serviceWayScanText": "Your phone scans it from another screen",
+  "serviceWayOther": "As your server offers it",
+  "serviceWayOtherText": "This app does not know this way",
+  "serviceNoWay": "The connection offers no way to sign in that this app can go.",
+  "servicePhoneTitle": "What is your telephone number?",
+  "servicePhone": "Telephone number",
+  "servicePhoneHint": "With the code of the country, for example +49",
+  "servicePhoneGoes": "Goes out as {number}",
+  "@servicePhoneGoes": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "servicePhoneBad": "Begin with the code of the country, for example +49, and write the whole number.",
+  "servicePhoneZero": "Leave out the 0 right after the code of the country.",
+  "@servicePhoneZero": {
+    "description": "Below the field for a telephone number such as +49 0171"
+  },
+  "serviceStaysSignOut": "This can take a minute. Stay in the app until it is done.",
+  "@serviceStaysSignOut": {
+    "description": "While signing out of a service takes long, on a phone"
+  },
+  "serviceStaysPhone": "Stay in the app until it is done. If you need {name} on this phone for it, sign in on a computer instead: once is enough for all your devices.",
+  "@serviceStaysPhone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceCodeSoon": "The code runs out soon. If a new one comes, it takes its place here.",
+  "serviceScanTitle": "Scan this code with {name}",
+  "@serviceScanTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceScanLabel": "Code to scan with {name}",
+  "@serviceScanLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceScan1": "Open {name} on your phone.",
+  "@serviceScan1": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceScan2": "Look in its settings for linked devices, and add one.",
+  "serviceScan3": "Point the camera at this code.",
+  "serviceScanBad": "Your server has sent a code that is empty or too long to be scanned. Cancel, and ask whoever runs your server.",
+  "serviceScreenTitle": "The code needs another screen",
+  "serviceScreenText": "One signs in to {name} by scanning a code, and a phone cannot scan its own screen.",
+  "@serviceScreenText": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceScreen1": "Open this app on a computer, or on a second phone.",
+  "serviceScreen2": "There, open “Chats from other services” and sign in to {name}.",
+  "@serviceScreen2": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceScreen3": "Scan the code there with {name} on this phone. Once is enough for all your devices.",
+  "@serviceScreen3": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceScreenHere": "If {name} is on another phone, the code can stand here.",
+  "@serviceScreenHere": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceScreenShow": "Show the code here",
+  "serviceStartAgain": "Start again",
+  "serviceNewCode": "Get a new code",
+  "serviceAccountsRow": "Your account there, and signing out",
+  "serviceNoChatsRow": "No chats from there yet. Sign in",
+  "servicesMissing": "There is no sign yet of a connection to {names} on your server. Whoever runs it can set one up.",
+  "@servicesMissing": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
   "webNotOpenedPart": "{host} was not opened. If the page does not go on, that is why.",
   "@webNotOpenedPart": {
     "placeholders": {
@@ -4896,6 +5460,569 @@
         "type": "int"
       },
       "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startServices": "At a connected service",
+  "startSearch": "Look for {text} at {service}",
+  "@startSearch": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      },
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startTells": "{service} learns whom you look for once you tap.",
+  "@startTells": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startLink": "Look at this link at {service}",
+  "@startLink": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startElsewhere": "Open this link in {service}",
+  "@startElsewhere": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startElsewhereText": "Your connection cannot join with it. The chat appears here once you are in it.",
+  "startOpenApp": "Open in {service}",
+  "@startOpenApp": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startHint": "A telephone number works too, and names at the services you have connected.",
+  "startTitle": "At {service}",
+  "@startTitle": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startGroupTitle": "Group at {service}",
+  "@startGroupTitle": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startAccount": "Which account do you want to use?",
+  "startWith": "With your account {account}",
+  "@startWith": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "startAsking": "{service} is being asked",
+  "@startAsking": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startBegins": "{service} is setting up the chat",
+  "@startBegins": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startNobody": "Nobody was found for this at {service}.",
+  "@startNobody": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startNoAccount": "No account of yours at {service} is signed in here.",
+  "@startNoAccount": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startToService": "To the connection",
+  "startChat": "Start a chat",
+  "startLater": "That worked. The chat appears in your list as soon as {service} has set it up.",
+  "@startLater": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startUnsure": "No answer came. It may have worked all the same, so nothing was sent again.",
+  "startUnsureGroup": "No answer came. The group may be there all the same. Look in {service} first, or you may get a second one.",
+  "@startUnsureGroup": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startLook": "Look again",
+  "startAnyway": "Send it again",
+  "startLinkTo": "This link leads to {name}.",
+  "@startLinkTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "startLinkUnknown": "{service} does not say before joining what this link leads to.",
+  "@startLinkUnknown": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startOneAccount": "You have several accounts at {service}, and the connection cannot be told which of them is to join. Open the link there.",
+  "@startOneAccount": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startGroupOne": "A group stays within one service.",
+  "startGroupNot": "Not possible in this group",
+  "startGroupNone": "No groups through this connection",
+  "startGroupMin": "{count, plural, one{Choose at least 1 person.} other{Choose at least {count} people.}}",
+  "@startGroupMin": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "startGroupLong": "This name is too long for {service}.",
+  "@startGroupLong": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startGroupMissing": "These people could not be added. Try it again in {service}.",
+  "@startGroupMissing": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startFailed": "That did not work at {service}.",
+  "@startFailed": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startRefused": "{service} does not accept this.",
+  "@startRefused": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startNotAllowed": "{service} does not allow this.",
+  "@startNotAllowed": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startNotPossible": "That is not possible through this connection.",
+  "startLimited": "{service} wants a pause. Try again later, not at once.",
+  "@startLimited": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startExpired": "This link is not valid any more.",
+  "startNoAnswer": "The connection did not answer in time.",
+  "mailsTitle": "Mail accounts",
+  "mailsNone": "Mails appear between your chats, with one conversation for each person.",
+  "mailsAdd": "Add mail account",
+  "mailsConnect": "Sign in",
+  "mailsPasswordHint": "It stays in the vault of this device and goes only to your mail provider.",
+  "mailsNameField": "Your name, as others see it",
+  "mailsAppPassword": "{provider} wants a password made for apps, not your usual one. You make one on its website.",
+  "@mailsAppPassword": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsAppPasswordOpen": "How to make one",
+  "mailsUnknownTitle": "Which servers?",
+  "mailsUnknownText": "The servers of {domain} are not known here. Its provider may have published them. Asking tells it that somebody sets up mail, but not your address.",
+  "@mailsUnknownText": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsAsk": "Ask {domain}",
+  "@mailsAsk": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsByHand": "Enter by hand",
+  "mailsConfirmText": "Your password goes to these servers. Are they the ones of your provider?",
+  "mailsIncoming": "Server for receiving (IMAP)",
+  "mailsOutgoing": "Server for sending (SMTP)",
+  "mailsUser": "User name",
+  "mailsServerHint": "With its port, such as {example}. The connection is always encrypted.",
+  "@mailsServerHint": {
+    "placeholders": {
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerWrong": "This is not a server with a port.",
+  "mailsOnline": "Connected",
+  "mailsConnecting": "Connecting …",
+  "mailsFirstSync": "Your mails are coming …",
+  "mailsOffline": "No connection. It tries again by itself.",
+  "mailsRenew": "Enter the password again",
+  "mailsRemove": "Remove account",
+  "mailsRemoveTitle": "Remove {address}?",
+  "@mailsRemoveTitle": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsRemoveText": "Its mails and the password are deleted from this device. With your provider everything stays.",
+  "mailsRemoveUnsent": "{count, plural, =1{1 mail has not gone out. It is lost then.} other{{count} mails have not gone out. They are lost then.}}",
+  "@mailsRemoveUnsent": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailFailAddress": "This is not a mail address.",
+  "mailFailSettings": "No servers were found for this address.",
+  "mailFailConnection": "The mail server does not answer. Check your connection and try again.",
+  "mailFailServer": "There is no mail server with this name.",
+  "mailFailCertificate": "The mail server cannot prove who it is. Nothing was sent to it.",
+  "mailFailEncryption": "This mail server offers no encryption. Nothing was sent to it.",
+  "mailFailPassword": "The mail server does not accept address and password. Many providers want a password made for apps.",
+  "mailFailAppPassword": "This provider wants a password made for apps. You make one on its website.",
+  "mailFailNoPassword": "This provider lets no app sign in with a password. That way is still missing here.",
+  "mailFailAttempts": "Too many attempts. Wait a few minutes.",
+  "mailFailAdded": "This address is here already.",
+  "mailFailFolder": "The mail server has no folder for this.",
+  "mailFailRecipient": "The mail server does not accept this recipient.",
+  "mailFailLarge": "This mail is too large.",
+  "mailFailGone": "This mail is not there any more.",
+  "mailFailRefused": "The mail server refused.",
+  "mailFailUnexpected": "That did not work. Try again.",
+  "mailService": "Mail",
+  "mailWith": "Mail · {address}",
+  "@mailWith": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailUnclear": "Unclear senders",
+  "mailSelf": "Notes to yourself",
+  "mailNoSubject": "No subject",
+  "mailListLine": "{subject}: {words}",
+  "@mailListLine": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      },
+      "words": {
+        "type": "String"
+      }
+    }
+  },
+  "mailTo": "Mail to {address}",
+  "@mailTo": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailToMany": "Mail to {address} and {count} more",
+  "@mailToMany": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailToAll": "To all",
+  "mailAnswerOther": "Not the address that the mail came from",
+  "mailWrite": "Write a mail",
+  "mailWriteTo": "Write a mail to {address}",
+  "@mailWriteTo": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailSendNow": "Send mail",
+  "mailNewTitle": "New mail",
+  "mailFromField": "From",
+  "mailToField": "To",
+  "mailSubjectField": "Subject",
+  "mailTextField": "Text",
+  "mailToMissing": "Who should get this mail? Enter an address.",
+  "mailTextMissing": "There is no text yet.",
+  "mailSubjectMissing": "There is no subject. Press again to send it like this.",
+  "mailNoAnswer": "Nobody can be answered here, because the sender is unclear.",
+  "mailAnswerThis": "Answer this mail",
+  "mailAnswerNewest": "Answer the newest mail instead",
+  "mailShowAll": "Show all",
+  "mailShowLess": "Show less",
+  "mailOpen": "Open mail",
+  "mailLoad": "Load mail ({size})",
+  "@mailLoad": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "mailReadingNow": "Opening the mail …",
+  "mailAlsoTo": "Also to {names}",
+  "@mailAlsoTo": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "mailAlsoToMore": "Also to {names} and {count} more",
+  "@mailAlsoToMore": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailHasHidden": "Text may be hidden",
+  "mailNotConfirmed": "Sender not confirmed",
+  "mailNotChecked": "Sender not checked",
+  "mailIsFalse": "This sender is false",
+  "mailWhy": "Why?",
+  "mailCheckNow": "Check now",
+  "mailWhyText": "Anybody can write any sender on a mail. Be careful with links, files and requests for money in this one.",
+  "mailCheckText": "Nobody has looked yet who really sent this mail. Checking asks the domain of the sender, which can then learn that the mail was read.",
+  "mailReasonClear": "It names no sender, several, or one that can be read in different ways.",
+  "mailReasonOdd": "It is written so that programs read it differently.",
+  "mailReasonHidden": "There are invisible characters in the name or the subject.",
+  "mailReasonDenies": "Your provider says that it does not come from this domain.",
+  "mailReasonNoProof": "Nothing in it proves who sent it.",
+  "mailReasonOther": "{domain} has signed it, not the domain of the sender.",
+  "@mailReasonOther": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "mailReasonShared": "Nobody can say who owns this address.",
+  "mailReasonPassed": "It was passed on, for example by a mailing list.",
+  "mailReasonChanged": "It was changed after it was signed.",
+  "mailReasonExpired": "Its signature has expired.",
+  "mailReasonKey": "The key for its signature was not found or is not good enough.",
+  "mailReasonOpen": "Its signature leaves a part of it open.",
+  "mailReasonSilent": "The domain of the sender has not answered yet.",
+  "mailReasonMuch": "It is too large to be checked.",
+  "mailReasonName": "The name of the sender holds another address than the real one.",
+  "mailReasonKnown": "You know this name from another address.",
+  "mailReasonAlike": "Its domain looks like one that you know, but it is another one.",
+  "mailReasonYou": "It says that it is from you.",
+  "mailWaits": "Goes out in a moment",
+  "mailWaitsLong": "Waits for a connection",
+  "mailOnItsWay": "Is being sent",
+  "mailNotSent": "Not sent",
+  "mailPerhapsSent": "Perhaps sent",
+  "mailPerhapsText": "The connection broke off at the very end, so nobody knows. Look into the sent mails of your provider first. If you send it again, it may arrive twice.",
+  "mailSendAgain": "Send again",
+  "mailTakeBack": "Take back",
+  "mailArchive": "Archive",
+  "mailTrash": "Move to trash",
+  "mailTrashShort": "Trash",
+  "mailArchived": "{count, plural, =1{1 mail archived} other{{count} mails archived}}",
+  "@mailArchived": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailTrashed": "{count, plural, =1{1 mail moved to the trash} other{{count} mails moved to the trash}}",
+  "@mailTrashed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailActions": "What can be done with these mails",
+  "mailTalkGone": "There are no mails here any more.",
+  "mailFrom": "Mail from {name}",
+  "@mailFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mailOwn": "Your mail",
+  "mailCopy": "Copy text",
+  "mailFileMissing": "This file could not be opened.",
+  "mailNews": "New mails",
+  "mailNotHere": "The text of this mail could not be loaded. {reason}",
+  "@mailNotHere": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "mailSentAt": "Sent",
+  "mailFileSave": "Save all the same",
+  "mailFileProgram": "This file is a program or can hold one. Save it only if you expected it from this person.",
+  "mailFileRow": "File {name}, {size}",
+  "@mailFileRow": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "mailFileOddName": "The name was made to look like another one.",
+  "mailPicturesLoad": "Load from the web",
+  "mailUnreadableShort": "This mail cannot be shown here as usual.",
+  "mailsPasswordMissing": "Enter the password.",
+  "mailsUserMissing": "Enter the user name.",
+  "signOutMailStays": "Your mail accounts stay on this device until you remove them.",
+  "mailsPassword": "Password",
+  "mailFilesTooLarge": "Together these files are too large. A mail carries up to {size}.",
+  "@mailFilesTooLarge": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "mailFileUnready": "{name} could not be prepared, so nothing was sent. Remove it or choose it again.",
+  "@mailFileUnready": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mailSearchAll": "Show all {count} by mail",
+  "@mailSearchAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "samePerson": "Same person",
+  "samePersonHint": "Put chats from several services into one",
+  "samePersonText": "Is {name} somebody you also write with elsewhere? Both become one line in the list, and above the chat you choose where you write.",
+  "@samePersonText": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "samePersonSearch": "Who is the same person?",
+  "sameNameOnly": "Has the same name. That proves nothing.",
+  "separatePerson": "Separate",
+  "joinPersonTitle": "Is this one person?",
+  "joinPerson": "Put together",
+  "joinPersonText": "Only you see this, and you can separate them again at any time. No message moves, and what you write goes only where you write it.",
+  "wayMatrix": "Matrix",
+  "toastJoined": "{name} has one line in the list now.",
+  "@toastJoined": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "toastSeparated": "{name} has a line of their own again.",
+  "@toastSeparated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sharedPeople": "who is the same person",
+  "waysTogether": "Messages from all services together",
+  "wayOpen": "Go on in this service",
+  "wayWritesIn": "You write in {way}",
+  "@wayWritesIn": {
+    "placeholders": {
+      "way": {
         "type": "String"
       }
     }

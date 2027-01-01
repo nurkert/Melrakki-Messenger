@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
+import 'package:app_matrix/src/bridged_chats.dart' show LoadProfiles;
 import 'package:app_matrix/src/matrix_client.dart';
 import 'package:app_matrix/src/matrix_sharing.dart';
 import 'package:app_matrix/src/shared_key.dart';
@@ -26,7 +27,7 @@ const specialText =
 /// One of the user's own devices: our app with its files, a line to the server
 /// that a test can meddle with, and a clock for sharing that runs faster.
 final class SharingApp {
-  SharingApp._(this.storage, this.speed, this.now);
+  SharingApp._(this.storage, this.speed, this.now, this.loadProfiles);
 
   /// A new device of [user].
   static Future<SharingApp> signIn(
@@ -36,11 +37,13 @@ final class SharingApp {
     bool isPlain = false,
     SharedTypes? Function(Uri server) sharedTypes = SharedTypes.forServer,
     String? server,
+    LoadProfiles? loadProfiles,
   }) async {
     final app = SharingApp._(
       await Storage.temporary(isPlain: isPlain),
       speed,
       now,
+      loadProfiles,
     );
     addTearDown(app.storage.delete);
     await app.open(sharedTypes: sharedTypes);
@@ -52,6 +55,9 @@ final class SharingApp {
   Storage storage;
   final int speed;
   DateTime Function() now;
+
+  /// Null where nothing about bridges is known.
+  final LoadProfiles? loadProfiles;
   late MatrixAccount account;
   var line = Meddler();
 
@@ -63,6 +69,7 @@ final class SharingApp {
       now: now,
       sharedTypes: sharedTypes,
       sharingClock: SharingClock(speed: speed),
+      loadProfiles: loadProfiles,
     );
     addTearDown(opened.close);
   }
@@ -223,6 +230,7 @@ Future<(String user, SharingApp device, String recoveryKey)> firstDevice({
   DateTime Function() now = DateTime.now,
   bool isPlain = false,
   String? server,
+  LoadProfiles? loadProfiles,
 }) async {
   final user = await register('alice');
   final device = await SharingApp.signIn(
@@ -231,6 +239,7 @@ Future<(String user, SharingApp device, String recoveryKey)> firstDevice({
     speed: speed,
     now: now,
     isPlain: isPlain,
+    loadProfiles: loadProfiles,
   );
   final recoveryKey = await device.account.createIdentity();
   await device.reaches(SharingState.active);
@@ -245,6 +254,7 @@ Future<SharingApp> nextDevice(
   DateTime Function() now = DateTime.now,
   bool isPlain = false,
   String? server,
+  LoadProfiles? loadProfiles,
 }) async {
   final device = await SharingApp.signIn(
     user,
@@ -252,6 +262,7 @@ Future<SharingApp> nextDevice(
     speed: speed,
     now: now,
     isPlain: isPlain,
+    loadProfiles: loadProfiles,
   );
   await device.account.ownIdentity.reaches(IdentityState.unconfirmed);
   await device.account.ownIdentity.confirmWithKey(recoveryKey);

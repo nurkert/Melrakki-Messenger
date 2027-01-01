@@ -19,11 +19,40 @@
   "logins": [
     { "flow": "facebook", "kind": "web", "recommended": true },
     { "flow": "messenger", "kind": "web" },
-    { "flow": "messenger-lite", "kind": "password" },
-    { "flow": "messenger-lite-android", "kind": "password" }
+    { "flow": "messenger-lite", "kind": "password", "withoutWindow": true },
+    { "flow": "messenger-lite-android", "kind": "password", "withoutWindow": true }
   ],
   "actions": {
     "createGroup": { "group": { "minPeople": 2, "name": "none" } }
+  },
+  "replies": [
+    { "when": "(?:Login failed|Failed to [^:\\n]+): (?s:.*)(?:Got logged out immediately|refusing to send SMS codes|limiting login attempts)(?s:.*)", "then": "fail", "reason": "limitedByService" },
+    { "when": "(?:Login failed|Failed to [^:\\n]+): (?s:.*)(?:please check the official website or app|adding a different MFA method to your Facebook account|wants you to reset your password|requires Account Recovery for this sign-in|to review or appeal the suspension)(?s:.*)", "then": "fail", "reason": "finishInApp" }
+  ],
+  "errors": {
+    "FI.MAU.META_CHALLENGE_ERROR": "finishInApp",
+    "FI.MAU.META_CONSENT_ERROR": "finishInApp",
+    "FI.MAU.META_CHECKPOINT_ERROR": "finishInApp",
+    "FI.MAU.META_ACCOUNT_SUSPENDED": "finishInApp",
+    "FI.MAU.META_TOKEN_ERROR": "limitedByService",
+    "FI.MAU.META_PASSWORD_RESET_REQUIRED": "finishInApp",
+    "FI.MAU.META_ACCOUNT_RECOVERY_REQUIRED": "finishInApp",
+    "FI.MAU.META_OAUTH_MANDATORY": "finishInApp",
+    "FI.MAU.META_PASSKEY_MANDATORY": "finishInApp",
+    "FI.MAU.META_NO_SUPPORTED_MFA": "finishInApp",
+    "FI.MAU.META_AFAD_STOPPED": "expired",
+    "FI.MAU.META_RATE_LIMITED": "limitedByService",
+    "FI.MAU.META_NO_SMS_AVAILABLE": "limitedByService",
+    "FI.MAU.META_GOOGLE_RECAPTCHA": "captcha",
+    "FI.MAU.META_PHONE_NUMBER": "wrongInput",
+    "FI.MAU.META_MATRIX_ID": "wrongInput",
+    "FI.MAU.META_CLIENT_HTTP_FAILED": "bridgeError"
+  },
+  "helps": {
+    "fb-challenge-required": "openApp",
+    "fb-consent-required": "openApp",
+    "fb-account-suspended": "openApp",
+    "fb-checkpoint-required": "openApp"
   },
   "fields": {
     "Username or email address": "username",

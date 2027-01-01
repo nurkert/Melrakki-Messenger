@@ -20,7 +20,9 @@ import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 import '../touch/app_keyboard_space.dart';
 import 'app_bubble.dart' show AppDaySign;
+import 'app_bubble_shape.dart';
 import 'app_lit.dart';
+import 'app_reach.dart';
 import 'row_motion.dart';
 
 /// Scrolls messages with the newest at the bottom.
@@ -33,6 +35,7 @@ class AppTimelineView extends StatefulWidget {
     required this.ids,
     required this.itemBuilder,
     required this.toNewestLabel,
+    this.toNewestEnd = 20,
     this.controller,
     this.startAt,
     this.notice,
@@ -58,6 +61,10 @@ class AppTimelineView extends StatefulWidget {
   /// Names the button at the bottom. It gets the number of items that arrived
   /// below since the newest was in view.
   final String Function(int arrived) toNewestLabel;
+
+  /// What the button that leads there leaves free at its end, so that it stands
+  /// above the round button of the field.
+  final double toNewestEnd;
   final AppTimelineController? controller;
 
   /// The item to begin with, near the top, such as the first unread one. It
@@ -355,6 +362,9 @@ class _AppTimelineViewState extends State<AppTimelineView>
   /// The running animation of the view.
   _Glide? _glide;
 
+  /// The bubbles of the messages that are built.
+  final _shapes = AppBubbleShapes();
+
   /// The item that was gone to, until its light is out, and how often there was
   /// one.
   String? _lit;
@@ -406,6 +416,12 @@ class _AppTimelineViewState extends State<AppTimelineView>
     // The label comes from below and is replaced where it would go away.
     _day.value = day.isLabelled && top + 16 > sign ? null : day.text;
   }
+
+  /// Whether the lit one stands on the newer side of [_center].
+  bool get _isLitNewer => switch (_lit) {
+    final id? => widget.ids.indexOf(id) < _newer,
+    null => false,
+  };
 
   /// Whoever scrolls away and comes back sees no second light.
   void _onLit(String id, int? shows) {
@@ -653,15 +669,20 @@ class _AppTimelineViewState extends State<AppTimelineView>
   List<String> _byMiddle() {
     final height = context.size!.height;
     final middle = (widget.topPadding + height - widget.bottomPadding) / 2;
-    final near = <(String, double)>[];
+    final near = <(String, double, double)>[];
     for (final id in _items.keys) {
       final place = _placeOf(id);
       if (place == null || _spotOf(id).keptAlive) continue;
       final away = math.max(place.top - middle, middle - place.bottom);
-      near.add((id, math.max(0, away)));
+      near.add((id, math.max(0, away), place.top));
     }
-    near.sort((a, b) => a.$2.compareTo(b.$2));
-    return [for (final (id, _) in near) id];
+    // Where two meet exactly in the middle, it is the upper one: the gap between
+    // them is a part of the lower one.
+    near.sort((a, b) {
+      final byDistance = a.$2.compareTo(b.$2);
+      return byDistance != 0 ? byDistance : a.$3.compareTo(b.$3);
+    });
+    return [for (final (id, _, _) in near) id];
   }
 
   /// What was hidden did not arrive when it is shown again.
@@ -1042,28 +1063,34 @@ class _AppTimelineViewState extends State<AppTimelineView>
       index: index,
       view: this,
       shows: id == _lit ? _shows : null,
-      child: Builder(
-        builder: (context) {
-          final item = widget.itemBuilder(context, index);
-          return switch (widget.lanes) {
-            final lanes? => AppLaneGutter(
-              id: id,
-              row: lanes.rowAt(index),
-              rows: _rows,
-              inset: lanes.inset,
-              child: switch (lanes.look) {
-                final look? => AppLaneFade(
-                  look: look,
-                  graph: lanes.rowAt(index).graph,
-                  isShared: lanes.isShared,
-                  child: item,
-                ),
-                null => item,
-              },
-            ),
-            null => item,
-          };
-        },
+      child: AppBubblePlace(
+        shapes: _shapes,
+        id: id,
+        above: widget.ids.elementAtOrNull(index + 1),
+        below: index == 0 ? null : widget.ids[index - 1],
+        child: Builder(
+          builder: (context) {
+            final item = widget.itemBuilder(context, index);
+            return switch (widget.lanes) {
+              final lanes? => AppLaneGutter(
+                id: id,
+                row: lanes.rowAt(index),
+                rows: _rows,
+                inset: lanes.inset,
+                child: switch (lanes.look) {
+                  final look? => AppLaneFade(
+                    look: look,
+                    graph: lanes.rowAt(index).graph,
+                    isShared: lanes.isShared,
+                    child: item,
+                  ),
+                  null => item,
+                },
+              ),
+              null => item,
+            };
+          },
+        ),
       ),
     );
   }
@@ -1128,6 +1155,11 @@ class _AppTimelineViewState extends State<AppTimelineView>
                     center: _center,
                     // The fixed point lies above the floating field.
                     anchor: (bottom / height).clamp(0, 1),
+                    // The older part lies above the newer one, as reactions lie
+                    // on the next message, unless one in the newer part is lit.
+                    paintOrder: _isLitNewer
+                        ? SliverPaintOrder.firstIsTop
+                        : SliverPaintOrder.lastIsTop,
                     physics: _FollowNewest(
                       isPlacing: () => _isPlacing,
                       isHolding: () => _isHolding,
@@ -1185,28 +1217,43 @@ class _AppTimelineViewState extends State<AppTimelineView>
             ),
           ),
         Positioned(
-          left: 20,
-          right: 20,
+          left: 0,
+          right: 0,
           bottom: widget.bottomPadding - 4,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AnimatedSwitcher(
-                duration: theme.duration(AppDurations.base),
-                child: _isAway
-                    ? _ToNewest(
-                        label: widget.toNewestLabel(_arrived),
-                        showsLabel: _arrived > 0,
-                        onPressed: _toNewest,
-                      )
-                    : const SizedBox(),
+              Padding(
+                padding: EdgeInsetsDirectional.only(
+                  start: 20,
+                  end: widget.toNewestEnd,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  heightFactor: 1,
+                  child: AnimatedSwitcher(
+                    duration: theme.duration(AppDurations.base),
+                    child: _isAway
+                        ? _ToNewest(
+                            label: widget.toNewestLabel(_arrived),
+                            showsLabel: _arrived > 0,
+                            onPressed: _toNewest,
+                          )
+                        : const SizedBox(),
+                  ),
+                ),
               ),
               AnimatedSwitcher(
                 duration: theme.duration(AppDurations.base),
                 child: widget.notice == null
                     ? const SizedBox()
                     : Padding(
-                        padding: EdgeInsets.only(top: _isAway ? 8 : 0),
+                        padding: EdgeInsets.fromLTRB(
+                          20,
+                          _isAway ? 8 : 0,
+                          20,
+                          0,
+                        ),
                         child: AppMeasured(
                           // The one before may still be fading out.
                           key: ValueKey(widget.notice!.key),
@@ -1369,7 +1416,7 @@ class _Messages extends SliverList {
 /// that changes nothing for a list out of sight, which is asked again with the
 /// same answer until the view gives up. Nobody sees it, so it puts its items
 /// right by itself.
-class _RenderMessages extends RenderSliverList {
+class _RenderMessages extends RenderSliverList implements LitPlane, ReachPlane {
   _RenderMessages(this._motion, this.idAt, {required super.childManager});
 
   /// The same as long as the view is there.
@@ -1388,62 +1435,96 @@ class _RenderMessages extends RenderSliverList {
     super.detach();
   }
 
-  /// Rows on their way are painted beside their place in the layout. What is
-  /// drawn of them stays as it is.
+  bool get _isDown =>
+      applyGrowthDirectionToAxisDirection(
+        constraints.axisDirection,
+        constraints.growthDirection,
+      ) ==
+      AxisDirection.down;
+
+  /// How far beside its place a message is painted, and how much of it is there.
+  (Offset, double) _motionOf(RenderObject child) =>
+      switch (idAt(indexOf(child as RenderBox))) {
+        final id? => (_motion.shiftOf(id), _motion.opacityOf(id)),
+        null => (Offset.zero, 0),
+      };
+
+  final _lit = <RenderObject>{};
+
   @override
-  void paint(PaintingContext context, Offset offset) {
-    _motion.settle();
-    if (!_motion.isRunning) return super.paint(context, offset);
-    final isDown =
-        applyGrowthDirectionToAxisDirection(
-          constraints.axisDirection,
-          constraints.growthDirection,
-        ) ==
-        AxisDirection.down;
-    for (var child = firstChild; child != null; child = childAfter(child)) {
-      final id = idAt(indexOf(child));
-      if (id == null) continue;
-      final from = childMainAxisPosition(child);
-      final top = isDown
-          ? from
-          : geometry!.paintExtent - from - child.size.height;
-      final at = offset + Offset(0, top) + _motion.shiftOf(id);
-      final alpha = (_motion.opacityOf(id) * 255).round();
-      if (alpha == 255) {
-        context.paintChild(child, at);
-      } else if (alpha > 0) {
-        context.pushOpacity(at, alpha, (context, at) {
-          context.paintChild(child!, at);
-        });
-      }
-    }
+  void setLit(RenderObject thing, {required bool isLit}) {
+    if (isLit ? _lit.add(thing) : _lit.remove(thing)) markNeedsPaint();
   }
 
-  /// A press meets what is seen there.
+  final _reaching = <AppRenderReach>{};
+
+  @override
+  void setReaching(AppRenderReach thing, {required bool isThere}) {
+    isThere ? _reaching.add(thing) : _reaching.remove(thing);
+    if (attached) markNeedsPaint();
+  }
+
+  /// The messages in which [things] are.
+  Set<RenderObject> _holding(Iterable<RenderObject> things) => {
+    for (final thing in things)
+      if (_childWith(thing) case final child?) child,
+  };
+
+  RenderObject? _childWith(RenderObject thing) {
+    RenderObject? node = thing;
+    while (node != null && node.parent != this) {
+      node = node.parent;
+    }
+    return node;
+  }
+
+  /// What lies on another message than its own is asked first. That can be one
+  /// of the other part of the list. A press meets what is seen there, also while
+  /// rows are on their way.
   @override
   bool hitTestChildren(
     SliverHitTestResult result, {
     required double mainAxisPosition,
     required double crossAxisPosition,
   }) {
-    if (!_motion.isRunning) {
+    final isDown = _isDown;
+    final at = Offset(
+      crossAxisPosition,
+      isDown ? mainAxisPosition : geometry!.paintExtent - mainAxisPosition,
+    );
+    final isMoving = _motion.isRunning;
+    var isHit = false;
+    parent!.visitChildren((part) {
+      if (part is! _RenderMessages) return;
+      for (final thing in part._reaching) {
+        if (isHit || !thing.hasSize) continue;
+        var shift = Offset.zero;
+        if (isMoving) {
+          final child = part._childWith(thing);
+          if (child == null) continue;
+          final (beside, opacity) = part._motionOf(child);
+          if (opacity < 0.5) continue;
+          shift = beside;
+        }
+        isHit = BoxHitTestResult.wrap(result).addWithPaintTransform(
+          transform: thing.getTransformTo(this),
+          position: at - shift,
+          hitTest: thing.hitDrawn,
+        );
+      }
+    });
+    if (isHit) return true;
+    if (!isMoving) {
       return super.hitTestChildren(
         result,
         mainAxisPosition: mainAxisPosition,
         crossAxisPosition: crossAxisPosition,
       );
     }
-    final isDown =
-        applyGrowthDirectionToAxisDirection(
-          constraints.axisDirection,
-          constraints.growthDirection,
-        ) ==
-        AxisDirection.down;
     final box = BoxHitTestResult.wrap(result);
     for (var child = lastChild; child != null; child = childBefore(child)) {
-      final id = idAt(indexOf(child));
-      if (id == null || _motion.opacityOf(id) < 0.5) continue;
-      final shift = _motion.shiftOf(id);
+      final (shift, opacity) = _motionOf(child);
+      if (opacity < 0.5) continue;
       if (hitTestBoxChild(
         box,
         child,
@@ -1454,6 +1535,54 @@ class _RenderMessages extends RenderSliverList {
       }
     }
     return false;
+  }
+
+  /// As the base does it, but what reaches beyond its message comes after its
+  /// neighbours, and what is lit comes last. Rows on their way are painted
+  /// beside their place in the layout. Only the order and the place change, and
+  /// every message keeps the picture that it has.
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    _motion.settle();
+    final isMoving = _motion.isRunning;
+    _lit.removeWhere((thing) => !thing.attached);
+    if (!isMoving && _lit.isEmpty && _reaching.isEmpty) {
+      return super.paint(context, offset);
+    }
+    final (lit, reaching) = (_holding(_lit), _holding(_reaching));
+    final (above, highest) = (<RenderBox>[], <RenderBox>[]);
+    void draw(RenderBox child) {
+      final from = childMainAxisPosition(child);
+      // One that is out of sight can be on its way out of it.
+      if (!isMoving &&
+          (from >= constraints.remainingPaintExtent ||
+              from + paintExtentOf(child) <= 0)) {
+        return;
+      }
+      final top = _isDown
+          ? from
+          : geometry!.paintExtent - from - child.size.height;
+      final (shift, opacity) = isMoving ? _motionOf(child) : (Offset.zero, 1.0);
+      final at = offset + Offset(0, top) + shift;
+      final alpha = (opacity * 255).round();
+      if (alpha == 255) {
+        context.paintChild(child, at);
+      } else if (alpha > 0) {
+        context.pushOpacity(at, alpha, (context, at) {
+          context.paintChild(child, at);
+        });
+      }
+    }
+
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      lit.contains(child)
+          ? highest.add(child)
+          : reaching.contains(child)
+          ? above.add(child)
+          : draw(child);
+    }
+    above.forEach(draw);
+    highest.forEach(draw);
   }
 
   @override

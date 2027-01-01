@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/foundation.dart';
@@ -9,6 +11,7 @@ import '../../l10n/action_labels.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
 import '../commands/shortcuts.dart';
+import 'window_channel.dart';
 
 /// The menu bar of macOS, made from the registry: names, shortcuts and what is
 /// possible now. Other systems have none. Belongs below [ActionScope] and the
@@ -82,6 +85,7 @@ const _conversation = [
     AppAction.openPins,
     AppAction.markUnread,
     AppAction.muteChat,
+    AppAction.quietChat,
     AppAction.leaveChat,
   ],
 ];
@@ -117,7 +121,7 @@ const _message = [
 
 /// Possible in every state of the app. The rest of this menu is the system's.
 const _window = [
-  [AppAction.closeWindow],
+  [AppAction.closeWindow, AppAction.showWindow],
 ];
 
 class _AppMenuState extends State<AppMenu> {
@@ -167,6 +171,15 @@ class _AppMenuState extends State<AppMenu> {
     });
   }
 
+  /// The menu and its keys still work while the window is closed. Whatever a
+  /// command shows, somebody has to see it.
+  void _run(AppAction action) {
+    if (!const {AppAction.closeWindow, AppAction.lock}.contains(action)) {
+      unawaited(WindowChannel.present());
+    }
+    _registry!.run(action);
+  }
+
   /// Without a server that can do it the menu does not speak of it.
   bool get _canSchedule => _possible.any((action) => action.isForScheduling);
 
@@ -204,7 +217,7 @@ class _AppMenuState extends State<AppMenu> {
                       ? menuShortcut(keymap.comboFor(action))
                       : null,
                   onSelected: _possible.contains(action)
-                      ? () => _registry!.run(action)
+                      ? () => _run(action)
                       : null,
                 ),
           ],

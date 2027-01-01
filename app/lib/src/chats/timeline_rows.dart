@@ -10,6 +10,8 @@ final class MessageRow {
     required this.startsDay,
     required this.isFirst,
     required this.isLast,
+    this.joinsOlder = false,
+    this.joinsNewer = false,
     this.silence,
     this.startsBackup = false,
     this.isLoneBackup = false,
@@ -19,8 +21,13 @@ final class MessageRow {
   /// more pictures arrive.
   final Message message;
 
-  /// All messages of an album, the oldest first. Empty for one alone.
+  /// All messages of an album, or of a run that cannot be read, the oldest
+  /// first. Empty for one alone.
   final List<Message> album;
+
+  /// Whether these are messages without a key, for which one line stands.
+  bool get isLocked =>
+      album.isNotEmpty && message.content is UndecryptableContent;
 
   List<Message> get messages => album.isEmpty ? [message] : album;
   Message get newest => album.isEmpty ? message : album.last;
@@ -35,6 +42,11 @@ final class MessageRow {
   final bool isFirst;
   final bool isLast;
 
+  /// Whether its bubble and that of the neighbour in the same block are drawn as
+  /// one shape. Not beside a sticker, which has none.
+  final bool joinsOlder;
+  final bool joinsNewer;
+
   /// Messages from the backup begin here, after others. Said once, and again only
   /// after a day without any: people and devices change over one after the other.
   final bool startsBackup;
@@ -46,6 +58,29 @@ final class MessageRow {
   /// How long nobody had written before this, if that was [longSilence] or more.
   /// Null above the oldest message that is loaded: there could be more.
   final Duration? silence;
+
+  /// The same between other neighbours, see `mergeWays`.
+  MessageRow among({
+    required bool startsDay,
+    required bool startsBlock,
+    required bool endsBlock,
+  }) =>
+      startsDay == this.startsDay &&
+          (!startsBlock || isFirst) &&
+          (!endsBlock || isLast)
+      ? this
+      : MessageRow(
+          message,
+          album: album,
+          startsDay: startsDay,
+          isFirst: isFirst || startsBlock,
+          isLast: isLast || endsBlock,
+          joinsOlder: joinsOlder && !startsBlock,
+          joinsNewer: joinsNewer && !endsBlock,
+          silence: silence,
+          startsBackup: startsBackup,
+          isLoneBackup: isLoneBackup,
+        );
 }
 
 /// Lanes are dashed where nobody wrote in any of them for so long.
@@ -54,7 +89,8 @@ const longSilence = Duration(hours: 6);
 /// Messages of one person within this time belong together.
 const _together = Duration(minutes: 5);
 
-bool _isSameDay(Message a, Message b) {
+/// By the clock of this device.
+bool isSameDay(Message a, Message b) {
   final (x, y) = (a.time.toLocal(), b.time.toLocal());
   return x.year == y.year && x.month == y.month && x.day == y.day;
 }
@@ -92,7 +128,7 @@ Protection? _doubt(Message message) => switch (message.protection) {
 bool _belong(Message older, Message newer) =>
     older.senderId == newer.senderId &&
     older.threadId == newer.threadId &&
-    _isSameDay(older, newer) &&
+    isSameDay(older, newer) &&
     newer.time.difference(older.time).abs() <= _together &&
     _doubt(older) == _doubt(newer) &&
     older.isBridgeUnsigned == newer.isBridgeUnsigned &&
@@ -144,14 +180,19 @@ MessageRow _row(List<Message> messages, List<_Backup> backups, int i) {
   final newer = i > 0 ? messages[i - 1] : null;
   final silence = older == null ? null : message.time.difference(older.time);
   bool isLone(int i) => backups[i] == _Backup.alone;
-  // The time of a block says it for all of it.
+  // The block has one origin.
   bool splits(int older, int newer) =>
       backups[newer] == _Backup.starts || isLone(older) != isLone(newer);
+  final isFirst = older == null || splits(i + 1, i) || !_belong(older, message);
+  final isLast = newer == null || splits(i, i - 1) || !_belong(message, newer);
+  bool hasBubble(Message m) => m.content is! StickerContent;
   return MessageRow(
     message,
-    startsDay: older == null || !_isSameDay(older, message),
-    isFirst: older == null || splits(i + 1, i) || !_belong(older, message),
-    isLast: newer == null || splits(i, i - 1) || !_belong(message, newer),
+    startsDay: older == null || !isSameDay(older, message),
+    isFirst: isFirst,
+    isLast: isLast,
+    joinsOlder: !isFirst && hasBubble(message) && hasBubble(older),
+    joinsNewer: !isLast && hasBubble(message) && hasBubble(newer),
     startsBackup: backups[i] == _Backup.starts,
     isLoneBackup: isLone(i),
     silence: silence != null && silence >= longSilence ? silence : null,
@@ -175,7 +216,24 @@ bool _joins(Message older, Message newer) =>
     older.isBridgeUnsigned == newer.isBridgeUnsigned &&
     older.unreached == newer.unreached &&
     older.report == newer.report &&
-    _isSameDay(older, newer);
+    isSameDay(older, newer);
+
+/// Whether both cannot be read, so that one line says it for them, whoever wrote
+/// them and on whichever day. What came since the device is there never stands in
+/// the line for what is older: somebody may just have sent it.
+bool _areLocked(Message older, Message newer) =>
+    _isBareLocked(older) &&
+    _isBareLocked(newer) &&
+    older.content == newer.content &&
+    older.threadId == newer.threadId;
+
+/// Nothing else is said about it.
+bool _isBareLocked(Message message) =>
+    message.content is UndecryptableContent &&
+    !_isExplained(message) &&
+    message.reactions.isEmpty &&
+    message.pending.isEmpty &&
+    message.replyTo == null;
 
 /// The rows of a conversation and their stable names. With thousands of
 /// messages only those are worked out again that have changed.
@@ -252,6 +310,9 @@ final class TimelineRows {
     var i = messages.length - 1;
     while (i >= 0) {
       var end = i;
+      while (end > 0 && _areLocked(messages[end], messages[end - 1])) {
+        end--;
+      }
       while (end > 0 &&
           i - end + 1 < _mostInAlbum &&
           _joins(messages[end], messages[end - 1])) {
@@ -276,6 +337,8 @@ final class TimelineRows {
           startsDay: single[i].startsDay,
           isFirst: single[i].isFirst,
           isLast: single[end].isLast,
+          joinsOlder: single[i].joinsOlder,
+          joinsNewer: single[end].joinsNewer,
           silence: single[i].silence,
           startsBackup: single[i].startsBackup,
           isLoneBackup: single[i].isLoneBackup,
@@ -301,6 +364,8 @@ final class TimelineRows {
             known.startsDay == row.startsDay &&
             known.isFirst == row.isFirst &&
             known.isLast == row.isLast &&
+            known.joinsOlder == row.joinsOlder &&
+            known.joinsNewer == row.joinsNewer &&
             known.silence == row.silence &&
             known.startsBackup == row.startsBackup &&
             known.isLoneBackup == row.isLoneBackup &&

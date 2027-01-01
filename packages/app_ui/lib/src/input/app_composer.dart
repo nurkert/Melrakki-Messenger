@@ -81,6 +81,9 @@ class AppComposer extends StatefulWidget {
   /// See [AppTextInput.onInserted].
   final ValueChanged<Uint8List?>? onInserted;
 
+  /// From its edge to its buttons.
+  static const inside = 5.0;
+
   @override
   State<AppComposer> createState() => _AppComposerState();
 }
@@ -217,7 +220,7 @@ class _AppComposerState extends State<AppComposer> {
     );
     final glass = AppGlass(
       radius: AppRadii.xxl,
-      padding: const EdgeInsets.all(5),
+      padding: const EdgeInsets.all(AppComposer.inside),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -286,8 +289,8 @@ class _AppComposerState extends State<AppComposer> {
         glass,
         if (voice != null && (panel == null || isHeld))
           PositionedDirectional(
-            end: 5,
-            bottom: 5,
+            end: AppComposer.inside,
+            bottom: AppComposer.inside,
             child: ValueListenableBuilder(
               valueListenable: controller,
               builder: (context, value, _) => _isVoice(value)

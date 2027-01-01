@@ -66,14 +66,24 @@ void main() {
     caption: caption,
   );
 
-  test('only small pictures and voice messages load unasked', () {
+  test('only small pictures, voice messages and videos load unasked', () {
     bool full(AttachmentKind kind, int? size) =>
         loadsUnasked(file(kind, size: size), AttachmentPart.full);
     expect(full(AttachmentKind.picture, largestUnasked), isTrue);
     expect(full(AttachmentKind.voice, 1), isTrue);
     expect(full(AttachmentKind.picture, largestUnasked + 1), isFalse);
     expect(full(AttachmentKind.picture, null), isFalse);
-    expect(full(AttachmentKind.video, 1), isFalse);
+    // Only for its first picture, if there is no other way to it.
+    expect(full(AttachmentKind.video, largestVideoUnasked), isTrue);
+    expect(full(AttachmentKind.video, largestVideoUnasked + 1), isFalse);
+    expect(full(AttachmentKind.video, null), isFalse);
+    expect(
+      loadsUnasked(
+        file(AttachmentKind.video, size: 1, hasPreview: true),
+        AttachmentPart.full,
+      ),
+      isFalse,
+    );
     expect(full(AttachmentKind.sound, 1), isFalse);
     expect(full(AttachmentKind.file, 1), isFalse);
     for (final has in [true, false]) {

@@ -56,6 +56,7 @@ final _day = RegExp(r'^20\d\d-[01]\d-[0-3]\d$');
 final _word = RegExp(r'^[!-~]{1,60}$');
 final _flow = RegExp(r'^[A-Za-z0-9_-]{1,40}$');
 final _ending = RegExp(r'^\([^()\s][^()]{0,37}\)$');
+final _path = RegExp(r'^/(?:[A-Za-z0-9_-]+/)+$');
 final _paramName = RegExp(r'^[a-z]{1,20}$');
 final commandGap = RegExp(r'\{([a-z]{1,20})\}');
 
@@ -116,7 +117,9 @@ final class ProfileReader {
     Map<String, Object?> own,
   ) {
     final result = {...base, ...own};
-    for (final key in const ['identify', 'prefix', 'fields', 'states', 'web']) {
+    for (final key in const [
+      'identify', 'prefix', 'fields', 'states', 'helps', 'errors', 'web', //
+    ]) {
       result[key] = _over(base[key], own[key]);
     }
     result['reserved'] = _joined(base['reserved'], own['reserved']);
@@ -320,11 +323,25 @@ final class _Build {
         'states',
         (all, name) => all.need(name, all.oneOf(name, LoginState.values)),
       ),
+      helps: _top.each('helps', (all, name) {
+        if (!_word.hasMatch(name)) all.fail(name, 'not allowed');
+        return all.need(name, all.oneOf(name, LoginHelp.values));
+      }),
+      errors: _top.each('errors', (all, name) {
+        // The codes of Matrix mean the same everywhere.
+        if (!_word.hasMatch(name) || name.startsWith('M_')) {
+          all.fail(name, 'not allowed');
+        }
+        final reason = all.need(name, all.oneOf(name, FailReason.values));
+        return reason.isFromBot ? reason : all.fail(name, 'does not fit');
+      }),
+      isAlonePrivate: _top.flag('alonePrivate'),
       web: web,
       risk: _top.oneOf('risk', RiskLevel.values) ?? RiskLevel.normal,
       people: _people(),
       chats: _chats(_top.node('chats')),
       delivery: _delivery(_top.node('delivery')),
+      elsewhere: _elsewhere(),
       isAdded: isAdded,
     );
     _top.done();
@@ -404,10 +421,16 @@ final class _Build {
         node.fail('flow', 'twice');
       }
       final own = node.node('action');
+      final kind = node.need('kind', node.oneOf('kind', SignInKind.values));
+      final isWithoutWindow = node.flag('withoutWindow');
+      if (isWithoutWindow && kind == SignInKind.web) {
+        node.fail('withoutWindow', 'a page needs one');
+      }
       result.add(
         BotLogin(
           flow: flow,
-          kind: node.need('kind', node.oneOf('kind', SignInKind.values)),
+          kind: kind,
+          isWithoutWindow: isWithoutWindow,
           isRecommended: node.flag('recommended'),
           isForExperts: node.flag('expert'),
           action: own == null ? null : _action(own, 'login', web),
@@ -514,6 +537,15 @@ final class _Build {
     if (reason.$1.matches('')) node.fail('when', 'fits everything');
     node.done();
     return reason;
+  }
+
+  /// They are handed to the system, so only addresses of the web.
+  SafePattern? _elsewhere() {
+    final pattern = _pattern(_top, 'elsewhere');
+    if (pattern != null && !pattern.source.startsWith('https://')) {
+      _top.fail('elsewhere', 'has to begin with https://');
+    }
+    return pattern;
   }
 
   GroupNeeds? _group(_Node? node) {
@@ -652,9 +684,21 @@ final class _Build {
       values: values,
       finishedAt: _pattern(node, 'done'),
       asDesktop: node.flag('desktop'),
+      closedFrames: [for (final frame in node.nodes('frames')) _frame(frame)],
     );
     node.done();
     return page;
+  }
+
+  WebFrame _frame(_Node node) {
+    final host = node.need('host', node.text('host'));
+    if (!isDomain(host)) node.fail('host', 'not allowed');
+    final frame = WebFrame(
+      host: host,
+      path: node.need('path', node.text('path', like: _path)),
+    );
+    node.done();
+    return frame;
   }
 
   WebValue _webValue(_Node node, Set<String> domains) {

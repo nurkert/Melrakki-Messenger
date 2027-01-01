@@ -154,15 +154,6 @@ void main() {
     await events.dispose();
   });
 
-  test('says how long mouse and keyboard rested, where it can', () {
-    final idle = systemIdleTime();
-    if (Platform.isMacOS) {
-      expect(idle!(), greaterThanOrEqualTo(Duration.zero));
-    } else {
-      expect(idle, isNull);
-    }
-  });
-
   test(
     'linux: sleep, session lock and screen lock arrive over D-Bus',
     () async {

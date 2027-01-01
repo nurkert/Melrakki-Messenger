@@ -9,6 +9,7 @@ import '../chats/session_providers.dart';
 import '../identity/identity_note.dart' show hasIdentityNoteProvider;
 import '../identity/identity_providers.dart';
 import '../scheduled/scheduled_providers.dart';
+import 'signed_out_chats.dart';
 
 /// Connections to other services, as the account knows them.
 final servicesProvider = NotifierProvider<Services, ServicesNow>(Services.new);
@@ -102,6 +103,17 @@ final class Services extends Notifier<ServicesNow> {
     ?bot,
   });
 
+  Future<void> search() => _services.search();
+
+  Future<TypedAddress> typed(String address, {String? service}) =>
+      _services.typed(address, service: service);
+
+  /// [service] once the user has said yes to it. Not from [state], which hears
+  /// of it a little later.
+  ShownService? shownAs(FoundService service) => _services.now.shown
+      .where((one) => one.bot == service.bot && one.service == service.service)
+      .firstOrNull;
+
   Future<ServiceProblem?> show(FoundService service) => _services.show(service);
 
   Future<ServiceProblem?> showAgain(ShownService service) =>
@@ -138,6 +150,14 @@ final class UnreadableNews extends ServicesNews {
   final UnreadableService service;
 }
 
+/// An account there is signed out, as the user knows, and its chats are still in
+/// the list.
+final class DeadChatsNews extends ServicesNews {
+  const DeadChatsNews(this.service, this.count);
+  final ShownService service;
+  final int count;
+}
+
 /// Whether their chats may look like all others. Only those that are certain.
 final class QuestionNews extends ServicesNews {
   const QuestionNews(this.services);
@@ -160,7 +180,10 @@ final servicesNoteProvider = Provider<ServicesNews?>((ref) {
   if (ref.watch(accountStateProvider) == AccountState.passwordNeeded) {
     return null;
   }
-  if (now.stopped.firstOrNull case final stopped?) return StoppedNews(stopped);
+  // What is only not checked yet may be so in a moment, and what is only new
+  // here is asked below or stands in the settings.
+  final stopped = now.stopped.where((one) => !one.stop!.isQuiet).firstOrNull;
+  if (stopped != null) return StoppedNews(stopped);
   if (now.signedOut.firstOrNull case final out?) return SignedOutNews(out);
   if (ref.watch(servicesNoteIsSecondProvider)) return null;
   // Until all is restored its key can still come.
@@ -169,6 +192,16 @@ final servicesNoteProvider = Provider<ServicesNews?>((ref) {
   );
   if (now.unreadable.firstOrNull case final service? when !isRestoring) {
     return UnreadableNews(service);
+  }
+  final heard = ref.watch(signedOutChatsProvider.select((s) => s.asked));
+  for (final one in now.shown) {
+    if (one.stop != null) continue;
+    final gone = now.out[one.id]?.accounts ?? const <String>{};
+    if (gone.every((login) => heard[one.id]?.containsKey(login) ?? false)) {
+      continue;
+    }
+    final count = ref.watch(deadChatsProvider(one.id)).length;
+    if (count > 0) return DeadChatsNews(one, count);
   }
   if (!ref.watch(hidesBotsProvider)) return null;
   final asked = ref.watch(askedServicesProvider);

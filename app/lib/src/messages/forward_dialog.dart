@@ -11,6 +11,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../media/attachment_status.dart';
+import '../services/signed_out_chats.dart';
 import '../shared/apart.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
@@ -221,7 +222,7 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
 
   AppDialogPage _chatsPage(AppLocalizations texts) {
     final theme = AppTheme.of(context);
-    final found = _found(ref.watch(chatsProvider));
+    final found = _found(ref.watch(reachableChatsProvider));
     final namesakes = ref.watch(namesakesProvider);
     return AppDialogPage(
       key: const ValueKey('chats'),
@@ -239,7 +240,7 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
           // It leads on to the question and never sends.
           onSubmitted: (_) {
             // As typed now, which may not be drawn yet.
-            final found = _found(ref.read(chatsProvider));
+            final found = _found(ref.read(reachableChatsProvider));
             if (_isTyped && found.isNotEmpty) _choose(found.first);
           },
         ),
@@ -264,14 +265,19 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
               itemCount: found.length,
               itemBuilder: (context, i) {
                 final chat = found[i];
+                final apart = namesakes[chat.id];
+                final name = texts.chatName(chat);
                 final about = [
-                  ?texts.apart(namesakes[chat.id]),
+                  ?texts.apartFromSign(chat, apart),
                   if (!chat.isEncrypted) texts.chatUnencrypted,
                 ];
                 return AppPersonRow(
                   key: ValueKey(chat.id),
                   avatar: ChatAvatar(chat: chat, size: 32),
-                  title: texts.chatName(chat),
+                  title: name,
+                  spokenTitle: apart is ApartByService && signSaysService(chat)
+                      ? '$name, ${texts.apart(apart)}'
+                      : null,
                   text: about.isEmpty ? null : about.join(' · '),
                   isWhole: true,
                   isNext: _isTyped && i == 0,
@@ -345,6 +351,14 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
           const SizedBox(height: 16),
           if (_formIn(view, texts) case final form? when form != problem) ...[
             Text(form, style: quiet),
+            const SizedBox(height: 12),
+          ],
+          if (chat?.bridge case final bridge?
+              when view.abilities.standing.isRequest) ...[
+            AppNotice(
+              icon: AppIcon(AppIcons.person),
+              text: texts.requestThereText(foreignName(bridge.name)),
+            ),
             const SizedBox(height: 12),
           ],
           if (chat != null && !chat.isEncrypted) ...[

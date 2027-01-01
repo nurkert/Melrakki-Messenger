@@ -125,7 +125,7 @@ const List<Kept> keptOnWorkplaceDevice = [
     goes: 'by hand, or with everything',
   ),
   (
-    feature: 'Shared drafts, pins and shortcuts',
+    feature: 'Shared drafts, pins, shortcuts and confirmed bridges',
     offered: 'no; its own drafts stay there',
     stored: 'shared, never sent',
     goes: 'sent, deleted, or after the days',
@@ -141,15 +141,15 @@ const List<Kept> keptOnWorkplaceDevice = [
     offered: 'yes, so that their chats look native; nothing goes to a bot',
     stored:
         'bridges: bot, service, what was shown and who the user is there; '
-        'known_people: IDs of chats',
+        'known_people, people_before_gap: IDs of chats',
     goes: 'when the user removes one, or at sign-out',
   ),
   (
     feature: 'Chats with the bots of bridges',
     offered: 'no: they are refused there',
     stored:
-        'nothing; bot_chats, bot_logins, bot_deletions and bot_devices stay '
-        'empty',
+        'nothing; bot_chats, bot_logins, bot_deletions, group_rooms and '
+        'bot_devices stay empty',
     goes: '',
   ),
   (
@@ -452,6 +452,11 @@ const Map<String, Map<String, KeptTable>> keptTables = {
       goes: 'after a gap in the sync, with the chat, or at sign-out',
       columns: {'room': 'the chat'},
     ),
+    'people_before_gap': (
+      why: 'of which chats they were known until a gap in the sync',
+      goes: 'when the server has answered, with the chat, or at sign-out',
+      columns: {'room': 'the chat'},
+    ),
     'sqlite_sequence': (
       why: 'numbers that are never given twice',
       goes: 'stays: it says how much there was, not what',
@@ -689,9 +694,17 @@ const Map<String, Map<String, KeptTable>> keptTables = {
         'logins':
             'the accounts of the user at the service: ID, name, and whether '
             'they are signed out',
-        'locked': 'messages of the bot without a key, as the server has them',
+        'locked':
+            'messages of the bot and to it without a key, as the server has '
+            'them',
         'told_to': 'the time of the last of those that the user knows of',
+        'reader': 'a number for how the app has read them',
       },
+    ),
+    'group_rooms': (
+      why: 'never here: no groups are made at a service',
+      goes: 'once a group is there, with the chat, or at sign-out',
+      columns: {'chat_id': 'a room made for a group that has become none'},
     ),
     'bot_deletions': (
       why: 'never here: this device writes to no bot',
@@ -932,6 +945,9 @@ const Map<String, Map<String, String>> keptKinds = {
     'signUp':
         'an account that is being made: its name, server and email address; '
         'goes with the first sign-in and does not count after a day',
+    'deviceSince':
+        'when the user signed in here, for the words at messages from before; '
+        'goes at sign-out',
     'origin': 'never here: this device sets up no identity',
     'held': 'never here: a recovery key that the user does not have yet',
   },
@@ -953,6 +969,8 @@ const Map<String, Map<String, String>> keptKinds = {
     'drafts': 'only for chosen chats',
     'pins': 'only of chosen chats',
     'shortcuts': 'never here: they are not shared',
+    'services': 'never here: they are not shared',
+    'people': 'never here: nobody is joined',
   },
   'matrix_work.scheduled': {
     'waiting': 'the server does not have it',
@@ -999,6 +1017,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'notice_level': 'how much a notice shows',
     'notice_asked': 'whether the user was asked',
     'notice_ids': 'numbers of shown notices and their chats',
+    'goes_on_told': 'that a closed window was explained',
     'issues:': 'which notes on a chat were read',
     'issues_no_device': 'that a note was read',
     'bridges_told': 'the bots of bridges about which a note was read',
@@ -1007,7 +1026,11 @@ const Map<String, Map<String, String>> keptKinds = {
     'lane_hint': 'that a hint about hiding threads was shown',
     'link_previews': 'never here: this device shows none and has no switch',
     'link_previews_encrypted': 'the same',
+    'ways_apart': 'never here: nobody is joined',
     'bridge_bots': 'whether the bots of bridges are shown',
+    'signed_out_chats':
+        'never here: IDs of chats of a service at which an account is signed '
+        'out, and of that account',
     'services_asked': 'IDs of bots, no people, about which the user was asked',
     'thread:':
         'ID of the thread that an empty field writes to, and when it was '
@@ -1016,6 +1039,7 @@ const Map<String, Map<String, String>> keptKinds = {
         'a new poll that is not finished, and when it was written, by its chat; '
         'goes after the days as well',
     'pollChange:': 'the same for an own poll that is being changed',
+    'mail_draft:': 'never there: a workplace device has no mail',
     'draft:': 'of an earlier version, never here',
     'draftFor:': 'the same',
     'draftBehind:': 'the same',

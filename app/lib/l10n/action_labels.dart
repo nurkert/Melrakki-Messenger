@@ -25,6 +25,7 @@ extension ActionLabels on AppLocalizations {
     AppAction.openThreads => actionOpenThreads,
     AppAction.markUnread => actionMarkUnread,
     AppAction.muteChat => actionMuteChat,
+    AppAction.quietChat => actionQuietChat,
     AppAction.leaveChat => actionLeaveChat,
     AppAction.pinChat => actionPinChat,
     AppAction.pinnedChatForward => actionPinnedChatForward,
@@ -86,6 +87,8 @@ extension ActionLabels on AppLocalizations {
     AppAction.closeWindow => actionCloseWindow,
     AppAction.minimizeWindow => actionMinimizeWindow,
     AppAction.toggleFullScreen => actionToggleFullScreen,
+    AppAction.quit => actionQuit,
+    AppAction.showWindow => actionShowWindow,
   };
 
   /// What other programs call an action, for whoever looks for that.

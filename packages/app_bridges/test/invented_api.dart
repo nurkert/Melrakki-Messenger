@@ -167,6 +167,20 @@ final class InventedApi implements ApiLine {
   /// How long the service thinks about an entry.
   Duration thinkingTime = const Duration(milliseconds: 100);
 
+  /// Whether it can return to the step before.
+  bool canGoBack = false;
+
+  /// The accounts of which the service wants to know something, and those for
+  /// which it was answered.
+  final waiting = <String>{};
+  final checked = <String>[];
+
+  /// What it says beside the state of an account.
+  final said = <String, Map<String, Object?>>{};
+
+  /// How often a new code was sent to somebody.
+  int codesSent = 0;
+
   /// Whether it calls a sign-in done without an account.
   bool liesAboutDone = false;
 
@@ -378,6 +392,19 @@ final class InventedApi implements ApiLine {
           throw const _Error(404, 'M_NOT_FOUND', 'Login not found');
         }
         return _start(flow, login, version);
+      case ['login', 'challenge']:
+        if (!accounts.containsKey(login)) {
+          throw const _Error(403, 'FI.MAU.NOT_LOGGED_IN');
+        }
+        if (!waiting.contains(login)) {
+          throw const _Error(404, 'FI.MAU.BRIDGE.NO_PENDING_CHALLENGE');
+        }
+        final process = _Process('process-${_ids++}', 'check', login);
+        _processes[process.id] = process;
+        _go(process, _checkPage);
+        return _reply(process, process.now!, version);
+      case ['login', 'step', final id, final step, 'cancel']:
+        return _back(id, step, request, version);
       case ['login', 'step', final id, final step, final type]:
         return _step(id, step, type, request, version);
       case ['login', 'cancel', final id]:
@@ -483,7 +510,7 @@ final class InventedApi implements ApiLine {
           'id': id,
           'name': '+$id',
           'state_event': state,
-          'state': {'state_event': state, 'timestamp': 1},
+          'state': {'state_event': state, 'timestamp': 1, ...?said[id]},
         },
     ],
   };
@@ -517,6 +544,7 @@ final class InventedApi implements ApiLine {
             },
         ],
         'attachments': null,
+        if (canGoBack && id != 'phone') 'can_cancel': true,
       },
     };
   }
@@ -530,7 +558,11 @@ final class InventedApi implements ApiLine {
     'type': 'display_and_wait',
     'step_id': id,
     'instructions': text,
-    'display_and_wait': {'type': type, if (data.isNotEmpty) 'data': data},
+    'display_and_wait': {
+      'type': type,
+      if (data.isNotEmpty) 'data': data,
+      if (canGoBack && id == 'pairing') 'can_cancel': true,
+    },
   };
 
   Map<String, Object?> _nextQr(_Process process) => _show(
@@ -539,6 +571,51 @@ final class InventedApi implements ApiLine {
     'qr',
     'https://example.com/link#invented-${++process.codes}',
   );
+
+  static const _checkPage = {
+    'type': 'cookies',
+    'step_id': 'check',
+    'instructions': 'Read the letters',
+    'cookies': {
+      'url': 'https://example.com/login',
+      'fields': [
+        {
+          'id': 'captcha',
+          'required': true,
+          'sources': [
+            {'type': 'special', 'name': 'captcha'},
+          ],
+        },
+      ],
+      'extract_js': 'invented()',
+      'js_required': true,
+    },
+  };
+
+  /// As the framework does it: whoever asks twice gets the step again to which
+  /// it has returned, and what is on its way is given up.
+  Future<ApiReply> _back(
+    String id,
+    String name,
+    Seen request,
+    String version,
+  ) async {
+    final process = _processes[id];
+    if (process == null) throw _notFound;
+    final turn = request.query['txn_id'];
+    final now = process.now!;
+    if (process.before != null && process.before!['txn_id'] == turn) {
+      return _reply(process, now, version);
+    }
+    final part = now[now['type']] as Map?;
+    if (now['step_id'] != name || part?['can_cancel'] != true) {
+      throw const _Error(400, 'M_BAD_STATE', 'Login step cannot be cancelled');
+    }
+    process.running?.complete();
+    process.running = null;
+    _go(process, _ask('phone', '', const ['phone']));
+    return _reply(process, process.now!, version);
+  }
 
   Map<String, Object?> _done(_Process process) {
     final id = nextAccount ?? process.phone.replaceFirst('+', '');
@@ -709,7 +786,8 @@ final class InventedApi implements ApiLine {
           ? const Duration(milliseconds: 1500)
           : thinkingTime,
     );
-    if (process.isOver) return;
+    // It was given up meanwhile.
+    if (process.isOver || !identical(process.running, running)) return;
     try {
       _go(
         process,
@@ -762,8 +840,18 @@ final class InventedApi implements ApiLine {
       }
     }
     switch (process.now!['step_id']) {
+      case 'check':
+        if (input['captcha'] != 'right letters') return _checkPage;
+        waiting.remove(process.renews);
+        checked.add(process.renews!);
+        return {
+          'type': 'complete',
+          'step_id': 'complete',
+          'complete': {'user_login_id': liesAboutDone ? '1' : process.renews},
+        };
       case 'phone':
         process.phone = input['phone']! as String;
+        codesSent++;
         return process.flow == 'code'
             ? _show('pairing', 'Input the pairing code', 'code', 'ABCD-EFGH')
             : _ask('code', 'Enter the login code', ['code']);

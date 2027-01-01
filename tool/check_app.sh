@@ -43,6 +43,7 @@ for part in $parts; do
     python3 tool/generate_tokens.py --check
     python3 tool/generate_icons.py --check
     python3 tool/generate_scenes.py --check
+    sh tool/generate_app_icon.sh --check
     python3 tool/generate_headers.py --check
     python3 tool/check_l10n.py
     dart format --output none --set-exit-if-changed app/lib app/test app/integration_test packages tool
@@ -56,6 +57,8 @@ for part in $parts; do
     echo "coverage of $part is not checked: only a share of its tests runs"
   elif [ "$part" = app_matrix ] && [ -z "${HOMESERVER:-}" ]; then
     echo "coverage of app_matrix is not checked: no homeserver"
+  elif [ "$part" = app_mail ] && [ -z "${MAIL_HOST:-}" ]; then
+    echo "coverage of app_mail is not checked: no mail server"
   else
     tested="$tested $part"
   fi

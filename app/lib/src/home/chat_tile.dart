@@ -14,6 +14,7 @@ import '../media/attachment_texts.dart';
 import '../media/avatar_store.dart';
 import '../media/recording.dart';
 import '../people/chat_dialog.dart';
+import '../people/same_person_dialog.dart';
 import '../services/services_providers.dart';
 import '../shared/apart.dart';
 import '../shared/avatars.dart';
@@ -57,7 +58,15 @@ List<AppContextMenuEntry> _entriesFor(
           icon,
           () => unawaited(actions.movePin(chat.id, by)),
         ),
-    _goodbye(texts, ref, chat),
+    if (chat.isQuiet || chat.goesOnIn == null)
+      AppContextMenuEntry(
+        chat.isQuiet ? texts.menuNotQuiet : texts.menuQuiet,
+        AppIcons.archive,
+        () => unawaited(actions.toggleQuiet(chat)),
+      ),
+    // Nobody means all of the ways with one press.
+    if (chat.joined.isEmpty) _goodbye(texts, ref, chat),
+    if (canJoin(ref, chat)) _same(context, texts, chat),
     AppContextMenuEntry(
       texts.actionChatDetails,
       AppIcons.info,
@@ -71,6 +80,16 @@ List<AppContextMenuEntry> _entriesFor(
     ),
   ];
 }
+
+AppContextMenuEntry _same(
+  BuildContext context,
+  AppLocalizations texts,
+  Chat chat,
+) => AppContextMenuEntry(
+  texts.samePerson,
+  AppIcons.person,
+  () => unawaited(openSamePerson(context, chat.id)),
+);
 
 /// Its last way out: a chat with one person is deleted, a group is left, and one
 /// that comes through a bridge is only hidden.
@@ -174,9 +193,11 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     final isNarrow = widget.isNarrow;
     final last = chat.lastMessage;
     final watched = ref.watch(
-      watchedChatProvider.select((now) => now?.id == chat.id ? now : null),
+      watchedChatProvider.select(
+        (now) => chat.all.any((one) => one.id == now?.id) ? now : null,
+      ),
     );
-    final isOpen = ref.watch(openChatProvider.select((id) => id == chat.id));
+    final isOpen = ref.watch(openChatProvider.select(chat.holds));
     // What is recorded and not sent is said before what is typed.
     final typed = ref.watch(draftPreviewProvider(chat.id));
     final voice = ref.watch(
@@ -188,8 +209,12 @@ class _ChatTileState extends ConsumerState<ChatTile> {
             if (typed.isNotEmpty) typed,
           ].join(' · ')
         : typed;
-    final apart = ref.watch(namesakesProvider.select((n) => n[chat.id]));
+    final apart = ref.watch(lineNamesakesProvider.select((n) => n[chat.id]));
     final address = texts.apart(apart);
+    // The sign at the picture says the service, so the row does not say it
+    // again. The head of the chat and a screen reader still tell two of the same
+    // name apart.
+    final shownAddress = chat.all.any(signSaysService) ? null : address;
     final actions = ref.read(chatToastProvider.notifier);
     final unread = WatchedChat.unreadIn(chat, watched);
     final isUnread = actions.isUnread(chat);
@@ -229,12 +254,13 @@ class _ChatTileState extends ConsumerState<ChatTile> {
               avatar: ChatAvatar(chat: chat, size: pinnedSize),
               avatarSize: pinnedSize,
               name: texts.chatRowName(chat),
-              address: address,
+              address: shownAddress,
               unread: unread,
               isMarked: isMarked,
               muted: isMuted,
               hasDraft: draft.isNotEmpty,
               spoken: [
+                if (shownAddress == null) ?address,
                 if (apart is! ApartByService) ?chat.bridge?.name,
                 if (isMuted) texts.noticesNone,
                 if (unread > 0)
@@ -269,21 +295,23 @@ class _ChatTileState extends ConsumerState<ChatTile> {
                   () => unawaited(actions.toggleMute(chat)),
                   ground: colors.swipeMute,
                 ),
-                AppSwipeAction(
-                  hides
-                      ? texts.swipeHide
-                      : chat.isDirect
-                      ? texts.swipeDelete
-                      : texts.swipeLeave,
-                  _goodbye(texts, ref, chat).icon,
-                  _goodbye(texts, ref, chat).onPressed,
-                  ground: hides ? colors.swipeMute : colors.swipeAway,
-                  takesAway: true,
-                ),
+                // Nobody means all of the ways with one finger.
+                if (chat.joined.isEmpty)
+                  AppSwipeAction(
+                    hides
+                        ? texts.swipeHide
+                        : chat.isDirect
+                        ? texts.swipeDelete
+                        : texts.swipeLeave,
+                    _goodbye(texts, ref, chat).icon,
+                    _goodbye(texts, ref, chat).onPressed,
+                    ground: hides ? colors.swipeMute : colors.swipeAway,
+                    takesAway: true,
+                  ),
               ],
               full: switch (ref.watch(fullSwipeProvider)) {
                 FullSwipe.mute => 0,
-                FullSwipe.leave => 1,
+                FullSwipe.leave => chat.joined.isEmpty ? 1 : null,
                 FullSwipe.nothing => null,
               },
               isAway: widget.isAway,
@@ -293,8 +321,15 @@ class _ChatTileState extends ConsumerState<ChatTile> {
                   size: listedAvatar(isNarrow: isNarrow),
                 ),
                 name: texts.chatRowName(chat),
-                address: address,
-                service: chat.bridge?.name,
+                address: shownAddress,
+                service: [
+                  if (shownAddress == null) ?address,
+                  if (chat.joined.isNotEmpty) ...{
+                    for (final way in chat.joined)
+                      way.bridge?.name ?? texts.wayMatrix,
+                  } else if (apart is! ApartByService)
+                    ?chat.bridge?.name,
+                ].join(', '),
                 preview: preview,
                 time: last == null
                     ? ''

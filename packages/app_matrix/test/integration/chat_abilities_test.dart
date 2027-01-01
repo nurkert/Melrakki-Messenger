@@ -92,6 +92,71 @@ void main() {
     return (account, chat);
   }
 
+  test(
+    'blocking and letting somebody in count there once the bridge says so',
+    () async {
+      final (account, chat) = await connect();
+      final timeline = await account.openTimeline(chat);
+      StandingThere standing() => timeline.state.abilities.standing;
+      int heard(String text) => timeline.state.messages
+          .where((m) => !m.isMine && m.content == TextContent(text))
+          .length;
+      Future<void> says(String what, bool Function() isSo) =>
+          eventually(what, () async => isSo() ? true : null);
+
+      bool isQuiet() => account.chats.firstWhere((c) => c.id == chat).isQuiet;
+      await account.setQuiet(chat, isQuiet: true);
+      await says('that it is put aside', isQuiet);
+      await account.setQuiet(chat, isQuiet: false);
+      await says('that it is back', () => !isQuiet());
+
+      // Nothing was stated, so nothing is sent.
+      await expectLater(
+        timeline.blockThere(isBlocked: true),
+        failsWith(AccountFailure.refused),
+      );
+      await timeline.send(
+        '!ex take ${jsonEncode({
+          'block_user': true,
+          'message_request': {'accept_with_button': 2},
+        })}',
+      );
+      await says('what it can', () => standing().canBlock);
+      expect(standing(), const StandingThere(canBlock: true, canUnblock: true));
+
+      expect(await timeline.blockThere(isBlocked: true), isTrue);
+      expect(standing().isBlocked, isTrue);
+      await says('that it came', () => heard('Blocked: true') == 1);
+      expect(await timeline.blockThere(isBlocked: false), isTrue);
+      expect(standing().isBlocked, isFalse);
+      await says('that it came', () => heard('Blocked: false') == 1);
+
+      // It arrives and is refused there: nobody says that it worked, and it is
+      // not sent again.
+      await timeline.send('Refuse the next block');
+      await says(
+        'that it heard',
+        () => heard('Got: Refuse the next block') == 1,
+      );
+      expect(await timeline.blockThere(isBlocked: true), isFalse);
+      expect(standing().isBlocked, isFalse);
+      expect(heard('Blocked: true'), 2);
+
+      await timeline.send('Become a request');
+      await says('that it asks', () => standing().isRequest);
+      expect(standing().canAccept, isTrue);
+      expect(await timeline.acceptThere(), isTrue);
+      expect(standing().isRequest, isFalse);
+      await says('that it came', () => heard('Accepted') == 1);
+      // None of it stands in the chat as a message of ours.
+      expect(
+        timeline.state.messages.where((m) => m.isMine).map((m) => m.content),
+        everyElement(isA<TextContent>()),
+      );
+      await timeline.close();
+    },
+  );
+
   test('what the bridge states is offered, and the rest arrives as what it '
       'becomes', () async {
     final (account, chat) = await connect();

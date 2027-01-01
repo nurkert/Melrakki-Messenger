@@ -427,6 +427,13 @@ const (
 	writeAsMe     = "On the phone: "
 	correctMine   = "Correct mine: "
 	correctTheirs = "Correct yours: "
+	writeLater    = "In a while: " // the person there does, when whoever asked for it can be gone
+)
+
+// What a message can ask for about the chat itself, as the whole text.
+const (
+	becomeRequest = "Become a request"
+	refuseBlock   = "Refuse the next block"
 )
 
 // What a message can ask for that keeps it from the service, as the whole text.
@@ -481,11 +488,27 @@ func (a *account) obey(portal *bridgev2.Portal, number networkid.MessageID, body
 			},
 		})
 	}
+	switch body {
+	case becomeRequest:
+		asks := true
+		a.ul.QueueRemoteEvent(&simplevent.ChatInfoChange{
+			EventMeta:      meta(bridgev2.RemoteEventChatInfoChange, bridgev2.EventSender{Sender: portal.OtherUserID}),
+			ChatInfoChange: &bridgev2.ChatInfoChange{ChatInfo: &bridgev2.ChatInfo{MessageRequest: &asks}},
+		})
+	case refuseBlock:
+		a.refused.Store(refuseBlock, true)
+	}
 	if words, ok := strings.CutPrefix(body, correctMine); ok {
 		go correct(me, number, words)
 	}
 	if words, ok := strings.CutPrefix(body, correctTheirs); ok {
 		go correct(bridgev2.EventSender{Sender: portal.OtherUserID}, number+"-answer", words)
+	}
+	if words, ok := strings.CutPrefix(body, writeLater); ok {
+		go func() {
+			time.Sleep(10 * pause)
+			a.repeat(portal, number+"-later", words)
+		}()
 	}
 	if words, ok := strings.CutPrefix(body, writeAsMe); ok {
 		a.ul.QueueRemoteEvent(&simplevent.PreConvertedMessage{
@@ -521,6 +544,20 @@ func (a *account) repeat(portal *bridgev2.Portal, number networkid.MessageID, te
 // The framework asks for this only where the chat takes a change.
 func (a *account) HandleMatrixEdit(_ context.Context, msg *bridgev2.MatrixEdit) error {
 	a.repeat(msg.Portal, networkid.MessageID(fmt.Sprint(time.Now().UnixNano())), "Changed: "+msg.Content.Body)
+	return nil
+}
+
+// The person there says what has arrived, so a test can count it.
+func (a *account) HandleMatrixBlockUser(_ context.Context, msg *bridgev2.MatrixBlockUser) error {
+	a.repeat(msg.Portal, networkid.MessageID(fmt.Sprint(time.Now().UnixNano())), fmt.Sprintf("Blocked: %t", msg.Content.Block))
+	if _, refuses := a.refused.LoadAndDelete(refuseBlock); refuses {
+		return errors.New("not today")
+	}
+	return nil
+}
+
+func (a *account) HandleMatrixAcceptMessageRequest(_ context.Context, msg *bridgev2.MatrixAcceptMessageRequest) error {
+	a.repeat(msg.Portal, networkid.MessageID(fmt.Sprint(time.Now().UnixNano())), "Accepted")
 	return nil
 }
 

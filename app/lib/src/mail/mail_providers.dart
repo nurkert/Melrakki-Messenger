@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
+import 'package:app_core/app_core.dart';
+import 'package:app_mail/app_mail.dart' show ViewedMail, WebPictures, viewMail;
+import 'package:app_ui/app_ui.dart' show AppDurations;
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../chats/session_providers.dart';
+
+/// The mail of the user. Null where there is none, such as on a device at work.
+/// Exists only in the container of an open vault, as the account for chats.
+final mailDeskProvider = Provider<MailDesk?>((_) => null);
+
+/// Loads pictures that a mail names, after a press.
+final loadMailPictureProvider = Provider<Future<Uint8List> Function(Uri)>((_) {
+  final pictures = WebPictures();
+  return pictures.load;
+});
+
+/// What the desk shows now. Each change makes another one.
+@immutable
+final class MailNow {
+  const MailNow({
+    this.accounts = const [],
+    this.talks = const [],
+    this.hasMore = false,
+  });
+
+  final List<OwnMailAccount> accounts;
+  final List<MailTalk> talks;
+  final bool hasMore;
+}
+
+final mailNowProvider = NotifierProvider<MailNowNotifier, MailNow>(
+  MailNowNotifier.new,
+);
+
+final class MailNowNotifier extends Notifier<MailNow> {
+  @override
+  MailNow build() {
+    final desk = ref.watch(mailDeskProvider);
+    if (desk == null) return const MailNow();
+    MailNow read() => MailNow(
+      accounts: desk.accounts,
+      talks: desk.talks,
+      hasMore: desk.hasMoreTalks,
+    );
+    final updates = desk.updates.listen((_) => state = read());
+    ref.onDispose(updates.cancel);
+    return read();
+  }
+}
+
+/// The conversations by mail for the list, the newest first. Mail belongs to the
+/// vault and not to the account for chats, and is shown once that is there.
+final mailTalksProvider = Provider<List<MailTalk>>(
+  (ref) => ref.watch(mailNowProvider.select((now) => now.talks)),
+);
+
+/// The conversations by mail whose name, address or newest subject fits to the
+/// search above the list. Only those that the list has loaded.
+final shownMailProvider = Provider<List<MailTalk>>((ref) {
+  final text = ref.watch(chatSearchProvider);
+  final query = SearchQuery(text);
+  final words = SearchText.fold(text)
+      .split(RegExp(r'\s+'))
+      .where((word) => word.isNotEmpty)
+      .toList();
+  if (words.isEmpty) return const [];
+  return [
+    for (final talk in ref.watch(mailTalksProvider))
+      if ('${talk.name ?? ''} ${talk.address} ${talk.newest.subject}'
+          case final said
+          when words.every(SearchText.fold(said).contains) ||
+              query.matches(said))
+        talk,
+  ];
+});
+
+/// [rows] of the list with [talks] between them, by when something happened
+/// last. One of which no time is known stays behind the one before it.
+List<Object> mixMail(
+  List<Object> rows,
+  List<MailTalk> talks,
+  DateTime? Function(Object row) timeOf,
+) {
+  final all = <Object>[];
+  var next = 0;
+  for (final row in rows) {
+    if (timeOf(row) case final time?) {
+      while (next < talks.length && talks[next].newest.time.isAfter(time)) {
+        all.add(talks[next++]);
+      }
+    }
+    all.add(row);
+  }
+  return all..addAll(talks.skip(next));
+}
+
+/// What was just done with mails, and the way back.
+@immutable
+final class MailToast {
+  const MailToast.moved(this.shelf, MailStep this.step) : failure = null;
+  const MailToast.failed(MailFailure this.failure) : shelf = null, step = null;
+
+  final MailShelf? shelf;
+  final MailStep? step;
+  final MailFailure? failure;
+}
+
+final mailToastProvider = NotifierProvider<MailToasts, MailToast?>(
+  MailToasts.new,
+);
+
+final class MailToasts extends Notifier<MailToast?> {
+  Timer? _timer;
+
+  @override
+  MailToast? build() {
+    ref.onDispose(() => _timer?.cancel());
+    return null;
+  }
+
+  void _show(MailToast toast) {
+    _timer?.cancel();
+    state = toast;
+    _timer = Timer(AppDurations.undo, close);
+  }
+
+  void close() {
+    if (ref.mounted) state = null;
+  }
+
+  void failed(MailFailure failure) => _show(MailToast.failed(failure));
+
+  /// Puts away one mail or the whole conversation. What was open closes with
+  /// its last mail.
+  Future<void> putAway(MailTalk talk, MailShelf shelf, {String? mailId}) async {
+    final desk = ref.read(mailDeskProvider);
+    if (desk == null) return;
+    OpenMailTalk? open;
+    try {
+      open = await desk.openTalk(talk.id);
+      final step = await open.putAway(shelf, mailId: mailId);
+      if (!ref.mounted) return;
+      if (mailId == null && ref.read(openChatProvider) == talk.id) {
+        ref.read(openChatProvider.notifier).open(null);
+      }
+      _show(MailToast.moved(shelf, step));
+    } on MailException catch (e) {
+      if (ref.mounted) failed(e.failure);
+    } finally {
+      await open?.close();
+    }
+  }
+
+  Future<void> markRead(MailTalk talk) async {
+    OpenMailTalk? open;
+    try {
+      open = await ref.read(mailDeskProvider)?.openTalk(talk.id);
+      await open?.markRead();
+    } on MailException catch (e) {
+      if (ref.mounted) failed(e.failure);
+    } finally {
+      await open?.close();
+    }
+  }
+
+  Future<void> undo() async {
+    final step = state?.step;
+    _timer?.cancel();
+    state = null;
+    if (step == null) return;
+    try {
+      await step.takeBack();
+    } on MailException catch (e) {
+      if (ref.mounted) failed(e.failure);
+    }
+  }
+}
+
+/// Under which name the vault keeps the text that is not sent yet.
+String mailDraftName(String talkId) => 'mail_draft:$talkId';
+
+/// A mail that was read for the screen, with its bytes.
+typedef ReadMailNow = ({Uint8List raw, ViewedMail viewed});
+
+/// Reads mails for the screen. Tests replace it, because it uses isolates.
+typedef ReadsMail = Future<ViewedMail> Function(
+  Uint8List raw,
+  Iterable<String> knownDomains,
+);
+
+final readsMailProvider = Provider<ReadsMail>(
+  (_) =>
+      (raw, known) => viewMail(raw, knownDomains: known),
+);
+
+/// The mails of one open conversation that were read already. Two at a time: a
+/// fast scroll would start an isolate for each of them.
+final class MailsRead {
+  MailsRead(this._talk, this._read, this._known);
+
+  final OpenMailTalk _talk;
+  final ReadsMail _read;
+  final Iterable<String> Function() _known;
+  final _all = <String, Future<ReadMailNow>>{};
+  final _waiting = <Completer<void>>[];
+  var _running = 0;
+
+  /// So many stay in memory. Each can have many megabytes.
+  static const _most = 40;
+
+  Future<ReadMailNow> of(String mailId) {
+    final known = _all[mailId];
+    final read = _all[mailId] = known ?? _load(mailId);
+    if (known == null) {
+      if (_all.length > _most) unawaited(_all.remove(_all.keys.first));
+      // Another try may ask again.
+      unawaited(
+        read.then(
+          (_) {},
+          onError: (_) {
+            if (_all[mailId] == read) unawaited(_all.remove(mailId));
+          },
+        ),
+      );
+    }
+    return read;
+  }
+
+  Future<ReadMailNow> _load(String mailId) async {
+    if (_running >= 2) {
+      final turn = Completer<void>();
+      _waiting.add(turn);
+      await turn.future;
+    }
+    _running++;
+    try {
+      final raw = await _talk.source(mailId);
+      return (raw: raw, viewed: await _read(raw, _known()));
+    } finally {
+      _running--;
+      if (_waiting.isNotEmpty) _waiting.removeAt(0).complete();
+    }
+  }
+}

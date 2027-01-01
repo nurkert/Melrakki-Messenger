@@ -427,7 +427,9 @@ class AppSearchField extends StatelessWidget {
     this.onChanged,
     this.onSubmitted,
     this.onCancel,
-  });
+    this.closeLabel,
+    this.onClose,
+  }) : assert((closeLabel == null) == (onClose == null));
 
   final TextEditingController controller;
   final String label;
@@ -444,6 +446,11 @@ class AppSearchField extends StatelessWidget {
 
   /// After Esc, which also clears the field.
   final VoidCallback? onCancel;
+
+  /// The way out of a search that has taken over the screen, in place of the
+  /// button that only clears the field.
+  final String? closeLabel;
+  final VoidCallback? onClose;
 
   void _clear() {
     if (controller.text.isEmpty) return;
@@ -499,7 +506,8 @@ class AppSearchField extends StatelessWidget {
           ),
           ValueListenableBuilder(
             valueListenable: controller,
-            builder: (context, value, _) => value.text.isEmpty
+            builder: (context, value, _) =>
+                value.text.isEmpty && onClose == null
                 ? Padding(
                     padding: const EdgeInsetsDirectional.only(end: 5),
                     child: trailing ?? const SizedBox(),
@@ -510,9 +518,9 @@ class AppSearchField extends StatelessWidget {
                       size: AppTextSizes.title,
                       color: theme.colors.textMuted,
                     ),
-                    label: clearLabel,
+                    label: closeLabel ?? clearLabel,
                     touch: touch,
-                    onPressed: _clear,
+                    onPressed: onClose ?? _clear,
                   ),
           ),
         ],

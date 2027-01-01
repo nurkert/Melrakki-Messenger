@@ -19,6 +19,8 @@ PERMISSIONS = {
     "android.permission.ACCESS_NETWORK_STATE", "android.permission.WAKE_LOCK"}
 # What other apps can start. The second one only answers to the system and to a computer with "adb".
 OPEN = {"app.messenger.MainActivity": None, "androidx.profileinstaller.ProfileInstallReceiver": "android.permission.DUMP"}
+# The entries in the list of apps, one for each app icon. They open the same activity and nothing else.
+ICONS = "app.messenger.icon."
 
 
 def elements(text):
@@ -55,7 +57,9 @@ def faults(text, own):
             names.append(name)
         elif kind in ("activity", "activity-alias", "service", "receiver", "provider"):
             names += about.get("authorities", own + ".").split(";")
-            if about.get("exported", "false") != "false" and (name not in OPEN or OPEN[name] != about.get("permission")):
+            is_icon = (kind == "activity-alias" and name.startswith(ICONS)
+                       and about.get("targetActivity") == "app.messenger.MainActivity")
+            if about.get("exported", "false") != "false" and not is_icon and (name not in OPEN or OPEN[name] != about.get("permission")):
                 found.append(f"other apps can reach {name}")
     # Two apps with the same name of a provider or a permission cannot be installed beside each other.
     return found + [f"{name} is a name that another channel would have too" for name in names if not name.startswith(own + ".")]

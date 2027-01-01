@@ -63,8 +63,8 @@ void main() {
       action(
         'telegram',
         'joinByLink',
-      ).line({'account': '1', 'link': 't.me/+abc'}),
-      'join 1 t.me/+abc',
+      ).line({'account': '1', 'link': 't.me/+abcdefgh'}),
+      'join 1 t.me/+abcdefgh',
     );
   });
 

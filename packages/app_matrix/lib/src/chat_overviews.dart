@@ -56,6 +56,7 @@ final class ChatOverviews {
     Iterable<Room> rooms, {
     Set<String> open = const {},
   }) async {
+    Set<String>? unsent;
     for (final room in rooms) {
       final server = _serverNow(room);
       final last = room.lastEvent;
@@ -65,7 +66,17 @@ final class ChatOverviews {
       final needsLook = last == null
           // The server also counts the invitation.
           ? server.messages > 0
-          : open.contains(room.id) || _needsLook(room, last);
+          : open.contains(room.id) ||
+                _needsLook(room, last) ||
+                // The SDK takes the news of others for the last message, and
+                // nobody would see what did not go out before it. Only asked
+                // where a chat can be folded away: it is a look into the
+                // database, and this runs after every sync.
+                _canFold(room) &&
+                    (unsent ??= {
+                      for (final id in (await _client.store.unsentIds()).keys)
+                        id,
+                    }).contains(room.id);
       if (!needsLook) {
         _overviews.remove(room.id);
         _server[room.id] = server;
@@ -79,6 +90,7 @@ final class ChatOverviews {
         () async => look = await _look(room, index, server),
       );
       final (last: newest, :reading, :isAll) = look;
+      if (newest == null && last != null) await _findAnew(room, last);
       final messages = [
         for (final message in reading.unread)
           if (!_isOwn(room.id, message.senderId)) message,
@@ -142,8 +154,42 @@ final class ChatOverviews {
     });
   }
 
-  static Message? _lastIn(MessageIndex index) =>
-      index.messages.where((m) => m.content.isNews).firstOrNull;
+  /// In place of one that cannot be read, the last that can, with its own time.
+  /// Not while others have written something that is unread: that is news, and
+  /// its key may be on the way. Nor if it did not arrive, which has to be seen.
+  Message? _lastIn(MessageIndex index, Reading reading) {
+    final news = index.messages.where((m) => m.content.isNews);
+    final last = news.firstOrNull;
+    if (last?.content is! UndecryptableContent || _isLost(last!)) return last;
+    final unread = {for (final message in reading.unread) message.id};
+    for (final message in news) {
+      if (message.content is! UndecryptableContent) return message;
+      if (unread.contains(message.id)) return last;
+    }
+    return last;
+  }
+
+  /// On a new device the last message can be found before the user has confirmed
+  /// the bridge. Then it may be only what the bot says about another one, which
+  /// is still to be found. If the same is found again, it is a message.
+  Future<void> _findAnew(Room room, Event last) async {
+    if (LastEvent.isPlaceholder(last) ||
+        !_isByBot(last) ||
+        _foundAgain[room.id] == last.eventId) {
+      return;
+    }
+    await _client.forgetLast(room, last);
+    _foundAgain[room.id] = last.eventId;
+  }
+
+  /// By chat, what the bot said last when that was looked for once more.
+  final _foundAgain = <String, String>{};
+
+  static bool _isLost(Message message) =>
+      message.delivery == Delivery.failed ||
+      message.unreached != null ||
+      (message.report?.answer ?? ServiceAnswer.arrived) !=
+          ServiceAnswer.arrived;
 
   /// For the server nobody has read a message by answering below it. So it is
   /// told, for that lane alone, or other apps would go on counting. Not while
@@ -174,16 +220,17 @@ final class ChatOverviews {
       events.addAll(older);
       index.update(events);
       if (older.length < _maxEvents || events.length >= _mostEvents) break;
-      final Reading(:unread, :others, :isAll, :ended) = index.reading;
+      final reading = index.reading;
+      final Reading(:unread, :others, :isAll, :ended) = reading;
       final isCounted =
           isAll ||
           ended.containsKey(null) ||
           others < unread.length ||
           server.messages <= unread.length + others;
-      if (isCounted && _lastIn(index) != null) break;
+      if (isCounted && _lastIn(index, reading) != null) break;
     }
-    final last = _lastIn(index);
     final reading = index.reading;
+    final last = _lastIn(index, reading);
     if (reading.isAll) return (last: last, reading: reading, isAll: true);
     final isAll = await _addOlderInThreads(room, index, events, reading);
     return (last: last, reading: index.reading, isAll: isAll);
@@ -238,13 +285,19 @@ final class ChatOverviews {
       (messages: room.notificationCount, mentions: room.highlightCount);
 
   /// Also what the bot of a bridge says: it can belong to a message before it.
-  bool _needsOthers(Event event) =>
-      needsOthers(event) ||
+  bool _needsOthers(Event event) => needsOthers(event) || _isByBot(event);
+
+  bool _isByBot(Event event) =>
       _client.bridged?.madeBy(event.room.id)?.bot == event.senderId;
+
+  static bool _canFold(Room room) =>
+      room.tags.containsKey(TagType.lowPriority) ||
+      room.getState(EventTypes.RoomTombstone) != null;
 
   bool _needsLook(Room room, Event last) =>
       _needsOthers(last) ||
       _client.ignored.contains(last.senderId) ||
+      last.type == EventTypes.Encrypted ||
       room.notificationCount > 0 ||
       room.highlightCount > 0 ||
       _queue.of(room.id).isNotEmpty ||
@@ -258,7 +311,8 @@ final class ChatOverviews {
         ? LastEvent.formerIn(room)
         : room.lastEvent;
     if (last == null) return null;
-    return (_needsOthers(last) && !last.redacted
+    final isKnown = _foundAgain[room.id] == last.eventId;
+    return ((isKnown ? needsOthers(last) : _needsOthers(last)) && !last.redacted
         ? null
         : messageOf(_client, last));
   }

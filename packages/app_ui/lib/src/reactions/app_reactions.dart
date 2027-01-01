@@ -11,6 +11,7 @@ import '../controls/app_tooltip.dart';
 import '../input/app_text_input.dart' show isTouchPlatform;
 import '../layers/app_overlap.dart';
 import '../theme/app_theme.dart';
+import '../timeline/app_reach.dart';
 import '../tokens.g.dart';
 import '../touch/app_haptics.dart';
 
@@ -71,6 +72,7 @@ class AppReactions extends StatelessWidget {
     this.more = 0,
     this.moreLabel,
     this.gapBelow = 0,
+    this.liesOnNext = false,
     required this.onDetails,
   }) : assert(more == 0 || moreLabel != null);
 
@@ -86,8 +88,26 @@ class AppReactions extends StatelessWidget {
   /// What stays free below the message anyway. They hang into it.
   final double gapBelow;
 
+  /// Whether the next message belongs to the same block. The gap to it stays as
+  /// it is then, and they lie on its upper edge too.
+  final bool liesOnNext;
+
   /// Shows who reacted: a long press, or the other mouse button.
   final VoidCallback onDetails;
+
+  /// How far they hang below the bubble, also in large text: what is higher goes
+  /// up into the room that the bubble has for them, and never onto the words of
+  /// the next one.
+  static const hang = 11.0;
+
+  /// Higher with large text, whatever symbol is in it.
+  static double heightOf(BuildContext context) {
+    final line = AppTheme.of(context).text(AppTextSizes.small);
+    return math.max(
+      22,
+      MediaQuery.textScalerOf(context).scale(line.fontSize!) * line.height!,
+    );
+  }
 
   /// The place of [symbol] below [context] on the screen, or null.
   static Rect? placeBelow(BuildContext context, String symbol) {
@@ -107,45 +127,51 @@ class AppReactions extends StatelessWidget {
     return place;
   }
 
-  /// What is drawn is lower than what a finger needs.
-  static double get _slack =>
-      isTouchPlatform ? (AppControlSizes.touch - _Chip.height) / 2 : 0;
-
   @override
-  Widget build(BuildContext context) => AppOverlap(
-    above: _Chip.height / 2 + _slack,
-    // Their edge stays clear of the next bubble.
-    below: _slack + math.max(0, gapBelow - 3),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Wrap(
-        spacing: isTouchPlatform ? 0 : 4,
-        runSpacing: isTouchPlatform ? 0 : 4,
-        children: [
-          for (final reaction in reactions)
-            _Chip(
-              key: ValueKey(reaction.symbol),
-              reaction: reaction,
-              isArriving: reaction.symbol == arriving,
-              onDetails: onDetails,
-            ),
-          if (more > 0)
-            _Chip(
-              key: const ValueKey('more'),
-              reaction: AppReaction(
-                symbol: '+$more',
-                count: 1,
-                isMine: false,
-                label: moreLabel!,
-                onPressed: onDetails,
-              ),
-              isArriving: false,
-              onDetails: onDetails,
-            ),
-        ],
+  Widget build(BuildContext context) {
+    final height = heightOf(context);
+    // What is drawn is lower than what a finger needs.
+    final slack = isTouchPlatform
+        ? math.max(0.0, (AppControlSizes.touch - height) / 2)
+        : 0.0;
+    return AppOverlap(
+      above: height - hang + slack,
+      // Their edge stays clear of the next bubble.
+      below: slack + (liesOnNext ? hang : math.max(0, gapBelow - 3)),
+      child: AppReach(
+        slack: slack,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Wrap(
+            spacing: isTouchPlatform ? 0 : 4,
+            runSpacing: isTouchPlatform ? 0 : 4,
+            children: [
+              for (final reaction in reactions)
+                _Chip(
+                  key: ValueKey(reaction.symbol),
+                  reaction: reaction,
+                  isArriving: reaction.symbol == arriving,
+                  onDetails: onDetails,
+                ),
+              if (more > 0)
+                _Chip(
+                  key: const ValueKey('more'),
+                  reaction: AppReaction(
+                    symbol: '+$more',
+                    count: 1,
+                    isMine: false,
+                    label: moreLabel!,
+                    onPressed: onDetails,
+                  ),
+                  isArriving: false,
+                  onDetails: onDetails,
+                ),
+            ],
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _Chip extends StatefulWidget {
@@ -155,8 +181,6 @@ class _Chip extends StatefulWidget {
     required this.isArriving,
     required this.onDetails,
   });
-
-  static const height = 22.0;
 
   final AppReaction reaction;
   final bool isArriving;
@@ -215,7 +239,7 @@ class _ChipState extends State<_Chip> with SingleTickerProviderStateMixin {
                 ? 0.62
                 : 1,
             child: Container(
-              constraints: const BoxConstraints(minHeight: _Chip.height),
+              height: AppReactions.heightOf(context),
               padding: const EdgeInsets.symmetric(horizontal: 8),
               decoration: BoxDecoration(
                 color: isMine

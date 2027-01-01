@@ -14,7 +14,9 @@ const _phone = '+15550100';
 /// What stays in the chat, what is shown, and what may be sent at all.
 void main() {
   group('an entry', () {
-    scene('is marked before it leaves, a command is not', (s) {
+    scene('is marked before it leaves, a command is not', isOfFramework: true, (
+      s,
+    ) {
       s
         ..start('phone')
         ..answer(_phone);

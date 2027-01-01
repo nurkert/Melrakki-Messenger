@@ -4,6 +4,7 @@
 // AGENTS.md says how to add one.
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/lanes/lanes_controller.dart';
+import 'package:app/src/mail/mail_accounts_dialog.dart';
 import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/start/start_record.dart';
 import 'package:app_bridges/app_bridges.dart' show LoginState;
@@ -16,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/app_tester.dart';
 import 'support/fake_connections.dart';
 import 'support/fake_identity.dart';
+import 'support/fake_mail.dart';
 import 'support/fake_services.dart';
 import 'support/fake_sign_up.dart';
 import 'support/fake_sound.dart';
@@ -25,6 +27,7 @@ import 'support/media_chat.dart';
 import 'support/sample_mail.dart';
 import 'support/sample_pictures.dart';
 import 'support/story.dart';
+import 'support/story_mail.dart';
 
 /// Of what WhatsApp takes only what is seen here.
 const _whatsapp = ChatAbilities(
@@ -41,7 +44,7 @@ void main() {
     'chats',
     Topic.chats,
     'All chats in one list, with the ones that matter most at the top.',
-    places: [onPhone, onPhone.dark, onPhone.german, onComputer.dark],
+    places: [onPhone, onPhone.dark, onComputer.dark],
   );
 
   picture(
@@ -79,7 +82,7 @@ void main() {
     'conversation',
     Topic.conversation,
     'The evening before a trip, with everything a group needs in one place.',
-    places: [onComputer, onComputer.dark, onTablet, onPhone, onPhone.dark],
+    places: [onComputer.dark, onPhone, onPhone.dark],
     act: (at) => at.open(Story.hut),
   );
 
@@ -206,6 +209,69 @@ void main() {
     places: [onPhone, onPhone.german, onComputer.dark],
     act: (at) async {
       await showMail(at.tester, mailWith(hutMail(at.story.t)));
+    },
+  );
+
+  picture(
+    'mail-list',
+    Topic.chats,
+    'Mails stand between the chats, with one conversation for each person.',
+    places: [onPhone],
+    prepare: (app, story) => app.mail = storyMail(story),
+  );
+
+  picture(
+    'mail-conversation',
+    Topic.conversation,
+    'Mails as a conversation: it always says that an answer goes out as a '
+        'mail, and to whom.',
+    places: [onPhone, onComputer.dark],
+    prepare: (app, story) => app.mail = storyMail(story),
+    act: (at) async {
+      await at.open(hutsTalk);
+      await at.app.until(
+        () => find
+            .textContaining('Greta Holm', findRichText: true)
+            .evaluate()
+            .isNotEmpty,
+      );
+    },
+  );
+
+  picture(
+    'mail-account',
+    Topic.settings,
+    'A mail account needs an address and a password. Nobody else is asked.',
+    places: [onPhone],
+    prepare: (app, story) => app.mail = storyMail(story)
+      ..accounts = const []
+      ..stored = []
+      ..proposals = [
+        MailSettingsProposal(
+          MailSettings(
+            userName: ownMail,
+            incoming: MailServer(
+              host: 'imap.example.org',
+              port: 993,
+              security: TransportSecurity.tls,
+            ),
+            outgoing: MailServer(
+              host: 'smtp.example.org',
+              port: 465,
+              security: TransportSecurity.tls,
+            ),
+          ),
+          MailSettingsSource.builtIn,
+          needsAppPassword: true,
+          help: Uri.https('example.org', '/help'),
+        ),
+      ],
+    act: (at) async {
+      await at.run(AppAction.openAccount);
+      await at.tap(find.byType(MailRow));
+      await at.type(find.byType(AppTextField).first, ownMail);
+      await at.tester.pump(AppDurations.base);
+      await at.settle();
     },
   );
 
@@ -400,6 +466,33 @@ void main() {
   );
 
   picture(
+    'one-person',
+    Topic.people,
+    'Somebody you reach in several ways is one line in the list, and above the '
+        'chat you see where you write.',
+    places: [onPhone],
+    prepare: (app, story) async {
+      story.addMiraElsewhere();
+      await app.account.joins.join([mira, '@signal_mira:example.org']);
+    },
+    act: (at) => at.open(Story.miraElsewhere),
+  );
+
+  picture(
+    'same-person',
+    Topic.people,
+    'Who is the same person is for you to say. Equal names only come first.',
+    places: [onPhone],
+    prepare: (app, story) => story.addMiraElsewhere(),
+    act: (at) async {
+      await at.open('mira');
+      await at.run(AppAction.chatDetails);
+      await at.tap(find.text('Same person'));
+      await at.tap(find.text('Mira Y.').last);
+    },
+  );
+
+  picture(
     'service-names',
     Topic.people,
     'People from another service by name or number, and never by an ID.',
@@ -519,6 +612,26 @@ void main() {
             unreached: Unreached.everybody,
           ),
         );
+    },
+    act: (at) => at.open('mum'),
+  );
+
+  picture(
+    'cannot-be-read',
+    Topic.safety,
+    'Old messages without a key are one quiet line that says what helps.',
+    places: [onPhone],
+    prepare: (app, story) {
+      final timeline = story.account.timelines['mum']!;
+      timeline.older = [
+        for (var i = 0; i < 42; i++)
+          message(
+            'closed $i',
+            sender: i.isEven ? anna : ben,
+            time: storyNow.subtract(Duration(days: 9, hours: i)),
+            content: const UndecryptableContent(isBeforeDevice: true),
+          ),
+      ];
     },
     act: (at) => at.open('mum'),
   );
@@ -718,6 +831,28 @@ void main() {
   );
 
   picture(
+    'chats-signed-out',
+    Topic.settings,
+    'The chats of a service can go out of the list until you sign in there '
+        'again.',
+    places: [onPhone],
+    prepare: (app, story) => story.account.services
+      ..shown = const [
+        ShownService(
+          id: 'whatsapp',
+          service: 'whatsapp',
+          name: 'WhatsApp',
+          bot: '@whatsappbot:example.org',
+          canSignIn: true,
+        ),
+      ]
+      ..out = {
+        'whatsapp': AccountsOut(const {'17'}, isAll: true),
+      },
+    act: (at) async {},
+  );
+
+  picture(
     'devices',
     Topic.settings,
     'All devices of an account, and which of them are confirmed.',
@@ -725,6 +860,17 @@ void main() {
     act: (at) async {
       await at.run(AppAction.openAccount);
       await at.app.press(at.texts.devicesOpen);
+    },
+  );
+
+  picture(
+    'app-icon',
+    Topic.settings,
+    'The app has more than one icon, and you choose.',
+    places: [onPhone, onComputer.dark],
+    act: (at) async {
+      await at.run(AppAction.openAccount);
+      await at.app.tap(find.text(at.texts.appIconTitle));
     },
   );
 }

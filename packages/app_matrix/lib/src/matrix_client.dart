@@ -38,6 +38,7 @@ import 'links.dart';
 import 'matrix_store.dart';
 import 'message_index.dart' show MessageIndex, newsTypes;
 import 'oauth.dart';
+import 'old_keys.dart';
 import 'quiet.dart' show waitAfter;
 import 'scheduled_store.dart' show Recipients;
 import 'search_notes.dart' show rowKey;
@@ -194,6 +195,24 @@ final class MatrixClient extends Client with IdentityGuard {
 
   /// How the rooms of confirmed bridges look.
   BridgedChats? bridged;
+
+  late OldKeys oldKeys = OldKeys(this);
+
+  /// What stands for [event], for which there is no key. The time is that of the
+  /// server of its sender, and it decides nothing but these words.
+  UndecryptableContent lockedContent(Event event) {
+    final since = _deviceSince ??= int.tryParse(
+      trust.own(OwnNote.deviceSince) ?? '',
+    );
+    return UndecryptableContent(
+      isBeforeDevice:
+          since != null &&
+          event.originServerTs.millisecondsSinceEpoch <
+              since + clockError.inMilliseconds,
+    );
+  }
+
+  int? _deviceSince;
 
   final SecureHttpClient _network;
 
@@ -1557,11 +1576,14 @@ final class MatrixClient extends Client with IdentityGuard {
 
   /// Waits until the sync shows what the server has accepted. Not for ever:
   /// it is done either way, and shows later.
-  Future<void> sees(bool Function() isThere) async {
+  Future<void> sees(
+    bool Function() isThere, {
+    Duration patience = const Duration(seconds: 10),
+  }) async {
     if (isThere()) return;
     await onSync.stream
         .firstWhere((_) => isThere())
-        .timeout(const Duration(seconds: 10))
+        .timeout(patience)
         .then<void>((_) {}, onError: (_) {});
   }
 
@@ -2178,6 +2200,9 @@ final class MatrixClient extends Client with IdentityGuard {
     // Never answered, so the message stays marked as unsent in the database.
     if (_stopped) return Completer<EventId>().future;
     final room = getRoomById(roomId);
+    if (room?.sendingQueueEventsByTxId.contains(txnId) ?? false) {
+      _offered.add(txnId);
+    }
     if (_cancelled.contains(txnId) ||
         room == null ||
         _refusesChat(room) ||
@@ -2576,6 +2601,37 @@ final class MatrixClient extends Client with IdentityGuard {
     type,
   );
 
+  /// Sends an event outside of the queue, a single time: it is not stored, and
+  /// nothing sends it again. False if it is not known whether it has arrived.
+  Future<bool> tellOnce(
+    Room room,
+    String type,
+    Map<String, Object?> content,
+  ) async {
+    final sealed = isEncrypted(room)
+        ? await encryption!.encryptGroupMessagePayload(room.id, {
+            ...content,
+          }, type: type)
+        : null;
+    try {
+      await sendMessage(
+        room.id,
+        sealed == null ? type : EventTypes.Encrypted,
+        generateUniqueTransactionId(),
+        sealed ?? content,
+      );
+      return true;
+    } on MatrixException {
+      rethrow;
+    } on AccountException catch (e) {
+      // [sendMessage] says this of every answer that did not come.
+      if (e.failure != AccountFailure.unreachable) rethrow;
+      return false;
+    } on Exception {
+      return false;
+    }
+  }
+
   /// Also with other words, if the server refused the first ones.
   Future<void> postAgain(Event event, {Map<String, Object?>? content}) =>
       _enqueue(event.room, event.eventId, content ?? event.content, event.type);
@@ -2590,11 +2646,35 @@ final class MatrixClient extends Client with IdentityGuard {
   ) async {
     final stored = onTimelineEvent.stream.firstWhere((e) => e.eventId == id);
     final sent = room.sendEvent({...content}, type: type, txid: id);
+    unawaited(
+      sent.then<void>(
+        (_) => _offered.remove(id),
+        onError: (_) => _letNextGo(room, id),
+      ),
+    );
     // The second one fails if the message could not be stored.
     await Future.any([stored, sent]);
     sent.ignore();
     stored.ignore();
     await store.transaction(() async {}); // the one that stores it has ended
+  }
+
+  /// The transactions of the SDK's queues that have come to [sendMessage], until
+  /// they are over.
+  final _offered = <String>{};
+
+  /// The SDK sends one message of a chat after the other. If it cannot store
+  /// what the server has said about one, as on a full disk, it gives up without
+  /// making way, and nothing of the chat would be sent until the next start.
+  /// That message itself stays marked as unsent until a sync brings it.
+  void _letNextGo(Room room, String id) {
+    final wasItsTurn = _offered.remove(id);
+    // Otherwise the SDK has done so itself.
+    if (!room.sendingQueueEventsByTxId.remove(id) || !wasItsTurn) return;
+    // ignore: invalid_use_of_visible_for_testing_member, nothing else frees it
+    final queue = room.sendingQueue;
+    // Only the first one is ever offered.
+    if (queue.isNotEmpty) queue.removeAt(0).complete();
   }
 
   bool isCancelled(Event event) => isCancelledId(event.eventId);
@@ -2841,6 +2921,18 @@ final class MatrixClient extends Client with IdentityGuard {
     );
   }
 
+  /// Notes that nobody knows the last message of [room], because [last] is none.
+  Future<void> forgetLast(Room room, Event last) => _noteLast(
+    room,
+    last.eventId,
+    LastEvent.unknown(
+      room,
+      isBrought: isBrought?.call(room.id),
+      time: last.originServerTs,
+    ),
+    const [],
+  );
+
   /// Without an event and not sure if the server has older ones.
   Future<({Event? event, List<MatrixEvent> state, bool isSure})> _lastIn(
     Room room,
@@ -2922,7 +3014,7 @@ final class MatrixClient extends Client with IdentityGuard {
           rooms: RoomsUpdate(
             join: {
               room.id: JoinedRoomUpdate(
-                state: state,
+                state: [...state], // the SDK takes some out
                 timeline: TimelineUpdate(limited: false),
               ),
             },

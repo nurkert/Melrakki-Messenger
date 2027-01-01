@@ -37,3 +37,27 @@ final class SceneShape {
     return paint;
   }
 }
+
+/// One field of the sleeping fox. It has its own colours on every ground, so no
+/// variables as a [SceneShape] has.
+final class MarkPart {
+  MarkPart(
+    this.path, {
+    Color color = const Color(0xFF000000),
+    Gradient? gradient,
+    double alpha = 1,
+    double? width,
+    this.isInside = false,
+  }) : paint = Paint()
+         ..color = color.withValues(alpha: alpha)
+         ..shader = gradient
+         ..style = width == null ? PaintingStyle.fill : PaintingStyle.stroke
+         ..strokeWidth = width ?? 0
+         ..strokeJoin = StrokeJoin.round;
+
+  final Path path;
+  final Paint paint;
+
+  /// Whether it ends where the bubble does.
+  final bool isInside;
+}

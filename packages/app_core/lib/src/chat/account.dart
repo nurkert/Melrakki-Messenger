@@ -9,6 +9,7 @@ import 'chat_services.dart';
 import 'chat_settings.dart';
 import 'directory.dart';
 import 'draft.dart';
+import 'joined_people.dart';
 import 'kept_chats.dart';
 import 'own_identity.dart';
 import 'profile_pictures.dart';
@@ -231,6 +232,9 @@ abstract interface class ChatAccount {
   List<Chat> get chats;
   Stream<List<Chat>> get chatUpdates;
 
+  /// Who of [chats] is the same person, as the user has said.
+  PeopleJoins get joins;
+
   /// Whether chats of confirmed bridges look like chats with the people at the
   /// service. Otherwise everybody in them is shown, the bot too. True at first,
   /// for this device alone and until the account closes. Counts at once.
@@ -401,6 +405,11 @@ abstract interface class ChatAccount {
 
   /// Marks a chat as unread for the own devices. [markRead] ends it.
   Future<void> markUnread(String chatId);
+
+  /// Puts a chat aside, or back into the list, for all devices of the user. It
+  /// is the mark that other Matrix apps call low priority, so the server can
+  /// read it. A service that the chat comes from hears nothing of it.
+  Future<void> setQuiet(String chatId, {required bool isQuiet});
 
   /// Keeps a chat at the top of the list, directly behind the pinned chat
   /// [after], or before all others without one. Also moves it there. [Chat.pinOrder]

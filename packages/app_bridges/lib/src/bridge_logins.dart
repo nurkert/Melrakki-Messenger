@@ -12,6 +12,7 @@ final class NotedLogin {
     required this.time,
     required this.isOut,
     this.isTold = false,
+    this.isOwn = false,
   });
 
   /// Null if it did not say how the account is called.
@@ -20,17 +21,21 @@ final class NotedLogin {
   /// When the server got that.
   final DateTime time;
 
-  /// Whether the service has signed it out.
+  /// Whether it is signed out.
   final bool isOut;
 
   /// Whether the user knows that already.
   final bool isTold;
+
+  /// Whether the user has signed it out, not the service. That is no news.
+  final bool isOwn;
 
   NotedLogin _with({String? name, DateTime? time, bool? isTold}) => NotedLogin(
     name: name ?? this.name,
     time: time ?? this.time,
     isOut: isOut,
     isTold: isTold ?? this.isTold,
+    isOwn: isOwn,
   );
 }
 
@@ -60,6 +65,7 @@ final class LoginNotes {
           time: DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
           isOut: isOut,
           isTold: value['told'] == true,
+          isOwn: value['own'] == true,
         );
       }
     }
@@ -81,6 +87,7 @@ final class LoginNotes {
         'out': one.isOut,
         'name': ?one.name,
         if (one.isTold) 'told': true,
+        if (one.isOwn) 'own': true,
       },
   });
 
@@ -96,18 +103,28 @@ final class LoginNotes {
     };
     switch (state) {
       case LoginState.signInAgain:
-        // A bridge says it again after each of its starts.
-        if (before != null && before.isOut) {
+        // A bridge says it again after each of its starts. After the user has
+        // signed out it means that somebody had signed in once more.
+        if (before != null && before.isOut && !before.isOwn) {
           _all[notice.login] = before._with(name: name, time: time);
           return true;
         }
         if (before == null && !_hasRoom()) return false;
         _all[notice.login] = NotedLogin(name: name, time: time, isOut: true);
-      case LoginState.connected ||
-          LoginState.importing ||
-          // The user has done that. It is remembered, because something older
-          // can still come.
-          LoginState.signedOut:
+      case LoginState.signedOut:
+        // The user has done that. Nobody has to hear of it, but what is written
+        // in its chats does not arrive.
+        if (before == null && !_hasRoom()) return false;
+        // Read once more.
+        if (before != null && before.isOwn && before.time == time) return false;
+        _all[notice.login] = NotedLogin(
+          name: name,
+          time: time,
+          isOut: true,
+          isTold: true,
+          isOwn: true,
+        );
+      case LoginState.connected || LoginState.importing:
         if (before == null && !_hasRoom()) return false;
         _all[notice.login] = NotedLogin(name: name, time: time, isOut: false);
       case LoginState.connecting ||

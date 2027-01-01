@@ -22,6 +22,8 @@ import '../media/recording.dart';
 import '../scheduled/scheduled_dialog.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../search/chat_finder.dart';
+import '../services/service_dialog.dart';
+import '../services/service_providers.dart';
 import '../shared/ability_texts.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_names.dart';
@@ -33,6 +35,7 @@ import 'contact_dialog.dart';
 import 'member_pages.dart';
 import 'people_chooser.dart';
 import 'picture_dialog.dart';
+import 'same_person_dialog.dart';
 
 /// A page above the first one. [_Member] and [_Out] say whom they are about.
 sealed class _Page {
@@ -68,6 +71,12 @@ final class _Member extends _Page {
   final String userId;
 }
 
+/// Whether ignoring somebody counts at their service too.
+final class _Block extends _Page {
+  const _Block(this.userId);
+  final String userId;
+}
+
 final class _Out extends _Page {
   const _Out(this.userId, {required this.isBan});
   final String userId;
@@ -76,9 +85,18 @@ final class _Out extends _Page {
 
 /// Everything about a chat but its messages. Shows only what the user may do.
 class ChatDialog extends ConsumerStatefulWidget {
-  const ChatDialog({super.key, required this.chatId, this.asksToLeave = false});
+  const ChatDialog({
+    super.key,
+    required this.chatId,
+    this.asksToLeave = false,
+    this.person,
+  });
 
   final String chatId;
+
+  /// Begins with the page of this person, as a message of theirs shows them, and
+  /// ends with it.
+  final Person? person;
 
   /// Begins with the question whether to leave, and ends with it.
   final bool asksToLeave;
@@ -88,7 +106,13 @@ class ChatDialog extends ConsumerStatefulWidget {
 }
 
 class _ChatDialogState extends ConsumerState<ChatDialog> {
-  late final _pages = <_Page>[if (widget.asksToLeave) const _Leave()];
+  late final _pages = <_Page>[
+    if (widget.asksToLeave) const _Leave(),
+    if (widget.person case final person?) _Member(person.id),
+  ];
+
+  /// The way back from the page it began with closes it.
+  late final _hasStart = _pages.isNotEmpty;
 
   /// Whom to invite, in the order they were chosen.
   Map<String, Person> _invited = const {};
@@ -100,6 +124,9 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
 
   /// What was done on this page, said once.
   String? _done;
+
+  /// Whether [_done] says that nobody knows.
+  bool _isDoubtful = false;
 
   // What is chosen or typed on a page and not saved yet.
   ChatAccess? _access;
@@ -120,7 +147,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
   @override
   void initState() {
     super.initState();
-    if (widget.asksToLeave) unawaited(Future(_settings.loadMembers));
+    if (_hasStart) unawaited(Future(_settings.loadMembers));
   }
 
   @override
@@ -142,7 +169,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
   });
 
   void _back() {
-    if (widget.asksToLeave && _pages.length == 1) {
+    if (_hasStart && _pages.length == 1) {
       return Navigator.pop(context);
     }
     setState(_goBack);
@@ -169,6 +196,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
       _isBusy = true;
       _problem = _problemAbout = null;
       _done = null;
+      _isDoubtful = false;
     });
     final problem = await problemIn(action);
     if (!mounted) return problem == null;
@@ -178,7 +206,8 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
     });
     if (problem != null) return false;
     for (var i = 0; i < pagesBack && _pages.isNotEmpty; i++) {
-      _back();
+      // What was done is said on the page below, also on the first one.
+      done == null ? _back() : setState(_goBack);
     }
     if (done != null) setState(() => _done = done);
     return true;
@@ -196,6 +225,37 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
     pagesBack: pagesBack,
     done: done,
   );
+
+  /// Ignores somebody here, and only if [there] at the service as well.
+  Future<void> _block(String userId, String service, {bool there = false}) {
+    final texts = AppLocalizations.of(context);
+    final account = ref.read(accountProvider);
+    return _askThere(service, () async {
+      if (!account.ignoredPeople.contains(userId)) await account.ignore(userId);
+      return !there ||
+          await ref
+              .read(timelineProvider(widget.chatId).notifier)
+              .blockThere(isBlocked: true);
+    }, done: there ? texts.blockThereDone(foreignName(service)) : null);
+  }
+
+  /// [action] is false if nobody knows whether it counts at the service.
+  Future<void> _askThere(
+    String service,
+    Future<bool> Function() action, {
+    int pagesBack = 1,
+    String? done,
+  }) async {
+    var isSo = true;
+    if (await _run(() async => isSo = await action(), pagesBack: pagesBack) &&
+        mounted) {
+      final texts = AppLocalizations.of(context);
+      setState(() {
+        _done = isSo ? done : texts.thereUnknown(foreignName(service));
+        _isDoubtful = !isSo;
+      });
+    }
+  }
 
   Future<void> _leave() async {
     final account = ref.read(accountProvider);
@@ -530,7 +590,15 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: _problem == null
-                  ? AppNotice(icon: AppIcon(AppIcons.check), text: _done!)
+                  ? _isDoubtful
+                        ? _InSight(
+                            child: AppNotice(
+                              icon: AppIcon(AppIcons.warning),
+                              tone: AppNoticeTone.warning,
+                              text: _done!,
+                            ),
+                          )
+                        : AppNotice(icon: AppIcon(AppIcons.check), text: _done!)
                   : AppNotice(
                       icon: AppIcon(AppIcons.warning),
                       tone: AppNoticeTone.warning,
@@ -696,6 +764,16 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                 Navigator.pop(context);
               },
             ),
+            if (canJoin(ref, chat))
+              AppRow(
+                icon: AppIcons.person,
+                title: texts.samePerson,
+                text: switch (ref.watch(waysProvider(chat.id))) {
+                  [] => texts.samePersonHint,
+                  final ways => ways.map(texts.way).toSet().join(', '),
+                },
+                onPressed: () => unawaited(openSamePerson(context, chat.id)),
+              ),
             AppRow(
               icon: AppIcons.group,
               title: texts.membersTitle,
@@ -758,6 +836,18 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                 icon: AppIcons.person,
                 title: texts.contactMore,
                 onPressed: () => _go(_Member(contactId)),
+              ),
+            if (ref.watch(chatServiceProvider(chat.id)) case final service?)
+              AppRow(
+                key: const ValueKey('service'),
+                icon: AppIcons.link,
+                title: texts.serviceOfChat(foreignName(service.name)),
+                text: ref.watch(outServiceProvider(chat.id)) != null
+                    ? texts.serviceNotConnectedRow
+                    : texts.serviceOfChatText,
+                onPressed: () => unawaited(
+                  openService(context, service, login: bridge?.account),
+                ),
               ),
             AppRow(
               icon: AppIcons.info,
@@ -1135,20 +1225,60 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
         );
       case _Member(:final userId):
         final now = member(userId);
+        final said = widget.person;
         final person =
             now?.person ??
+            (said?.id == userId ? said : null) ??
             ref.read(contactsProvider)[userId] ??
             Person(userId, '');
         final abilities = _abilitiesOf(chat);
         final isThere = chat.bridge?.people.contains(userId) ?? false;
+        final standing = chat.contactId == userId
+            ? abilities.standing
+            : StandingThere.unsaid;
+        final service = foreignName(chat.bridge?.name ?? '');
+        final isIgnored = ref.watch(ignoredProvider).contains(userId);
         return built(
           ('member', userId),
           texts.personHeading(person),
           ContactView(
             person: person,
+            chatId: widget.chatId,
             canWrite: chat.contactId != userId,
             onOpened: () => Navigator.pop(context),
+            onIgnore: standing.canBlock && !standing.isBlocked
+                ? () => _go(_Block(userId))
+                : null,
             children: [
+              if (standing.isBlocked)
+                AppRow(
+                  icon: AppIcons.eyeOff,
+                  title: standing.canUnblock
+                      ? texts.unblockThere(service)
+                      : texts.blockedThere(service),
+                  text: standing.canUnblock
+                      ? texts.unblockThereText
+                      : texts.blockedThereText(service),
+                  leads: false,
+                  onPressed: standing.canUnblock && !_isBusy
+                      ? () => unawaited(
+                          _askThere(
+                            chat.bridge!.name,
+                            () => ref
+                                .read(timelineProvider(widget.chatId).notifier)
+                                .blockThere(isBlocked: false),
+                            pagesBack: 0,
+                          ),
+                        )
+                      : null,
+                )
+              else if (standing.canBlock && isIgnored)
+                AppRow(
+                  icon: AppIcons.eyeOff,
+                  title: texts.blockThere(service),
+                  text: texts.blockThereNotSaid(service),
+                  onPressed: () => _go(_Block(userId)),
+                ),
               // With nobody else there it can only be the other one.
               if (chat.bridge case final bridge?
                   when bridge.people.length > 1 &&
@@ -1161,6 +1291,11 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                   onPressed: () =>
                       unawaited(_setOwn(userId, isOwn: true, bridge: bridge)),
                 ),
+              if (now == null)
+                if (state.hasAllMembers)
+                  AppRow(icon: AppIcons.info, title: texts.memberGone)
+                else if (view.isLoadingMembers)
+                  const Center(child: AppLateSpinner()),
               if (now != null)
                 MemberView(
                   member: now,
@@ -1177,6 +1312,42 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                 ),
             ],
           ),
+        );
+      case _Block(:final userId):
+        final name = chat.bridge?.name ?? '';
+        final service = foreignName(name);
+        final standing = _abilitiesOf(chat).standing;
+        return built(
+          ('block', userId),
+          texts.blockTitle,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!ref.watch(ignoredProvider).contains(userId))
+                AppRow(
+                  icon: AppIcons.eyeOff,
+                  title: texts.onlyHere,
+                  text: texts.ignoreNotThere(service),
+                  leads: false,
+                  onPressed: _isBusy
+                      ? null
+                      : () => unawaited(_block(userId, name)),
+                ),
+              AppRow(
+                icon: AppIcons.close,
+                title: texts.blockThere(service),
+                text: standing.canUnblock
+                    ? texts.blockThereText(service)
+                    : texts.blockThereFinal(service),
+                value: _isBusy ? texts.thereAsking(service) : null,
+                leads: false,
+                onPressed: _isBusy || !standing.canBlock || standing.isBlocked
+                    ? null
+                    : () => unawaited(_block(userId, name, there: true)),
+              ),
+            ],
+          ),
+          [AppButton(label: texts.cancel, onPressed: _isBusy ? null : _back)],
         );
       case _Out(:final userId, :final isBan):
         final person = member(userId)?.person ?? Person(userId, '');
@@ -1364,4 +1535,27 @@ class _Quiet extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Scrolls its page to [child] once: nobody may miss it.
+class _InSight extends StatefulWidget {
+  const _InSight({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_InSight> createState() => _InSightState();
+}
+
+class _InSightState extends State<_InSight> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(Scrollable.ensureVisible(context));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

@@ -4,18 +4,16 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-enum AppBesideSlot { bubble, face, readers }
+enum AppBesideSlot { bubble, readers }
 
-/// A bubble with the picture of its writer before it and those of its readers
-/// behind it, both at its lower edge. Neither changes its height, and the picture
-/// lies in a room that whoever builds this keeps free.
+/// A bubble with the pictures of its readers behind it, at its lower edge. They
+/// do not change its height.
 class AppBeside
     extends SlottedMultiChildRenderObjectWidget<AppBesideSlot, RenderBox> {
   const AppBeside({
     super.key,
     required this.bubble,
     required this.widest,
-    this.face,
     this.readers,
     required this.isFlipped,
   });
@@ -24,7 +22,7 @@ class AppBeside
 
   /// The most the bubble may take. The readers get the rest.
   final double widest;
-  final Widget? face, readers;
+  final Widget? readers;
 
   /// Whether it stands at the right.
   final bool isFlipped;
@@ -37,7 +35,6 @@ class AppBeside
   @override
   Widget? childForSlot(AppBesideSlot slot) => switch (slot) {
     AppBesideSlot.bubble => bubble,
-    AppBesideSlot.face => face,
     AppBesideSlot.readers => readers,
   };
 
@@ -71,8 +68,6 @@ class RenderBeside extends RenderBox
   void performLayout() {
     final bubble = childForSlot(AppBesideSlot.bubble)!
       ..layout(BoxConstraints(maxWidth: _widest), parentUsesSize: true);
-    final face = childForSlot(AppBesideSlot.face)
-      ?..layout(const BoxConstraints(), parentUsesSize: true);
     final Size(:width, :height) = bubble.size;
     final readers = childForSlot(AppBesideSlot.readers)
       ?..layout(
@@ -86,15 +81,6 @@ class RenderBeside extends RenderBox
         : readers.size.width + AppBeside.gap;
     size = constraints.constrain(Size(width + more, height));
     _put(bubble, _isFlipped ? more : 0, 0);
-    if (face != null) {
-      _put(
-        face,
-        _isFlipped
-            ? size.width + AppBeside.gap
-            : -face.size.width - AppBeside.gap,
-        height - face.size.height,
-      );
-    }
     if (readers != null) {
       _put(
         readers,

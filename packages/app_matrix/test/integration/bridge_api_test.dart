@@ -329,6 +329,46 @@ void main() {
     expect(retried, isA<SignInDone>());
   });
 
+  test(
+    'a new code begins the sign-in again, and no entry goes twice',
+    () async {
+      final way = await opened();
+      final wrong = number();
+      final right = number();
+      var isAgain = false;
+      final steps = <SignInStep>[];
+      final end = await signIn(
+        way,
+        'phone',
+        entries: {
+          'phone': [wrong, right],
+        },
+        steps: steps,
+        onStep: (running, step) async {
+          if (isAgain || step.wishes[StepWish.sendAgain] == null) return;
+          isAgain = true;
+          expect(step.wishes[StepWish.sendAgain], WishWay.anew);
+          await running.wish(step.id, StepWish.sendAgain);
+        },
+      );
+      expect((end as SignInDone).login.id.value, right.substring(1));
+      // The status of this way is from before.
+      expect(await accountsOf(await opened()), {right.substring(1)});
+      final asked = [
+        for (final step in steps.whereType<AskStep>()) step.fields.first.id,
+      ];
+      expect(asked, ['phone', 'code', 'phone', 'code', 'password']);
+      // Nothing waits, by the word of the bridge and not of an error.
+      final check = await way.check(end.login.id);
+      final last = await check.steps.last as SignInFailed;
+      expect(
+        last.reason,
+        anyOf(FailReason.notFound, FailReason.notSupported),
+        reason: 'the framework knows no check, or none is open',
+      );
+    },
+  );
+
   test('a stop in the middle of a sign-in', () async {
     final way = await opened();
     late int sent;
@@ -431,9 +471,16 @@ void main() {
       const SignInMethod(id: 'phone', kind: SignInKind.phone),
     );
     late SignInStep last;
+    var isAgain = false;
     await for (final step in running.steps) {
       last = step;
       if (step is! AskStep) continue;
+      // The real bot ends it and begins again with its first question.
+      if (step.wishes.containsKey(StepWish.sendAgain) && !isAgain) {
+        isAgain = true;
+        unawaited(running.wish(step.id, StepWish.sendAgain));
+        continue;
+      }
       final entry = switch (step.fields.single.label.value) {
         'Phone number' => inChat,
         'Code' => '12345',
@@ -444,6 +491,7 @@ void main() {
         SignInAnswer({step.fields.single.id: Secret(entry)}),
       );
     }
+    expect(isAgain, isTrue);
     final fromChat = (last as SignInDone).login;
     expect(fromChat.id.value, inChat.substring(1));
 

@@ -389,8 +389,8 @@ em{background:var(--new);color:var(--onnew)}
 .day{font-size:var(--t-caption);font-weight:600}
 .b{background:var(--them);border-radius:var(--r-xl)!important;font-size:var(--t-body)}
 .me .b{background:var(--n);color:var(--on)}
-.la:not(.me) .b{border-bottom-left-radius:var(--r-xs)!important}
-.la.me .b{border-bottom-right-radius:var(--r-xs)!important}
+.fi:not(.me) .b{border-top-left-radius:var(--r-xs)!important}
+.fi.me .b{border-top-right-radius:var(--r-xs)!important}
 .mail,.order,.tip,.vo{background:var(--card)!important}
 .mail,.order,.tip{border-radius:var(--r-xl)}
 .mail strong{font-size:var(--t-title);font-weight:650;letter-spacing:-.015em}

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -173,7 +174,7 @@ class _AppPressableState extends State<AppPressable> {
                         ? _FocusRing(
                             theme.colors.accent,
                             theme.radius(widget.radius),
-                            widget.ringGap,
+                            gap: widget.ringGap,
                           )
                         : null,
                     child: content,
@@ -194,6 +195,7 @@ class AppFocusRing extends StatelessWidget {
     super.key,
     required this.isVisible,
     required this.radius,
+    this.corners,
     required this.child,
   });
 
@@ -201,6 +203,10 @@ class AppFocusRing extends StatelessWidget {
 
   /// One of [AppRadii].
   final double radius;
+
+  /// In place of [radius], where not all corners are the same, or where they
+  /// change.
+  final ValueListenable<BorderRadius>? corners;
   final Widget child;
 
   @override
@@ -208,7 +214,11 @@ class AppFocusRing extends StatelessWidget {
     final theme = AppTheme.of(context);
     return CustomPaint(
       foregroundPainter: isVisible
-          ? _FocusRing(theme.colors.accent, theme.radius(radius))
+          ? _FocusRing(
+              theme.colors.accent,
+              theme.radius(radius),
+              corners: corners,
+            )
           : null,
       child: child,
     );
@@ -217,17 +227,19 @@ class AppFocusRing extends StatelessWidget {
 
 /// Drawn outside the control, so it never changes the layout.
 class _FocusRing extends CustomPainter {
-  const _FocusRing(this.color, this.radius, [this.gap = 2]);
+  const _FocusRing(this.color, this.radius, {this.gap = 2, this.corners})
+    : super(repaint: corners);
 
   final Color color;
   final BorderRadius radius;
+  final ValueListenable<BorderRadius>? corners;
   final double gap;
 
   static const _width = 2.5;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final shape = radius
+    final shape = (corners?.value ?? radius)
         .toRRect(Offset.zero & size)
         .scaleRadii()
         .inflate(gap + _width / 2);
@@ -242,7 +254,10 @@ class _FocusRing extends CustomPainter {
 
   @override
   bool shouldRepaint(_FocusRing old) =>
-      color != old.color || radius != old.radius || gap != old.gap;
+      color != old.color ||
+      radius != old.radius ||
+      corners != old.corners ||
+      gap != old.gap;
 }
 
 /// Heights of controls.

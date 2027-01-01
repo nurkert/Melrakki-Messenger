@@ -9,13 +9,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../../l10n/generated/app_localizations.dart';
+import '../brand.g.dart';
 import '../chats/session_providers.dart';
 import '../identity/identity_providers.dart';
+import '../mail/mail_providers.dart';
+import '../mail/mail_texts.dart';
 import '../scheduled/scheduled_note.dart';
 import '../scheduled/scheduled_providers.dart';
+import '../services/signed_out_chats.dart';
 import '../shared/apart.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
+import '../shared/device_help.dart';
 import '../start/local_store.dart';
 import 'system_notices.dart';
 
@@ -63,6 +68,8 @@ final class NoticePermissionState extends Notifier<NoticePermission?> {
     // Somebody may come back from the settings of the system.
     final lifecycle = AppLifecycleListener(onResume: () => unawaited(_look()));
     ref.onDispose(lifecycle.dispose);
+    final system = _system..onChanged = () => unawaited(_look());
+    ref.onDispose(() => system.onChanged = null);
     unawaited(_look());
     return null;
   }
@@ -122,26 +129,63 @@ final class NoticeCenter {
     void watch<T>(ProviderListenable<T> provider, void Function(T) action) =>
         _ref.listen(provider, (_, next) => action(next), fireImmediately: true);
     watch(chatsProvider, (chats) => _keeper.chats = chats);
+    // What is shown of a chat goes when the chat goes out of the list.
+    _ref.listen(asideChatsProvider, (last, next) {
+      for (final id in next.difference(last ?? const {})) {
+        _withdraw(id);
+        _keeper.dismissed(id);
+      }
+    });
     watch(requestsProvider, (requests) => _keeper.invitations = requests);
     watch(openChatProvider, (_) => _updateWatched());
     watch(identityPageProvider, (_) => _updateWatched());
     watch(hiddenLanesProvider, (_) => _updateWatched());
+    watch(waysBesideProvider, (_) => _updateWatched());
     watch(noticeLevelProvider, (_) => _updateLevel());
     watch(noticePermissionProvider, (_) => _updateLevel());
     watch(scheduledTroubleProvider, (_) => _updateScheduled());
     _lifecycle = AppLifecycleListener(onStateChange: (_) => _updateWatched());
+    unawaited(DeviceHelp.stayAttentive(on: true));
     _news = _ref.read(accountProvider).news.listen(_keeper.take);
+    _mail = _ref.read(mailDeskProvider)?.news.listen(_keeper.takeMail);
   }
 
   final Ref _ref;
   late final SystemNotices _system = _ref.read(systemNoticesProvider);
   late final AppLifecycleListener _lifecycle;
   late final StreamSubscription<void> _news;
+  late final StreamSubscription<void>? _mail;
   late final _keeper = NoticeKeeper(show: _show, withdraw: _withdraw);
   late final _ids = _NoticeIds(_ref.read(localStoreProvider));
 
   /// The words of the language that the app shows.
   AppLocalizations? texts;
+
+  /// Whether somebody hears of new messages here at all.
+  bool get isHeard => _keeper.level != NoticeLevel.off;
+
+  static const _goesOn = '+goes-on';
+  static const _goesOnTold = 'goes_on_told';
+  bool _saysGoesOn = false;
+
+  /// The window is gone and nothing else shows that the app goes on, so a
+  /// notice says it, once.
+  void sayGoesOn() {
+    final texts = this.texts;
+    final store = _ref.read(localStoreProvider);
+    if (texts == null || store[_goesOnTold] != null) return;
+    store[_goesOnTold] = 'yes';
+    _saysGoesOn = true;
+    final title = texts.windowGoesOnTitle(Brand.shortName);
+    unawaited(
+      _system.show(_ids.show(_goesOn), (
+        title: title,
+        text: texts.windowGoesOnText,
+        plain: title,
+        kind: texts.noticeKind,
+      ), NoticeAlert.loud),
+    );
+  }
 
   /// The open chat is on the screen, or right behind what lies on it.
   void _updateWatched() {
@@ -149,6 +193,10 @@ final class NoticeCenter {
       AppLifecycleState.resumed || null => true,
       _ => false,
     };
+    if (isInFront && _saysGoesOn) {
+      _saysGoesOn = false;
+      _withdraw(_goesOn);
+    }
     final chatId = isInFront && !_ref.read(identityPageProvider)
         ? _ref.read(openChatProvider)
         : null;
@@ -157,6 +205,10 @@ final class NoticeCenter {
     _keeper.watch(
       chatId,
       hides: hidden?.chatId == chatId ? hidden?.hides : null,
+      beside: switch (_ref.read(waysBesideProvider)) {
+        final beside? when beside.chatId == chatId => beside.ids,
+        _ => const {},
+      },
     );
   }
 
@@ -220,7 +272,7 @@ final class NoticeCenter {
     if (_ids.end(key) case final id?) unawaited(_system.withdraw(id));
   }
 
-  /// What the notice with this [id] was for: the ID of a chat,
+  /// What the notice with this [id] was for: the ID of a chat or [MailTalk],
   /// [InvitationNotice.only], [ManyNotice.only], [ScheduledNotice.only], or null
   /// if it is unknown. Of a chat also the newest message it was about.
   ({String key, String? messageId})? open(String id) {
@@ -241,7 +293,9 @@ final class NoticeCenter {
   }
 
   void _close() {
+    unawaited(DeviceHelp.stayAttentive(on: false));
     unawaited(_news.cancel());
+    unawaited(_mail?.cancel());
     _lifecycle.dispose();
     _keeper.close();
     unawaited(_system.withdrawAll());
@@ -323,7 +377,8 @@ extension NoticeTexts on AppLocalizations {
         notice.count,
         areEarly: areEarly,
       ),
-      _ => noticeMessages(notice.count),
+      MailNotice() => noticeMails(notice.count),
+      ChatNotice() || ManyNotice() => noticeMessages(notice.count),
     };
     final (title, text) = switch (notice) {
       ChatNotice(chat: null) => (plain, ''),
@@ -331,6 +386,13 @@ extension NoticeTexts on AppLocalizations {
         _counted(_name(chat, apart(namesakes[chat.id])), count),
         message == null ? plain : _said(chat, message),
       ),
+      // The address always stands beside the name that somebody has chosen.
+      MailNotice(:final count, mail: MailItem(:final from?, :final subject)) =>
+        (
+          _counted(mailSender(from), count),
+          mailSubject(cleanName(subject, longest: 200)),
+        ),
+      MailNotice() => (plain, ''),
       InvitationNotice(:final inviterId) => (
         plain,
         inviterId == null ? '' : personAddress(Person(inviterId, '')),

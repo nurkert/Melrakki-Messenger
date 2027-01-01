@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:app_ui/app_ui.dart';
+import 'package:app_ui/src/timeline/app_bubble_shape.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -340,22 +341,19 @@ void main() {
   });
 
   testWidgets(
-    'readers and the picture never change a bubble',
+    'readers never change a bubble',
     (tester) async {
-      Widget bubble({Widget? readers, Widget? face, required bool mine}) =>
-          _around(
-            SizedBox(
-              width: 360,
-              child: AppBubble(
-                text: 'word ' * 12,
-                isMine: mine,
-                hasFaces: true,
-                face: face,
-                readers: readers,
-                semanticLabel: 'x',
-              ),
-            ),
-          );
+      Widget bubble({Widget? readers, required bool mine}) => _around(
+        SizedBox(
+          width: 360,
+          child: AppBubble(
+            text: 'word ' * 12,
+            isMine: mine,
+            readers: readers,
+            semanticLabel: 'x',
+          ),
+        ),
+      );
       for (final mine in [true, false]) {
         await tester.pumpWidget(bubble(mine: mine));
         final look = find.byType(AppBubbleLook);
@@ -364,7 +362,6 @@ void main() {
         await tester.pumpWidget(
           bubble(
             mine: mine,
-            face: const AppAvatar(id: 'a', name: 'A', size: AppBubble.faceSize),
             readers: AppReaders(
               isBefore: mine,
               people: [for (var i = 0; i < 9; i++) (id: '$i', name: '$i')],
@@ -376,11 +373,6 @@ void main() {
         );
         expect(tester.getRect(look), before);
         expect(tester.getSize(find.byType(AppBubble)), row);
-        final face = tester.getRect(
-          find.byWidgetPredicate((w) => w is AppAvatar && w.size == 28),
-        );
-        expect(face.bottom, closeTo(before.bottom, 0.01));
-        if (!mine) expect(face.right, before.left - AppBeside.gap);
         final readers = tester.getRect(
           find.byWidgetPredicate((w) => w is AppAvatar && w.size == 16).first,
         );
@@ -502,15 +494,17 @@ void main() {
               ),
             ),
           );
-          final box = tester.widget<Container>(
-            find
-                .descendant(
+          final ground = tester
+              .widgetList<CustomPaint>(
+                find.descendant(
                   of: find.byType(AppBubbleLook),
-                  matching: find.byType(Container),
-                )
-                .first,
-          );
-          final ground = (box.decoration! as BoxDecoration).color!;
+                  matching: find.byType(CustomPaint),
+                ),
+              )
+              .map((paint) => paint.painter)
+              .whereType<AppShapePainter>()
+              .single
+              .color!;
           expect(
             contrast(Color.alphaBlend(said(), ground), ground),
             greaterThanOrEqualTo(4.5),

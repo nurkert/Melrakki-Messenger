@@ -13,8 +13,9 @@ import 'quiet.dart';
 /// session, whether somebody talks to the bot or not, and goes on where the
 /// program was ended.
 final class BotChatSweep {
-  BotChatSweep(this._client, this._store, this.chatId, this._now)
-    : bot = _store.botIn(chatId)!;
+  /// [bot] is only named for a room that is none of the chats with bots.
+  BotChatSweep(this._client, this._store, this.chatId, this._now, {String? bot})
+    : bot = bot ?? _store.botIn(chatId)!;
 
   final MatrixClient _client;
   final BotChatStore _store;

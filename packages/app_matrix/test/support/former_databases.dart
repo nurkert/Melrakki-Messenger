@@ -184,14 +184,27 @@ const formerWork = <List<String>>[
   _fifthWork,
   _sixthWork,
   _seventhWork,
+  _eighthWork,
   [
-    ..._seventhWork,
-    'CREATE TABLE bot_logins (chat_id TEXT PRIMARY KEY, '
-        'read_to TEXT, logins TEXT NOT NULL, locked TEXT NOT NULL, '
-        'told_to INTEGER NOT NULL)',
-    "INSERT INTO bot_logins VALUES ('!bot:example.test', 'last', "
-        '\'{"1555":{"at":1800,"out":true,"name":"+1 555"}}\', \'[]\', 1900)',
+    ..._eighthWork,
+    'CREATE TABLE group_rooms (chat_id TEXT PRIMARY KEY)',
+    "INSERT INTO group_rooms VALUES ('!group:example.test')",
   ],
+  [
+    ..._eighthWork,
+    'CREATE TABLE group_rooms (chat_id TEXT PRIMARY KEY)',
+    "INSERT INTO group_rooms VALUES ('!group:example.test')",
+    'ALTER TABLE bot_logins ADD COLUMN reader INTEGER NOT NULL DEFAULT 0',
+  ],
+];
+
+const _eighthWork = [
+  ..._seventhWork,
+  'CREATE TABLE bot_logins (chat_id TEXT PRIMARY KEY, '
+      'read_to TEXT, logins TEXT NOT NULL, locked TEXT NOT NULL, '
+      'told_to INTEGER NOT NULL)',
+  "INSERT INTO bot_logins VALUES ('!bot:example.test', 'last', "
+      '\'{"1555":{"at":1800,"out":true,"name":"+1 555"}}\', \'[]\', 1900)',
 ];
 
 const _seventhWork = [

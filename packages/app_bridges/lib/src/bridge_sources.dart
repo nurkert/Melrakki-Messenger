@@ -56,12 +56,16 @@ enum Existence {
 }
 
 final class BotProfileAnswer {
-  const BotProfileAnswer(this.existence, {this.name});
+  const BotProfileAnswer(this.existence, {this.name, this.wait});
 
   final Existence existence;
 
   /// The display name. Everybody chooses their own.
   final String? name;
+
+  /// With [Existence.limited], how long the server asks to be left alone. Null
+  /// if it does not say.
+  final Duration? wait;
 }
 
 /// To whom a name on the own server belongs.

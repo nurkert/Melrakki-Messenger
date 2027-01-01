@@ -17,11 +17,48 @@
   "reserved": ["toggle-encryption"],
   "logins": [
     { "flow": "instagram", "kind": "web", "recommended": true },
-    { "flow": "android", "kind": "password" },
-    { "flow": "instagram-password", "kind": "password" }
+    { "flow": "android", "kind": "password", "withoutWindow": true },
+    { "flow": "instagram-password", "kind": "password", "withoutWindow": true, "expert": true }
   ],
   "actions": {
     "createGroup": { "group": { "minPeople": 2, "name": "none" } }
+  },
+  "replies": [
+    { "when": "(?:Login failed|Failed to [^:\\n]+): (?s:.*)(?:Got logged out immediately|refusing to send SMS codes|isn't offering a code right now)(?s:.*)", "then": "fail", "reason": "limitedByService" },
+    { "when": "(?:Login failed|Failed to [^:\\n]+): (?s:.*)(?:please check the official website or app|adding a different MFA method to your Facebook account|wants you to reset your password|requires Account Recovery for this sign-in|to review or appeal the suspension|Finish it in Instagram|to review the deletion request|Do that in the Instagram app|check your account on the website or app)(?s:.*)", "then": "fail", "reason": "finishInApp" }
+  ],
+  "errors": {
+    "FI.MAU.META_CHALLENGE_ERROR": "finishInApp",
+    "FI.MAU.META_CONSENT_ERROR": "finishInApp",
+    "FI.MAU.META_CHECKPOINT_ERROR": "finishInApp",
+    "FI.MAU.META_ACCOUNT_SUSPENDED": "finishInApp",
+    "FI.MAU.META_TOKEN_ERROR": "limitedByService",
+    "FI.MAU.META_PASSWORD_RESET_REQUIRED": "finishInApp",
+    "FI.MAU.META_ACCOUNT_RECOVERY_REQUIRED": "finishInApp",
+    "FI.MAU.META_OAUTH_MANDATORY": "finishInApp",
+    "FI.MAU.META_PASSKEY_MANDATORY": "finishInApp",
+    "FI.MAU.META_NO_SUPPORTED_MFA": "finishInApp",
+    "FI.MAU.META_AFAD_STOPPED": "expired",
+    "FI.MAU.META_RATE_LIMITED": "limitedByService",
+    "FI.MAU.META_NO_SMS_AVAILABLE": "limitedByService",
+    "FI.MAU.META_GOOGLE_RECAPTCHA": "captcha",
+    "FI.MAU.META_PHONE_NUMBER": "wrongInput",
+    "FI.MAU.META_MATRIX_ID": "wrongInput",
+    "FI.MAU.META_CLIENT_HTTP_FAILED": "bridgeError",
+    "FI.MAU.META_RISKY_CONTACT_POINT": "finishInApp",
+    "FI.MAU.META_ACCOUNT_PENDING_DELETION": "finishInApp",
+    "FI.MAU.META_UNSUPPORTED_WEB_CHECKPOINT": "finishInApp",
+    "FI.MAU.META_NO_CHALLENGE": "limitedByService",
+    "FI.MAU.META_WEB_CHECKPOINT_CAPTCHA": "captcha",
+    "FI.MAU.META_UNSUPPORTED_CAA_STEP": "needsOtherMethod",
+    "FI.MAU.IG_CAA_FALLBACK_DISABLED": "needsOtherMethod"
+  },
+  "helps": {
+    "ig-challenge-required": "openApp",
+    "ig-consent-required": "openApp",
+    "ig-account-restricted": "openApp",
+    "ig-account-suspended": "openApp",
+    "fb-checkpoint-required": "openApp"
   },
   "fields": {
     "Email or username": "username",

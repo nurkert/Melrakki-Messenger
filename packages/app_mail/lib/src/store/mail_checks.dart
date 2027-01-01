@@ -178,6 +178,18 @@ final class MailChecks {
     return person != null && await _knows(db, person);
   });
 
+  /// The domains of everybody to whom the user has written, and the user's own.
+  Future<Set<String>> knownDomains() => _read(
+    (db) async => {
+      for (final own in _own()) ?registrableOf(own)?.ascii,
+      for (final row in await db.rawQuery(
+        'SELECT DISTINCT domain FROM written_to WHERE domain IS NOT NULL '
+        'LIMIT 1000',
+      ))
+        row['domain']! as String,
+    },
+  );
+
   static Future<bool> _knows(Database db, String person) async =>
       (await db.query(
         'written_to',

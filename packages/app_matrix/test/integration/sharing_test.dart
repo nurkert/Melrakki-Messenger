@@ -663,12 +663,26 @@ void main() {
     await phone.sharing.setValue(SharedKind.shortcuts, 'macos/Zugvogel', {
       'combo': 'Murmeltier',
     });
+    await phone.sharing.setValue(
+      SharedKind.services,
+      'yes @feldhamster:example.org rohrdommel',
+      {'name': 'Eisvogel'},
+    );
+    await phone.account.joins.join([
+      '@wanderfalke:example.org',
+      '@signal_schleiereule:example.org',
+    ]);
     final mac = await nextDevice(user, recoveryKey, isPlain: true);
     mac.write('!b:example.org', 'Ein Faultier');
     await agree([phone, mac]);
     phone.write(chat, null);
     phone.write('!c:example.org', 'Zwei $words');
     await agree([phone, mac]);
+    // Who is the same person is so on the other device too.
+    expect(mac.account.joins.now.all.single.contacts, [
+      '@wanderfalke:example.org',
+      '@signal_schleiereule:example.org',
+    ]);
 
     final marks = [
       Mark('draft', words),
@@ -676,6 +690,11 @@ void main() {
       Mark('chat', 'Quokkakolonie'),
       Mark('pin', 'Nachtigall'),
       Mark('shortcut', 'Zugvogel'),
+      Mark('bot of a bridge', 'feldhamster'),
+      Mark('service of a bridge', 'rohrdommel'),
+      Mark('name of a bridge', 'Eisvogel'),
+      Mark('person', 'wanderfalke'),
+      Mark('the same person elsewhere', 'schleiereule'),
       Mark('keys of a shortcut', 'Murmeltier'),
       Mark.bytes('sharing key', phone.note.key!.bytes),
     ];

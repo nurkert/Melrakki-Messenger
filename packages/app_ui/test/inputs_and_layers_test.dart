@@ -27,6 +27,47 @@ Widget app(
 );
 
 void main() {
+  testWidgets('the keyboard has the look of the app, also while it is open', (
+    tester,
+  ) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    final text = TextEditingController(text: 'half a word');
+    addTearDown(text.dispose);
+    Future<void> show(Brightness? brightness) => tester.pumpWidget(
+      app(
+        settings: AppearanceSettings(brightness: brightness),
+        AppTextField(label: 'Name', controller: text, autofocus: true),
+      ),
+    );
+    Object? look() => tester.testTextInput.setClientArgs!['keyboardAppearance'];
+    // Another look than that of the system.
+    await show(Brightness.dark);
+    await tester.pump();
+    expect(look(), 'Brightness.dark');
+
+    tester.testTextInput.log.clear();
+    await show(Brightness.light);
+    await tester.pump();
+    expect(look(), 'Brightness.light');
+    expect(
+      tester.testTextInput.log.map((call) => call.method),
+      isNot(
+        anyOf(contains('TextInput.clearClient'), contains('TextInput.hide')),
+      ),
+      reason: 'it stays open',
+    );
+    expect(tester.testTextInput.editingState!['text'], 'half a word');
+    tester.testTextInput.enterText('a whole word');
+    expect(text.text, 'a whole word');
+
+    // Nobody chose one, and the evening comes.
+    await show(null);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    await tester.pumpAndSettle();
+    expect(look(), 'Brightness.dark');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   testWidgets('a text that fits again is seen from its beginning', (
     tester,
   ) async {
@@ -1219,12 +1260,7 @@ void main() {
                   color: AppColors.light.text,
                   id: '@jemand-mit-langem-namen:example.org',
                 ),
-                hasFaces: true,
-                face: const AppAvatar(
-                  id: 'a',
-                  name: 'Ein Name',
-                  size: AppBubble.faceSize,
-                ),
+                isInGroup: true,
                 semanticLabel: 'Text',
                 footer: AppMessageNote(
                   text: 'Nicht gesendet und mit weiteren Worten dahinter',

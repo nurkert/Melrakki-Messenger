@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'message.dart';
 import 'names.dart';
+import 'service_report.dart';
 
 /// About which messages of a chat the user is told.
 enum ChatNotices { all, mentions, none }
@@ -24,11 +25,50 @@ final class Chat {
     this.contactId,
     this.pictureId,
     this.pinOrder,
+    this.isQuiet = false,
+    this.goesOnIn,
     this.bridge,
     this.isWithBot = false,
     this.isLastUnknown = false,
+    List<Chat> joined = const [],
   }) : people = List.unmodifiable(people),
-       nameless = List.unmodifiable(nameless);
+       nameless = List.unmodifiable(nameless),
+       joined = List.unmodifiable(joined);
+
+  /// One line for several chats with the same person, the newest one first. It
+  /// stands for that one, and is called and looks like [lead].
+  factory Chat.joined(List<Chat> chats, {required Chat lead}) {
+    final first = chats.first;
+    final pins = [for (final chat in chats) ?chat.pinOrder];
+    final isMuted = chats.every((chat) => chat.notices == ChatNotices.none);
+    return Chat(
+      id: first.id,
+      name: lead.name,
+      people: lead.people,
+      nameless: lead.nameless,
+      contactMark: lead.contactMark,
+      count: first.count,
+      isDirect: true,
+      contactId: first.contactId,
+      pictureId:
+          lead.pictureId ?? chats.map((c) => c.pictureId).nonNulls.firstOrNull,
+      isEncrypted: chats.every((chat) => chat.isEncrypted),
+      unread: chats.fold(0, (sum, chat) => sum + chat.unread),
+      mentions: chats.fold(0, (sum, chat) => sum + chat.mentions),
+      isMarkedUnread: chats.any((chat) => chat.isMarkedUnread),
+      notices: isMuted
+          ? ChatNotices.none
+          : chats
+                .firstWhere((chat) => chat.notices != ChatNotices.none)
+                .notices,
+      pinOrder: pins.isEmpty ? null : pins.reduce((a, b) => a < b ? a : b),
+      isQuiet: chats.every((chat) => chat.isQuiet),
+      bridge: first.bridge,
+      lastMessage: first.lastMessage,
+      isLastUnknown: first.isLastUnknown,
+      joined: chats,
+    );
+  }
 
   final String id;
 
@@ -75,6 +115,29 @@ final class Chat {
   /// stands before a higher one, and no two are equal.
   final int? pinOrder;
   bool get isPinned => pinOrder != null;
+
+  /// Put aside by the user, or by a bridge for them, such as a chat that is
+  /// archived at its service. The server can read this, unlike [pinOrder].
+  final bool isQuiet;
+
+  /// The ID of the chat in which this one goes on, if the same confirmed bridge
+  /// has replaced it. Nobody reads any more what is written here.
+  final String? goesOnIn;
+
+  /// Whether the list folds it away at its end: not what the user keeps at the
+  /// top, nor what names them, nor where their last message did not arrive.
+  bool get isFolded =>
+      (isQuiet || goesOnIn != null) &&
+      !isPinned &&
+      mentions == 0 &&
+      !_isLastLost;
+  bool get _isLastLost =>
+      lastMessage?.delivery == Delivery.failed ||
+      lastMessage?.unreached != null ||
+      switch (lastMessage?.report?.answer) {
+        ServiceAnswer.refused || ServiceAnswer.unsure => true,
+        ServiceAnswer.arrived || ServiceAnswer.trying || null => false,
+      };
   final Message? lastMessage;
 
   /// Whether nobody has looked yet if there is a newer message. Then none is no
@@ -87,6 +150,17 @@ final class Chat {
   /// A chat that is only for talking to the bot of a bridge. What is written
   /// there can be a secret, so [lastMessage] is null and nothing counts.
   final bool isWithBot;
+
+  /// The chats for which this line stands, if there are several, see
+  /// [Chat.joined].
+  final List<Chat> joined;
+
+  /// The same, or only this one.
+  List<Chat> get all => joined.isEmpty ? [this] : joined;
+
+  /// Whether this line stands for the chat [id].
+  bool holds(String? id) =>
+      this.id == id || joined.any((chat) => chat.id == id);
 
   /// Whether a message needs the name of its sender. In a chat with one person
   /// it does not, unless somebody else wrote it, who has left since, or a bot.

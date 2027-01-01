@@ -181,6 +181,62 @@ void main() {
       expect(after.rows.last, same(before.rows.last));
     });
 
+    test('put what cannot be read into one row', () {
+      Message locked(int minute, {String by = ben, String? threadId}) =>
+          message(
+            '$minute',
+            sender: by,
+            time: DateTime(2026, 5, 1 + minute, 12),
+            content: const UndecryptableContent(),
+            threadId: threadId,
+          );
+      final talk = [
+        message('new', time: DateTime(2026, 6)),
+        for (var i = 24; i >= 0; i--) locked(i, by: i.isEven ? ben : anna),
+        locked(-1, threadId: 'other'),
+      ];
+      final rows = TimelineRows(talk);
+      expect(rows.rows, hasLength(3));
+      final run = rows.rows[1];
+      expect(run.isLocked, isTrue);
+      expect(run.messages, hasLength(25));
+      expect(rows.rowOf(talk[10].key), run.message.key);
+      expect(rows.rows.last.isLocked, isFalse);
+
+      // The key of one in the middle comes.
+      final opened = [...talk]
+        ..[10] = message('16', time: DateTime(2026, 5, 17, 12));
+      final after = rows.showing(opened);
+      expect(after.rows.map((row) => row.messages.length), [1, 9, 1, 15, 1]);
+      expect(after.keys, TimelineRows(opened).keys);
+    });
+
+    test('but not what came since, or what more is said about', () {
+      Message locked(int i, {bool isBefore = false, ServiceReport? report}) =>
+          message(
+            '$i',
+            sender: ben,
+            time: DateTime(2026, 5, 1, 12, i),
+            content: UndecryptableContent(isBeforeDevice: isBefore),
+            report: report,
+          );
+      final talk = [
+        locked(6),
+        locked(5),
+        locked(4, report: const ServiceReport(ServiceAnswer.refused)),
+        locked(3),
+        locked(2),
+        locked(1, isBefore: true),
+        locked(0, isBefore: true),
+      ];
+      expect(TimelineRows(talk).rows.map((row) => row.messages.length), [
+        2,
+        1,
+        2,
+        2,
+      ]);
+    });
+
     test('older pictures that are loaded move no album on the screen', () {
       final all = [
         for (var i = 24; i >= 0; i--)
@@ -228,6 +284,49 @@ void main() {
         ),
         [6],
       );
+    });
+
+    test('bubbles of a block are one shape, but not beside a sticker', () {
+      Message by(
+        String id, [
+        MessageContent content = const TextContent('x'),
+      ]) => Message(
+        id: id,
+        senderId: ben,
+        senderName: 'Ben',
+        time: start,
+        content: content,
+        protection: Protection.confirmed,
+      );
+      final sticker = StickerContent(
+        name: 'A fox',
+        picture: AttachmentContent(kind: AttachmentKind.picture, name: 'fox'),
+      );
+      final older = [by('b', sticker), by('a')];
+      final rows = TimelineRows([by('e'), by('d'), by('c'), ...older]);
+      List<(bool, bool)> joins(TimelineRows rows) => [
+        for (final row in rows.rows) (row.joinsOlder, row.joinsNewer),
+      ];
+      expect(joins(rows), [
+        (true, false),
+        (true, true),
+        (false, true),
+        (false, false),
+        (false, false),
+      ]);
+      // Deleted, it is a bubble as well, and its neighbours hear of it.
+      final after = [
+        by('e'),
+        by('d'),
+        by('c'),
+        by('b', const RedactedContent()),
+        by('a'),
+      ];
+      expect(joins(rows.showing(after)), [
+        (true, false),
+        for (var i = 0; i < 3; i++) (true, true),
+        (false, true),
+      ]);
     });
 
     test('a block ends where something has to be said', () {

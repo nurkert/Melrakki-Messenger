@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 
+import 'package:app_bridges/app_bridges.dart' show StoredBridge;
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
 import 'package:app_matrix/src/bot_logins.dart' show BotLogins;
@@ -208,9 +209,16 @@ void main() {
       }
       final found = await start(rooms);
       expect(found, hasLength(6));
+      // What the app could connect and nobody has seen there.
+      expect(account.services.now.missing, ['Messenger']);
       for (final one in found) {
         expect(one.doubts, isEmpty, reason: one.name);
         expect(await account.services.show(one), isNull, reason: one.name);
+      }
+      expect(account.services.now.missing, ['Messenger']);
+      for (final one in account.services.now.shown) {
+        expect(one.hasAccounts, isTrue, reason: one.name);
+        expect(one.canSignIn, isTrue, reason: one.name);
       }
       for (final id in rooms.keys) {
         final isPrivate = id.contains('-dm');
@@ -221,6 +229,41 @@ void main() {
         expect(chat.isDirect, isPrivate, reason: id);
       }
       expect(written(), isEmpty);
+    });
+
+    test('one with a yes from another device is asked about once, in the same '
+        'question', () async {
+      server.push({
+        'rooms': {
+          'join': {
+            _dm: world.room(_dm, others: [bot]),
+          },
+        },
+      });
+      await account.signInTo(server);
+      await services((now) => now.unanswered.isNotEmpty);
+      await account.bridges.writeBridges([
+        StoredBridge(
+          id: 'elsewhere',
+          bot: bot,
+          service: 'whatsapp',
+          confirmedAt: DateTime.utc(2026),
+          isForNewChats: true,
+          shown: '{"name":"WhatsApp","profile":"mautrix-whatsapp"}',
+          stop: '{"isNew":true}',
+        ),
+      ]);
+      await account.services.look();
+      final now = await services((now) => !now.isLooking);
+      expect((now.found!.single.bot, now.shown.length), (bot, 0));
+      expect(now.unanswered, {bot});
+      expect(await account.services.show(now.found!.single), isNull);
+      final after = account.services.now;
+      expect((after.found!.length, after.unanswered.length), (0, 0));
+      expect(
+        (after.shown.single.id, after.shown.single.stop),
+        ('elsewhere', null),
+      );
     });
 
     test('is taken back as easily, and can be answered again', () async {
@@ -315,6 +358,226 @@ void main() {
       await services((now) => now.unanswered.isNotEmpty);
       await account.services.look();
       expect(account.services.now.found, isEmpty);
+    });
+  });
+
+  group('a connection that has made no chat', () {
+    const whatsapp = '@whatsappbot:example.test';
+    Iterable<String> asked(String path) => [
+      for (final call in server.calls)
+        if (Uri.decodeComponent(call.path) case final it when it.contains(path))
+          it,
+    ];
+
+    /// Only [there] have a profile.
+    void people(Set<String> there) => server.overrides['/profile/'] = (call) {
+      final path = Uri.decodeComponent(call.path);
+      return there.any(path.contains)
+          ? (200, <String, Object?>{})
+          : (404, {'errcode': 'M_NOT_FOUND'});
+    };
+
+    test('is found by its name, only when the user wants it', () async {
+      people({whatsapp});
+      server.overrides['/register/available'] = (_) =>
+          (400, {'errcode': 'M_EXCLUSIVE'});
+      await account.signInTo(server);
+      await account.services.look();
+      expect(asked('/profile/@whatsappbot'), isEmpty);
+      expect(asked('/register/available'), isEmpty);
+      expect(account.services.now.byName, isNull);
+
+      await account.services.search();
+      final now = account.services.now;
+      expect(now.isSearching, isFalse);
+      expect(now.isSearchOpen, isFalse);
+      expect(now.found, isEmpty, reason: 'no question comes of it');
+      expect(now.unanswered, isEmpty);
+      final one = now.byName!.single;
+      expect(one.bot, whatsapp);
+      expect(one.isReserved, isTrue);
+      expect(one.isSure, isFalse);
+      expect(now.shown, isEmpty);
+      final names = [
+        for (final path in asked('/profile/'))
+          if (path.contains('bot')) path,
+      ];
+      expect(names.toSet(), hasLength(names.length), reason: 'once each');
+      expect(names.length, lessThan(20));
+      expect(asked('/register/available'), hasLength(1));
+      expect(written(), isEmpty);
+
+      expect(await account.services.show(one), isNull);
+      expect(account.services.now.shown.single.bot, whatsapp);
+      expect(account.services.now.byName, isEmpty);
+      expect(written(), isEmpty, reason: 'nor after the yes');
+    });
+
+    test('a yes counts only for what was shown', () async {
+      people({whatsapp});
+      await account.signInTo(server);
+      await account.services.search();
+      final before = account.services.now.byName!.single;
+      server.overrides['/register/available'] = (_) =>
+          (400, {'errcode': 'M_USER_IN_USE'});
+      await account.services.search();
+      expect(
+        await account.services.show(before),
+        ServiceProblem.changed,
+        reason: 'by now it is an ordinary account',
+      );
+      expect(account.services.now.shown, isEmpty);
+    });
+
+    test('the yes asks once more whose name it is', () async {
+      people({whatsapp});
+      void says(String code) =>
+          server.overrides['/register/available'] = (_) =>
+              (400, {'errcode': code});
+      says('M_EXCLUSIVE');
+      await account.signInTo(server);
+      final services = account.services;
+      await services.search();
+      final found = services.now.byName!.single;
+      final typed = (await services.typed(whatsapp)).found!;
+      expect(found.doubts, {ServiceDoubt.noChats});
+      // Somebody else has it by now.
+      says('M_USER_IN_USE');
+      for (final one in [found, typed]) {
+        expect(await services.show(one), ServiceProblem.changed);
+        expect(services.now.shown, isEmpty);
+      }
+      // The page says so, and a yes to that counts.
+      final now = services.now.byName!.single;
+      expect(now.id, found.id);
+      expect(now.isTyped, isFalse);
+      expect(now.doubts, contains(ServiceDoubt.ordinaryAccount));
+      expect(
+        services.now.typed!.doubts,
+        contains(ServiceDoubt.ordinaryAccount),
+      );
+      people({});
+      expect(await services.show(now), ServiceProblem.changed);
+      expect(services.now.byName, isEmpty, reason: 'nobody is there');
+      people({whatsapp});
+      expect(await services.show(services.now.typed!), isNull);
+      expect(written(), isEmpty);
+    });
+
+    test('another key since the look refuses one yes, not all', () async {
+      people({whatsapp});
+      keys[whatsapp] = 'one';
+      await account.signInTo(server);
+      final services = account.services;
+      await services.search();
+      keys[whatsapp] = 'two';
+      final found = services.now.byName!.single;
+      expect(await services.show(found), ServiceProblem.changed);
+      expect(services.now.shown, isEmpty);
+      expect(await services.show(services.now.byName!.single), isNull);
+    });
+
+    test('a typed one is told apart from what was found by its name', () async {
+      people({whatsapp});
+      await account.signInTo(server);
+      await account.services.search();
+      final far = await account.services.typed('@whatsappbot:elsewhere.test');
+      expect(far.found!.doubts, contains(ServiceDoubt.several));
+    });
+
+    test('a search asks nothing for the session after it', () async {
+      server.overrides['/profile/'] = (_) =>
+          (429, {'errcode': 'M_LIMIT_EXCEEDED', 'retry_after_ms': 3000});
+      await account.signInTo(server);
+      final search = account.services.search();
+      while (asked('bot:').isEmpty) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await account.signOut();
+      server.calls.clear();
+      // While the pause of the old search still runs.
+      await account.signInTo(server);
+      await search;
+      await Future<void>.delayed(const Duration(seconds: 5));
+      expect(asked('bot:'), isEmpty);
+      expect(account.services.now.byName, isNull);
+    });
+
+    test('a server that does not answer leaves it open', () async {
+      server.overrides['/profile/'] = (_) => (500, <String, Object?>{});
+      await account.signInTo(server);
+      await account.services.search();
+      expect(account.services.now.byName, isEmpty);
+      expect(account.services.now.isSearchOpen, isTrue);
+    });
+
+    test('by an address that was typed', () async {
+      await account.close();
+      final book = appBook();
+      account = await storage.openAccount(
+        httpClient: server,
+        loadProfiles: () async => book,
+      );
+      people({whatsapp, '@wa:example.test', '@metabot:example.test'});
+      await account.signInTo(server);
+      final services = account.services;
+      Future<AddressProblem?> problem(String id) async =>
+          (await services.typed(id)).problem;
+      server.calls.clear();
+      for (final id in ['', 'wa', '@wa', '@wa:', '@w\u0430:example.test']) {
+        expect(await problem(id), AddressProblem.notAnAddress, reason: id);
+      }
+      expect(await problem(account.identity!.userId), AddressProblem.own);
+      final which = await services.typed('@wa:example.test');
+      expect(which.problem, AddressProblem.whichService);
+      expect(which.services, containsPair('whatsapp', 'WhatsApp'));
+      expect(asked('@wa:'), isEmpty, reason: 'nobody was asked yet');
+      final two = await services.typed('@metabot:example.test');
+      expect(two.services.keys, {'instagram', 'messenger'});
+      expect(
+        (await services.typed(
+          '@nobody:example.test',
+          service: 'signal',
+        )).problem,
+        AddressProblem.notThere,
+      );
+
+      final found = (await services.typed(
+        '@wa:example.test',
+        service: 'whatsapp',
+      )).found!;
+      expect(found.isTyped, isTrue);
+      expect(found.doubts, contains(ServiceDoubt.noChats));
+      expect(found.doubts, contains(ServiceDoubt.unusualName));
+      expect(services.now.shown, isEmpty);
+      expect(await services.show(found), isNull);
+      expect(services.now.shown.single.bot, '@wa:example.test');
+      expect(
+        (await services.typed('@wa:example.test', service: 'whatsapp')).problem,
+        AddressProblem.known,
+      );
+
+      final far = (await services.typed(' @whatsappbot:elsewhere.test '))
+          .found!;
+      expect(far.doubts, contains(ServiceDoubt.otherServer));
+      expect(far.isUsual, isFalse);
+      expect(await services.show(far), isNull);
+      expect(services.now.shown, hasLength(2));
+      expect(written(), isEmpty);
+    });
+
+    test('nothing of a search reaches the next session', () async {
+      people({whatsapp});
+      await account.signInTo(server);
+      await account.services.search();
+      final typed = (await account.services.typed(whatsapp)).found!;
+      await account.signOut();
+      expect(account.services.now.byName, isNull);
+      expect(
+        await account.services.show(typed),
+        ServiceProblem.changed,
+        reason: 'typed by somebody else',
+      );
     });
   });
 
@@ -1215,6 +1478,177 @@ void main() {
       await services((now) => now.out.isEmpty);
     });
 
+    group('typed by the user in another app', () {
+      Map<String, Object?> typed(String words, {DateTime? at}) => {
+        ...text(words, sender: userId),
+        if (at != null) 'origin_server_ts': at.millisecondsSinceEpoch,
+      };
+      Map<String, Object?> says(String words, {DateTime? at}) => {
+        ...text(words, sender: bot),
+        if (at != null) 'origin_server_ts': at.millisecondsSinceEpoch,
+      };
+      final before = DateTime.now().subtract(const Duration(hours: 2));
+      const second = '!second:example.test';
+
+      /// Two private chats, each of an account of its own, and a group.
+      Map<String, Map<String, Object?>> chats() => {
+        for (final (id, who, login) in [
+          ('!one:example.test', lena, '15550100'),
+          (second, ben, '15550199'),
+        ])
+          id: world.room(
+            id,
+            others: [bot, who],
+            marks: [markBy(bot, account: login)],
+            timeline: [
+              {
+                ...text('Before that', sender: who),
+                'origin_server_ts': before
+                    .subtract(const Duration(hours: 1))
+                    .millisecondsSinceEpoch,
+              },
+            ],
+          ),
+      };
+      Set<String> out() => {
+        for (final one in account.services.now.out.values) ...one.accounts,
+      };
+      Future<void> isOutOf(Set<String> logins) => services(
+        (_) => out().length == logins.length && out().containsAll(logins),
+      );
+
+      setUp(() => older({}));
+
+      test('is noticed, also in parts, and is no news', () async {
+        await confirmed({...chats(), _talk: talk()});
+        world.happens(_talk, events: [typed('logout')]);
+        world.happens(_talk, events: [says('Usage: `!wa logout <login ID>`')]);
+        world.happens(_talk, events: [typed('!wa logout 15550100')]);
+        await settle();
+        expect(out(), isEmpty, reason: 'the bot has not said anything yet');
+        world.happens(_talk, events: [says('Logged out')]);
+        await isOutOf({'15550100'});
+        final now = account.services.now;
+        expect(now.signedOut, isEmpty, reason: 'the user has done it');
+        expect(now.out.values.single.isAll, isFalse);
+        expect(now.out.values.single.since.keys, ['15550100']);
+
+        await account.close();
+        server.isOnline = false;
+        await open();
+        await isOutOf({'15550100'});
+      });
+
+      test('is found when it happened while the app was closed', () async {
+        await confirmed({...chats(), _talk: talk()});
+        await settle();
+        await account.close();
+        world.happens(
+          _talk,
+          events: [typed('logout 15550199'), says('Logged out')],
+        );
+        await open();
+        await isOutOf({'15550199'});
+      });
+
+      test('is found when an earlier version has read over it', () async {
+        await confirmed({
+          ...chats(),
+          _talk: talk(
+            timeline: [
+              typed('logout 15550100', at: before),
+              says('Logged out', at: before.add(const Duration(seconds: 1))),
+              says('chatter'),
+            ],
+          ),
+        });
+        await isOutOf({'15550100'});
+        await settle();
+        final work = storage.opened['matrix_work']!;
+        Future<Object?> readTo() async =>
+            (await work.query('bot_logins')).single['read_to'];
+        while (await readTo() == null) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        // As that version has left it.
+        await work.update('bot_logins', {'logins': '{}'});
+        await work.execute('ALTER TABLE bot_logins DROP COLUMN reader');
+        await work.execute('PRAGMA user_version = 9');
+        await account.close();
+        await open();
+        await isOutOf({'15550100'});
+      });
+
+      test('counts only if the bot says so, and only in its chat', () async {
+        await confirmed({...chats(), _talk: talk()});
+        world
+          ..happens(
+            _talk,
+            events: [
+              typed('logout 15550100'),
+              says('Login `15550100` not found'),
+            ],
+          )
+          // Of something else, and by nobody who was asked.
+          ..happens(_talk, events: [says('Logged out')])
+          ..happens(_talk, events: [typed('I logout 15550100')])
+          ..happens(_talk, events: [says('Logged out')])
+          ..happens(
+            _dm,
+            events: [
+              typed('logout 15550100'),
+              text('Logged out', sender: lena),
+              says('Logged out'),
+            ],
+          );
+        await settle();
+        expect(out(), isEmpty);
+      });
+
+      test('ends when somebody signs in there again by typing', () async {
+        await confirmed({...chats(), _talk: talk()});
+        world.happens(
+          _talk,
+          events: [typed('logout 15550100'), says('Logged out')],
+        );
+        await isOutOf({'15550100'});
+        world.happens(
+          _talk,
+          events: [says('Successfully logged in as +1 555 0100')],
+        );
+        await isOutOf({});
+        expect(account.services.now.signedIn.values.single.keys, ['15550100']);
+      });
+
+      test('or the list of the bridge tells of it', () async {
+        await confirmed({...chats(), _talk: talk()});
+        await settle();
+        final bridge = (await account.bridgeRegistry()).bridges.single.bridge;
+        final logins = account.services.logins!
+          ..listed(bridge, {'15550100', '15550199'});
+        expect(out(), isEmpty);
+        logins.listed(bridge, {'15550199'});
+        expect(out(), {'15550100'});
+        logins.listed(bridge, {});
+        expect(out(), {'15550100', '15550199'});
+        expect(account.services.now.out.values.single.isAll, isTrue);
+        logins.prove(bridge, '15550100');
+        expect(out(), {'15550199'});
+      });
+
+      test('an empty list, where no chat names its account', () async {
+        await confirmed({_talk: talk()});
+        await settle();
+        final bridge = (await account.bridgeRegistry()).bridges.single.bridge;
+        final chat = account.chats.firstWhere((chat) => chat.id == _dm);
+        account.services.logins!.listed(bridge, {});
+        expect(account.services.now.isOut(chat.bridge!), isTrue);
+        // Another one is there now, so nobody can tell of the old one.
+        account.services.logins!.prove(bridge, '15550100');
+        expect(account.services.now.isOut(chat.bridge!), isFalse);
+      });
+    });
+
     group('without a key', () {
       late FakeDevice device;
       late SharedSession session;
@@ -1317,6 +1751,32 @@ void main() {
           events: [state('CONNECTED', login: '15550199', name: null)],
         );
         await services((now) => now.unreadable.isEmpty);
+      });
+
+      test('a command to sign out counts once it can be read', () async {
+        await confirmed({_talk: talk()});
+        final command = {
+          ...session.hide(
+            'm.room.message',
+            {'msgtype': 'm.text', 'body': 'logout 15550100'},
+            sender: bot,
+            chat: _talk,
+          ),
+          'sender': userId,
+        };
+        // The server can have got both in the same moment.
+        final answer = {
+          ...text('Logged out', sender: bot),
+          'origin_server_ts': command['origin_server_ts'],
+        };
+        world.happens(_talk, events: [command]);
+        world.happens(_talk, events: [answer]);
+        await settle();
+        expect(account.services.now.out, isEmpty);
+        device.share(session, server, chat: _talk);
+        final now = await services((now) => now.out.isNotEmpty);
+        expect(now.out.values.single.accounts, {'15550100'});
+        expect(now.unreadable, isEmpty);
       });
 
       test('of anybody else is none of this', () async {

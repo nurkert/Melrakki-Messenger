@@ -535,6 +535,45 @@ void main() {
       expect(again.attachments.isWithStrangers, isFalse);
     });
 
+    test('a picture that was made of a video stays with its message', () async {
+      final film = picture(
+        jpeg(10),
+        more: {
+          'msgtype': 'm.video',
+          'info': {'mimetype': 'video/mp4'},
+        },
+      );
+      final other = picture(jpeg(10));
+      final timeline = await chat([film, other]);
+      final files = timeline.attachments;
+      await files.keepPreview(idOf(other), jpeg(5));
+      // Without its file the message can be gone as well.
+      await expectLater(
+        files.keepPreview(idOf(film), jpeg(5)),
+        throwsA(isA<AccountException>()),
+      );
+      await files.load(idOf(film), full);
+      server.calls.clear();
+      final seen = StreamIterator(files.watch(idOf(film), preview));
+      expect(await seen.moveNext(), isTrue);
+      expect(seen.current.file, isNull);
+      await files.keepPreview(idOf(film), jpeg(5));
+      expect(await seen.moveNext(), isTrue);
+      expect(seen.current.file?.size, 5);
+      await seen.cancel();
+      // Once is enough.
+      await files.keepPreview(idOf(film), jpeg(6));
+      final again = await restart();
+      final file =
+          (await again.attachments.watch(idOf(film), preview).first).file!;
+      expect((file.size, file.kind), (5, AttachmentKind.picture));
+      expect(server.called('/media/'), isEmpty);
+      expect(server.called(upload), isEmpty);
+      expect([
+        for (final row in await stored()) (row['message_id'], row['part']),
+      ], unorderedEquals([(idOf(film), 'full'), (idOf(film), 'preview')]));
+    });
+
     test('large files do not come without a click', () async {
       final message = picture(jpeg(10), claimedSize: largestUnasked + 1);
       final unknown = picture(jpeg(10), claimedSize: null);

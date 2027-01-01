@@ -14,6 +14,7 @@ import 'bridge_registry.dart' show BridgeRegistry, ConfirmedBridge;
 import 'bridge_text.dart';
 import 'connector.dart';
 import 'fail_reason.dart';
+import 'group_check.dart';
 import 'sign_in.dart';
 
 /// What came of trying the API of a bridge.
@@ -229,6 +230,9 @@ final class ApiConnector implements BridgeConnector {
   }
 
   @override
+  Set<String> get actions => _offer.actions;
+
+  @override
   Future<BridgeAbilities> abilities() async {
     await _guard(() async {
       _flows = (await _talk.self()).flows;
@@ -261,6 +265,25 @@ final class ApiConnector implements BridgeConnector {
     SignInMethod method, {
     LoginId? renew,
     bool takeOver = false,
+  }) => _begin(
+    () => ApiSignIn(
+      _talk,
+      method,
+      looksLikeOwnKey: _looksLikeOwnKey,
+      renew: renew,
+    ),
+    takeOver: takeOver,
+  );
+
+  @override
+  Future<SignIn> check(LoginId login) => _begin(
+    () => ApiSignIn.check(_talk, login, looksLikeOwnKey: _looksLikeOwnKey),
+    takeOver: false,
+  );
+
+  Future<SignIn> _begin(
+    ApiSignIn Function() make, {
+    required bool takeOver,
   }) async {
     final running = _signIn;
     if (running != null && !running.isOver) {
@@ -269,12 +292,7 @@ final class ApiConnector implements BridgeConnector {
     }
     if (_talk.isClosed) throw const BridgeFailure(FailReason.unreachable);
     if (!(_signIn?.isOver ?? true)) throw const BridgeFailure(FailReason.busy);
-    final started = _signIn = ApiSignIn(
-      _talk,
-      method,
-      looksLikeOwnKey: _looksLikeOwnKey,
-      renew: renew,
-    );
+    final started = _signIn = make();
     unawaited(started.run());
     unawaited(started.whenOver.then((_) => _listeners > 0 ? _look() : null));
     return started;
@@ -444,17 +462,8 @@ final class _Groups implements GroupCreation {
     List<String> people, {
     String? name,
   }) async {
-    final server = _way.bridge.bot.substring(_way.bridge.bot.indexOf(':'));
     final title = name?.trim() ?? '';
-    final max = needs.maxName;
-    if (people.length < needs.minPeople ||
-        people.any((id) => !id.startsWith('@') || !id.endsWith(server)) ||
-        title.isEmpty && needs.name == GroupName.required ||
-        title.isNotEmpty && needs.name == GroupName.none ||
-        // The bridge counts bytes.
-        max != null && utf8.encode(title).length > max) {
-      throw const BridgeFailure(FailReason.wrongInput);
-    }
+    checkGroup(needs, people, title, bot: _way.bridge.bot);
     final json = await _way._act(
       BridgeAbility.createGroup,
       login,

@@ -24,13 +24,25 @@ final class ApiSignIn implements SignIn {
     this._method, {
     required this.looksLikeOwnKey,
     this.renew,
-  }) {
+  }) : _isCheck = false {
+    _endsAt = _talk.now().add(_wholeLimit);
+    _wait(at: _At.starting);
+  }
+
+  /// See [BridgeConnector.check].
+  ApiSignIn.check(this._talk, LoginId login, {required this.looksLikeOwnKey})
+    : _method = null,
+      _isCheck = true,
+      renew = login {
     _endsAt = _talk.now().add(_wholeLimit);
     _wait(at: _At.starting);
   }
 
   final ApiTalk _talk;
-  final SignInMethod _method;
+
+  /// Null for a check.
+  final SignInMethod? _method;
+  final bool _isCheck;
   final bool Function(String entry) looksLikeOwnKey;
   final LoginId? renew;
 
@@ -73,7 +85,10 @@ final class ApiSignIn implements SignIn {
   final _over = Completer<void>();
   final _cancelled = Completer<CancelResult>();
   late final DateTime _endsAt;
-  late final int _version;
+  int? _spoken;
+
+  /// The version of the API with which it has begun, and with which it goes on.
+  int get _version => _spoken ??= _talk.version;
   late SignInStep _step;
   int _ids = 0;
   _At _at = _At.starting;
@@ -97,6 +112,13 @@ final class ApiSignIn implements SignIn {
   /// The question that was answered last.
   ApiStep? _answered;
   int _steps = 0;
+
+  /// Whether something was entered, so that there is something to go back to.
+  bool _hasAnswered = false;
+
+  /// Counts what the bridge was asked for. An answer to an older request means
+  /// nothing.
+  int _asking = 0;
 
   // For the screen
 
@@ -130,8 +152,73 @@ final class ApiSignIn implements SignIn {
       _ => throw const EntryException(EntryProblem.questionClosed),
     };
     _answered = current;
+    _hasAnswered = true;
     _wait(at: _At.sending);
-    await _submit(current, entry);
+    await _submit(current, entry: entry);
+  }
+
+  @override
+  Future<void> wish(StepId step, StepWish wish) async {
+    final current = _current;
+    final way = step == _step.id ? _step.wishes[wish] : null;
+    if (isOver || current == null || way == null) {
+      throw const EntryException(EntryProblem.questionClosed);
+    }
+    _answered = null;
+    switch (way) {
+      case WishWay.bridge:
+        _wait(at: _At.sending);
+        await _submit(current, goesBack: true);
+      case WishWay.anew:
+        await _beginAnew();
+    }
+  }
+
+  /// What can be done at [step] instead of answering it.
+  Map<StepWish, WishWay> _wishesAt(ApiStep step) {
+    final canBegin = _hasAnswered && !_isCheck;
+    final asksForCode = switch (step.content) {
+      ApiAsks(:final fields) => fields.any(
+        (field) => field.kind == FieldKind.code,
+      ),
+      _ => false,
+    };
+    return {
+      if (step.canGoBack)
+        StepWish.back: WishWay.bridge
+      else if (canBegin)
+        StepWish.back: WishWay.anew,
+      if (canBegin && asksForCode) StepWish.sendAgain: WishWay.anew,
+    };
+  }
+
+  /// Ends the sign-in at the bridge and begins again with the first step. Not if
+  /// nobody knows whether it has ended, and not if it has worked meanwhile.
+  Future<void> _beginAnew() async {
+    _asking++;
+    _current = null;
+    _wait(at: _At.proving);
+    if (await _endAtBridge() != CancelResult.cancelled) {
+      return _fail(FailReason.noAnswer, isOpen: true);
+    }
+    if (isOver) return;
+    final look = await _lookOnce();
+    if (isOver) return;
+    switch (look) {
+      case _Look.proven:
+        return;
+      case _Look.coming:
+        return _prove();
+      case _Look.failed:
+        return _fail(FailReason.noAnswer);
+      case _Look.nothing:
+        break;
+    }
+    _signIn = null;
+    _isBegun = false;
+    _hasAnswered = false;
+    _wait(at: _At.starting);
+    await _start();
   }
 
   @override
@@ -235,8 +322,20 @@ final class ApiSignIn implements SignIn {
         return _fail(FailReason.notFound);
       }
       _proof = AccountProof(before, renew: renew);
-      // From here on it stays with this one.
-      _version = _talk.version;
+    } on ApiRefusal catch (refusal) {
+      return _onRefusal(refusal);
+    } on ApiLineBroken {
+      return _fail(FailReason.unreachable);
+    } on BridgeFailure catch (failure) {
+      return _fail(failure.reason, text: failure.text);
+    } on AccessTokenWanted {
+      return _fail(FailReason.notAllowed);
+    }
+    await _start();
+  }
+
+  Future<void> _start() async {
+    try {
       final begun = _begin();
       _beginning = begun.then<void>((_) {}, onError: (Object _) {});
       _onStep(await begun);
@@ -258,7 +357,10 @@ final class ApiSignIn implements SignIn {
 
   Future<ApiStep?> _begin() async {
     final json = await _talk.call(
-      ['login', 'start', _method.id],
+      [
+        'login',
+        if (_isCheck) 'challenge' else ...['start', _method!.id],
+      ],
       isPost: true,
       version: _version,
       query: {'login_id': ?renew?.value},
@@ -279,11 +381,17 @@ final class ApiSignIn implements SignIn {
   }
 
   /// Asks for what follows on [step], with the [entry] for it if it is a
-  /// question. The bridge takes a repeated request with the same turn only
-  /// once, so it is repeated until there is an answer.
-  Future<void> _submit(ApiStep step, [Secret? entry]) async {
-    bool isWanted() => !isOver && identical(step, _current);
-    final isEntry = entry != null;
+  /// question, or for the step before it with [goesBack]. The bridge takes a
+  /// repeated request with the same turn only once, so it is repeated until
+  /// there is an answer.
+  Future<void> _submit(
+    ApiStep step, {
+    Secret? entry,
+    bool goesBack = false,
+  }) async {
+    final asking = ++_asking;
+    bool isWanted() => !isOver && asking == _asking;
+    final isEntry = entry != null || goesBack;
     final began = _talk.now();
     DateTime? brokenSince;
     var pause = const Duration(seconds: 1);
@@ -291,12 +399,15 @@ final class ApiSignIn implements SignIn {
       final asked = _talk.now();
       try {
         final json = await _talk.call(
-          ['login', 'step', _signIn!, step.name, step.type],
+          [
+            ...['login', 'step', _signIn!, step.name],
+            if (goesBack) 'cancel' else step.type,
+          ],
           isPost: true,
           version: _version,
           query: {'txn_id': ?step.turn},
           body: entry,
-          hasEntry: isEntry,
+          hasEntry: entry != null,
           limit: isEntry ? const Duration(minutes: 1) : _holdLimit,
           maxBytes: _maxStep,
           ended: _over.future,
@@ -363,6 +474,7 @@ final class ApiSignIn implements SignIn {
     final last = _current;
     _current = step;
     final text = step.instructions;
+    final wishes = _wishesAt(step);
     switch (step.content) {
       case ApiAsks(:final fields, :final pictures):
         final problem = _problemOf(step);
@@ -375,6 +487,7 @@ final class ApiSignIn implements SignIn {
             problem: problem,
             instructions: problem == null ? text : null,
             expiresAt: _endsAt,
+            wishes: wishes,
           ),
         );
       case ApiWeb(:final page):
@@ -387,6 +500,7 @@ final class ApiSignIn implements SignIn {
             problem: problem,
             instructions: problem == null ? text : null,
             expiresAt: _endsAt,
+            wishes: wishes,
           ),
         );
       case ApiPasskey():
@@ -402,18 +516,19 @@ final class ApiSignIn implements SignIn {
             needsReview: needsReview,
             instructions: text,
             expiresAt: _endsAt,
+            wishes: wishes,
           ),
         );
       case ApiShows(:final kind, :final data):
         _onCode(step, last, kind, data);
         unawaited(_submit(step));
       case ApiWaits():
-        _wait(at: _At.waiting, text: text);
+        _wait(at: _At.waiting, text: text, wishes: wishes);
         unawaited(_submit(step));
       case ApiClaim(:final login):
         _isClaimed = true;
         _claimed = login;
-        unawaited(_prove());
+        unawaited(_isCheck ? _endCheck() : _prove());
       case ApiCannot(:final reason):
         _fail(reason, text: text, isOpen: true);
     }
@@ -458,16 +573,34 @@ final class ApiSignIn implements SignIn {
         revision: goesOn ? old.revision + 1 : 1,
         instructions: step.instructions,
         expiresAt: _endsAt,
+        wishes: _wishesAt(step),
       ),
     );
   }
 
   // The end
 
+  /// The account has to be the one that was asked about, and still be there.
+  Future<void> _endCheck() async {
+    _wait(at: _At.proving);
+    final AccountList now;
+    try {
+      now = await _talk.accounts();
+    } on Exception {
+      return _fail(FailReason.noAnswer);
+    }
+    if (isOver) return;
+    final login = _claimed == renew ? now[renew!] : null;
+    if (login == null) return _fail(FailReason.notUnderstood);
+    _end(CheckDone(id: _nextId(), login: login));
+  }
+
   void _onRefusal(ApiRefusal refusal) {
     // Gone at the bridge, or on another step than this app. It can have come to
     // its end before, with an answer that was lost.
-    if (_signIn == null && refusal.code == 'M_NOT_FOUND') {
+    if (_signIn == null && _isCheck) {
+      _fail(refusal.reason, text: refusal.text);
+    } else if (_signIn == null && refusal.code == 'M_NOT_FOUND') {
       _fail(FailReason.needsOtherMethod, text: refusal.text);
     } else if (refusal.isLostSignIn) {
       unawaited(_look(FailReason.lost));
@@ -536,9 +669,9 @@ final class ApiSignIn implements SignIn {
       _end(SignInDone(id: _nextId(), login: login));
       return _Look.proven;
     }
-    return _proof!.isComingIn(now, one: _claimed)
-        ? _Look.coming
-        : _Look.nothing;
+    if (_proof!.isComingIn(now, one: _claimed)) return _Look.coming;
+    // What is new can be in the gap.
+    return now.isComplete ? _Look.nothing : _Look.failed;
   }
 
   Future<void> _onWholeLimit() async {
@@ -611,9 +744,20 @@ final class ApiSignIn implements SignIn {
 
   // Small things
 
-  void _wait({required _At at, BridgeText? text}) {
+  void _wait({
+    required _At at,
+    BridgeText? text,
+    Map<StepWish, WishWay> wishes = const {},
+  }) {
     _at = at;
-    _emit(WaitStep(id: _nextId(), instructions: text, expiresAt: _endsAt));
+    _emit(
+      WaitStep(
+        id: _nextId(),
+        instructions: text,
+        expiresAt: _endsAt,
+        wishes: wishes,
+      ),
+    );
   }
 
   void _emit(SignInStep step) {

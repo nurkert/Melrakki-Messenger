@@ -485,6 +485,14 @@ final class TimelineController extends Notifier<TimelineView> {
   Future<bool> pin(String messageId) => _change((t) => t.pin(messageId));
   Future<bool> unpin(String messageId) => _change((t) => t.unpin(messageId));
 
+  /// See [ChatTimeline.blockThere]. A failure is for whoever asks.
+  Future<bool> blockThere({required bool isBlocked}) =>
+      _open.blockThere(isBlocked: isBlocked);
+  Future<bool> acceptThere() => _open.acceptThere();
+
+  ChatTimeline get _open =>
+      _timeline ?? (throw const AccountException(AccountFailure.wrongState));
+
   /// The failure is for the dialog that asks.
   Future<AccountFailure?> loadPins() => _ask((t) => t.loadPins());
   Future<AccountFailure?> report(String messageId, {String? reason}) =>

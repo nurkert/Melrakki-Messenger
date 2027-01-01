@@ -54,6 +54,9 @@ enum OwnNote {
   /// An account that is being made and not signed in yet, see `SignUpNote`.
   signUp,
 
+  /// When the user signed in on this device, in milliseconds.
+  deviceSince,
+
   /// The account was made here, and its identity is still to come. Says how, see
   /// `Origin`.
   origin,

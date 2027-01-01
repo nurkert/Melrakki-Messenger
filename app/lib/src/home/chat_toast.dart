@@ -52,6 +52,11 @@ class ChatToastView extends ConsumerWidget {
           ChatNote.onlyMentions => texts.toastUnmutedMentions,
           ChatNote.pinned => texts.toastPinned,
           ChatNote.unpinned => texts.toastUnpinned,
+          ChatNote.quiet => switch (toast.chat!.bridge?.name) {
+            final service? => texts.toastQuietOf(foreignName(service)),
+            null => texts.toastQuiet,
+          },
+          ChatNote.notQuiet => texts.toastNotQuiet,
           ChatNote.pinMoved => texts.toastPinMoved(
             toast.place!.place,
             toast.place!.count,
@@ -78,6 +83,12 @@ class ChatToastView extends ConsumerWidget {
             },
             if (toast.hasScheduled) texts.hiddenScheduled,
           ].join(' '),
+          ChatNote.joined => texts.toastJoined(
+            texts.shortChatName(toast.chat!),
+          ),
+          ChatNote.separated => texts.toastSeparated(
+            texts.shortChatName(toast.chat!),
+          ),
           ChatNote.notPossible => texts.notPossible,
           ChatNote.failed => texts.problem(toast.problem!),
         },

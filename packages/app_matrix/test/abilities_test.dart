@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
@@ -182,6 +184,53 @@ void main() {
         failsBecause(RefusalReason.tooLong),
       );
       expect(later.waiting, hasLength(2));
+    });
+  });
+
+  group('told to the bridge once', () {
+    const block = {'com.beeper.user_blocked': true};
+
+    /// The mark of the bot, as it says it anew.
+    Map<String, Object?> mark([Map<String, Object?> channel = const {}]) {
+      final all = markBy(bot);
+      final content = all['content']! as Map<String, Object?>;
+      content['channel'] = {...content['channel']! as Map, ...channel};
+      return all;
+    }
+
+    /// What becomes of everything that is sent into the chat.
+    void answers((int, Object)? Function(Call call) send) {
+      final others = server.overrides['/rooms/']!;
+      server.overrides['/rooms/'] = (call) =>
+          call.path.contains('/send/') ? send(call) : others(call);
+    }
+
+    Iterable<Call> told() =>
+        sent().where((call) => call.path.contains('com.beeper.block_user'));
+
+    test('a lost answer is no failure if the bridge says that it is so, and '
+        'nothing goes out again', () async {
+      final timeline = await chat(says: {'block_user': true});
+      answers((_) {
+        Timer.run(() => world.happens(_dm, events: [mark(block)]));
+        throw const SocketException('the answer is lost');
+      });
+      expect(await timeline.blockThere(isBlocked: true), isTrue);
+      expect(timeline.state.abilities.standing.isBlocked, isTrue);
+      expect(told(), hasLength(1));
+    });
+
+    test('nobody says that it worked once the bridge counts no more', () async {
+      final timeline = await chat(says: {'block_user': true});
+      await after(timeline, [mark(block)]);
+      expect(timeline.state.abilities.standing.canUnblock, isTrue);
+      final isSo = timeline.blockThere(isBlocked: false);
+      await until(() => told().isNotEmpty);
+      final registry = await account.bridgeRegistry();
+      await registry.remove(registry.bridges.single.bridge.id);
+      await account.looks(_dm, (chat) => chat.bridge == null);
+      world.happens(_dm, events: [text('later', sender: lena)]);
+      expect(await isSo, isFalse);
     });
   });
 

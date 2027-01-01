@@ -16,6 +16,8 @@ import '../commands/shortcuts_dialog.dart';
 import '../identity/devices_dialog.dart';
 import '../identity/identity_providers.dart';
 import '../identity/identity_texts.dart';
+import '../mail/mail_accounts_dialog.dart';
+import '../mail/mail_providers.dart';
 import '../media/avatar_store.dart';
 import '../media/ear_setting.dart';
 import '../messages/link_previews.dart';
@@ -41,6 +43,7 @@ import '../workplace/leave_device.dart';
 import 'account_page_dialog.dart';
 import 'full_swipe.dart';
 import 'identity_dialog.dart' show inGroups;
+import 'launcher_icon_dialog.dart';
 
 /// Who is signed in, and the way out.
 class AccountDialog extends ConsumerStatefulWidget {
@@ -208,8 +211,10 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
               const NoticesRow(),
               const ListensAtEarRow(),
               const FullSwipeRow(),
+              const LauncherIconRow(),
               const LinkPreviewsRow(),
               const ServicesRow(),
+              const MailRow(),
               // The only way to them without a keyboard.
               AppRow(
                 icon: AppIcons.search,
@@ -314,7 +319,13 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Text(
-                    texts.signOutText,
+                    [
+                      texts.signOutText,
+                      if (ref.watch(
+                        mailNowProvider.select((m) => m.accounts.isNotEmpty),
+                      ))
+                        texts.signOutMailStays,
+                    ].join(' '),
                     style: theme.text(AppTextSizes.body),
                   ),
                 ),

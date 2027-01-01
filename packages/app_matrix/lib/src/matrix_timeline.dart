@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:app_bridges/app_bridges.dart' show BridgeMark;
 import 'package:app_core/app_core.dart';
 import 'package:matrix/matrix.dart';
 
@@ -189,7 +190,8 @@ final class MatrixTimeline implements ChatTimeline {
     await result.attachments.lookWhoIsHere();
     result
       .._isOpen = true
-      .._publish();
+      .._publish()
+      .._findKeys(isOpening: true);
     if (room.encrypted) unawaited(result._loadRecipients());
     client.bridged?.onOpened(room.id);
     return result;
@@ -278,7 +280,25 @@ final class MatrixTimeline implements ChatTimeline {
       _threads.onOnline();
     }
     _publish();
+    _findKeys();
   }
+
+  /// Only for what is loaded, and only while the chat is open. After every sync,
+  /// but [OldKeys] seldom has something to do.
+  void _findKeys({bool isOpening = false}) => unawaited(
+    _client.oldKeys
+        .look(
+          _room,
+          _timeline.events,
+          isWanted: () => !_states.isClosed && !_isOffline,
+          isOpening: isOpening,
+        )
+        .then((hasAsked) {
+          if (!hasAsked || _states.isClosed) return;
+          _look();
+          _publish();
+        }),
+  );
 
   bool get _hasOlder =>
       (_hasStored || _room.prev_batch != null) &&
@@ -998,6 +1018,60 @@ final class MatrixTimeline implements ChatTimeline {
     final id = _index.messageEvent(messageId)?.eventId ?? messageId;
     if (!state.rights.canPin || !isEventId(id)) throw _refused;
     await _queue.add(_room.id, ActionKind.unpin, target: id);
+  });
+
+  @override
+  Future<bool> blockThere({required bool isBlocked}) => _tellThere(
+    BridgeMark.blockType,
+    {'block': isBlocked},
+    may: (now) => isBlocked
+        ? now.canBlock && !now.isBlocked
+        : now.canUnblock && now.isBlocked,
+    isSo: (now) => now.isBlocked == isBlocked,
+  );
+
+  @override
+  Future<bool> acceptThere() => _tellThere(
+    BridgeMark.acceptType,
+    const {},
+    may: (now) => now.isRequest && now.canAccept,
+    isSo: (now) => !now.isRequest,
+  );
+
+  /// So long the bridge may take to say that something is so.
+  static const _answerThere = Duration(seconds: 20);
+  var _isTelling = false;
+
+  Future<bool> _tellThere(
+    String type,
+    Map<String, Object?> content, {
+    required bool Function(StandingThere now) may,
+    required bool Function(StandingThere now) isSo,
+  }) => quietly(() async {
+    _requireOpen();
+    if (_isTelling || !may(_abilities.now.standing)) throw _refused;
+    if (_isOffline) throw const AccountException(AccountFailure.unreachable);
+    _isTelling = true;
+    try {
+      // Null as long as it has said nothing. If it counts no more, nobody will.
+      bool? said() => _client.bridged?.connectionOf(_room.id) == null
+          ? false
+          : isSo(_abilities.now.standing)
+          ? true
+          : null;
+      final synced = _client.onSync.stream
+          .map((_) => said())
+          .firstWhere((isDone) => isDone != null, orElse: () => false)
+          .timeout(_answerThere, onTimeout: () => false);
+      // Whether the server has it or its answer was lost: only what the bridge
+      // says then counts. Without a connection it could wait here for ever.
+      await _client
+          .tellOnce(_room, type, content)
+          .timeout(_answerThere, onTimeout: () => false);
+      return said() ?? await synced ?? false;
+    } finally {
+      _isTelling = false;
+    }
   });
 
   @override

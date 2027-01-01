@@ -100,6 +100,7 @@ class AppTextInputState extends State<AppTextInput>
   final editableTextKey = GlobalKey<EditableTextState>();
   FocusNode? _ownFocus;
   bool _showsHandles = false;
+  bool? _wasDark;
   late final _gestures = TextSelectionGestureDetectorBuilder(delegate: this);
 
   @override
@@ -109,6 +110,30 @@ class AppTextInputState extends State<AppTextInput>
   bool get selectionEnabled => widget.enabled;
 
   FocusNode get _focus => widget.focusNode ?? (_ownFocus ??= FocusNode());
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isDark = AppTheme.of(context).isDark;
+    final isOther = _wasDark != null && _wasDark != isDark;
+    _wasDark = isDark;
+    if (isOther && defaultTargetPlatform == TargetPlatform.iOS) {
+      // The field knows its new look only after this frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _askKeyboardAgain());
+    }
+  }
+
+  /// iOS takes another look of its keyboard only from a field that asks for it
+  /// anew. The first call takes the place of the old connection, so the keyboard
+  /// is never told to go, and the second makes the one that the field uses.
+  void _askKeyboardAgain() {
+    final field = editableTextKey.currentState;
+    if (!mounted || field == null || !_focus.hasFocus || !widget.enabled) {
+      return;
+    }
+    TextInput.attach(field, field.textInputConfiguration);
+    field.requestKeyboard();
+  }
 
   @override
   void dispose() {
@@ -187,6 +212,8 @@ class AppTextInputState extends State<AppTextInput>
       autocorrect: widget.isProse,
       enableSuggestions: widget.isProse,
       enableIMEPersonalizedLearning: false,
+      // The keyboard of iOS follows the app, not the system.
+      keyboardAppearance: theme.isDark ? Brightness.dark : Brightness.light,
       smartDashesType: SmartDashesType.disabled,
       smartQuotesType: SmartQuotesType.disabled,
       textCapitalization: widget.capitalization,

@@ -114,6 +114,7 @@ final class BridgeCheck {
     List<BridgeDevice> unsigned = const [],
     this.encrypts,
     this.startsEncryption = false,
+    this.refusesOldKeys = false,
   }) : unsigned = List.unmodifiable(unsigned);
 
   final Person bot;
@@ -135,6 +136,10 @@ final class BridgeCheck {
   /// Whether the bridge itself has turned on the encryption of the chat.
   final bool startsEncryption;
 
+  /// It was asked for the keys of old messages, and gives them only to people
+  /// with more rights than the user has there.
+  final bool refusesOldKeys;
+
   /// It cannot read what is written here now.
   bool get isDeaf => !(trust?.getsKeys ?? true);
 
@@ -146,7 +151,8 @@ final class BridgeCheck {
       other.trust == trust &&
       sameItems(other.unsigned, unsigned) &&
       other.encrypts == encrypts &&
-      other.startsEncryption == startsEncryption;
+      other.startsEncryption == startsEncryption &&
+      other.refusesOldKeys == refusesOldKeys;
 
   @override
   int get hashCode => Object.hash(bot, service, trust, encrypts);
@@ -689,6 +695,17 @@ abstract interface class ChatTimeline {
   /// Takes that back for every device of the bridge of this chat. From the next
   /// message on they get no keys any more.
   Future<void> distrustBridge();
+
+  /// Blocks the other person at the service of this chat, or takes that back.
+  /// Refused unless [ChatAbilities.standing] offers it.
+  ///
+  /// The bridge is told once, and never again by itself. True as soon as the
+  /// bridge says that it is so, false if it has not said that for a while: then
+  /// nobody knows, and the service itself has to be looked at.
+  Future<bool> blockThere({required bool isBlocked});
+
+  /// Lets somebody in who has asked at the service. As [blockThere].
+  Future<bool> acceptThere();
 
   /// Takes back a message that is not sent, or a [PendingChange]. If the server
   /// got a message in the same moment, it stays and shows as sent.

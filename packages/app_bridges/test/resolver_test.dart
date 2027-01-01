@@ -94,6 +94,92 @@ void main() {
     if (people != null) expect(room.people, people);
   }
 
+  group('a program that does not say what kind a room is', () {
+    const second = ServiceId('second');
+    const bot = '@doorkeeper:example.test';
+    const anna = '@second-15550111:example.test';
+    const paul = '@second-15550112:example.test';
+
+    BridgeMark mark({Object? type, String by = bot}) => BridgeMark.read(by, {
+      'bridgebot': bot,
+      'protocol': {'id': 'example.invalid/second', 'displayname': 'Second'},
+      'com.beeper.room_type.v2': ?type,
+    })!;
+
+    late BridgeRegistry registry;
+
+    Future<ResolvedRoom? Function(RoomFacts)> known(
+      ProfileBook book, {
+      String name = 'doorkeeper',
+      ServiceId service = second,
+    }) async {
+      server.add(name);
+      registry = await BridgeRegistry.open(server, MemoryRecords(), book);
+      final one = await BridgeSearch(
+        server,
+        book,
+        registry,
+      ).typed(here(name), service);
+      await registry.confirm(one!, accepted: one.warnings);
+      return ConversationResolver(registry).resolve;
+    }
+
+    test('has its private chats by its profile', () async {
+      final resolve = await known(testBook());
+      final room = resolve(
+        RoomFacts(marks: [mark()], others: {bot, anna}, former: const {bot}),
+      )!;
+      expectShown(room, contact: anna, hidden: {bot}, people: {anna});
+      // The bot need not be there.
+      expect(
+        resolve(RoomFacts(marks: [mark()], others: {anna}))!.contact,
+        anna,
+      );
+    });
+
+    test('has no others', () async {
+      final resolve = await known(testBook());
+      for (final (what, room) in [
+        ('two people', RoomFacts(marks: [mark()], others: {bot, anna, paul})),
+        (
+          'a group that others have left',
+          RoomFacts(marks: [mark()], others: {bot, anna}, former: {paul}),
+        ),
+        (
+          'one that says that it is another kind',
+          RoomFacts(
+            marks: [mark(type: 'default')],
+            others: {bot, anna},
+          ),
+        ),
+        (
+          'a stranger',
+          RoomFacts(marks: [mark()], others: {anna, '@eve:example.test'}),
+        ),
+        ('nobody', RoomFacts(marks: [mark()], others: {bot})),
+        ('unknown people', RoomFacts(marks: [mark()], others: null)),
+        ('no mark', const RoomFacts(marks: [], others: {bot, anna})),
+        (
+          'the mark of a stranger',
+          RoomFacts(
+            marks: [mark(by: '@eve:example.test')],
+            others: {bot, anna},
+          ),
+        ),
+      ]) {
+        expect(resolve(room)?.contact, isNull, reason: what);
+      }
+    });
+
+    test('has them only while the bridge is confirmed', () async {
+      final resolve = await known(testBook());
+      final room = RoomFacts(marks: [mark()], others: {bot, anna});
+      expect(resolve(room)!.contact, anna);
+      await registry.remove(registry.bridges.single.bridge.id);
+      expect(resolve(room), isNull);
+    });
+  });
+
   group('a room of the confirmed bridge', () {
     test('is a private chat without its bot', () {
       final room = resolve([_mark(type: 'dm')], {_bot, _lena})!;

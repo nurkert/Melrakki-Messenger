@@ -157,6 +157,10 @@
           },
           "action": {
             "$ref": "#/$defs/action"
+          },
+          "withoutWindow": {
+            "description": "Only where the app cannot show the page of the service.",
+            "type": "boolean"
           }
         }
       }
@@ -388,6 +392,56 @@
         ]
       }
     },
+    "helps": {
+      "description": "What helps the user, by the code beside the state of an account or by what the bridge wants them to do. The code counts first.",
+      "type": "object",
+      "maxProperties": 100,
+      "additionalProperties": {
+        "enum": [
+          "nothing",
+          "wait",
+          "signIn",
+          "openApp",
+          "unknown"
+        ]
+      }
+    },
+    "errors": {
+      "description": "Why a sign-in failed, by the code of the program. Codes of Matrix (M_) cannot be named.",
+      "type": "object",
+      "maxProperties": 100,
+      "additionalProperties": {
+        "enum": [
+          "wrongInput",
+          "captcha",
+          "expired",
+          "declined",
+          "finishInApp",
+          "cancelled",
+          "busy",
+          "tooManyAccounts",
+          "alreadySignedIn",
+          "notSignedIn",
+          "notAllowed",
+          "notFound",
+          "limitedByService",
+          "needsOtherMethod",
+          "notSupported",
+          "unknownCommand",
+          "deviceNotTrusted",
+          "notReadable",
+          "bridgeError"
+        ]
+      }
+    },
+    "elsewhere": {
+      "description": "The links of the service that its bridge cannot follow, but its own app can. They begin with https://.",
+      "$ref": "#/$defs/pattern"
+    },
+    "alonePrivate": {
+      "description": "Whether a room of this bridge is a chat with one person if somebody of the service is alone with the user there. Only for a program that does not say what kind a room is.",
+      "type": "boolean"
+    },
     "web": {
       "type": "object",
       "maxProperties": 100,
@@ -493,6 +547,28 @@
                       }
                     }
                   }
+                }
+              }
+            }
+          },
+          "frames": {
+            "description": "Frames of other companies for security checks that the page would need. The app opens none of them.",
+            "type": "array",
+            "maxItems": 400,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "host",
+                "path"
+              ],
+              "properties": {
+                "host": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string",
+                  "pattern": "^/(?:[A-Za-z0-9_-]+/)+$"
                 }
               }
             }
@@ -755,6 +831,7 @@
             "captcha",
             "expired",
             "declined",
+            "finishInApp",
             "cancelled",
             "busy",
             "tooManyAccounts",

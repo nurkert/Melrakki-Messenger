@@ -30,6 +30,43 @@ final class Weather {
   final double unsure;
 }
 
+/// Another program with words of its own, as data: which sentence of the
+/// framework it says how, and which of its commands does the same.
+final class Dialect {
+  Dialect.read(String text) {
+    final json = jsonDecode(text) as Map<String, Object?>;
+    profile = json['profile']! as String;
+    _hears = _rules(json['hears']);
+    _says = _rules(json['says']);
+  }
+
+  late final String profile;
+  late final List<(RegExp, String)> _hears;
+  late final List<(RegExp, String)> _says;
+
+  static List<(RegExp, String)> _rules(Object? json) => [
+    for (final rule in (json! as List).cast<List<Object?>>())
+      (RegExp(rule[0]! as String, dotAll: true), rule[1]! as String),
+  ];
+
+  static String _with(String text, List<(RegExp, String)> rules) {
+    var result = text;
+    for (final (from, to) in rules) {
+      result = result.replaceAllMapped(
+        from,
+        (match) => to.replaceAllMapped(
+          RegExp(r'\$(\d)'),
+          (gap) => match[int.parse(gap[1]!)] ?? '',
+        ),
+      );
+    }
+    return result;
+  }
+
+  String hear(String text) => _with(text, _hears);
+  String say(String text) => _with(text, _says);
+}
+
 final class ChatMessage {
   ChatMessage(this.id, this.body, {required this.isMine});
 
@@ -50,6 +87,7 @@ final class InventedBot implements BotRoom {
   InventedBot({
     this.weather = Weather.calm,
     int seed = 0,
+    this.dialect,
     Map<String, String> accounts = const {},
   }) : random = Random(seed),
        accounts = {...accounts};
@@ -58,6 +96,30 @@ final class InventedBot implements BotRoom {
   static const prefix = '!ex';
 
   Weather weather;
+
+  /// How it talks, if not like the ones of the framework. All else here knows
+  /// the sentences of the framework only.
+  final Dialect? dialect;
+
+  /// The links with which it has joined something.
+  final joined = <String>[];
+
+  /// With whom it has started a chat, how many groups it has made, and what
+  /// happens in the account then.
+  final started = <String>[];
+  int groups = 0;
+  void Function(String id)? onStart;
+  void Function()? onGroup, onJoin;
+
+  /// The commands whose next answer never comes.
+  final losing = <String>{};
+
+  /// Whom it names in place of the right one.
+  String Function(String id)? personOf;
+
+  /// Who could not be added to a group, or why there is none.
+  List<String> notAdded = const [];
+  String? groupFault;
 
   /// What the registry says of its bridge.
   bool isConfirmed = true;
@@ -78,6 +140,10 @@ final class InventedBot implements BotRoom {
   /// What the end of listening waits for.
   Future<void>? leaving;
   final messages = <String, ChatMessage>{};
+
+  /// Whether it reads lines without its prefix, and those that it got so.
+  bool takesAll = false;
+  final strays = <String>[];
 
   /// What was sent, without the prefix.
   final sent = <String>[];
@@ -137,6 +203,15 @@ final class InventedBot implements BotRoom {
   /// Whether it offers the page of the service.
   bool hasPage = true;
   bool hasSentence = true;
+
+  /// The other ways that it names, with a text for each.
+  Map<String, String> ways = const {
+    'code': 'Pair with a code',
+    'qr': 'Scan a QR code',
+  };
+
+  /// Whether it names one that no profile knows.
+  bool hasNewWay = true;
 
   // The bot's side of a sign-in.
   String? question;
@@ -327,6 +402,9 @@ final class InventedBot implements BotRoom {
   /// The same person writes from another device.
   void forgeCommand(String text) => _read(_add('$prefix $text', isMine: true));
 
+  /// How it says this sentence of the framework.
+  String words(String text) => dialect?.say(text) ?? text;
+
   BotSaid _said(
     ChatMessage message, {
     bool isImage = false,
@@ -336,7 +414,7 @@ final class InventedBot implements BotRoom {
   }) {
     final shown = {
       'msgtype': isImage ? 'm.image' : 'm.notice',
-      'body': message.body,
+      'body': isImage ? message.body : words(message.body),
     };
     return BotSaid(
       message.id,
@@ -394,9 +472,19 @@ final class InventedBot implements BotRoom {
   }
 
   void _read(ChatMessage message) {
-    var text = message.body;
+    var text = dialect?.hear(message.body) ?? message.body;
     if (!text.startsWith('$prefix ')) {
-      if (text != 'help') return;
+      if (text != 'help') {
+        // In its own chat whatever is no command is an entry.
+        if (takesAll) {
+          strays.add(text);
+          final next = _next;
+          next == null
+              ? say('Unknown command, use the `help` command for help.')
+              : next(text);
+        }
+        return;
+      }
     } else {
       text = text.substring(prefix.length + 1);
     }
@@ -432,6 +520,34 @@ final class InventedBot implements BotRoom {
         say(
           'Search results:\n\n* `15550111` / [Erika ${words.last}](https://matrix.to/#/@example_15550111:matrix.test)',
         );
+      case 'resolve-identifier':
+        if (losing.remove('resolve-identifier')) return;
+        final id = words.last.replaceFirst('+', '');
+        say(
+          words.last == 'nobody' || id == '15550190'
+              ? 'Identifier ${words.last} not found'
+              : 'Found `$id` / [Erika](https://matrix.to/#/${personOf?.call(id) ?? '@example_$id:matrix.test'})',
+        );
+      case 'create-group':
+        groups++;
+        onGroup?.call();
+        if (losing.remove('create-group')) return;
+        say(
+          groupFault ??
+              'Successfully created group `garden`${notAdded.isEmpty ? '' : '\n\nFailed to add some participants:\n${[for (final id in notAdded) '* `$id`: not allowed'].join('\n')}'}',
+        );
+      case 'start-chat':
+        started.add(words.last);
+        onStart?.call(words.last);
+        if (losing.remove('start-chat')) return;
+        say(
+          'Created chat with `${words.last}` / [Erika](https://matrix.to/#/@example_${words.last}:matrix.test): [Erika](https://matrix.to/#/!chat:matrix.test)',
+        );
+      case 'join':
+        joined.add(words.last);
+        onJoin?.call();
+        if (losing.remove('join')) return;
+        say('Successfully joined Example Group');
       case 'cancel':
         final cancel = _cancel;
         final isOpen = isSignInOpen;
@@ -532,9 +648,9 @@ final class InventedBot implements BotRoom {
       default:
         say(
           'Invalid login flow `$flow`. Available options:\n\n'
-          '* `code` - Pair with a code\n* `qr` - Scan a QR code\n'
+          '${[for (final MapEntry(:key, :value) in ways.entries) '* `$key` - $value\n'].join()}'
           '${hasPage ? '* `page` - Sign in on the page\n' : ''}'
-          '* `new` - Something new',
+          '${hasNewWay ? '* `new` - Something new' : ''}',
         );
     }
   }
@@ -631,7 +747,7 @@ final class InventedBot implements BotRoom {
 /// What an honest list of accounts cannot tell: who was connected when.
 BotTalk talkWith(InventedBot bot, ProfileBook book, {String? prefix}) =>
     BotTalk(
-      profile: book['example']!,
+      profile: book[bot.dialect?.profile ?? 'example']!,
       room: bot,
       bot: InventedBot.bot,
       holds: () => bot.isConfirmed,

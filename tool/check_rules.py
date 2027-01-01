@@ -60,6 +60,7 @@ MAY_WRITE_IDS = {
     "app/lib/src/people/people_finder.dart",  # an ID that the user has typed
     "app/lib/src/people/chat_dialog.dart", "app/lib/src/home/new_chat_dialog.dart",  # addresses, "Technical"
     "app/lib/src/services/services_dialog.dart",  # the bot of a service, whose ID counts
+    "app/lib/src/mail/mail_texts.dart",  # mail addresses
     "app/lib/src/identity/identity_texts.dart",  # devices
     "app/lib/src/home/account_dialog.dart", "app/lib/src/sign_in/sign_in_screen.dart"}  # the user
 RAW_NAME = re.compile(r"\bdisplay_?name\b|\.localpart\b|\.senderName\b|\bcalcDisplayname\b|\bsenderFromMemoryOrFallback\b")
@@ -68,6 +69,12 @@ MAY_READ_NAMES = {
         "whose_name", "matrix_directory", "matrix_settings", "matrix_pictures", "chat_names", "room_people",
         "message_search", "matrix_bridges", "bridge_marks", "links", "matrix_account")
 } | {"app/lib/src/chats/timeline_controller.dart"}  # compares names, and shows none
+# Names of bridge programs and of services stand in the bridges package and its profiles, so that a new one needs no code.
+BRIDGE_NAMES = re.compile(
+    r"mautrix|beeper|fi\.mau|half-shot|whatsapp|telegram|instagram|linkedin|discord|signal(?=bot|go\b)", re.I)
+MAY_NAME_BRIDGES = {
+    "packages/app_ui/lib/src/people/service.dart",  # the looks, by the ID of the service
+    "packages/app_matrix/lib/src/link_preview_event.dart"}  # an older form of previews in messages
 INVENTED_IMPRINT = "site/tests/"
 INVENTED = re.compile(r"Musterstraße \d+|12345 Musterstadt|Platz 42")  # the last one is a seat on a train
 errors = []
@@ -102,14 +109,15 @@ PICTURES = ("site/src/drawing/devices.mjs", "site/src/drawing/devices-style.mjs"
 SCENE = "site/src/styles/home/"
 SOFT = {"country.css": (".dusk",), "devices.css": (".mdv .mdv-fade",), "land.css": (".vlay > .vpool", ".dusk1", ".vwarm"),
         "light.css": (".lanelit",), "phone.css": (".fade",), "sky.css": (".dusk1",), "stage.css": (".disc1::before",)}
+# In the draft only the northern lights around a message that somebody went to, see "Going to a message" in DESIGN.md.
+LIT = {"docs/design/actions.css": (".lit::after",)}
 
 
 def is_soft(path, text, pos):
-    """Whether the rule around this place belongs to the scene of the website."""
-    if not path.startswith(SCENE):
-        return False
+    """Whether the rule around this place belongs to the scene of the website, or to the light around a message."""
+    soft = LIT.get(path) or path.startswith(SCENE) and SOFT.get(path.removeprefix(SCENE)) or ()
     selector = re.split(r"[{};]", re.sub(r"/\*.*?\*/", "", text[:text.rfind("{", 0, pos)], flags=re.S))[-1]
-    return " ".join(selector.split()) in SOFT.get(path.removeprefix(SCENE), ())
+    return " ".join(selector.split()) in soft
 
 
 def check_css(path, text):
@@ -187,6 +195,10 @@ def check_dart(path, text):
         # screen reader asked for it.
         for m in re.finditer(r"\b(?:OverlayPortal|RawTooltip|RawMenuAnchor|RawAutocomplete|ensureSemantics)\b(?=[.(<])", text):
             fail(path, line_of(text, m.start()), f"{m[0]} breaks screen readers on desktops; see AppTooltip")
+        # The one field sets what every field needs, such as the look of the keyboard.
+        if path != "packages/app_ui/lib/src/input/app_text_input.dart":
+            for m in re.finditer(r"\b(?:EditableText|(?:Cupertino)?(?:Search)?TextField|TextFormField)\(", text):
+                fail(path, line_of(text, m.start()), f"{m[0].rstrip('(')} by itself; use AppTextInput or AppTextField")
         # Dart 3.14.2 crashes when an isolate is ended while it makes a finalizer. The reader of mails makes
         # none, see NativeRoom.
         if path != "packages/app_mail/lib/src/content/run_apart.dart":
@@ -308,6 +320,19 @@ def check_name(path, text):
             fail(path, line_of(text, m.start()), "product name in code; use brand.yaml")
 
 
+def bridge_names(text):
+    """The lines of Dart code, without comments, that name a bridge program or a service."""
+    return [number for number, line in enumerate(text.split("\n"), 1)
+            if BRIDGE_NAMES.search(line) and not line.lstrip().startswith("//")]
+
+
+def check_bridge_names(path, text):
+    is_code = re.match(r"(?:app|packages/(?!app_bridges/)\w+)/lib/", path) and path.endswith(".dart")
+    if is_code and not path.endswith(".g.dart") and path not in MAY_NAME_BRIDGES:
+        for number in bridge_names(text):
+            fail(path, number, "name of a bridge program or a service; it belongs into app_bridges and its profiles")
+
+
 def check_license(path, text):
     if path.endswith((".dart", ".py", ".sh", ".js", ".mjs", ".ts", ".astro", ".css", ".rs", ".go")) \
             and "SPDX-License-Identifier: AGPL-3.0-or-later" not in "\n".join(text.split("\n")[:3]):
@@ -393,6 +418,8 @@ def main():
     for sample in OWN_TARGETS + NO_OWN_TARGETS:
         if bool(own_targets(sample)) != (sample in OWN_TARGETS):
             fail("tool/check_rules.py", 0, f"judges {sample!r} wrong")
+    if bridge_names("// WhatsApp\nfinal a = 'com.beeper.x';\nfinal b = 'mautrix';\nfinal c = signal;") != [2, 3]:
+        fail("tool/check_rules.py", 0, "does not find the names of bridges")
     paths = tracked()
     check_screenshots(paths)
     for path in paths:
@@ -411,6 +438,7 @@ def main():
             check_css(path, text)
         elif path.endswith(".dart"):
             check_dart(path, text)
+            check_bridge_names(path, text)
         elif path.endswith(".md"):
             check_links(path, text)
         elif path.endswith(".pbxproj"):

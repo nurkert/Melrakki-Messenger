@@ -198,6 +198,11 @@ final class BridgeSearch {
   /// As many profiles at once. Synapse allows hundreds before it slows down.
   static const _atOnce = 4;
 
+  /// How often a search waits because the server asks for it, and how long at
+  /// most. After that it ends with what it has.
+  static const _mostRests = 2;
+  static const longestRest = Duration(seconds: 8);
+
   /// Limits for what strangers write, and for profiles that were added.
   static const _mostNames = 40;
   static const mostCandidates = 30;
@@ -250,14 +255,43 @@ final class BridgeSearch {
   }
 
   /// The bot with the full ID [id], which the user has typed for [service].
+  /// With [hasOthers] there are more for the same, which this does not look for.
   /// Null if that is no ID, or their own. Never fails, and ends in time.
-  Future<BridgeCandidate?> typed(String id, ServiceId service) async {
-    final bot = id.trim();
+  Future<BridgeCandidate?> typed(
+    String id,
+    ServiceId service, {
+    bool hasOthers = false,
+  }) => _lookAt(id.trim(), service, Evidence.typedByUser, hasOthers: hasOthers);
+
+  /// Looks at [one] anew, right before the user says yes to it: what the server
+  /// has said of it can be old. The same way as [typed].
+  Future<BridgeCandidate?> again(
+    BridgeCandidate one, {
+    bool hasOthers = false,
+  }) => _lookAt(
+    one.bot,
+    one.service,
+    one.evidence.contains(Evidence.typedByUser) ? Evidence.typedByUser : null,
+    hasOthers:
+        hasOthers || one.warnings.contains(CandidateWarning.severalForService),
+  );
+
+  Future<BridgeCandidate?> _lookAt(
+    String bot,
+    ServiceId service,
+    Evidence? evidence, {
+    required bool hasOthers,
+  }) async {
     final facts = _Facts.of(this);
     if (facts == null || partsOfUserId(bot) == null || bot == facts.account) {
       return null;
     }
-    facts.typed = (bot: bot, service: service);
+    facts.wanted = (
+      bot: bot,
+      service: service,
+      evidence: evidence,
+      hasOthers: hasOthers,
+    );
     await Future.wait([
       facts.readRooms(),
       facts.askProfile(bot),
@@ -285,14 +319,16 @@ Future<T?> _ask<T extends Object>(Future<T> Function() question) async {
 Future<void> _askEach(
   Iterable<String> bots,
   int atOnce,
-  Future<bool> Function(String bot) question, {
+  Future<bool> Function(String bot, bool Function() isOver) question, {
   required bool Function() isOver,
 }) async {
   final left = bots.toList().iterator;
   var hasEnded = false;
   Future<void> work() async {
     while (!hasEnded && !isOver() && left.moveNext()) {
-      if (!await question(left.current)) hasEnded = true;
+      if (!await question(left.current, () => hasEnded || isOver())) {
+        hasEnded = true;
+      }
     }
   }
 
@@ -340,12 +376,13 @@ final class _Finding {
         if (facts.isHere(one.bot)) one.bot,
     };
     // The server may keep a name of which it does not want to say more.
-    final names = {...bots, ...usual.where(facts.isOpen)};
+    // But not of a server that has just had enough.
+    final names = {...bots, if (!facts.isLimited) ...usual.where(facts.isOpen)};
     await Future.wait([
       facts.askIdentities(bots),
       facts.askNames(names, isOver: () => _isOver).then((_) {
         // That also says who is there.
-        if (names.every(facts.isNameClear)) {
+        if (!facts.isLimited && names.every(facts.isNameClear)) {
           facts.unanswered.remove(BridgeFinder.usualNames);
         }
       }),
@@ -416,7 +453,8 @@ final class _Facts {
   final String account;
   final String _server;
 
-  ({String bot, ServiceId service})? typed;
+  /// The one that is looked at alone.
+  ({String bot, ServiceId service, Evidence? evidence, bool hasOthers})? wanted;
   final unanswered = <BridgeFinder>{};
 
   var _rooms = const <MarkedRoom>[];
@@ -476,17 +514,41 @@ final class _Facts {
   static const _mostNamesOfOne = 16;
   static const _mostAccounts = 5;
 
+  /// One pause for all questions that are on their way.
+  Future<void> _rest = Future.value();
+  var _rests = 0;
+
+  /// Whether the server wants no more questions about profiles.
+  bool get isLimited =>
+      _profiles.values.any((one) => one.existence == Existence.limited);
+
   /// False if there is no use in asking for others.
-  Future<bool> askProfile(String bot) async {
-    final answer =
-        await _ask(() => _sources.profileOf(bot)) ??
-        const BotProfileAnswer(Existence.unknown);
-    _profiles[bot] = answer;
-    return answer.existence != Existence.limited;
+  Future<bool> askProfile(String bot, [bool Function()? isOver]) async {
+    while (true) {
+      final rest = _rest;
+      await rest;
+      if (isOver?.call() ?? false) return false;
+      final answer =
+          await _ask(() => _sources.profileOf(bot)) ??
+          const BotProfileAnswer(Existence.unknown);
+      if (answer
+          case BotProfileAnswer(existence: Existence.limited, :final wait?)
+          when wait <= BridgeSearch.longestRest) {
+        // Another question was told the same, and waits already.
+        if (!identical(rest, _rest)) continue;
+        if (_rests < BridgeSearch._mostRests) {
+          _rests++;
+          _rest = Future.delayed(wait);
+          continue;
+        }
+      }
+      _profiles[bot] = answer;
+      return answer.existence != Existence.limited;
+    }
   }
 
   /// The same.
-  Future<bool> askName(String bot) async {
+  Future<bool> askName(String bot, [bool Function()? _]) async {
     final name = partsOfUserId(bot)!.name;
     final state =
         await _ask(() => _sources.nameState(name)) ?? NameState.unknown;
@@ -547,7 +609,17 @@ final class _Facts {
           _profiles[bot]?.existence == Existence.there ||
           _names[bot] == NameState.ordinary;
       if (!isThere && _names[bot] != NameState.reserved) continue;
-      for (final profile in profiles) {
+      // Two services share some names. If the bot has written one of them into
+      // its own rooms, it is that one, and the name says nothing beyond it.
+      final own = {
+        for (final name in _named[bot]?.keys ?? const <String>[])
+          for (final profile in _profilesFor(name)) profile.service,
+      };
+      final said = [
+        for (final profile in profiles)
+          if (own.contains(profile.service)) profile,
+      ];
+      for (final profile in said.isEmpty ? profiles : said) {
         add(
           bot,
           profile.service!,
@@ -585,7 +657,12 @@ final class _Facts {
         }
       }
     }
-    if (typed case (:final bot, :final service)) {
+    if (wanted case (
+      :final bot,
+      :final service,
+      :final evidence,
+      hasOthers: _,
+    )) {
       final profile = _book.profiles
           .where((one) => one.service == service)
           .firstOrNull;
@@ -594,12 +671,21 @@ final class _Facts {
         service,
         profile,
         profile == null ? BridgeText(service.value, max: 40) : _nameIn(profile),
-        Evidence.typedByUser,
+        evidence,
       );
     }
-    final services = <ServiceId, int>{};
+    final services = <ServiceId, int>{
+      if (wanted case (:final service, hasOthers: true, bot: _, evidence: _))
+        service: 1,
+    };
     for (final (_, service) in found.keys) {
       services[service] = (services[service] ?? 0) + 1;
+    }
+    // Also one that was confirmed before it has made a chat.
+    for (final KnownBridge(:bridge) in _registry.bridges) {
+      if (!found.containsKey((bridge.bot, bridge.service))) {
+        services[bridge.service] = (services[bridge.service] ?? 0) + 1;
+      }
     }
     final all = [
       for (final MapEntry(key: (bot, service), value: guess) in found.entries)
@@ -645,27 +731,7 @@ final class _Facts {
       ? BridgeText(name, max: 40)
       : text;
 
-  bool _isLikeKnown(String name) => _knownNames.contains(_folded(name));
-
-  late final _knownNames = {
-    for (final profile in _book.profiles)
-      for (final name in [
-        profile.service?.value,
-        profile.serviceName,
-        ...profile.signs.called,
-        ...profile.signs.protocols,
-      ])
-        if (name != null) _folded(name),
-  };
-
-  /// Only its letters and digits, without the letters that show nothing.
-  static String _folded(String name) =>
-      name.toLowerCase().replaceAll(_noLetter, '');
-
-  static final _noLetter = RegExp(
-    r'[^\p{L}\p{N}]|[\u115F\u1160\u3164\uFFA0]',
-    unicode: true,
-  );
+  bool _isLikeKnown(String name) => _book.isLikeKnown(name);
 
   BridgeCandidate _candidate(
     String bot,
@@ -677,8 +743,10 @@ final class _Facts {
     final confirmed = known
         .where((one) => one.bridge.service == service)
         .firstOrNull;
+    // One that is only new here is still a question.
+    final isAsked = confirmed?.stop?.isOnlyNew ?? false;
     // Once confirmed, that profile counts, whatever was added since.
-    final profile = confirmed == null
+    final profile = confirmed == null || isAsked
         ? guess.profile
         : _registry.profileOf(confirmed.bridge);
     final others =
@@ -691,7 +759,7 @@ final class _Facts {
         }..removeWhere(
           (name) =>
               isNameOf(profile, service, name) ||
-              (confirmed?.shown.announced.contains(name) ?? false),
+              !isAsked && (confirmed?.shown.announced.contains(name) ?? false),
         );
     final isReserved = _names[bot] == NameState.reserved;
     final answer = _profiles[bot];
@@ -727,7 +795,7 @@ final class _Facts {
           profile != null &&
           !profile.isAdded &&
           profile.signs.bots.contains(parts.name),
-      use: confirmed != null
+      use: confirmed != null && !isAsked
           ? _use(
               (mark) => _registry.madeBy(mark)?.id == confirmed.bridge.id,
               profile,
@@ -746,7 +814,7 @@ final class _Facts {
             )
           : null,
       identity: _identities[bot]?.key,
-      confirmed: confirmed?.bridge.id,
+      confirmed: isAsked ? null : confirmed?.bridge.id,
       nameState: _names[bot],
       accounts: List.unmodifiable(
         {

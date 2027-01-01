@@ -35,6 +35,7 @@ sealed class FirstContact {
     required BotChats chats,
     required bool Function(String entry) looksLikeOwnKey,
     bool mayBeReadable = false,
+    DateTime Function()? now,
   }) async {
     bool holds() => registry.holds(bridge);
     await registry.review();
@@ -68,6 +69,7 @@ sealed class FirstContact {
           room: room,
           bot: bridge.bot,
           holds: holds,
+          now: now,
           looksLikeOwnKey: looksLikeOwnKey,
         );
         final body = greeting?.body;

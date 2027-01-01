@@ -178,8 +178,52 @@ void main() {
       tiles.map(
         (tile) => tile.address?.replaceAll(RegExp('[\u2066-\u2069]'), ''),
       ),
-      ['WhatsApp', 'Signal', mira],
+      // The signs at the pictures say the services already.
+      [null, null, mira],
     );
+    for (final service in ['WhatsApp', 'Signal']) {
+      expect(find.text(service), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('^Lena, .*$service')), findsOne);
+    }
+  });
+
+  testApp('two accounts of one service show no number in the list', (
+    tester,
+  ) async {
+    Chat lena(String id, String tail) => chat(
+      id,
+      name: 'Lena',
+      contactId: '@whatsapp_$id:example.org',
+      contactMark: PersonMark(tail, service: 'WhatsApp'),
+      bridge: _bridge(),
+      last: message('Hi'),
+    );
+    await open(tester, _account([lena('1', '5249'), lena('2', '7710')]));
+    for (final tail in ['5249', '7710']) {
+      expect(find.textContaining(tail), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('^Lena, .*$tail')), findsOne);
+    }
+    expect(find.text('WhatsApp'), findsNothing);
+  });
+
+  testApp('a service without a sign of its own is named in the list', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      _account([
+        for (final name in ['Carrier', 'Pigeon'])
+          chat(
+            name,
+            name: 'Lena',
+            contactId: '@${name.toLowerCase()}_1:example.org',
+            bridge: _bridge(service: name.toLowerCase(), name: name),
+            last: message('Hi'),
+          ),
+      ]),
+    );
+    expect(find.textContaining('Carrier'), findsOne);
+    expect(find.textContaining('Pigeon'), findsOne);
   });
 
   testApp('hide the bot, and show it under Technical', (tester) async {
@@ -540,7 +584,7 @@ void main() {
       }
     });
 
-    testApp('is not offered to whoever has no such chat', (tester) async {
+    testApp('is offered also without such a chat', (tester) async {
       final app = await open(
         tester,
         FakeAccount(
@@ -548,7 +592,7 @@ void main() {
         ),
       );
       await app.tap(find.bySemanticsLabel('Account'));
-      expect(row('Chats from other services'), findsNothing);
+      expect(row('Chats from other services'), findsOneWidget);
     });
   });
 

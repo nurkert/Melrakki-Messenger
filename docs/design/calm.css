@@ -9,11 +9,9 @@
 #app[data-mode=dark] .nm{color:var(--nd)}.vo .nm{flex-basis:100%}.vo:has(.nm){flex-wrap:wrap}
 .al{position:relative;max-width:78%;background:var(--them);border-radius:var(--r-xl);overflow:hidden}.al .alb{max-width:none;border-radius:0}.al .nm{padding:7px 13px 5px}
 .al .tm{position:absolute;right:8px;bottom:8px;margin:0;padding:1px 8px;border-radius:var(--r-full);background:var(--over);color:var(--lite)}
-.fc{border-radius:50%;font-size:calc(var(--z)*.36);position:absolute;left:0;bottom:0}
-.ln:has(.nm):not(.me),.ln:has(.fc):not(.me){--f:1}
-#msgs:has(.fc) .ln:not(.me):not(.wide){padding-left:calc(var(--cx) + 34px)}#msgs:has(.fc) .ln:not(.me) .fc{left:var(--cx)}
+.fc{border-radius:50%;font-size:calc(var(--z)*.36)}
 /* They hang at the edge: half of them below it, and the text above keeps its feet clear. */
-#app .b.hr{padding-bottom:12px}.ln .rxs{margin:-11px 12px 0}.ln .rxs button{height:22px;font-size:var(--t-small)}.ln:has(.rxs)+.ln.fi{padding-top:4px!important}.ln:has(.rxs):not(.la)+.ln{padding-top:3px!important}
+#app .b.hr{padding-bottom:12px}.ln .rxs{margin:-11px 12px 0}.ln .rxs button{height:22px;font-size:var(--t-small)}.ln:has(.rxs)+.ln.fi{padding-top:4px!important}.ln:has(.rxs):not(.la) .rxs{margin-bottom:-11px}
 #app .me .rd{position:absolute;display:flex;padding:0;right:calc(100% + 6px);bottom:0;gap:0}.me .rd .av{position:static;margin-left:-5px;box-shadow:0 0 0 1px var(--base)}
 #app .day{position:sticky;top:-16px;z-index:2;text-align:center;margin:14px 0 4px;padding:0;pointer-events:none}
 .day span{display:inline-block;padding:3px 11px;border-radius:var(--r-full);background:var(--base);box-shadow:0 0 0 .5px var(--sep)}

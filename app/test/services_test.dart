@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
 import 'package:app/src/notices/system_notices.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show Locale;
+import 'package:flutter/widgets.dart' show EditableText, Locale;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'home_test.dart' show testApp;
@@ -339,12 +341,264 @@ void main() {
         inDialog(find.widgetWithText(AppSwitchRow, '\u2068$name\u2069'));
     expect(tester.widget<AppSwitchRow>(line('WhatsApp')).value, isTrue);
     await app.tap(line('WhatsApp'));
-    expect(account.services.calls.first, 'stop one');
+    // Looking alone writes to nobody.
+    expect(account.services.calls.take(2), ['look', 'stop one']);
     expect(tester.widget<AppSwitchRow>(line('WhatsApp')).value, isFalse);
     expect(note, findsNothing, reason: 'nobody asks after that');
     await app.tap(line('WhatsApp'));
     expect(account.services.calls.last, 'show ${_bot.id}');
     expect(tester.widget<AppSwitchRow>(line('WhatsApp')).value, isTrue);
+  });
+
+  group('a connection that has made no chat', () {
+    final search = inDialog(
+      find.widgetWithText(AppRow, 'Look for connections'),
+    );
+    final type = inDialog(find.widgetWithText(AppRow, 'Enter an address'));
+    final signal = inDialog(find.widgetWithText(AppRow, '\u2068Signal\u2069'));
+    FakeAccount alone() => FakeAccount(
+      chats: [chat('b', name: 'Ben', last: message('Hi'))],
+    );
+
+    testApp('is found on a tap, and its yes leads to signing in', (
+      tester,
+    ) async {
+      final account = alone();
+      account.services
+        ..canSignIn = true
+        ..named = [
+          foundService(
+            'signal',
+            'Signal',
+            isUsual: true,
+            isReserved: true,
+            doubts: {ServiceDoubt.noChats},
+          ),
+        ];
+      account.connections.all['@signalbot:example.org signal'] =
+          FakeConnection();
+      final app = await open(tester, account);
+      await app.run(AppAction.openServices);
+      expect(account.services.calls, ['look'], reason: 'not by itself');
+      expect(type, findsNothing, reason: 'the address is never first');
+      await app.tap(search);
+      expect(account.services.calls, ['look', 'search']);
+      expect(inDialog(find.text('Found by name')), findsOneWidget);
+      expect(type, findsOneWidget);
+      expect(inDialog(find.byType(AppPersonRow)), findsNothing);
+      expect(
+        inDialog(find.byType(AppServiceBadge)),
+        findsNothing,
+        reason: 'no sign of the service',
+      );
+      await app.tap(signal);
+      expect(
+        inDialog(find.textContaining('has made no chat for you yet')),
+        findsWidgets,
+      );
+      expect(inDialog(find.textContaining('keeps this name')), findsOneWidget);
+      await _key(app, LogicalKeyboardKey.enter);
+      expect(account.services.calls, ['look', 'search'], reason: 'cancelled');
+      await app.tap(signal);
+      await say(app, 'Use it all the same');
+      expect(account.services.calls.last, 'show @signalbot:example.org');
+      expect(
+        inDialog(find.widgetWithText(AppButton, 'Sign in')),
+        findsOneWidget,
+      );
+      expect(account.connections.all.values.single.calls, [
+        'open',
+      ], reason: 'nobody signs in without the user');
+    });
+
+    testApp('nothing found, or not everything answered, is said', (
+      tester,
+    ) async {
+      final account = alone();
+      final app = await open(tester, account);
+      await app.run(AppAction.openServices);
+      await app.tap(search);
+      expect(inDialog(find.textContaining('Nothing more was')), findsOneWidget);
+      account.services.leavesOpen = true;
+      await app.tap(search);
+      expect(inDialog(find.textContaining('Nothing more was')), findsNothing);
+      expect(
+        inDialog(find.textContaining('something may be missing')),
+        findsOneWidget,
+      );
+    });
+
+    testApp('an address asks for the service, and warns', (tester) async {
+      const far = '@wa:elsewhere.org';
+      final account = alone();
+      account.services.addresses.addAll({
+        '@me:example.org': const TypedAddress.not(AddressProblem.own),
+        far: const TypedAddress.not(
+          AddressProblem.whichService,
+          services: {'signal': 'Signal', 'whatsapp': 'WhatsApp'},
+        ),
+        '$far signal': TypedAddress(
+          foundService(
+            'signal',
+            'Signal',
+            bot: far,
+            isTyped: true,
+            doubts: {ServiceDoubt.otherServer, ServiceDoubt.noChats},
+          ),
+        ),
+      });
+      final app = await open(tester, account);
+      await app.run(AppAction.openServices);
+      await app.tap(search);
+      await app.tap(type);
+      final field = inDialog(find.byType(EditableText));
+      Future<void> look(String address) async {
+        await tester.enterText(field, address);
+        await app.settle();
+        await say(app, 'Look at it');
+      }
+
+      await look('wa');
+      expect(
+        inDialog(find.textContaining('not a full address')),
+        findsOneWidget,
+      );
+      await look('@me:example.org');
+      expect(inDialog(find.text('That is your own address.')), findsOneWidget);
+      await look(far);
+      expect(inDialog(find.text('Which service is it for?')), findsOneWidget);
+      // Another address is another question.
+      await tester.enterText(field, '${far}x');
+      await app.settle();
+      expect(signal, findsNothing);
+      await look(far);
+      await app.tap(signal);
+      expect(
+        inDialog(find.textContaining('Another server runs it, not yours')),
+        findsOneWidget,
+      );
+      expect(
+        inDialog(find.textContaining('Whoever runs the other server')),
+        findsOneWidget,
+      );
+      expect(inDialog(find.text('\u2068$far\u2069')), findsOneWidget);
+      expect(account.services.calls.any((c) => c.startsWith('show')), isFalse);
+      await say(app, 'Use it all the same');
+      expect(account.services.calls.last, 'show $far');
+    });
+
+    testApp('also a typed one without a doubt needs a yes', (tester) async {
+      const bot = '@signalbot:example.org';
+      final account = alone()
+        ..services.addresses[bot] = TypedAddress(
+          foundService('signal', 'Signal', isTyped: true, isReserved: true),
+        );
+      final app = await open(tester, account);
+      await app.run(AppAction.openServices);
+      await app.tap(search);
+      await app.tap(type);
+      await tester.enterText(inDialog(find.byType(EditableText)), bot);
+      await app.settle();
+      await say(app, 'Look at it');
+      expect(account.services.calls.any((c) => c.startsWith('show')), isFalse);
+      expect(inDialog(find.text('What speaks against it')), findsNothing);
+      await say(app, 'Use it');
+      expect(account.services.calls.last, 'show $bot');
+    });
+
+    testApp('what the yes finds out about a typed one stands on its page', (
+      tester,
+    ) async {
+      const bot = '@signalbot:example.org';
+      FoundService typed(Set<ServiceDoubt> doubts) =>
+          foundService('signal', 'Signal', isTyped: true, doubts: doubts);
+      final before = typed({ServiceDoubt.noChats});
+      final account = alone()
+        ..services.addresses[bot] = TypedAddress(before)
+        ..services.problems[before.id] = ServiceProblem.changed;
+      final app = await open(tester, account);
+      await app.run(AppAction.openServices);
+      await app.tap(search);
+      await app.tap(type);
+      await tester.enterText(inDialog(find.byType(EditableText)), bot);
+      await app.settle();
+      await say(app, 'Look at it');
+      final ordinary = find.textContaining('it is an account like any other');
+      expect(ordinary, findsNothing);
+      account.services.typedNow = typed({
+        ServiceDoubt.noChats,
+        ServiceDoubt.ordinaryAccount,
+      });
+      await say(app, 'Use it all the same');
+      expect(ordinary, findsOneWidget);
+      expect(find.textContaining('Look at it once more'), findsOneWidget);
+    });
+
+    testApp('a late answer to a yes does not take anybody elsewhere', (
+      tester,
+    ) async {
+      final account = alone();
+      account.services
+        ..canSignIn = true
+        ..named = [
+          foundService('signal', 'Signal', doubts: {ServiceDoubt.noChats}),
+        ];
+      final connection =
+          account.connections.all['@signalbot:example.org signal'] =
+              FakeConnection();
+      final app = await open(tester, account);
+      await app.run(AppAction.openServices);
+      await app.tap(search);
+      await app.tap(signal);
+      final gate = Completer<void>();
+      account.services.delay = gate.future;
+      await say(app, 'Use it all the same');
+      await app.tap(find.bySemanticsLabel('Back').hitTestable());
+      gate.complete();
+      await app.settle();
+      expect(account.services.calls, contains('show @signalbot:example.org'));
+      expect(connection.calls, isEmpty);
+    });
+
+    testApp('two for one service are told apart, and none is chosen', (
+      tester,
+    ) async {
+      ShownService one(String id, String bot, [List<String>? accounts]) =>
+          ShownService(
+            id: id,
+            service: 'signal',
+            name: 'Signal',
+            bot: bot,
+            canSignIn: true,
+            hasAccounts: true,
+            accounts: accounts ?? const [],
+          );
+      final account = alone()
+        ..services.shown = [
+          one('one', '@signalbot:example.org', ['Anna']),
+          one('two', '@sb:example.org'),
+        ];
+      account.connections.all['two'] = FakeConnection();
+      final app = await open(tester, account);
+      await app.run(AppAction.openServices);
+      expect(
+        inDialog(
+          find.text('\u2068Anna\u2069\n\u2068@signalbot:example.org\u2069'),
+        ),
+        findsNWidgets(2),
+      );
+      final never = inDialog(
+        find.text('Never used\n\u2068@sb:example.org\u2069'),
+      );
+      expect(never, findsNWidgets(2));
+      await app.tap(never.first);
+      expect(account.connections.all['two']!.calls, ['open']);
+      expect(
+        find.text('\u2068@sb:example.org\u2069').hitTestable(),
+        findsOneWidget,
+        reason: 'the page says which one it is',
+      );
+    });
   });
 
   testApp('a new identity is one page, with everything that changed', (
@@ -388,6 +642,90 @@ void main() {
     expect(find.byType(AppDialog), findsNothing);
     expect(
       find.text('Your server is connected to other services'),
+      findsOneWidget,
+    );
+  });
+
+  testApp('one that is not checked here yet warns nobody', (tester) async {
+    final account = _account()
+      ..services.shown = [
+        _shown(stop: ServiceStop(isProposal: true, isUnchecked: true)),
+      ];
+    final app = await open(tester, account);
+    expect(note, findsNothing);
+    await app.run(AppAction.openServices);
+    final line = inDialog(
+      find.text(
+        'The connection to \u2068WhatsApp\u2069 is not checked here yet',
+      ),
+    );
+    expect(line, findsOneWidget);
+    await app.tap(line);
+    expect(
+      find.textContaining('could not ask your server yet'),
+      findsOneWidget,
+    );
+  });
+
+  testApp('one that is only new here is offered and warns nobody', (
+    tester,
+  ) async {
+    final account = _account()
+      ..services.shown = [
+        _shown(
+          stop: ServiceStop(
+            isNew: true,
+            doubts: const {ServiceDoubt.ordinaryAccount},
+          ),
+        ),
+      ];
+    final app = await open(tester, account);
+    expect(note, findsNothing);
+    await app.run(AppAction.openServices);
+    await app.tap(
+      inDialog(find.text('Show \u2068WhatsApp\u2069 like this here too?')),
+    );
+    expect(find.textContaining('Every device asks once'), findsOneWidget);
+    expect(find.textContaining('an account like any other'), findsOneWidget);
+    await app.press('Show them');
+    expect(account.services.calls.last, 'again ${_bot.id}');
+  });
+
+  testApp('one that is not the same here says why', (tester) async {
+    final account = _account()
+      ..services.shown = [
+        _shown(
+          stop: ServiceStop(
+            isProposal: true,
+            hasOtherDescription: true,
+            doubts: const {ServiceDoubt.ordinaryAccount},
+          ),
+        ),
+      ];
+    final app = await open(tester, account);
+    expect(note, findsOneWidget);
+    await app.press('Look at it');
+    for (final words in [
+      'is not the same here',
+      'has found something else',
+      'is not on this device',
+      'an account like any other',
+    ]) {
+      expect(inDialog(find.textContaining(words)), findsOneWidget);
+    }
+    await app.press('Show them again');
+    expect(account.services.calls.last, 'again ${_bot.id}');
+  });
+
+  testApp('one that another device has stopped says so', (tester) async {
+    final account = _account()
+      ..services.shown = [
+        _shown(stop: ServiceStop(isTold: true, hasOtherIdentity: true)),
+      ];
+    final app = await open(tester, account);
+    await app.press('Look at it');
+    expect(
+      inDialog(find.text('Another of your devices has noticed this.')),
       findsOneWidget,
     );
   });
@@ -721,6 +1059,102 @@ void main() {
           t('Chats from other services', 'Unterhaltungen anderer Dienste'),
         );
         await app.picture('services settings ${look.name}', isCut: true);
+        final search = inDialog(
+          find.widgetWithText(
+            AppRow,
+            t('Look for connections', 'Nach Verbindungen suchen'),
+          ),
+        );
+        const far = '@wa:elsewhere.org';
+        account.services
+          ..arriving = 0
+          ..shown = [
+            const ShownService(
+              id: 'one',
+              service: 'whatsapp',
+              name: 'WhatsApp',
+              bot: '@whatsappbot:example.org',
+              canSignIn: true,
+              hasAccounts: true,
+              accounts: ['+49 151 0000 0000'],
+            ),
+            const ShownService(
+              id: 'two',
+              service: 'whatsapp',
+              name: 'WhatsApp',
+              bot: '@wa:example.org',
+              canSignIn: true,
+              hasAccounts: true,
+            ),
+          ]
+          ..named = [
+            foundService(
+              'messenger',
+              'Messenger',
+              isUsual: true,
+              isReserved: true,
+              doubts: {ServiceDoubt.noChats},
+            ),
+          ]
+          ..addresses.addAll({
+            far: const TypedAddress.not(
+              AddressProblem.whichService,
+              services: {'signal': 'Signal', 'whatsapp': 'WhatsApp'},
+            ),
+            '$far signal': TypedAddress(
+              foundService(
+                'signal',
+                'Signal',
+                bot: far,
+                isTyped: true,
+                doubts: {
+                  ServiceDoubt.otherServer,
+                  ServiceDoubt.noChats,
+                  ServiceDoubt.unusualName,
+                },
+              ),
+            ),
+          });
+        account.connections.all['two'] = FakeConnection();
+        await app.settle();
+        await app.picture('services two ${look.name}', isCut: true);
+        Future<void> press(Finder row) async {
+          await tester.ensureVisible(row);
+          await app.settle();
+          await app.tap(row);
+        }
+
+        await press(search);
+        await tester.ensureVisible(search);
+        await app.settle();
+        await app.picture('services by name ${look.name}', isCut: true);
+        await press(
+          inDialog(find.widgetWithText(AppRow, '\u2068Messenger\u2069')),
+        );
+        await app.picture('services named ${look.name}', isCut: true);
+        await _key(app, LogicalKeyboardKey.escape);
+        await press(
+          inDialog(
+            find.widgetWithText(
+              AppRow,
+              t('Enter an address', 'Adresse eingeben'),
+            ),
+          ),
+        );
+        await tester.enterText(inDialog(find.byType(EditableText)), far);
+        await app.settle();
+        await say(app, t('Look at it', 'Ansehen'));
+        await app.picture('services address ${look.name}', isCut: true);
+        await press(
+          inDialog(find.widgetWithText(AppRow, '\u2068Signal\u2069')),
+        );
+        await app.picture('services elsewhere ${look.name}', isCut: true);
+        await _key(app, LogicalKeyboardKey.escape);
+        await _key(app, LogicalKeyboardKey.escape);
+        await press(
+          inDialog(find.widgetWithText(AppRow, '\u2068WhatsApp\u2069')).last,
+        );
+        await app.picture('services which ${look.name}', isCut: true);
         expect(tester.takeException(), isNull);
       },
       variant: TargetPlatformVariant.only(

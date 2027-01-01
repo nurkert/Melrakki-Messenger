@@ -1381,6 +1381,45 @@ void main() {
     }, variant: _mac);
   });
 
+  testWidgets('what cannot be read does not load the whole chat', (
+    tester,
+  ) async {
+    Message locked(String id, int minutes) => message(
+      id,
+      time: start.subtract(Duration(minutes: minutes)),
+      content: const UndecryptableContent(isBeforeDevice: true),
+    );
+    await open(tester, [locked('b', 2), locked('a', 1), ...talk(0)]);
+    var pages = 0;
+    timeline
+      ..endless = () {
+        pages++;
+        return [
+          for (var i = 0; i < 20; i++) locked('$pages $i', 20 * pages + i),
+        ];
+      }
+      ..older = [locked('older', 3)]
+      ..receive(locked('c', 0));
+    for (var i = 0; i < 12; i++) {
+      await app.settle();
+    }
+    expect(pages, inInclusiveRange(1, 5));
+    expect(find.textContaining('cannot be read on this'), findsOneWidget);
+    await app.tap(find.text('What helps'));
+    expect(find.text('Another device of yours'), findsOneWidget);
+    expect(find.textContaining('admins'), findsNothing);
+    timeline.bridge = BridgeCheck(
+      bot: const Person('@bot:example.test', 'Bot'),
+      service: 'Example',
+      refusesOldKeys: true,
+    );
+    await app.settle();
+    // It says why, and leads nobody to become one.
+    expect(find.textContaining('only to its admins'), findsOneWidget);
+    expect(find.textContaining('permissions'), findsNothing);
+    expect(find.text('Copy setting'), findsNothing);
+  }, variant: _mac);
+
   group('where the other person is', () {
     testWidgets('is said with one lane, by a report only', (tester) async {
       final all = talk(4);

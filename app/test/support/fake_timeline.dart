@@ -1024,6 +1024,33 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
     _changePin(ChangeKind.unpin, messageId);
   }
 
+  /// Whether the bridge says that [blockThere] and [acceptThere] have worked.
+  bool answersThere = true;
+
+  Future<bool> _tellThere(String what, StandingThere Function() next) async {
+    _requireOpen();
+    await call(what);
+    if (answersThere) abilities = _abilities.withStanding(next());
+    return answersThere;
+  }
+
+  @override
+  Future<bool> blockThere({required bool isBlocked}) {
+    final now = _abilities.standing;
+    return _tellThere(
+      'blockThere $isBlocked',
+      () => StandingThere(
+        canBlock: now.canBlock,
+        canUnblock: now.canUnblock,
+        isBlocked: isBlocked,
+      ),
+    );
+  }
+
+  @override
+  Future<bool> acceptThere() =>
+      _tellThere('acceptThere', () => const StandingThere());
+
   void _changePin(ChangeKind kind, String messageId) {
     _changes.removeWhere((c) => c.messageId == messageId && c.isPin);
     if (_pins.contains(messageId) == (kind == ChangeKind.pin)) return _show();

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/action_labels.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
+import '../services/signed_out_chats.dart';
 import '../shared/apart.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
@@ -54,6 +55,7 @@ class _Palette extends ConsumerWidget {
     final chats = ref.watch(chatsProvider);
     final namesakes = ref.watch(namesakesProvider);
     final recent = ref.watch(recentUseProvider);
+    final aside = ref.watch(asideChatsProvider);
     final openChatId = ref.watch(openChatProvider);
     final byId = {for (final chat in chats) chat.id: chat};
     final asChats = [
@@ -85,15 +87,14 @@ class _Palette extends ConsumerWidget {
           final chat = byId[chatId]!;
           final name = texts.chatName(chat);
           final address = texts.apart(namesakes[chatId]);
+          final shown = texts.apartFromSign(chat, namesakes[chatId]);
           final note = through == null
               ? null
               : texts.paletteThrough(foreignName(through));
           return AppPaletteEntry(
             value: target,
             title: name,
-            text: isSheet && note != null
-                ? [?address, note].join('\n')
-                : address,
+            text: isSheet && note != null ? [?shown, note].join('\n') : shown,
             note: isSheet ? null : note,
             leading: ChatAvatar(chat: chat, size: 30),
             label: [texts.paletteChat(name), ?address, ?note].join(', '),
@@ -155,7 +156,10 @@ class _Palette extends ConsumerWidget {
             otherWords: {
               for (final action in possible) action: ?texts.otherWords(action),
             },
-            recentChats: recent.chats,
+            recentChats: [
+              for (final id in recent.chats)
+                if (!aside.contains(id)) id,
+            ],
             recentCommands: recent.commands,
             openChatId: openChatId,
           ))

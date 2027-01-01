@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:app_bridges/app_bridges.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
+import 'package:app_matrix/src/bridged_chats.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/bridged_world.dart';
@@ -29,7 +30,10 @@ void main() {
       .openAccount(httpClient: server, loadProfiles: loadBook);
 
   setUpAll(loadLibrary);
+  final patience = BridgedChats.patience;
   setUp(() async {
+    // Nobody wants to wait for the real one.
+    BridgedChats.patience = const Duration(seconds: 3);
     storage = await Storage.temporary();
     server = FakeServer();
     server.overrides['/profile/'] = (_) => (200, <String, Object?>{});
@@ -37,6 +41,7 @@ void main() {
     await open();
   });
   tearDown(() async {
+    BridgedChats.patience = patience;
     await account.close();
     storage.delete();
   });
@@ -518,28 +523,82 @@ void main() {
       expect(watch.elapsed, lessThan(const Duration(seconds: 12)));
     });
 
-    test('is still known after the app was killed in it', () async {
+    test('keeps the look while the server is slow', () async {
+      BridgedChats.patience = patience;
       await start({_dm: world.room(_dm)});
       await account.looks(_dm, (chat) => chat.isDirect);
-      world.answers = false;
-      world.happens(
-        _dm,
-        hasGap: true,
-        changes: {lena: 'leave', mallory: 'join'},
-        events: [text('later', sender: bot)],
+      final looks = <bool>{};
+      final updates = account.chatUpdates.listen(
+        (_) => looks.add(account.chat(_dm)!.isDirect),
       );
-      await account.looks(
-        _dm,
-        (chat) => chat.lastMessage?.content == const TextContent('later'),
+      final gate = Completer<void>();
+      world.holds = gate.future;
+      world.happens(_dm, hasGap: true, events: [text('later', sender: lena)]);
+      await staysSo(
+        () => account.chat(_dm)!.isDirect,
+        isTrue,
+        time: const Duration(seconds: 5),
       );
-      final killed = storage.snapshot();
-      await account.close();
-      server.isOnline = false;
-      await open(from: killed);
-      expectEverybody(account.chat(_dm)!);
-      await account.close();
-      killed.delete();
-      await open();
+      gate.complete();
+      await settle();
+      await updates.cancel();
+      expect(looks, {true});
+    });
+
+    group('in which the app was closed', () {
+      /// Closes the app before the server has said who is there.
+      Future<void> restart(Map<String, String> changes) async {
+        await start({_dm: world.room(_dm)});
+        await account.looks(_dm, (chat) => chat.isDirect);
+        world.answers = false;
+        world.happens(
+          _dm,
+          hasGap: true,
+          changes: changes,
+          events: [text('later', sender: bot)],
+        );
+        await account.looks(
+          _dm,
+          (chat) => chat.lastMessage?.content == const TextContent('later'),
+        );
+        await account.close();
+        server.isOnline = false;
+        await open();
+      }
+
+      test('keeps the look from the first moment', () async {
+        BridgedChats.patience = patience;
+        await restart({});
+        expectPrivate(account.chat(_dm)!);
+        final looks = <bool>{};
+        final updates = account.chatUpdates.listen(
+          (_) => looks.add(account.chat(_dm)!.isDirect),
+        );
+        world.answers = true;
+        server.isOnline = true;
+        await account.reaches(AccountState.online);
+        await settle();
+        await updates.cancel();
+        expect(looks, {true});
+      });
+
+      test('shows everybody once the server names a stranger', () async {
+        await restart({lena: 'leave', mallory: 'join'});
+        world.answers = true;
+        server.isOnline = true;
+        expectEverybody(await account.looks(_dm, (chat) => !chat.isDirect));
+      });
+
+      test('shows everybody at once where one more is counted', () async {
+        await restart({mallory: 'join'});
+        expectEverybody(account.chat(_dm)!);
+      });
+
+      test('shows everybody if the server never says', () async {
+        await restart({lena: 'leave', mallory: 'join'});
+        server.isOnline = true;
+        expectEverybody(await account.looks(_dm, (chat) => !chat.isDirect));
+      });
     });
   });
 
@@ -834,6 +893,7 @@ void main() {
       }
 
       test('stays out of the list while the server is slow', () async {
+        BridgedChats.patience = patience;
         final seen = await begin();
         world.answers = false;
         world.happens(
@@ -1171,6 +1231,80 @@ void main() {
     expect(members.map((row) => row['room']), isNot(contains(_dm)));
   });
 
+  // After a start the SDK has nobody in memory, and only the look knows them.
+  for (final isAgain in [false, true]) {
+    test('a new name is told in every order, also while a look runs'
+        '${isAgain ? ', after a start' : ''}', () async {
+      await start({_dm: world.room(_dm)});
+      await account.looks(_dm, (chat) => chat.people.contains('Lena'));
+      if (isAgain) {
+        await account.close();
+        await open();
+        await account.looks(_dm, (chat) => chat.people.contains('Lena'));
+      }
+      // Not a name: the next place that has one counts, so that one old name left
+      // anywhere is seen.
+      const without = 'whatsapp_lid-1';
+      final random = Random(3);
+      for (var round = 0; round < 15; round++) {
+        for (final name in ['Lena', without]) {
+          final person = being(lena, 'join', name);
+          final chat = event(
+            'm.room.name',
+            {'name': name},
+            sender: bot,
+            stateKey: '',
+          );
+          // Another look at the same room begins with each of them, and with a
+          // gap the server is asked who is there, some of it before the new name.
+          final again = markBy(bot);
+          if (round % 5 == 4) {
+            final gate = Completer<void>();
+            world
+              ..holds = gate.future
+              ..happens(
+                _dm,
+                hasGap: true,
+                events: [text('later', sender: bot)],
+              );
+            unawaited(
+              Future<void>.delayed(
+                Duration(milliseconds: random.nextInt(30)),
+                gate.complete,
+              ),
+            );
+            await Future<void>.delayed(
+              Duration(milliseconds: random.nextInt(20)),
+            );
+          }
+          world.called[lena] = name;
+          final order = [person, chat, again]..shuffle(random);
+          final parts = switch (round % 3) {
+            0 => [order],
+            1 => [
+              for (final one in order) [one],
+            ],
+            _ => [order.sublist(0, 2), order.sublist(2)],
+          };
+          for (final part in parts) {
+            world.happens(_dm, events: part);
+            final wait = random.nextInt(4);
+            if (wait > 0) {
+              await Future<void>.delayed(Duration(milliseconds: wait * 3));
+            }
+          }
+          final people = [if (name != without) name];
+          await account.looks(
+            _dm,
+            (chat) => chat.people.length == people.length,
+          );
+          await comesToRest(() => server.calls.length);
+          expect(account.chat(_dm)!.people, people, reason: 'round $round');
+        }
+      }
+    }, timeout: const Timeout(Duration(minutes: 4)));
+  }
+
   test('that a bot joins, is no message and no news', () async {
     await start({
       _dm: world.room(_dm, others: [lena], marks: [markBy(lena)]),
@@ -1301,16 +1435,111 @@ void main() {
     },
   );
 
-  test('a large group is asked for once it is opened', () async {
-    final many = [for (var i = 100; i < 260; i++) '@whatsapp_$i:example.test'];
-    await start({
-      _group: world.room(
-        _group,
-        others: [bot, ...many],
-        marks: [markBy(bot, type: 'default')],
-        name: 'Many',
-      ),
-    });
+  test(
+    'a chat that is opened looks from the first moment as it stays',
+    () async {
+      BridgedChats.patience = patience;
+      final others = [
+        for (var i = 10; i < 139; i++) '@whatsapp_lid-$i:example.test',
+      ];
+      await start({
+        _dm: world.room(
+          _dm,
+          others: [bot, lena, self],
+          marks: [
+            markBy(bot, account: '4915550100'),
+            serviceBy(bot, const [self, bot]),
+          ],
+          timeline: [
+            text('Hi', sender: lena),
+            text('Hello', sender: self),
+          ],
+        ),
+        _group: world.room(
+          _group,
+          others: [bot, ...others],
+          marks: [markBy(bot, type: 'default')],
+          name: 'Many',
+          timeline: [
+            for (final id in others.take(20)) text('by $id', sender: id),
+          ],
+        ),
+      });
+      await account.looks(_dm, (chat) => chat.isDirect);
+      await account.looks(_group, (chat) => chat.bridge?.people.length == 129);
+      await settle();
+      // While nobody looked much was said, and the app was closed in it.
+      final gate = Completer<void>();
+      world.holds = gate.future;
+      for (final (id, by) in [(_dm, lena), (_group, others[3])]) {
+        world.happens(id, hasGap: true, events: [text('later', sender: by)]);
+        await account.looks(
+          id,
+          (chat) => chat.lastMessage?.content == const TextContent('later'),
+        );
+      }
+      await account.close();
+      await open();
+      for (final id in [_dm, _group]) {
+        String look(ChatTimeline timeline) {
+          final chat = account.chat(id)!;
+          return [
+            (chat.isDirect, chat.name, chat.people, chat.count),
+            (chat.bridge!.hidden, chat.bridge!.own, chat.bridge!.people.length),
+            timeline.state.bridge,
+            timeline.state.abilities.service,
+            for (final message in timeline.state.messages)
+              (message.senderName, message.isMine, message.content),
+          ].join('\n');
+        }
+
+        final timeline = await account.openTimeline(id);
+        final first = look(timeline);
+        final looks = {first};
+        final updates = [
+          timeline.states.listen((_) => looks.add(look(timeline))),
+          account.chatUpdates.listen((_) => looks.add(look(timeline))),
+        ];
+        await comesToRest(() => server.calls.length);
+        if (id == _group) {
+          gate.complete();
+          await settle();
+        }
+        expect(looks, {first});
+        for (final one in updates) {
+          await one.cancel();
+        }
+        await timeline.close();
+      }
+    },
+  );
+
+  Future<void> startLarge(int count) => start({
+    _group: world.room(
+      _group,
+      others: [
+        bot,
+        for (var i = 0; i < count; i++) '@whatsapp_${100 + i}:example.test',
+      ],
+      marks: [markBy(bot, type: 'default')],
+      name: 'Many',
+    ),
+  });
+
+  test('a large group is known before it is opened', () async {
+    await startLarge(160);
+    await account.looks(_group, (chat) => chat.bridge?.people.length == 160);
+    expect(world.questions, hasLength(1));
+    // And from the first moment after a start.
+    await account.close();
+    server.isOnline = false;
+    await open();
+    expect(account.chat(_group)!.bridge!.people, hasLength(160));
+    expect(account.chat(_group)!.bridge!.hidden.single.id, bot);
+  });
+
+  test('a very large group is asked for once it is opened', () async {
+    await startLarge(1100);
     await account.looks(_group, (chat) => chat.bridge != null);
     await settle();
     expect(world.questions, isEmpty);
@@ -1320,7 +1549,7 @@ void main() {
       _group,
       (chat) => chat.bridge!.people.isNotEmpty,
     );
-    expect(chat.bridge!.people, hasLength(160));
+    expect(chat.bridge!.people, hasLength(1100));
     expect(chat.bridge!.hidden.single.id, bot);
     expect(world.questions, hasLength(1));
     await timeline.close();
@@ -1390,4 +1619,98 @@ void main() {
       );
     }
   }, timeout: const Timeout(Duration(minutes: 2)));
+
+  group('a chat that was replaced', () {
+    const next = '!next:example.test';
+    Map<String, Object?> end(String by) => event(
+      'm.room.tombstone',
+      {'body': 'moved', 'replacement_room': next},
+      sender: by,
+      stateKey: '',
+    );
+
+    /// Where [_dm] goes on, once the bridge is confirmed.
+    Future<String?> after(
+      String by, {
+      List<Map<String, Object?>>? marks,
+      Map<String, Object?>? predecessor,
+      Map<String, Object?>? back,
+    }) async {
+      final to = world.room(next, marks: marks);
+      final events = (to['state']! as Map)['events'] as List;
+      if (predecessor != null) {
+        ((events.first as Map)['content'] as Map)['predecessor'] = predecessor;
+      }
+      if (back != null) events.add(back);
+      final from = world.room(_dm);
+      ((from['state']! as Map)['events'] as List).add(end(by));
+      await start({_dm: from, next: to});
+      await account.looks(_dm, (chat) => chat.bridge != null);
+      await settle();
+      return account.chat(_dm)!.goesOnIn;
+    }
+
+    test('goes on where its bot says', () async {
+      expect(await after(bot), next);
+      expect(account.chat(_dm)!.isFolded, isTrue);
+      expect(account.chat(next)!.isFolded, isFalse);
+    });
+
+    test('stays if somebody else says so', () async {
+      expect(await after(lena), isNull);
+    });
+
+    test('stays if the bot of another bridge says so', () async {
+      const other = '@signalbot:example.test';
+      final from = world.room(_dm);
+      ((from['state']! as Map)['events'] as List).add(end(other));
+      await start({
+        _dm: from,
+        next: world.room(
+          next,
+          others: [other, ben],
+          marks: [
+            markBy(
+              other,
+              names: other,
+              protocol: 'signal',
+              key: 'example.test/signal',
+            ),
+          ],
+          creator: other,
+        ),
+      });
+      await account.confirm(bot: other, service: const ServiceId('signal'));
+      await account.looks(_dm, (chat) => chat.bridge != null);
+      await account.looks(next, (chat) => chat.bridge != null);
+      await settle();
+      expect(account.chat(_dm)!.goesOnIn, isNull);
+    });
+
+    test('goes on if both name each other', () async {
+      expect(await after(userId, predecessor: {'room_id': _dm}), next);
+    });
+
+    test('stays if the other is no chat of the bridge', () async {
+      expect(
+        await after(bot, marks: [], predecessor: {'room_id': _dm}),
+        isNull,
+      );
+    });
+
+    test('two that name each other as the next both stay', () async {
+      expect(
+        await after(
+          bot,
+          back: event(
+            'm.room.tombstone',
+            {'body': 'moved', 'replacement_room': _dm},
+            sender: bot,
+            stateKey: '',
+          ),
+        ),
+        isNull,
+      );
+    });
+  });
 }

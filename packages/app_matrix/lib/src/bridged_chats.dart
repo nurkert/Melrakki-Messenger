@@ -6,12 +6,15 @@ import 'dart:math';
 import 'package:app_bridges/app_bridges.dart';
 import 'package:app_core/app_core.dart';
 import 'package:matrix/matrix.dart';
+import 'package:meta/meta.dart';
 
 import 'bot_chat_store.dart';
+import 'bridge_sharing.dart';
 import 'matrix_bridges.dart';
 import 'matrix_client.dart';
 import 'quiet.dart';
 import 'room_people.dart';
+import 'whose_name.dart';
 
 /// Reads the profiles of bridges. Can throw [BridgesUnavailable].
 typedef LoadProfiles = Future<ProfileBook> Function();
@@ -22,13 +25,14 @@ typedef LoadProfiles = Future<ProfileBook> Function();
 ///
 /// Whatever is not known shows everybody. So a fault here can make a chat look
 /// less native, but hides nobody.
-final class BridgedChats {
+final class BridgedChats implements ServiceChats {
   BridgedChats(
     this._bridges,
     this._botChats,
     this._loadProfiles, {
     required this._onChanged,
     required this._onBridges,
+    this._shares = _none,
   });
 
   final MatrixBridges _bridges;
@@ -45,9 +49,22 @@ final class BridgedChats {
   /// them has stopped.
   final void Function() _onBridges;
 
-  /// Rooms with more people are looked at once they are opened: the list says
-  /// nothing about them that would be worth so many names.
+  /// What the user's devices tell each other of their bridges. Null where
+  /// nothing is shared.
+  final BridgeSharing? Function() _shares;
+  static BridgeSharing? _none() => null;
+  StreamSubscription<void>? _told;
+
+  final _news = StreamController<void>.broadcast();
+
+  /// Rooms with more people are read only if they were asked for before, which
+  /// the others need not wait for.
   static const _mostPeople = 100;
+
+  /// Rooms with more people are asked for once they are opened: the list says
+  /// nothing about them that would be worth so many names. The others are known
+  /// by then, so that nobody sees one change while they look at it.
+  static const _mostUnopened = 1000;
 
   /// How many people are asked for with one question.
   static const _mostAtOnce = 20000;
@@ -57,15 +74,17 @@ final class BridgedChats {
   static const _atOnce = 50;
 
   /// How long a room keeps its look after a gap in the sync, until the server
-  /// has said who is there now. It ends at once if anybody comes or writes who
-  /// does not belong to the bridge, or if there are more people than this device
-  /// knows. So the keys of what is written meanwhile go to nobody unseen.
-  static const _patience = Duration(seconds: 3);
+  /// has said who is there now, also if the app was closed in between. It ends at
+  /// once if anybody comes or writes who does not belong to the bridge, or if
+  /// there are more people than this device knows. What is written meanwhile goes
+  /// to nobody unseen: the SDK gives keys only to people whom it knows, and those
+  /// this looks at as well.
+  @visibleForTesting
+  static var patience = const Duration(seconds: 30);
 
-  /// The same for a chat with a bot, which shows and hides nobody. If it came
-  /// back into the list for each slow answer, that would only be unrest. Only
-  /// where the server counts the people, so that one more is seen at once.
-  static const _botPatience = Duration(seconds: 30);
+  /// The same where the server does not count the people, so that one more would
+  /// not be seen.
+  static const _patienceUncounted = Duration(seconds: 3);
 
   MatrixClient? _client;
   Future<ProfileBook>? _profiles;
@@ -99,6 +118,22 @@ final class BridgedChats {
   /// The rooms after a gap, until when they keep their look.
   final _kept = <String, Timer>{};
 
+  /// Those for which it was over without an answer. Only an answer begins anew.
+  final _isOver = <String>{};
+
+  void _keep(String id, Duration time) => _kept[id] ??= Timer(time, () {
+    _kept.remove(id);
+    // Nobody can answer, and nothing that is written leaves either.
+    if (_isOffline) return _keep(id, time);
+    _isOver.add(id);
+    _look({id});
+  });
+
+  bool get _isOffline => switch (_client?.onSyncStatus.value?.status) {
+    null || SyncStatus.error => true,
+    _ => false,
+  };
+
   /// What has to be looked at again. All of it if null.
   Set<String>? _dirty = {};
   Future<void>? _looking;
@@ -109,7 +144,15 @@ final class BridgedChats {
     _client = client..bridged = this;
     if (_loadProfiles == null) return;
     try {
-      if (_hasNone = (await _bridges.readBridges()).isEmpty) return;
+      final shares = _shares();
+      _told = shares?.changes.listen((_) {
+        // From here on the registry listens itself.
+        if (_registry == null && _isAnyShared(shares)) registry().ignore();
+      });
+      if (_hasNone =
+          (await _bridges.readBridges()).isEmpty && !_isAnyShared(shares)) {
+        return;
+      }
       await registry();
       await _looking;
     } catch (_) {
@@ -117,8 +160,18 @@ final class BridgedChats {
     }
   }
 
+  /// Whether another device has said that there is a bridge.
+  bool _isAnyShared(BridgeSharing? shares) =>
+      shares != null &&
+      SharedBridges.read(
+        shares.values,
+        account: _bridges.account,
+      ).yes.values.any((one) => !one.isGone);
+
   void detach() {
     _client = null;
+    unawaited(_told?.cancel());
+    _told = null;
     _hasNone = false;
     unawaited(_changes?.cancel());
     _changes = null;
@@ -131,6 +184,12 @@ final class BridgedChats {
       timer.cancel();
     }
     _kept.clear();
+    _isOver.clear();
+    for (final timer in _coming.values) {
+      timer?.cancel();
+    }
+    _coming.clear();
+    _hadMoment.clear();
     _looks.clear();
     _names.clear();
     _logins.clear();
@@ -168,6 +227,7 @@ final class BridgedChats {
       _bridges,
       _bridges,
       await profiles(),
+      shares: _shares(),
     );
     if (_client != client) {
       registry.close();
@@ -217,6 +277,70 @@ final class BridgedChats {
   /// where its bridge does not say so.
   String? loginOf(String chatId) => _logins[chatId];
 
+  /// Chats that a bridge has just brought, until it is known who is there. They
+  /// would stand in the list as a room with a bot for a moment. Only for a
+  /// moment: with whatever then is not a chat of the bridge everybody is shown.
+  final _coming = <String, Timer?>{};
+  static const _comingFor = Duration(seconds: 5);
+
+  bool isComing(String chatId) => _coming.containsKey(chatId);
+
+  /// The user is about to be in [chatId], because a bridge has invited them.
+  void expect(String chatId) {
+    if (_hadMoment.add(chatId)) _coming[chatId] = null;
+  }
+
+  /// Nobody can keep a chat out of the list by bringing it again and again.
+  final _hadMoment = <String>{};
+
+  /// The user is in [chatId], or will not be there if [isHere] says no.
+  void arrived(String chatId, {bool isHere = true}) {
+    final wasComing = _coming.containsKey(chatId);
+    if (!wasComing && !_hadMoment.add(chatId)) return;
+    _coming.remove(chatId)?.cancel();
+    if (!isHere) _hadMoment.remove(chatId);
+    if (!isHere || _isKnown(chatId)) {
+      // The sync can have been faster, and then nothing else shows it.
+      if (wasComing) _onChanged({chatId}, isAll: false);
+      return;
+    }
+    _coming[chatId] = Timer(_comingFor, () {
+      if (_coming.remove(chatId) != null) _onChanged({chatId}, isAll: false);
+    });
+  }
+
+  bool _isKnown(String chatId) => switch (_looks[chatId]) {
+    ResolvedRoom(:final isResolved, :final isBotChat) =>
+      isResolved || isBotChat,
+    null => false,
+  };
+
+  @override
+  List<ServiceChat> of(ConfirmedBridge bridge) {
+    final client = _client;
+    return [
+      if (client != null)
+        for (final id in _looks.keys)
+          if (madeBy(id)?.id == bridge.id)
+            if (client.getRoomById(RoomId(id)) case final room?
+                when room.membership == Membership.join)
+              ServiceChat(
+                id: id,
+                contact: _looks[id]!.contact,
+                people: _looks[id]!.people,
+                login: _logins[id],
+                title: cleanName(room.name),
+              ),
+    ];
+  }
+
+  @override
+  Stream<void> get changes => _news.stream;
+
+  @override
+  Person person(String user, String said) =>
+      _client?.personFound(user, said) ?? Person(user, '');
+
   /// Whether anybody is hidden at all, as the user has chosen it.
   var hides = true;
 
@@ -237,7 +361,10 @@ final class BridgedChats {
 
   /// Whether [user] is the bot of a bridge that the user has confirmed.
   bool isBot(String user) =>
-      _registry?.bridges.any((known) => known.bridge.bot == user) ?? false;
+      _registry?.bridges.any(
+        (known) => known.bridge.bot == user && !(known.stop?.isNew ?? false),
+      ) ??
+      false;
 
   /// Whether [user] is a bot that nobody has to find.
   bool isHiddenBot(String user) =>
@@ -407,6 +534,7 @@ final class BridgedChats {
     final rooms = update.rooms;
     for (final id in rooms?.leave?.keys ?? const <String>[]) {
       _kept.remove(id)?.cancel();
+      _isOver.remove(id);
       _people.remove(id);
       _logins.remove(id);
       _opened.remove(id);
@@ -460,11 +588,7 @@ final class BridgedChats {
           final known? => _countIn(known) != null,
           null => false,
         };
-        final patience = look.isBotChat && counted ? _botPatience : _patience;
-        _kept[id] ??= Timer(patience, () {
-          _kept.remove(id);
-          _look({id});
-        });
+        _keep(id, counted ? patience : _patienceUncounted);
       }
     }
     if (touched.isNotEmpty && !isAnswer) _look(touched);
@@ -473,6 +597,11 @@ final class BridgedChats {
   /// The server has answered, [again] if it could not be reached before.
   void onOnline({required bool again}) {
     if (again) {
+      // Only now somebody can say who is there.
+      for (final id in [..._kept.keys]) {
+        _kept.remove(id)!.cancel();
+        _keep(id, patience);
+      }
       _pause?.cancel();
       _pause = null;
     }
@@ -553,9 +682,17 @@ final class BridgedChats {
       // names would be from two moments. Whatever a sync changes between two
       // parts is looked at again.
       await client.store.transaction(() async {
+        final large = [
+          for (final room in part)
+            if ((_countIn(room) ?? 0) > _mostPeople) room.id,
+        ];
+        final noted = large.isEmpty
+            ? const <String>{}
+            : await client.store.people.noted(large);
         final people = await client.store.people.of([
           for (final room in part)
             if (_opened.contains(room.id) ||
+                noted.contains(room.id) ||
                 (_countIn(room) ?? 0) <= _mostPeople)
               room.id,
         ]);
@@ -638,6 +775,7 @@ final class BridgedChats {
     );
     final isAll = isWhole && fits;
     final now = resolver.resolve(facts(isAll ? others : null));
+    if (isAll) _isOver.remove(id);
     final login = marks
         .where((mark) => mark.sender == now?.bridge.bot)
         .map((mark) => mark.account)
@@ -648,12 +786,27 @@ final class BridgedChats {
       if (resolver.ownIn(facts(others)) case (final bridge, final user)?) {
         (own[bridge.id] ??= {}).add(user);
       }
-    } else if (known != null &&
-        (now != null || marks.isEmpty) &&
+    } else if ((known != null
+            ? now != null || marks.isEmpty
+            : now != null && (count ?? _mostUnopened) < _mostUnopened) &&
         (_tries[id] ?? 0) < _mostTries) {
       _wanted.add(id);
     }
-    if (_kept[id] == null) return now;
+    if (_kept[id] == null) {
+      // The app was closed before the server could answer.
+      if (isAll ||
+          !(known?.wasWhole ?? false) ||
+          count == null ||
+          !fits ||
+          _looks[id] != null ||
+          _isOver.contains(id)) {
+        return now;
+      }
+      final last = resolver.resolve(facts(others));
+      if (last == null || !last.isResolved && !last.isBotChat) return now;
+      _keep(id, patience);
+      return last;
+    }
     if (now != null && (now.isResolved || now.isBotChat)) {
       _kept.remove(id)?.cancel();
       return now;
@@ -694,11 +847,13 @@ final class BridgedChats {
     };
     for (final id in changed) {
       next[id] == null ? _looks.remove(id) : _looks[id] = next[id]!;
+      if (_isKnown(id)) _coming.remove(id)?.cancel();
     }
     if (changed.isEmpty && rooms != null) return;
     final bots = _byBot;
     _index();
     _onChanged(changed, isAll: rooms == null || bots.length != _byBot.length);
+    _news.add(null);
   }
 
   void _index() {

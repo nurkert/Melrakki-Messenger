@@ -25,6 +25,22 @@ abstract final class BridgeQuestion {
         one,
   ];
 
+  /// Those of [found] that have made no chat here, so that only their names
+  /// speak for them. Never chosen in advance, whatever the server says: each
+  /// needs a yes of its own.
+  static List<BridgeCandidate> byName(Iterable<BridgeCandidate> found) => [
+    for (final one in found)
+      if (one.confirmed == null &&
+          !one.evidence.contains(Evidence.markedRoom) &&
+          _isHere(one))
+        one,
+  ];
+
+  /// Whether [one] has a name that such bots usually have, on any server.
+  static bool _hasUsualName(BridgeCandidate one) =>
+      !one.isAdded &&
+      (one.profile?.signs.bots.contains(partsOfUserId(one.bot)?.name) ?? false);
+
   static bool _isHere(BridgeCandidate one) =>
       partsOfUserId(one.bot)?.server == partsOfUserId(one.account)?.server;
 
@@ -44,21 +60,33 @@ abstract final class BridgeQuestion {
   /// All that speaks against choosing [one] in advance.
   static Set<ServiceDoubt> doubtsOf(BridgeCandidate one) => {
     if (one.isAdded || !one.isKnownService) ServiceDoubt.unknownService,
-    if (!one.isStrong && !one.isUsual) ServiceDoubt.unusualName,
-    // The server has to have said it, or that it answers no such question.
-    if (!one.isStrong &&
+    if (!one.evidence.contains(Evidence.markedRoom)) ServiceDoubt.noChats,
+    // A server keeps names for the people of a service too, so without a chat
+    // that alone does not make it a bot.
+    if (!_hasUsualName(one) &&
+        (!one.isStrong || !one.evidence.contains(Evidence.markedRoom)))
+      ServiceDoubt.unusualName,
+    // The server has to have said it, or that it answers no such question. It
+    // cannot say anything about a name on another one.
+    if (_isHere(one) &&
+        !one.isStrong &&
         one.nameState != NameState.refused &&
         one.nameState != NameState.ordinary)
       ServiceDoubt.notChecked,
-    for (final warning in one.warnings)
-      switch (warning) {
-        CandidateWarning.ordinaryAccount => ServiceDoubt.ordinaryAccount,
-        CandidateWarning.severalForService => ServiceDoubt.several,
-        CandidateWarning.otherService => ServiceDoubt.otherService,
-        CandidateWarning.identityChanged => ServiceDoubt.otherIdentity,
-        CandidateWarning.otherServer ||
-        CandidateWarning.notFound => ServiceDoubt.unusualName,
-      },
+    if (one.nameState == NameState.refused &&
+        !one.evidence.contains(Evidence.markedRoom))
+      ServiceDoubt.notSaid,
+    for (final warning in one.warnings) doubtFor(warning),
+  };
+
+  /// What [warning] is called where the user reads it.
+  static ServiceDoubt doubtFor(CandidateWarning warning) => switch (warning) {
+    CandidateWarning.ordinaryAccount => ServiceDoubt.ordinaryAccount,
+    CandidateWarning.severalForService => ServiceDoubt.several,
+    CandidateWarning.otherService => ServiceDoubt.otherService,
+    CandidateWarning.identityChanged => ServiceDoubt.otherIdentity,
+    CandidateWarning.otherServer => ServiceDoubt.otherServer,
+    CandidateWarning.notFound => ServiceDoubt.unusualName,
   };
 
   /// How [one] is shown to the user.
@@ -68,6 +96,8 @@ abstract final class BridgeQuestion {
     name: one.serviceName.value,
     bot: one.bot,
     isReserved: one.isStrong,
+    isUsual: one.isUsual,
+    isTyped: one.evidence.contains(Evidence.typedByUser),
     doubts: doubtsOf(one),
     otherNames: one.otherNames,
     chats: switch (one.use) {

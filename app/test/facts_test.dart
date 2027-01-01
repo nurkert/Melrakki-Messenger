@@ -55,6 +55,12 @@ const _facts = {
   'editWaits': 'Edit waits',
   'changeProblem': 'A change was refused',
   'contentDeleted': 'Deleted',
+  'lockedRun': 'Cannot be read here',
+  'lockedBefore': 'Cannot be read here',
+  'lockedMore': 'Cannot be read here',
+  'personName': 'Cannot be read here',
+  'issueNamesMore': 'Cannot be read here',
+  'moment': 'Cannot be read here',
   'deleteWaits': 'Deleted',
   'messageUnencrypted':
       'Not encrypted, sender not confirmed, newer version hidden',
@@ -147,10 +153,12 @@ Message _say(
 void main() {
   test('every text of a message has its row', () {
     final used = {
-      for (final match in RegExp(
-        r'\btexts\s*\.(\w+)',
-      ).allMatches(File('lib/src/home/message_view.dart').readAsStringSync()))
-        match[1]!,
+      for (final file in ['message_view.dart', 'locked_line.dart'])
+        for (final match in RegExp(r'\btexts\s*\.(\w+)').allMatches(
+          // Without the dialogs below the lines.
+          File('lib/src/home/$file').readAsStringSync().split('void show')[0],
+        ))
+          match[1]!,
     };
     expect(used, isNotEmpty);
     expect(
@@ -222,29 +230,15 @@ void main() {
   final two = [_say('one'), _say('two', at: 1)];
   fact('Time', two, (tester) {
     expect(within('two', find.text('12:01\u202FPM')), findsOneWidget);
-    expect(within('one', find.text('12:00\u202FPM')), findsNothing);
+    expect(within('one', find.text('12:00\u202FPM')), findsOneWidget);
     expect(spoken(tester, 'one'), contains('12:00\u202FPM'));
   });
   fact(
     'Time',
-    note: 'by the mouse and in the menu',
+    note: 'with its day in the menu',
     two,
     (tester) => expect(find.text('Yesterday, 12:00\u202FPM'), findsOneWidget),
-    act: (app) async {
-      final mouse = await app.tester.createGesture(
-        kind: PointerDeviceKind.mouse,
-      );
-      await mouse.addPointer(
-        location: app.tester.getCenter(
-          within('one', find.byType(AppBubbleLook)),
-        ),
-      );
-      await app.tester.pump();
-      expect(within('one', find.text('12:00\u202FPM')), findsOneWidget);
-      await mouse.removePointer();
-      await app.tester.pump();
-      await openMenu(app, 'one');
-    },
+    act: (app) => openMenu(app, 'one'),
   );
   fact(
     'Day',
@@ -254,8 +248,9 @@ void main() {
   fact('Writer', two, (tester) {
     expect(within('one', find.textContaining('Ben')), findsOneWidget);
     expect(within('two', find.textContaining('Ben')), findsNothing);
+    // Their picture is on their page.
     expect(within('one', find.byType(AppAvatar)), findsNothing);
-    expect(within('two', find.byType(AppAvatar)), findsOneWidget);
+    expect(within('two', find.byType(AppAvatar)), findsNothing);
     expect(spoken(tester, 'two'), contains('Ben'));
   });
   fact(
@@ -266,7 +261,7 @@ void main() {
     (tester) {
       expect(find.byType(AppBubble), findsNWidgets(2));
       expect(within('one', find.textContaining('Ben')), findsNothing);
-      expect(within('two', find.byType(AppAvatar)), findsNothing);
+      expect(within('one', find.byType(AppAvatar)), findsNothing);
     },
   );
   fact(
@@ -285,7 +280,7 @@ void main() {
       // Also in the middle of a block.
       expect(corner(tester, 'two').sign, AppBubbleSign.waiting);
       expect(spoken(tester, 'two'), contains('Waiting to be sent'));
-      expect(corner(tester, 'one').isEmpty, isTrue);
+      expect(corner(tester, 'one').sign, AppBubbleSign.sent);
     },
   );
   fact('Sent', [_say('one', by: anna)], (tester) {
@@ -342,7 +337,7 @@ void main() {
     'Edited',
     [_say('one', edit: MessageEdit(_noon)), _say('two', at: 1)],
     (tester) {
-      expect(corner(tester, 'one').time, isNull);
+      expect(corner(tester, 'one').time, startsWith('12:00'));
       expect(find.byType(AppDialog), findsOneWidget);
     },
     // Its own press leads to all versions.
@@ -413,6 +408,49 @@ void main() {
       expect(spoken(tester, 'one'), contains(note.text));
     });
   }
+  Message closed(String id, {String by = ben, bool isBefore = true}) => _say(
+    id,
+    by: by,
+    protection: Protection.unconfirmed,
+    content: UndecryptableContent(isBeforeDevice: isBefore),
+  );
+  fact(
+    'Cannot be read here',
+    [closed('a'), closed('b', by: anna), closed('c'), _say('one', at: 1)],
+    (tester) {
+      expect(find.textContaining('3 messages cannot be read'), findsOneWidget);
+      expect(find.textContaining('before this device was'), findsOneWidget);
+      expect(find.text('What helps'), findsOneWidget);
+      expect(find.textContaining('decrypted'), findsNothing);
+      expect(bubble('one'), findsOneWidget);
+    },
+  );
+  fact(
+    'Cannot be read here',
+    note: 'what came since is not hidden among them, and says from whom',
+    [
+      closed('a'),
+      closed('b'),
+      closed('c', isBefore: false),
+      closed('d', by: anna, isBefore: false),
+      _say('one', at: 1),
+    ],
+    (tester) {
+      expect(
+        find.textContaining('2 messages cannot be read'),
+        findsNWidgets(2),
+      );
+      expect(find.textContaining('before this device was'), findsOneWidget);
+      expect(find.textContaining(RegExp('Ben.*, You · ')), findsOneWidget);
+    },
+  );
+  fact(
+    'Cannot be read here',
+    note: 'one alone says it itself',
+    [closed('a'), _say('one', at: 1)],
+    (tester) =>
+        expect(find.textContaining('cannot be decrypted here'), findsOneWidget),
+  );
   final backup = [
     _say('one'),
     _say('two', at: 1, protection: Protection.restored),
@@ -423,7 +461,7 @@ void main() {
   fact('From the backup', backup, (tester) {
     // Once, however often it changes. One that stands alone among others says it.
     expect(corner(tester, 'five').time, startsWith('from the backup · 12:04'));
-    expect(corner(tester, 'three').time, isNull);
+    expect(corner(tester, 'three').time, startsWith('12:02'));
     expect(corner(tester, 'four').time, startsWith('12:03'));
     expect(spoken(tester, 'five'), contains('from the backup'));
     expect(find.textContaining('Messages from the backup'), findsOneWidget);

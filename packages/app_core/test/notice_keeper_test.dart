@@ -830,4 +830,145 @@ void main() {
       expect(d.news, isEmpty);
     });
   });
+
+  group('mails', () {
+    const lea = 'mail:one:1';
+    MailItem mail(
+      _Desk d,
+      String id, {
+      SenderMark mark = SenderMark.none,
+      Duration age = Duration.zero,
+      String subject = 'secret',
+    }) => MailItem(
+      id: id,
+      laneId: '1',
+      subject: subject,
+      time: d.now.subtract(age),
+      size: 1,
+      from: const MailContact('lea@example.net', 'Lea'),
+      isOwn: false,
+      isUnread: true,
+      mark: mark,
+    );
+    void take(
+      _Desk d,
+      List<MailItem> unread, {
+      Set<String> arrived = const {},
+      String talk = lea,
+      Arrival arrival = Arrival.live,
+    }) => d.keeper.takeMail(
+      MailNews(arrival, [MailTalkNews(talk, unread: unread, arrived: arrived)]),
+    );
+
+    check('of one conversation share a notice, and go when they are read', (d) {
+      final one = mail(d, '1');
+      take(d, [one], arrived: {'1'});
+      d.wait();
+      final two = mail(d, '2');
+      take(d, [two, one], arrived: {'2'});
+      d.wait();
+      expect(d.news, ['loud $lea 1', 'quiet $lea 2']);
+      expect((d.shown[lea]! as MailNotice).mail, isNull);
+      take(d, [two]);
+      expect(d.news, ['update $lea 1']);
+      take(d, const []);
+      expect(d.news, ['gone $lea']);
+    });
+
+    check('that are read within the second are never told', (d) {
+      take(d, [mail(d, '1')], arrived: {'1'});
+      take(d, const []);
+      d.wait();
+      expect(d.news, isEmpty);
+    });
+
+    check('that nobody has delivered just now are none', (d) {
+      take(d, [mail(d, '1')]);
+      take(d, [mail(d, '2')], arrived: {'2'}, arrival: Arrival.first);
+      take(
+        d,
+        [mail(d, '3', age: const Duration(minutes: 6))],
+        arrived: {'3'},
+        arrival: Arrival.late,
+      );
+      take(d, [mail(d, '4', age: const Duration(days: 2))], arrived: {'4'});
+      d.wait();
+      expect(d.news, isEmpty);
+      take(
+        d,
+        [mail(d, '5', age: const Duration(minutes: 4))],
+        arrived: {'5'},
+        arrival: Arrival.late,
+      );
+      d.wait();
+      expect(d.news, ['loud $lea 1']);
+    });
+
+    check('are no news in the open conversation, nor once it was open', (d) {
+      d.keeper.watch(lea);
+      final one = mail(d, '1');
+      take(d, [one], arrived: {'1'});
+      d.wait();
+      d.keeper.watch(null);
+      take(d, [one]);
+      d.wait();
+      expect(d.news, isEmpty);
+      take(d, [mail(d, '2'), one], arrived: {'2'});
+      d.wait();
+      expect(d.news, ['loud $lea 1']);
+      d.keeper.watch(lea);
+      expect(d.news, ['gone $lea']);
+    });
+
+    check('show who wrote only if all of them are proven', (d) {
+      final open = mail(d, '1', mark: SenderMark.notChecked);
+      take(d, [open], arrived: {'1'});
+      d.wait();
+      expect((d.shown[lea]! as MailNotice).mail, isNull);
+      final proven = mail(d, '1');
+      take(d, [proven]);
+      expect((d.shown[lea]! as MailNotice).mail, proven);
+      expect(d.news, ['loud $lea 1', 'update $lea 1']);
+      take(
+        d,
+        [proven, mail(d, '2', mark: SenderMark.notConfirmed)],
+        arrived: {'2'},
+      );
+      d.wait();
+      expect((d.shown[lea]! as MailNotice).mail, isNull);
+    }, level: NoticeLevel.full);
+
+    check('count with the chats, and go with everything', (d) {
+      for (var i = 1; i < NoticeKeeper.mostChats; i++) {
+        d.arrive('$i', [d.message('$i')]);
+      }
+      take(d, [mail(d, '1')], arrived: {'1'});
+      d.keeper.chats = [...d.chats.values];
+      d.wait();
+      expect(d.shown, hasLength(NoticeKeeper.mostChats));
+      expect(d.keeper.newestIn(lea), isNull);
+      take(d, [mail(d, '2')], arrived: {'2'}, talk: 'mail:one:2');
+      d.wait();
+      final many = d.shown[ManyNotice.only]! as ManyNotice;
+      expect((many.count, many.chats), (6, 6));
+      // The system has taken it away itself.
+      d.shown.clear();
+      d.keeper.dismissed(ManyNotice.only);
+      take(d, [mail(d, '1')]);
+      d.wait();
+      expect(d.shown, isEmpty);
+      take(d, [mail(d, '3')], arrived: {'3'});
+      d.wait();
+      d.keeper.clear();
+      expect(d.shown, isEmpty);
+    });
+
+    check('say nothing while notices are off, nor afterwards', (d) {
+      take(d, [mail(d, '1')], arrived: {'1'});
+      d.keeper.level = NoticeLevel.neutral;
+      take(d, [mail(d, '1')]);
+      d.wait();
+      expect(d.news, isEmpty);
+    }, level: NoticeLevel.off);
+  });
 }

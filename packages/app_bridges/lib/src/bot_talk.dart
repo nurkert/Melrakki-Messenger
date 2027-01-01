@@ -32,6 +32,7 @@ final class BotTalk {
     required this.holds,
     required this.looksLikeOwnKey,
     String? prefix,
+    this.isNewRoom = false,
     DateTime Function()? now,
   }) : _prefix = prefix ?? profile.prefix,
        now = now ?? DateTime.now,
@@ -46,6 +47,10 @@ final class BotTalk {
 
   final BotProfile profile;
   final BotRoom room;
+
+  /// Whether [room] was made for a group: only what makes one runs there, and
+  /// nothing else, above all no sign-in.
+  final bool isNewRoom;
   final bool Function() holds;
   final bool Function(String entry) looksLikeOwnKey;
   final DateTime Function() now;
@@ -136,14 +141,36 @@ final class BotTalk {
 
   /// Finds out prefix, version and commands. Starts nothing.
   Future<void> learn() async {
+    bool isHelp;
     try {
-      await _run('help', pick: _readHelp);
+      // With a wrong prefix it is no command. A sign-in that is still open at
+      // the bot, as after a phone was locked, takes it for an entry then, and
+      // the bot says only what is wrong with that.
+      isHelp = await _run(
+        'help',
+        pick: (reply, body) =>
+            _readHelp(reply, body) ??
+            (reply is RetryReply || reply is AskReply ? false : null),
+      );
     } on BridgeFailure catch (failure) {
-      final isPrefixWrong =
-          failure.reason == FailReason.unknownCommand ||
-          failure.reason == FailReason.noAnswer;
-      if (!isPrefixWrong) rethrow;
-      // Without a prefix it works in one chat of each user.
+      if (const {
+        FailReason.deviceNotTrusted,
+        FailReason.notReadable,
+        FailReason.notAllowed,
+        FailReason.unreachable,
+        FailReason.cancelled,
+        FailReason.chatNotSafe,
+        FailReason.notConfirmed,
+        FailReason.notUnderstood,
+        FailReason.notSupported,
+      }.contains(failure.reason)) {
+        rethrow;
+      }
+      isHelp = false;
+    }
+    if (!isHelp) {
+      // Without a prefix it works in one chat of each user, and is a command
+      // there whatever is open.
       _late['help']?.end();
       await _run('help', pick: _readHelp, withPrefix: false);
     }
@@ -210,7 +237,7 @@ final class BotTalk {
   /// [FailReason.noAnswer] says that it may have happened all the same. After
   /// [FailReason.unreachable] nothing was sent.
   Future<BotReply> run(String action, [Map<String, String> values = const {}]) {
-    if (profile.actions[action]?.place == CommandPlace.newRoom) {
+    if ((profile.actions[action]?.place == CommandPlace.newRoom) != isNewRoom) {
       return Future.error(const BridgeFailure(FailReason.notSupported));
     }
     return _run(
@@ -237,6 +264,7 @@ final class BotTalk {
   /// See [BridgeConnector.signIn]. Needs [learn] before: only then an entry is
   /// refused that begins with a command which only this bot has.
   SignIn signIn(SignInMethod method, {LoginId? renew, bool takeOver = false}) {
+    if (isNewRoom) throw const BridgeFailure(FailReason.notSupported);
     if (_isSigningIn) throw const BridgeFailure(FailReason.busy);
     if (_isClosed) throw const BridgeFailure(FailReason.unreachable);
     _forget?.cancel();
@@ -399,6 +427,10 @@ final class BotTalk {
       return await exchange.answer;
     } on BridgeFailure catch (failure) {
       exchange.fail(failure);
+      // Closed after the line had left.
+      if (exchange.isAway && failure.reason == FailReason.unreachable) {
+        throw const BridgeFailure(FailReason.noAnswer);
+      }
       rethrow;
     } finally {
       if (_exchange == exchange) _exchange = null;

@@ -644,6 +644,37 @@ void main() {
       expect(row('Ben'), findsWidgets);
     });
 
+    test('to a request it says before that it accepts it', (tester) async {
+      final app = await open(
+        tester,
+        one,
+        prepare: (c) => c.account.addChat(
+          chat(
+            'w',
+            name: 'Lena Brandt',
+            contactId: '@whatsapp_1:example.org',
+            bridge: ChatBridge(
+              service: 'whatsapp',
+              name: 'WhatsApp',
+              bot: const Person('@whatsappbot:example.org', 'Bot'),
+            ),
+          ),
+        ),
+      );
+      await shown(app);
+      await openDialog(app);
+      await app.tap(row('Lena Brandt'));
+      final said = find.textContaining('you accept the request');
+      expect(said, findsNothing);
+      app.account.timelines['w']!.abilities = const ChatAbilities(
+        source: AbilitySource.bridge,
+        service: 'WhatsApp',
+        standing: StandingThere(isRequest: true),
+      );
+      await app.settle();
+      expect(said, findsOneWidget);
+    });
+
     test('it goes to the chosen chat only, and says nothing more', (
       tester,
     ) async {

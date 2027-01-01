@@ -52,6 +52,11 @@ enum AppAction {
   ),
   markUnread(ActionGroup.conversation, 'alt+U', apple: 'primary+alt+U'),
   muteChat(ActionGroup.conversation, 'alt+N', apple: 'primary+alt+N'),
+  quietChat(
+    ActionGroup.conversation,
+    'alt+shift+Q',
+    apple: 'primary+alt+shift+Q',
+  ),
   leaveChat(
     ActionGroup.conversation,
     'alt+shift+C',
@@ -143,6 +148,12 @@ enum AppAction {
   minimizeWindow(ActionGroup.app, 'primary+M'),
   toggleFullScreen(ActionGroup.app, 'F11'),
 
+  /// Ends the app, also where closing the window does not. On a Mac the menu of
+  /// the system has it.
+  quit.notOnApple(ActionGroup.app, 'primary+Q'),
+
+  /// Brings a closed window back. Only the menu bar of a Mac can be used then.
+  showWindow.keyless(ActionGroup.app),
   openWorkplaceChats.keyless(ActionGroup.app),
   eraseDevice.keyless(ActionGroup.app),
 
@@ -151,6 +162,9 @@ enum AppAction {
 
   const AppAction(this.group, this._defaultCombo, {String? apple})
     : _appleCombo = apple ?? _defaultCombo;
+
+  const AppAction.notOnApple(this.group, this._defaultCombo)
+    : _appleCombo = null;
 
   /// Found in the palette, and people can give it a combination.
   const AppAction.keyless(this.group)
@@ -165,8 +179,20 @@ enum AppAction {
   bool get isOffered => !_planned.contains(this);
 
   /// About the window, so there is nothing to do on a phone.
-  bool get isForWindow =>
-      this == closeWindow || this == minimizeWindow || this == toggleFullScreen;
+  bool get isForWindow => const {
+    closeWindow,
+    minimizeWindow,
+    toggleFullScreen,
+    quit,
+    showWindow,
+  }.contains(this);
+
+  /// Whether this system has it, see [quit] and [showWindow].
+  bool isOn({required bool isApple}) => switch (this) {
+    quit => !isApple,
+    showWindow => isApple,
+    _ => true,
+  };
 
   /// Those that hide or show a lane, by the place of its tab.
   static const toggleLanes = [

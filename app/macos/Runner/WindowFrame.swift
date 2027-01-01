@@ -14,6 +14,8 @@ class WindowFrame: NSObject, NSWindowDelegate {
   private unowned let content: FlutterViewController
   private let channel: FlutterMethodChannel
   private var isFullScreen = false
+  /// The app goes on without it.
+  private var isClosed = false
   /// The press that a drag of the window begins with, until it ends.
   private var press: NSEvent?
   private var isPressTaken = false
@@ -52,6 +54,10 @@ class WindowFrame: NSObject, NSWindowDelegate {
       self, selector: #selector(willEnterFullScreen), name: NSWindow.willEnterFullScreenNotification, object: window)
     center.addObserver(
       self, selector: #selector(didExitFullScreen), name: NSWindow.didExitFullScreenNotification, object: window)
+    center.addObserver(
+      self, selector: #selector(willClose), name: NSWindow.willCloseNotification, object: window)
+    center.addObserver(
+      self, selector: #selector(didShow), name: NSWindow.didBecomeKeyNotification, object: window)
     for name in [
       NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
       NSWindow.didResizeNotification,
@@ -67,6 +73,15 @@ class WindowFrame: NSObject, NSWindowDelegate {
     // In full screen the system would draw it as a bar over the content.
     window.toolbar?.isVisible = false
     report()
+  }
+
+  @objc private func willClose() {
+    isClosed = true
+    report()
+  }
+
+  @objc private func didShow() {
+    isClosed = false
   }
 
   /// Earlier than this the system forgets where the controls belong.
@@ -98,6 +113,7 @@ class WindowFrame: NSObject, NSWindowDelegate {
 
   private var state: [String: Any] {
     var state: [String: Any] = [
+      "open": !isClosed,
       "active": window.isKeyWindow,
       "fullScreen": isFullScreen,
       "maximized": window.isZoomed,
@@ -192,6 +208,9 @@ class WindowFrame: NSObject, NSWindowDelegate {
       result(nil)
     case "fullScreen":
       window.toggleFullScreen(nil)
+      result(nil)
+    case "present":
+      NSApp.showMainWindow()
       result(nil)
     case "close":
       window.performClose(nil)

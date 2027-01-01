@@ -24,6 +24,7 @@ import 'bot_logins.dart';
 import 'bridge_api_tokens.dart';
 import 'bridge_invitations.dart';
 import 'bridge_proof.dart';
+import 'bridge_sharing.dart';
 import 'bridged_chats.dart';
 import 'browser_attempt.dart';
 import 'chat_overviews.dart';
@@ -40,6 +41,7 @@ import 'matrix_bot_chats.dart';
 import 'matrix_bridges.dart';
 import 'matrix_client.dart';
 import 'matrix_directory.dart';
+import 'matrix_joins.dart';
 import 'matrix_kept_chats.dart';
 import 'matrix_pictures.dart';
 import 'matrix_services.dart';
@@ -180,6 +182,11 @@ final class MatrixAccount implements ChatAccount, HasConnections {
   /// For whoever looks for bridges and keeps those that the user confirms.
   late final bridges = MatrixBridges(() => _signedIn, _work.bridges);
 
+  /// How those travel to the other devices of the user. Null where nothing is
+  /// shared, as on a workplace device.
+  BridgeSharing? get _bridgeShares =>
+      _sharing.isAttached ? BridgeSharing(_sharing) : null;
+
   /// How the chats of those look.
   late final BridgedChats _bridged = BridgedChats(
     bridges,
@@ -190,11 +197,12 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       for (final timeline in _timelines) {
         if (chatIds.contains(timeline.chatId)) timeline.refreshIgnored();
       }
-      _publishChats();
+      isAll ? _publishChats() : _publishNews();
       _countAgain(isAll ? null : chatIds);
       _lookAtGrounds();
       _logins?.review();
     },
+    shares: () => _bridgeShares,
     onBridges: () {
       connections.review();
       _arriving.look();
@@ -206,6 +214,14 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       _publishChats();
       _lookAtGrounds();
     },
+  );
+
+  @override
+  late final MatrixJoins joins = MatrixJoins(
+    _work.shared,
+    account: () => _writer,
+    newId: () => _signedIn.generateUniqueTransactionId(),
+    now: _now,
   );
 
   /// What the levels of bridged messages rest on, by chat, as of the last look.
@@ -227,7 +243,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     for (final timeline in _timelines) {
       if (changed.contains(timeline.chatId)) timeline.refreshBridge();
     }
-    _publishChats();
+    _publishNews();
     // In parts, from the top of the list: a yes can concern hundreds of chats.
     _toCount.addAll(changed);
     if (!_isCounting) unawaited(_countOn());
@@ -278,6 +294,12 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     chats: botChats,
     looksLikeOwnKey: looksLikeOwnKey,
     onProven: (bridge, login) => _logins?.prove(bridge, login.id.value),
+    onSignedOut: (bridge, login) =>
+        _logins?.leave(bridge, login.id.value, name: login.name.value),
+    onListed: (bridge, logins) =>
+        _logins?.listed(bridge, {for (final login in logins) login.value}),
+    places: _limits != null ? null : _bridged,
+    groups: _limits != null ? null : botChats,
     now: _now,
   );
 
@@ -286,6 +308,12 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     () => _signedIn,
     _work.botChats,
     now: _now,
+    shares: () => _bridgeShares,
+    leave: (client, room) => directory.leave(client, room),
+    onShown: (chatId) {
+      _bridged.arrived(chatId);
+      _publishChats();
+    },
     onHidden: (chatId) async {
       await _work.saveDraft(_writer, chatId, null);
       await _work.unpin(_writer, chatId);
@@ -623,6 +651,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     _own.attach(client);
     pictures.attach(client);
     bridges.attach(client);
+    joins.attach();
     await botChats.attach(client);
     await _bridged.attach(client);
     _grounds = _bridged.grounds(client.vouchedDevicesOf);
@@ -777,11 +806,15 @@ final class MatrixAccount implements ChatAccount, HasConnections {
         // Closed meanwhile, or the database failed. The list stays usable.
       }
       if (_overviews != overviews) return;
-      _publishChats();
+      // Nobody is told of a message that the list does not show yet. What a
+      // bridge brings of long ago is no such message.
+      arrived.values.any((ids) => ids.isNotEmpty)
+          ? _publishChats()
+          : _publishNews();
       unawaited(
         _client
             ?.askForContacts(() {
-              if (_overviews == overviews) _publishChats();
+              if (_overviews == overviews) _publishNews();
             })
             .onError((_, _) {}),
       );
@@ -789,15 +822,17 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       for (final timeline in _timelines) {
         timeline.showUnread(overviews.unreadIn(timeline.chatId));
       }
-      final byId = {for (final chat in chats) chat.id: chat};
+      final client = _client;
+      // As they are now: without a new message the list can follow later.
+      final pins = _pins;
       _news.add(
         AccountNews(
           arrival,
           chats: [
             for (final room in rooms)
-              if (byId[room.id] case final chat?)
+              if (client != null && _isListed(room))
                 ChatNews(
-                  chat,
+                  _toChat(client, room, pinOrder: pins[room.id]),
                   unread: overviews.unreadMessages(room),
                   arrived: arrived[room.id] ?? const {},
                 ),
@@ -876,19 +911,52 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     _states.add(value);
   }
 
+  /// How long the last look at all chats took, how long ago it was, and the
+  /// next one if that waits.
+  var _publishCost = Duration.zero;
+  final _sincePublished = Stopwatch()..start();
+  Timer? _publishLater;
+
+  /// The most that somebody waits for a change that others have made.
+  static const _latest = Duration(milliseconds: 600);
+
+  /// After news of the server. Each time all chats are looked at, and a bridge
+  /// that brings a hundred of them causes hundreds of changes in a row. So this
+  /// takes a sixth of the time at most. One change alone is shown at once.
+  void _publishNews() {
+    if (_publishLater != null) return;
+    final pause = _publishCost * 5;
+    final rest = (pause < _latest ? pause : _latest) - _sincePublished.elapsed;
+    if (rest <= Duration.zero) return _publishChats();
+    _publishLater = Timer(rest, _publishChats);
+  }
+
   void _publishChats() {
+    _publishLater?.cancel();
+    _publishLater = null;
     if (_chatUpdates.isClosed) return;
+    final watch = Stopwatch()..start();
+    _publishAll();
+    _publishCost = watch.elapsed;
+    _sincePublished.reset();
+  }
+
+  Map<String, int> get _pins => {
+    if (_identity case final identity?)
+      for (final (i, id) in _work.pinsOf(identity.userId).ids.indexed) id: i,
+  };
+
+  /// Whether the list has a line for [room].
+  bool _isListed(Room room) =>
+      room.membership == Membership.join && !room.isSpace && !_isUnlisted(room);
+
+  void _publishAll() {
     final client = _client;
-    final pins = <String, int>{
-      if (_identity case final identity?)
-        for (final (i, id) in _work.pinsOf(identity.userId).ids.indexed) id: i,
-    };
+    final pins = _pins;
     final all = <({Chat chat, DateTime time})>[
       if (client != null)
         for (final room in client.rooms)
-          if (room.membership == Membership.join &&
-              !room.isSpace &&
-              !_isUnlisted(room))
+          if (_isListed(room))
             if (_toChat(client, room, pinOrder: pins[room.id]) case final chat)
               (
                 chat: chat,
@@ -965,7 +1033,8 @@ final class MatrixAccount implements ChatAccount, HasConnections {
 
   static final _never = DateTime.fromMillisecondsSinceEpoch(0);
 
-  bool _isUnlisted(Room room) => _bridged.hides && _isBotRoom(room);
+  bool _isUnlisted(Room room) =>
+      _bridged.hides && (_isBotRoom(room) || _bridged.isComing(room.id));
 
   @override
   bool get hidesBots => _bridged.hides;
@@ -1048,7 +1117,9 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     null => const [],
     final client => [
       for (final room in client.rooms)
-        if (room.membership == Membership.join && _isUnlisted(room))
+        if (room.membership == Membership.join &&
+            _bridged.hides &&
+            _isBotRoom(room))
           _toChat(client, room, pinOrder: null),
     ],
   };
@@ -1115,6 +1186,8 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       isMarkedUnread: !isWithBot && _queue!.isMarkedUnread(room),
       notices: _noticeRules.of(client, room.id),
       pinOrder: pinOrder,
+      goesOnIn: isWithBot ? null : _successorOf(client, room),
+      isQuiet: !isWithBot && room.tags.containsKey(TagType.lowPriority),
       lastMessage: isWithBot ? null : _overviews!.lastMessage(room),
       isLastUnknown: LastEvent.isUnknown(room),
       isWithBot: isWithBot,
@@ -1122,6 +1195,35 @@ final class MatrixAccount implements ChatAccount, HasConnections {
           ? null
           : _connections[room.id] ??= _bridgeOf(client, room, look),
     );
+  }
+
+  /// Where the chat of a bridge goes on. Whoever may change the state of a room
+  /// can write that, and it puts the chat out of sight. So it counts only by the
+  /// word of the bot that also made the other chat, or if both chats are of one
+  /// bridge and name each other.
+  String? _successorOf(MatrixClient client, Room room) {
+    final end = room.getState(EventTypes.RoomTombstone);
+    if (end is! Event) return null;
+    final next = end.content['replacement_room'];
+    if (next is! String || next == room.id) return null;
+    final to = client.getRoomById(RoomId(next));
+    final bridge = _bridged.madeBy(next);
+    if (to == null || to.membership != Membership.join || bridge == null) {
+      return null;
+    }
+    // Otherwise two that name each other would both go.
+    if (to.getState(EventTypes.RoomTombstone)?.content['replacement_room'] ==
+        room.id) {
+      return null;
+    }
+    // What one bridge has made is not for the bot of another to end.
+    final own = _bridged.madeBy(room.id);
+    if (own != null && own.id != bridge.id) return null;
+    if (end.senderId == bridge.bot) return next;
+    final before = to.getState(EventTypes.RoomCreate)?.content['predecessor'];
+    return own != null && before is Map && before['room_id'] == room.id
+        ? next
+        : null;
   }
 
   /// As many as a server names of a chat without a name.
@@ -1369,6 +1471,10 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     if (origin != null && _limits == null) {
       await _trust.noteOwn(OwnNote.origin, origin.name);
     }
+    await _trust.noteOwn(
+      OwnNote.deviceSince,
+      '${_now().millisecondsSinceEpoch}',
+    );
     await _trust.noteOwn(OwnNote.signUp, null);
   }
 
@@ -1753,6 +1859,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     _lastMessages.detach();
     _logins?.detach();
     _bridged.detach();
+    joins.detach();
     _grounds = null;
     services.detach();
     _connections.clear();
@@ -1980,6 +2087,20 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     await _queue!.add(chatId, ActionKind.markUnread);
   });
 
+  @override
+  Future<void> setQuiet(String chatId, {required bool isQuiet}) =>
+      quietly(() async {
+        final room = _joined(chatId);
+        if (_isBotChat(chatId)) {
+          throw const AccountException(AccountFailure.wrongState);
+        }
+        await (isQuiet
+            ? room.addTag(TagType.lowPriority)
+            : room.removeTag(TagType.lowPriority));
+        // What did not go out there has to be known before it is folded away.
+        _look([room]);
+      });
+
   void _onClosed(MatrixTimeline timeline) {
     _timelines.remove(timeline);
     if (!_timelines.any((t) => t.chatId == timeline.chatId)) {
@@ -2161,6 +2282,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     unawaited(_news.close());
     directory.close();
     services.close();
+    unawaited(joins.close());
     keptChats?.close();
     pictures.close();
     _sharing.close();

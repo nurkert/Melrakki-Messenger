@@ -32,7 +32,10 @@ export 'src/bridge_registry.dart'
         ShownBridge;
 export 'src/bridge_search.dart';
 export 'src/bridge_settings.dart';
+export 'src/bridge_shares.dart'
+    show BridgePair, BridgeShares, SharedBridges, SharedStop, SharedYes;
 export 'src/bridge_sources.dart';
+export 'src/bridge_starts.dart';
 export 'src/bridge_text.dart';
 export 'src/changing_connector.dart';
 export 'src/chat_connector.dart';
@@ -41,6 +44,7 @@ export 'src/conversation_resolver.dart';
 export 'src/entry.dart';
 export 'src/fail_reason.dart';
 export 'src/first_contact.dart';
+export 'src/group_check.dart' show fitsGroupName;
 export 'src/message_words.dart';
 export 'src/person_names.dart';
 export 'src/profile_book.dart';
@@ -49,5 +53,15 @@ export 'src/reply_reader.dart' show ReplyReader;
 export 'src/room_words.dart';
 export 'src/safe_pattern.dart';
 export 'src/sign_in.dart';
+export 'src/telephone_number.dart';
+export 'src/typed_sign_outs.dart';
+export 'src/user_id.dart' show partsOfUserId;
 export 'src/web_page.dart'
-    show WebCookie, WebPage, WebPlace, WebScripts, WebSource, WebValue;
+    show
+        WebCookie,
+        WebFrame,
+        WebPage,
+        WebPlace,
+        WebScripts,
+        WebSource,
+        WebValue;

@@ -25,7 +25,8 @@ import 'identity_dialog.dart';
 ///
 /// A name is no setting and may change.
 enum BarRank {
-  /// Nothing can be sent until somebody has decided something.
+  /// Nothing can be sent until somebody has decided something, or sending
+  /// decides something that has to be known before.
   blocked,
 
   /// The recording ends soon. Nothing else here goes by itself.
@@ -354,6 +355,76 @@ ComposerBar? failureBar(WidgetRef ref, String chatId, {VoidCallback? onAgain}) {
   );
 }
 
+/// Somebody whom the user has not let in at the service yet has written this.
+/// Writing back lets them in as well, so it is said before.
+ComposerBar? requestBar(
+  WidgetRef ref,
+  String chatId, {
+  required void Function(String text) onProblem,
+}) {
+  final standing = ref.watch(
+    timelineProvider(chatId).select((view) => view.abilities.standing),
+  );
+  final bridge = ref.watch(
+    chatsProvider.select(
+      (all) => all.where((one) => one.id == chatId).firstOrNull?.bridge,
+    ),
+  );
+  if (!standing.isRequest || bridge == null) return null;
+  final texts = AppLocalizations.of(ref.context);
+  final service = foreignName(bridge.name);
+  return noticeBar(
+    BarRank.blocked,
+    id: 'request there',
+    icon: AppIcons.person,
+    title: texts.requestThere(service),
+    text: texts.requestThereText(service),
+    ways: [
+      if (standing.canAccept)
+        (
+          label: texts.requestThereAccept,
+          go: () async {
+            var isSo = true;
+            final problem = await problemIn(() async {
+              isSo = await ref
+                  .read(timelineProvider(chatId).notifier)
+                  .acceptThere();
+            });
+            if (problem != null) {
+              onProblem(texts.problem(problem));
+            } else if (!isSo) {
+              onProblem(texts.thereUnknown(service));
+            }
+          },
+        ),
+    ],
+  );
+}
+
+/// Nobody reads any more what is written here.
+ComposerBar? goesOnBar(WidgetRef ref, String chatId) {
+  final next = ref.watch(
+    chatsProvider.select(
+      (all) => all.where((one) => one.id == chatId).firstOrNull?.goesOnIn,
+    ),
+  );
+  if (next == null) return null;
+  final texts = AppLocalizations.of(ref.context);
+  return noticeBar(
+    BarRank.blocked,
+    id: 'goes on',
+    icon: AppIcons.info,
+    title: texts.goesOnTitle,
+    text: texts.goesOnText,
+    ways: [
+      (
+        label: texts.goesOnOpen,
+        go: () => ref.read(openChatProvider.notifier).open(next),
+      ),
+    ],
+  );
+}
+
 /// The user ignores the only other person here.
 ComposerBar? ignoredBar(
   WidgetRef ref,
@@ -394,11 +465,11 @@ ComposerBar? signedOutBar(WidgetRef ref, String chatId) {
   if (service == null) return null;
   final texts = AppLocalizations.of(ref.context);
   final name = texts.serviceNotConnected(foreignName(service.name));
-  final botChat = ref.watch(
-    chatsProvider.select(
-      (all) =>
-          all.where((one) => one.id == chatId).firstOrNull?.bridge?.botChatId,
-    ),
+  final (botChat, login) = ref.watch(
+    chatsProvider.select((all) {
+      final bridge = all.where((one) => one.id == chatId).firstOrNull?.bridge;
+      return (bridge?.botChatId, bridge?.account);
+    }),
   );
   return (
     rank: BarRank.signedOut,
@@ -410,7 +481,7 @@ ComposerBar? signedOutBar(WidgetRef ref, String chatId) {
         isTight: isTight,
         text: name,
         onPressed: service.canSignIn
-            ? () => unawaited(openService(context, service))
+            ? () => unawaited(openService(context, service, login: login))
             : botChat == null
             ? null
             : () => ref.read(openChatProvider.notifier).open(botChat),
