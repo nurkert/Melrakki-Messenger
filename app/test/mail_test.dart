@@ -792,7 +792,7 @@ void main() {
 
       await app.run(AppAction.newConversation);
       await app.settle();
-      await tester.tap(find.text('Write a mail'));
+      await tester.tap(find.widgetWithText(AppRow, 'Write a mail'));
       await app.settle();
       choose();
       await app.settle();
@@ -811,7 +811,7 @@ void main() {
       Future<void> begin() async {
         await app.run(AppAction.newConversation);
         await app.settle();
-        await tester.tap(find.text('Write a mail'));
+        await tester.tap(find.widgetWithText(AppRow, 'Write a mail'));
         await app.settle();
       }
 
