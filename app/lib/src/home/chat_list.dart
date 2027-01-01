@@ -13,6 +13,8 @@ import '../chats/chat_actions.dart';
 import '../chats/partings.dart';
 import '../chats/session_providers.dart';
 import '../identity/identity_note.dart';
+import '../mail/mail_providers.dart';
+import '../mail/mail_tile.dart';
 import '../media/avatar_store.dart';
 import '../media/sound_views.dart';
 import '../notices/notices_dialog.dart';
@@ -32,7 +34,6 @@ import '../start/system_power.dart';
 import '../workplace/kept_chats.dart';
 import 'account_dialog.dart';
 import 'chat_tile.dart';
-import 'chat_toast.dart';
 
 class ChatList extends ConsumerStatefulWidget {
   const ChatList({super.key, required this.searchFocus});
@@ -347,7 +348,7 @@ class _ChatListState extends ConsumerState<ChatList> {
                       left: safe.left + 10,
                       right: safe.right + 10,
                       bottom: covered.bottom + (isNarrow ? 4 : 12),
-                      child: const Center(child: ChatToastView()),
+                      child: const Center(child: ListToast()),
                     ),
                 ],
               ),
@@ -493,6 +494,7 @@ class _ChatsState extends ConsumerState<_Chats> {
   static String _idOf(Object row) => switch (row) {
     Chat(:final id) => id,
     WaitingRow(:final id) => id,
+    MailTalk(:final id) => id,
     _ => throw ArgumentError.value(row),
   };
 
@@ -525,6 +527,8 @@ class _ChatsState extends ConsumerState<_Chats> {
   /// simply changes.
   bool _goesInSight(Object row) => switch (row) {
     Chat(:final id) => ref.read(awayChatsProvider).contains(id),
+    // Said by a toast, with the way back.
+    MailTalk() => false,
     _ => true,
   };
 
@@ -660,10 +664,19 @@ class _ChatsState extends ConsumerState<_Chats> {
       for (final chat in chats)
         if (chat.isPinned) chat,
     ];
-    final rows = _withGoing(mixRows(chats.sublist(pinned.length), waiting), {
-      for (final chat in pinned) chat.id,
-      for (final chat in quiet) chat.id,
-    });
+    final talks = ref.watch(mailTalksProvider);
+    final rows = _withGoing(
+      mixMail(
+        mixRows(chats.sublist(pinned.length), waiting),
+        talks,
+        (row) => switch (row) {
+          Chat(:final lastMessage) => lastMessage?.time,
+          WaitingRow(:final time) => time,
+          _ => null,
+        },
+      ),
+      {for (final chat in pinned) chat.id, for (final chat in quiet) chat.id},
+    );
     final now = clockTime();
     return Semantics(
       container: true,
@@ -674,7 +687,7 @@ class _ChatsState extends ConsumerState<_Chats> {
         covered: _covered,
         slivers: [
           SliverToBoxAdapter(child: SizedBox(height: _covered.top)),
-          if (chats.isEmpty && waiting.isEmpty && quiet.isEmpty)
+          if (rows.isEmpty && pinned.isEmpty && quiet.isEmpty)
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
               sliver: SliverToBoxAdapter(child: _NoChats(isNarrow: isNarrow)),
@@ -740,6 +753,11 @@ class _ChatsState extends ConsumerState<_Chats> {
                           now: now,
                           nodes: _nodes,
                         ),
+                        final MailTalk talk => MailTile(
+                          talk: talk,
+                          isNarrow: isNarrow,
+                          now: now,
+                        ),
                         final WaitingRow row => Focus(
                           canRequestFocus: false,
                           skipTraversal: true,
@@ -762,6 +780,7 @@ class _ChatsState extends ConsumerState<_Chats> {
             ),
           ),
           ..._endOfList(quiet, shownQuiet, now),
+          const MoreMail(),
           SliverToBoxAdapter(
             child: SizedBox(height: widget.covered.bottom + 12),
           ),

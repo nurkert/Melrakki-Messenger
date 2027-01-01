@@ -16,6 +16,7 @@ import '../chats/bridge_bots.dart';
 import '../chats/session_providers.dart';
 import '../commands/shortcuts.dart';
 import '../lock/unlock_controller.dart';
+import '../mail/mail_providers.dart';
 import '../media/avatar_store.dart';
 import '../media/chosen_files.dart';
 import '../media/ear_setting.dart';
@@ -986,8 +987,20 @@ final class AppController extends Notifier<AppPhase> {
       return;
     }
     final account = opened;
+    // Chats open also if the mail does not.
+    MailDesk? mail;
+    if (!isOvertaken()) {
+      try {
+        mail = await ref.read(environmentProvider).openMail(profile, session);
+      } on Exception {
+        reportEvent(AppEvent.mailNotOpened);
+      }
+    }
     // Locked or sent to the background meanwhile.
-    if (isOvertaken()) return account.close();
+    if (isOvertaken()) {
+      await mail?.close();
+      return account.close();
+    }
     _place.comeBack();
     _kept.comeBack(
       _reachesBridges(account.state) ? account.identity?.userId : null,
@@ -999,6 +1012,7 @@ final class AppController extends Notifier<AppPhase> {
     final content = _content = _Content(
       account,
       store,
+      mail: mail,
       profile: profile,
       shortcuts: _shortcuts,
       now: ref.read(environmentProvider).now,
@@ -1207,6 +1221,7 @@ final class _Content {
   _Content(
     this._account,
     this._store, {
+    required this._mail,
     required this._player,
     required WebEngine webEngine,
     required this._profile,
@@ -1235,6 +1250,7 @@ final class _Content {
          overrides: [
            accountProvider.overrideWithValue(_account),
            localStoreProvider.overrideWithValue(_store),
+           mailDeskProvider.overrideWithValue(_mail),
            deviceProfileProvider.overrideWithValue(_profile),
            shortcutsProvider.overrideWithValue(shortcuts),
            clockProvider.overrideWithValue(now),
@@ -1290,6 +1306,8 @@ final class _Content {
     // Whoever looks away may go on writing on another device.
     _lifecycle = AppLifecycleListener(
       onInactive: () => _account.sharing?.hurry(),
+      // A computer that slept, or a window that was behind others for long.
+      onResume: () => unawaited(_mail?.refresh().onError((_, _) {})),
     );
     if (_profile is PersonalProfile) {
       _sharedShortcuts = SharedShortcuts(_account, shortcuts);
@@ -1298,6 +1316,9 @@ final class _Content {
 
   final ChatAccount _account;
   final LocalStore _store;
+
+  /// Of the vault, whoever is signed in for chats.
+  final MailDesk? _mail;
   final DeviceProfile _profile;
   final AppPlayer _player;
 
@@ -1371,7 +1392,8 @@ final class _Content {
     // stay until the next opening looks at it.
     if (!_isLeft) _store.limit = null;
     // A message that is being stored ends here, and then its draft can go.
-    await _account.close();
+    // Side by side: the vault gives both the same short time.
+    await Future.wait([_account.close(), ?_mail?.close()]);
     await _states.cancel();
     await _store.close();
     // It has begun first and has a limit of its own.
