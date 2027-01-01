@@ -100,6 +100,11 @@ final class ConversationStays {
 
   /// The keyboard was in the field that goes.
   bool hadFocus = false;
+
+  /// The first message that was new in any way when the conversation was opened.
+  /// Choosing another way changes nothing about that.
+  String? firstNew;
+  bool hasBegun = false;
 }
 
 /// One open chat.
@@ -222,6 +227,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   /// The first message that came while nobody was looking.
   String? _firstNew;
+
+  /// The same over all ways when they were shown first, and what it was of the
+  /// open one then.
+  String? _firstOfAll, _ownAtFirst;
   bool _hasBegun = false;
   bool _hasSeenAll = false;
 
@@ -505,8 +514,22 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   }
 
   /// The oldest message of somebody else that is not read yet.
-  String? _firstUnread(TimelineView view) {
-    final unread = _chatIn(ref.read(chatsProvider))?.unread ?? 0;
+  String? _firstUnread(TimelineView view) =>
+      _firstOf(view, _chatIn(ref.read(chatsProvider))?.unread ?? 0);
+
+  /// The same over all ways, by the time. [own] is that of the open one.
+  String? _firstUnreadOfAll(TimelineView view, String? own) {
+    final found = <Message>[
+      if (own != null) ?view.find(own),
+      for (final way in _otherWays)
+        if (ref.read(timelineProvider(way.id)) case final other)
+          if (_firstOf(other, way.unread) case final key?) ?other.find(key),
+    ];
+    if (found.isEmpty) return own;
+    return found.reduce((a, b) => b.time.isBefore(a.time) ? b : a).key;
+  }
+
+  static String? _firstOf(TimelineView view, int unread) {
     if (unread == 0) return null;
     bool isNew(Message m) => !m.isMine && m.content.isNews;
     // It can also have been read up to something that is no news.
@@ -1644,12 +1667,30 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         ],
       );
     }
+    final ownNew = _firstNewIn(view, lanes);
+    if (!_hasGrown && merged != null) {
+      // Otherwise a part of the conversation would come a moment later.
+      if (others.any((other) => !other.isOpen && other.loadFailure == null)) {
+        return const Center(child: AppLateSpinner());
+      }
+      final stays = widget.stays;
+      _ownAtFirst = ownNew;
+      _firstOfAll = stays != null && stays.hasBegun
+          ? stays.firstNew
+          : _firstUnreadOfAll(view, ownNew);
+      stays
+        ?..firstNew = _firstOfAll
+        ..hasBegun = true;
+    }
     _growOnce();
     final now = clockTime();
     final said = <int, RowLanes>{};
     RowLanes lanesOf(int i) =>
         said[i] ??= RowLanes.of(rows[i], _lanes.graphOf, _room.columns);
-    final firstNew = _firstNewIn(view, lanes);
+    // What came while nobody looked counts again by itself.
+    final firstNew = merged != null && ownNew == _ownAtFirst
+        ? _firstOfAll
+        : ownNew;
     bool startsNew(int i) => firstNew != null && rows[i].contains(firstNew);
     final single = lanes.single;
     // Only with one other person is there one place where they are.
@@ -1856,7 +1897,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 chatId: way.chat.id,
                 row: row,
                 gone: way.view.gone,
-                startsNew: false,
+                startsNew: startsNew(i),
                 endsBlock: i > 0 && startsNew(i - 1),
                 now: now,
                 chat: way.chat,
