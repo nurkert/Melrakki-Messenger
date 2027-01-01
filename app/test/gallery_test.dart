@@ -214,30 +214,22 @@ void main() {
     },
   );
 
-  picture(
-    'mail-list',
-    Topic.chats,
-    'Mails stand between the chats, with one conversation for each person.',
-    places: [onPhone],
-    prepare: (app, story) => app.mail = storyMail(story),
-  );
-
   late (Uint8List, Uint8List) logos;
   setUpAll(() async {
     Future<Uint8List> logo(Color ink, [Color? ground]) async =>
         (await drawnLogo(await sampleIcon(ink, ground: ground)))!;
     logos = (
-      await logo(const Color(0xFFFFE9C2), const Color(0xFF8A4B2A)),
-      await logo(const Color(0xFF2B3F6B)),
+      await logo(AppColors.light.onColor, AppColors.light.lane3),
+      await logo(AppColors.light.linkedin),
     );
   });
 
   picture(
-    'mail-logos',
+    'mail-list',
     Topic.chats,
-    'Companies are shown by the logo of their own website, chats of each '
-        'service by its sign.',
-    places: [onPhone, onPhone.dark],
+    'Mails stand between the chats, companies with the logo of their own '
+        'website, and each service has its sign.',
+    places: [onPhone],
     prepare: (app, story) => app.mail = storyMail(story, logos: logos),
     act: (at) => at.app.until(
       () =>

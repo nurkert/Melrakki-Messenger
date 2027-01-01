@@ -55,17 +55,22 @@ AppAvatar _avatar(WidgetTester tester, String id) => tester.widget(
   find.descendant(of: _row(id), matching: find.byType(AppAvatar)),
 );
 
-/// The colour in the middle and at the edge of the circle.
-Future<(Color, Color)> _points(Uint8List png) async {
+/// Red, green and blue of a colour that covers all.
+List<int> _rgb(Color color) => [
+  for (final part in [color.r, color.g, color.b]) (part * 255).round(),
+];
+
+/// The colours in the middle and at the edge of the circle.
+Future<(List<int>, List<int>)> _points(Uint8List png) async {
   final image = await profilePicture(png, side: 160);
   expect((image.width, image.height), (160, 160));
   final data = await image.toByteData(
     format: ui.ImageByteFormat.rawStraightRgba,
   );
-  Color at(int x, int y) {
+  List<int> at(int x, int y) {
     final i = (y * 160 + x) * 4;
-    final [r, g, b, a] = [for (var k = 0; k < 4; k++) data!.getUint8(i + k)];
-    return Color.fromARGB(a, r, g, b);
+    expect(data!.getUint8(i + 3), 255, reason: 'no holes');
+    return [for (var k = 0; k < 3; k++) data.getUint8(i + k)];
   }
 
   final result = (at(80, 80), at(80, 3));
@@ -74,24 +79,24 @@ Future<(Color, Color)> _points(Uint8List png) async {
 }
 
 void main() {
-  const ink = Color(0xFF204080), pale = Color(0xFFF8F8F8);
+  final ink = AppColors.light.linkedin, pale = AppColors.light.pane;
 
   testWidgets('an icon is drawn anew on a calm ground', (tester) async {
     await tester.runAsync(() async {
       // With holes: on light, or on dark if it is light itself.
       final sign = await drawnLogo(await sampleIcon(ink));
       final (middle, edge) = await _points(sign!);
-      expect(middle, ink);
-      expect(edge, AppColors.light.window);
+      expect(middle, _rgb(ink));
+      expect(edge, _rgb(AppColors.light.window));
       final light = await drawnLogo(await sampleIcon(pale));
-      expect((await _points(light!)).$2, AppColors.light.onLight);
+      expect((await _points(light!)).$2, _rgb(AppColors.light.onLight));
       // One that fills its square stays as it is, also with round corners.
       final full = await drawnLogo(await sampleIcon(pale, ground: ink));
-      expect((await _points(full!)).$2, ink);
+      expect((await _points(full!)).$2, _rgb(ink));
       final round = await drawnLogo(
         await sampleIcon(pale, ground: ink, hasRoundCorners: true),
       );
-      expect((await _points(round!)).$2, ink);
+      expect((await _points(round!)).$2, _rgb(ink));
     });
   });
 
