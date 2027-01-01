@@ -200,6 +200,9 @@ final class FakeMailDesk implements MailDesk {
   /// Mails are marked as read, and whoever asked still waits for this.
   Future<void> Function()? reading;
 
+  /// The same for an answer, which is shown already.
+  Future<void> Function()? answering;
+
   /// What the next call of these fails with.
   MailFailure? addFailure, findFailure, sendFailure, sourceFailure, openFailure;
   MailFailure? lookFailure, unsubscribeFailure;
@@ -809,6 +812,7 @@ final class FakeOpenTalk implements OpenMailTalk {
         : 'Re: ${answered.subject}';
     _talk.mails = [_desk._own(text, subject, answered.lane), ..._talk.mails];
     _desk.tell();
+    await _desk.answering?.call();
   }
 
   @override

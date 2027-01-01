@@ -792,6 +792,28 @@ void main() {
       expect(find.byType(AppMailCard), findsNWidgets(3));
     });
 
+    testWidgets('taken back in the same moment the text is there once', (
+      tester,
+    ) async {
+      final isDone = Completer<void>();
+      final desk = _desk()..answering = () => isDone.future;
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'See you on Friday');
+      await tester.enterText(_composer, 'See you there');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await app.settle();
+      // It is shown, and the field has not heard yet that it is sent.
+      await tester.tap(find.text('Take back'));
+      await app.settle();
+      isDone.complete();
+      await app.settle();
+      expect(
+        tester.widget<EditableText>(_composer).controller.text,
+        'See you there',
+      );
+      expect(find.byType(AppMailCard), findsNWidgets(3));
+    });
+
     testWidgets('a first answer shows the mails before it whole', (
       tester,
     ) async {
