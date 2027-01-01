@@ -607,6 +607,9 @@ class _AppTimelineViewState extends State<AppTimelineView>
     if (old.controller != widget.controller) {
       if (old.controller?._view == this) old.controller?._view = null;
       widget.controller?._view = this;
+      // Somebody else asks now, and has heard nothing yet.
+      _isAtNewest = null;
+      _checkLater();
     }
     if (old.notice == null && widget.notice != null) {
       _makesRoom = _isAtNewest ?? true;

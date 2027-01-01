@@ -5,6 +5,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:app_mail_native/app_mail_native.dart';
+import 'package:app_mail_native/src/key_records.dart';
 import 'package:test/test.dart';
 
 /// An answer to a question for the TXT records of `a.example.org`.
@@ -12,6 +13,7 @@ Uint8List answerOf(
   List<List<String>> records, {
   int flags = 0x8180,
   bool withAlias = false,
+  List<(int, List<int>)> others = const [],
 }) {
   final bytes = BytesBuilder();
   void number(int number) => bytes.add([number >> 8, number & 0xFF]);
@@ -27,7 +29,7 @@ Uint8List answerOf(
   number(1);
   number(flags);
   number(1);
-  number(records.length + (withAlias ? 1 : 0));
+  number(records.length + others.length + (withAlias ? 1 : 0));
   number(0);
   number(0);
   name('a.example.org');
@@ -50,8 +52,21 @@ Uint8List answerOf(
       for (final piece in pieces) ...[piece.length, ...ascii.encode(piece)],
     ]);
   }
+  for (final (type, data) in others) {
+    record(type, data);
+  }
   return bytes.takeBytes();
 }
+
+/// The data of a record as it stands in an answer, with its whole name.
+List<int> serverData(List<int> numbers, String name) => [
+  for (final number in numbers) ...[number >> 8, number & 0xFF],
+  for (final label in name.split('.')) ...[
+    if (label.isNotEmpty) label.length,
+    ...ascii.encode(label),
+  ],
+  0,
+];
 
 void main() {
   String read(Uint8List answer) {
@@ -129,6 +144,82 @@ void main() {
       () => readTxtPieces(Uint8List.fromList([5, 65])),
       throwsA(isA<NativeRefusal>()),
     );
+  });
+
+  group('servers', () {
+    final mx = [
+      (15, serverData([10], 'mx1.example.net')),
+      (15, serverData([5], 'mx2.example.net')),
+    ];
+    final srv = [
+      (33, serverData([0, 1, 993], 'imap.example.org')),
+      (33, serverData([0, 0, 0], '')),
+    ];
+    const servers = [
+      (order: 10, weight: 0, port: 0, host: 'mx1.example.net'),
+      (order: 5, weight: 0, port: 0, host: 'mx2.example.net'),
+      (order: 0, weight: 1, port: 993, host: 'imap.example.org'),
+      (order: 0, weight: 0, port: 0, host: ''),
+    ];
+    List<NamedServer> read(TxtAnswer answer) => [
+      for (final one in answer.records) readServer(one),
+    ];
+
+    test('of a whole answer are read, each kind by itself', () {
+      final answer = answerOf(
+        [
+          ['text'],
+        ],
+        withAlias: true,
+        others: [...mx, ...srv],
+      );
+      expect(read(readRecords(answer, RecordKind.mx)), servers.take(2));
+      expect(read(readRecords(answer, RecordKind.srv)), servers.skip(2));
+      expect(readTxtAnswer(answer).records, hasLength(1));
+      final none = readRecords(answerOf([]), RecordKind.srv);
+      expect(none.state, TxtState.none);
+      expect(
+        readRecords(answerOf([], flags: 0x8182), RecordKind.mx).state,
+        TxtState.noAnswer,
+      );
+      expect(
+        () => readRecords(
+          answerOf([], others: List.filled(21, mx.first)),
+          RecordKind.mx,
+        ),
+        throwsA(isA<NativeRefusal>()),
+      );
+    });
+
+    test('of single records are read, and broken ones refused', () {
+      expect([
+        for (final (type, data) in [...mx, ...srv])
+          readServer(
+            readRecordData(
+              Uint8List.fromList(data),
+              type == 15 ? RecordKind.mx : RecordKind.srv,
+            ),
+          ),
+      ], servers);
+      final random = Random(7);
+      for (var i = 0; i < 20000; i++) {
+        final (type, data) = [...mx, ...srv][random.nextInt(4)];
+        final bytes = Uint8List.fromList(data);
+        for (var j = random.nextInt(4); j >= 0; j--) {
+          bytes[random.nextInt(bytes.length)] = random.nextInt(256);
+        }
+        try {
+          readServer(
+            readRecordData(
+              Uint8List.sublistView(bytes, 0, random.nextInt(bytes.length + 1)),
+              type == 15 ? RecordKind.mx : RecordKind.srv,
+            ),
+          );
+        } on NativeRefusal catch (refusal) {
+          expect(refusal.kind, RefusalKind.unreadable);
+        }
+      }
+    });
   });
 
   test('only a plain name is asked for', () async {

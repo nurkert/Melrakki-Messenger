@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
+import 'package:app_mail_native/app_mail_native.dart' show askForServers;
 import 'package:meta/meta.dart';
 
 import '../content/head_reader.dart' show personOf;
@@ -17,6 +18,9 @@ import '../sending/mail_writer.dart';
 import '../server/wire.dart';
 import '../setup/known_providers.dart';
 import '../setup/published_settings.dart';
+import '../setup/server_names.dart';
+import '../setup/server_search.dart';
+import '../store/known_servers.dart';
 import '../store/mail_box.dart';
 import '../store/mail_entries.dart';
 import '../store/mail_news.dart';
@@ -72,6 +76,8 @@ final class VaultMailDesk implements MailDesk {
     this._lines,
     this._times,
     this._fetch,
+    this._records,
+    this._searchTimes,
     this.undo,
     this._now,
     this._oldest,
@@ -104,6 +110,8 @@ final class VaultMailDesk implements MailDesk {
     MailLines lines = const MailLines(),
     SyncTimes times = const SyncTimes(),
     FetchSettings fetch = fetchSettings,
+    AskForServers records = askForServers,
+    SearchTimes searchTimes = const SearchTimes(),
     Duration undo = const Duration(seconds: 6),
     DateTime Function() now = DateTime.now,
     Future<OneClickEnd> Function(Uri address)? oneClick,
@@ -123,6 +131,8 @@ final class VaultMailDesk implements MailDesk {
       lines,
       times,
       fetch,
+      records,
+      searchTimes,
       undo,
       now,
       oldest,
@@ -146,6 +156,8 @@ final class VaultMailDesk implements MailDesk {
   final MailLines _lines;
   final SyncTimes _times;
   final FetchSettings _fetch;
+  final AskForServers _records;
+  final SearchTimes _searchTimes;
 
   /// How long a change or a mail waits, so that it can be taken back.
   final Duration undo;
@@ -205,6 +217,7 @@ final class VaultMailDesk implements MailDesk {
         state: held.line.state,
         problem: held.line.problem,
         isFirstSync: held.line.isFirstSync,
+        settings: _settingsOf(held.account),
       ),
     for (final account in _broken)
       OwnMailAccount(
@@ -508,101 +521,249 @@ final class VaultMailDesk implements MailDesk {
   HeldAccount _account(String id) =>
       _held[id] ?? (throw const MailException(MailFailure.gone));
 
+  /// What is stored of an account, for tests without a server.
+  @visibleForTesting
+  MailBox boxOf(String accountId) => _account(accountId).box;
+
   // Accounts
 
+  static String _domainOf(String address) =>
+      address.substring(address.lastIndexOf('@') + 1);
+
+  static String _onWire(String address) =>
+      addressOnWire(address) ??
+      (throw const MailException(MailFailure.invalidAddress));
+
+  void _refuseTwice(String address) {
+    final isThere = [
+      for (final held in _held.values) held.account.address,
+      for (final account in _broken) account.address,
+    ].any((one) => one.toLowerCase() == address.toLowerCase());
+    if (isThere) throw const MailException(MailFailure.alreadyAdded);
+  }
+
   @override
-  Future<List<MailSettingsProposal>> proposeSettings(
+  Future<MailProviderHint> hintFor(String address) => _guard(() async {
+    final wire = _onWire(address);
+    final domain = _domainOf(wire);
+    final provider =
+        KnownProvider.of(domain) ??
+        switch (await _store.servers.of(domain)) {
+          null => null,
+          final known => KnownProvider.ofServer(known.incoming.host),
+        };
+    final near = KnownProvider.nearlyNamed(domain);
+    return MailProviderHint(
+      needsAppPassword: provider?.needsAppPassword ?? false,
+      takesPassword: provider?.takesPassword ?? true,
+      help: provider?.helpPage,
+      didYouMean: near == null
+          ? null
+          : '${wire.substring(0, wire.lastIndexOf('@'))}@$near',
+    );
+  });
+
+  /// Which servers a domain has named on its website since the desk was opened.
+  final _named = <String, Set<String>>{};
+  final _searches = <Ending>{};
+
+  @override
+  Future<MailServersFound> findServers(
     String address, {
-    bool asksProvider = false,
+    String? incoming,
+    String? outgoing,
   }) => _guard(() async {
-    final wire = addressOnWire(address);
-    if (wire == null) throw const MailException(MailFailure.invalidAddress);
-    final domain = wire.substring(wire.lastIndexOf('@') + 1);
-    if (KnownProvider.of(domain) case final provider?) {
+    final wire = _onWire(address);
+    final domain = _domainOf(wire);
+    final isTyped = incoming != null || outgoing != null;
+    if (!isTyped) _refuseTwice(wire);
+    final known = await _store.servers.of(domain);
+    final listed = KnownProvider.of(domain);
+    if (listed case final provider? when !isTyped && known == null) {
       if (!provider.takesPassword) {
         throw const MailException(MailFailure.passwordNotTaken);
       }
-      return [
-        MailSettingsProposal(
-          provider.settingsFor(wire),
-          MailSettingsSource.builtIn,
-          needsAppPassword: provider.needsAppPassword,
-          help: provider.help == null ? null : Uri.parse(provider.help!),
-        ),
-      ];
+      final settings = provider.settingsFor(wire);
+      MailServerFinding at(MailServer server) =>
+          MailServerFinding(host: server.host, server: server);
+      return MailServersFound(
+        incoming: at(settings.incoming),
+        outgoing: at(settings.outgoing),
+        source: MailSettingsSource.builtIn,
+        userName: settings.userName,
+        needsAppPassword: provider.needsAppPassword,
+        help: provider.helpPage,
+      );
     }
-    final published = asksProvider
-        ? await publishedSettings(wire, domain, fetch: _fetch)
-        : const <MailSettings>[];
-    return [
-      for (final settings in published)
-        _proposal(settings, MailSettingsSource.provider),
-      MailSettingsProposal(
-        MailSettings(
-          userName: wire,
-          incoming: MailServer(
-            host: 'imap.$domain',
-            port: 993,
-            security: TransportSecurity.tls,
-          ),
-          outgoing: MailServer(
-            host: 'smtp.$domain',
-            port: 465,
-            security: TransportSecurity.tls,
-          ),
+    // Whoever closes the vault ends only what has begun.
+    if (_isClosed) throw const MailException(MailFailure.closed);
+    final ending = Ending();
+    _searches.add(ending);
+    final SearchEnd end;
+    try {
+      end = await ServerSearch(
+        domain,
+        tryServer: _lines.takesPasswords,
+        fetch: _fetch,
+        records: _records,
+        known: known,
+        listed: listed,
+        isMailReachable: _held.values.any(
+          (held) => held.line.state == MailAccountState.online,
         ),
-        MailSettingsSource.guess,
-      ),
-    ];
+        times: _searchTimes,
+        ending: ending,
+      ).run(incoming: incoming, outgoing: outgoing);
+    } finally {
+      _searches.remove(ending);
+    }
+    if (_isClosed) throw const MailException(MailFailure.closed);
+    (_named[domain] ??= {}).addAll(end.named);
+    final found = end.found;
+    return MailServersFound(
+      incoming: found.incoming,
+      outgoing: found.outgoing,
+      source: found.source,
+      userName: switch (found.userName) {
+        null => null,
+        final text => filledIn(text, wire),
+      },
+      strangers: found.strangers,
+      needsAppPassword: found.needsAppPassword,
+      help: found.help,
+      failure: found.failure,
+    );
   });
 
-  /// A domain of one's own can lie at a large provider.
-  static MailSettingsProposal _proposal(
+  /// Whether a password for [domain] may go to [host] without a question: to the
+  /// owner of the domain, to whom the domain has named itself, to a provider of
+  /// the list, and to where it has gone before. Everywhere else only if the user
+  /// has seen the name.
+  Future<void> _mayHavePassword(
+    String domain,
     MailSettings settings,
-    MailSettingsSource source,
-  ) {
-    final provider = KnownProvider.ofServer(settings.incoming.host);
-    return MailSettingsProposal(
-      settings,
-      source,
-      needsAppPassword: provider?.needsAppPassword ?? false,
-      help: provider?.help == null ? null : Uri.parse(provider!.help!),
-    );
+    Set<String> confirmed,
+  ) async {
+    final known = await _store.servers.of(domain);
+    for (final host in {settings.incoming.host, settings.outgoing.host}) {
+      final isFree =
+          isSameOwner(host, domain) ||
+          KnownProvider.hasServer(host) ||
+          (_named[domain]?.contains(host) ?? false) ||
+          known?.incoming.host == host ||
+          known?.outgoing.host == host ||
+          confirmed.any((one) => one == host || isSameOwner(one, host));
+      if (!isFree) throw MailException(MailFailure.refused, 'server-new', host);
+    }
   }
 
-  /// Signs in to both servers, so that nothing wrong is ever stored.
-  Future<void> _try(MailSettings settings, String password) async {
+  /// Signs in to both servers, so that nothing wrong is ever stored. Tells the
+  /// names that they took.
+  ///
+  /// Where nobody knows the name there are two: the address, and the part before
+  /// the `@`. Never more in one go, because servers close an account after a few
+  /// wrong ones, and the second only after a plain no to the first.
+  Future<({String incoming, String outgoing})> _signIn(
+    String address,
+    MailSettings settings,
+    String password,
+  ) async {
     if (password.isEmpty) {
       throw const MailException(MailFailure.wrongPassword);
     }
-    final ending = Ending();
-    try {
-      await _lines.imap(
-        settings.incoming,
-        userName: settings.userName,
-        password: password,
-        ending: ending,
+    final known = await _store.servers.of(_domainOf(address));
+    final provider = KnownProvider.ofServer(settings.incoming.host);
+    Iterable<String> both(String? first) => {
+      ?first,
+      for (final form in UserNameForm.values) form.of(address),
+    }.take(2);
+    final Iterable<String> names, sendNames;
+    final given = settings.userName;
+    if (given != null) {
+      names = [given];
+    } else if (provider != null) {
+      names = [address];
+    } else {
+      names = both(
+        known?.incoming == settings.incoming
+            ? known?.incomingUser?.of(address)
+            : null,
       );
-      await _lines.smtp(
-        settings.outgoing,
-        userName: settings.userName,
-        password: password,
-        ending: ending,
-      );
-    } on MailFault catch (fault) {
-      if (fault.problem == MailProblem.signInRefused &&
-          (KnownProvider.ofServer(settings.incoming.host)?.needsAppPassword ??
-              false)) {
-        throw const MailException(MailFailure.appPasswordNeeded);
-      }
-      // Without any connection no name can be found either.
-      if (fault.problem == MailProblem.notFound && !await _hasNetwork()) {
-        throw const MailException(MailFailure.noConnection);
-      }
-      rethrow;
-    } finally {
-      ending.ask();
     }
+    final incoming = await _firstTaken(
+      names,
+      (name, ending) async => await _lines.imap(
+        settings.incoming,
+        userName: name,
+        password: password,
+        ending: ending,
+      ),
+      settings.incoming.host,
+      (fault) => switch (fault.problem) {
+        MailProblem.signInRefused when provider?.needsAppPassword ?? false =>
+          MailFailure.appPasswordNeeded,
+        MailProblem.signInRefused when provider?.startsSwitchedOff ?? false =>
+          MailFailure.passwordOrImapOff,
+        _ => failureOf(fault),
+      },
+    );
+    if (settings.outgoingUserName case final own?) {
+      sendNames = [own];
+    } else if (provider != null) {
+      sendNames = [incoming];
+    } else {
+      sendNames = both(
+        known?.outgoing == settings.outgoing
+            ? known?.outgoingUser?.of(address) ?? incoming
+            : incoming,
+      );
+    }
+    final outgoing = await _firstTaken(
+      sendNames,
+      (name, ending) async => await _lines.smtp(
+        settings.outgoing,
+        userName: name,
+        password: password,
+        ending: ending,
+      ),
+      settings.outgoing.host,
+      (fault) => fault.problem == MailProblem.signInRefused
+          ? MailFailure.sendingRefused
+          : failureOf(fault),
+    );
+    return (incoming: incoming, outgoing: outgoing);
+  }
+
+  Future<String> _firstTaken(
+    Iterable<String> names,
+    Future<void> Function(String name, Ending ending) open,
+    String host,
+    MailFailure Function(MailFault fault) told,
+  ) async {
+    for (final (i, name) in names.indexed) {
+      if (_isClosed) throw const MailException(MailFailure.closed);
+      final ending = Ending();
+      _searches.add(ending);
+      try {
+        await open(name, ending);
+        return name;
+      } on MailFault catch (fault) {
+        if (_isClosed) throw const MailException(MailFailure.closed);
+        if (fault.problem == MailProblem.signInRefused &&
+            i + 1 < names.length) {
+          continue;
+        }
+        // Without any connection no name can be found either.
+        if (fault.problem == MailProblem.notFound && !await _hasNetwork()) {
+          throw const MailException(MailFailure.noConnection);
+        }
+        throw MailException(told(fault), 'server-${fault.problem.name}', host);
+      } finally {
+        _searches.remove(ending);
+        ending.ask();
+      }
+    }
+    throw const MailException(MailFailure.unexpected);
   }
 
   static Future<bool> _hasNetwork() async {
@@ -613,38 +774,57 @@ final class VaultMailDesk implements MailDesk {
     }
   }
 
+  /// For the next account there. What the list has needs no memory.
+  Future<void> _remember(
+    String address,
+    MailSettings settings,
+    ({String incoming, String outgoing}) names,
+  ) async {
+    final domain = _domainOf(address);
+    final listed = KnownProvider.of(domain)?.settingsFor(address);
+    if (listed?.incoming == settings.incoming &&
+        listed?.outgoing == settings.outgoing) {
+      return;
+    }
+    await _store.servers.keep(domain, (
+      incoming: settings.incoming,
+      outgoing: settings.outgoing,
+      incomingUser: UserNameForm.from(names.incoming, address),
+      outgoingUser: UserNameForm.from(names.outgoing, address),
+    ));
+  }
+
+  static SentCopy _copyAt(MailServer incoming) =>
+      KnownProvider.ofServer(incoming.host)?.keepsCopy ?? false
+      ? SentCopy.server
+      : SentCopy.app;
+
   @override
   Future<OwnMailAccount> addAccount({
     required String address,
     required String password,
     required MailSettings settings,
+    Set<String> confirmed = const {},
     String name = '',
   }) => _guard(() async {
-    final wire = addressOnWire(address);
-    if (wire == null) throw const MailException(MailFailure.invalidAddress);
-    void refuseTwice() {
-      final isThere = [
-        for (final held in _held.values) held.account.address,
-        for (final account in _broken) account.address,
-      ].any((one) => one.toLowerCase() == wire.toLowerCase());
-      if (isThere) throw const MailException(MailFailure.alreadyAdded);
-    }
-
-    refuseTwice();
-    await _try(settings, password);
+    final wire = _onWire(address);
+    _refuseTwice(wire);
+    await _mayHavePassword(_domainOf(wire), settings, confirmed);
+    final names = await _signIn(wire, settings, password);
     // Two presses can have begun.
-    refuseTwice();
+    _refuseTwice(wire);
     if (_isClosed) throw const MailException(MailFailure.closed);
-    final keepsCopy =
-        KnownProvider.ofServer(settings.incoming.host)?.keepsCopy ?? false;
     final account = await _store.addAccount(
       MailAccount(
         address: wire,
         name: name,
-        userName: settings.userName,
+        userName: names.incoming,
+        outgoingUserName: names.outgoing == names.incoming
+            ? null
+            : names.outgoing,
         incoming: settings.incoming,
         outgoing: settings.outgoing,
-        sentCopy: keepsCopy ? SentCopy.server : SentCopy.app,
+        sentCopy: _copyAt(settings.incoming),
       ),
     );
     try {
@@ -655,27 +835,78 @@ final class VaultMailDesk implements MailDesk {
     }
     final held = await _hold(account);
     if (held == null) throw const MailException(MailFailure.unexpected);
+    await _remember(wire, settings, names);
     held.line.start();
     _tell();
     return accounts.firstWhere((one) => one.id == account.id);
   });
+
+  static MailSettings _settingsOf(MailAccount account) => MailSettings(
+    incoming: account.incoming,
+    outgoing: account.outgoing,
+    userName: account.userName,
+    outgoingUserName: account.outgoingUserName,
+  );
 
   @override
   Future<void> renewPassword(String accountId, String password) =>
       _guard(() async {
         final held = _account(accountId);
         final account = held.account;
-        await _try(
+        await _signIn(
+          account.address,
           MailSettings(
-            userName: account.userName,
             incoming: account.incoming,
             outgoing: account.outgoing,
+            userName: account.userName,
+            outgoingUserName: account.outgoingUserName ?? account.userName,
           ),
           password,
         );
         await _passwords.keep(accountId, password);
         held.line.signInAgain();
       });
+
+  @override
+  Future<void> changeServers(
+    String accountId,
+    MailSettings settings, {
+    Set<String> confirmed = const {},
+  }) => _guard(() async {
+    final held = _account(accountId);
+    final before = held.account;
+    await _mayHavePassword(_domainOf(before.address), settings, confirmed);
+    final password = await _passwords.of(accountId);
+    if (password == null) throw const MailException(MailFailure.wrongPassword);
+    final names = await _signIn(before.address, settings, password);
+    // It can have gone, or have another name, meanwhile.
+    final account = _account(accountId).account.movedTo(
+      incoming: settings.incoming,
+      outgoing: settings.outgoing,
+      userName: names.incoming,
+      outgoingUserName: names.outgoing == names.incoming
+          ? null
+          : names.outgoing,
+      sentCopy: _copyAt(settings.incoming),
+      keepsTrust:
+          before.incoming.host == settings.incoming.host ||
+          isSameOwner(before.incoming.host, settings.incoming.host),
+    );
+    await _store.saveAccount(account);
+    held.account = account;
+    await _remember(account.address, settings, names);
+    held.line.reconnect();
+    _tell();
+  });
+
+  @override
+  Future<void> rename(String accountId, String name) => _guard(() async {
+    final held = _account(accountId);
+    final account = held.account.renamed(name);
+    await _store.saveAccount(account);
+    held.account = account;
+    _tell();
+  });
 
   @override
   Future<void> removeAccount(String accountId) => _guard(() async {
@@ -778,20 +1009,68 @@ final class VaultMailDesk implements MailDesk {
       });
 
   @override
-  Future<Future<void> Function()> joinTalks(String talkId, String otherId) =>
+  Future<Future<void> Function()> joinTalks(
+    List<String> talkIds, {
+    String? name,
+  }) => _guard(() async {
+    final all = [for (final id in talkIds) _talk(id)];
+    final held = {for (final (held, _) in all) held}.singleOrNull;
+    if (held == null) throw const MailException(MailFailure.refused);
+    return _decided(
+      held,
+      await held.box.conversations.join([
+        for (final (_, id) in all) id,
+      ], name: name),
+    );
+  });
+
+  @override
+  Future<Future<void> Function()> renameTalk(String talkId, String? name) =>
       _guard(() async {
         final (held, id) = _talk(talkId);
-        final (otherHeld, other) = _talk(otherId);
-        if (held != otherHeld) throw const MailException(MailFailure.refused);
-        return _decided(held, await held.box.conversations.join(id, other));
+        return _decided(held, await held.box.conversations.rename(id, name));
       });
 
   @override
-  Future<Future<void> Function()> separateTalk(String talkId) =>
+  Future<List<MailGroup>> groupsToTidy() => _guard(
+    () async => [
+      for (final held in [..._held.values])
+        for (final (:likeness, :talks) in await held.box.conversations.alike())
+          MailGroup(
+            accountId: held.account.id,
+            likeness: likeness,
+            talks: [
+              for (final one in talks)
+                ?await held.items.talk(one, sends: const {}),
+            ],
+          ),
+    ],
+  );
+
+  @override
+  Future<Future<void> Function()> keepApart(MailGroup group) =>
       _guard(() async {
-        final (held, id) = _talk(talkId);
-        return _decided(held, await held.box.conversations.separate(id));
+        final held = _account(group.accountId);
+        return _decided(
+          held,
+          await held.box.conversations.keepApart(group.likeness),
+        );
       });
+
+  @override
+  Future<Future<void> Function()> separateTalk(
+    String talkId, {
+    String? address,
+  }) => _guard(() async {
+    final (held, id) = _talk(talkId);
+    final conversations = held.box.conversations;
+    return _decided(
+      held,
+      address == null
+          ? await conversations.separate(id)
+          : await conversations.separateOne(id, address),
+    );
+  });
 
   /// Shows what the user has joined or separated. Returns the way back.
   Future<Future<void> Function()> _decided(
@@ -957,6 +1236,9 @@ final class VaultMailDesk implements MailDesk {
     _isClosed = true;
     _soon?.cancel();
     _logos?.close();
+    for (final ending in _searches.toList()) {
+      ending.ask();
+    }
     // First of all, and all at once.
     final lines = [for (final held in _held.values) held.line.close()];
     for (final talk in _open.toList()) {

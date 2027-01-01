@@ -632,7 +632,9 @@ final class _Drawing {
   Color _colorOf(RowLane lane) => _faded(_fullColorOf(lane), lane);
 
   Color _fullColorOf(RowLane lane) {
-    final color = look.theme.laneColor(lane.lane == null ? null : lane.column);
+    final color =
+        lanes.colorOf?.call(lane) ??
+        look.theme.laneColor(lane.lane == null ? null : lane.column);
     final looked = lanes.look?.lane;
     final isIn =
         looked == null ||

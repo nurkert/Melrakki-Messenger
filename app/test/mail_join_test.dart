@@ -91,7 +91,9 @@ void main() {
     await app.tap(find.text(en.mailJoin));
   }
 
-  testWidgets('likely ones come first, and one press joins', (tester) async {
+  testWidgets('those of the same name are checked, and one press joins all', (
+    tester,
+  ) async {
     final desk = _desk();
     final app = await start(tester, desk);
     expect(line, findsNWidgets(4));
@@ -102,33 +104,116 @@ void main() {
     final first = tester.widget<AppPersonRow>(rows.first);
     expect(bare(first.title), 'Hut');
     expect(bare(first.text!), 'news@example.com\n${en.mailJoinAlike}');
+    expect(first.isChosen, isTrue);
     final last = tester.widget<AppPersonRow>(rows.last);
     expect(bare(last.text!), 'lea@example.org');
-    await app.tap(rows.first);
-    expect(desk.said, contains('join $_hut $_hutNews'));
+    expect(last.isChosen, isFalse);
+    expect(button(en.mailJoinCount(2)), findsOneWidget);
+    await app.tap(rows.last);
+    await app.tap(button(en.mailJoinCount(3)));
+    // Under the name from which the user started.
+    expect(desk.said, contains('join $_hut $_hutNews $_lea as Hut'));
     expect(find.byType(MailJoinDialog), findsNothing);
-    expect(line, findsNWidgets(3));
+    expect(line, findsNWidgets(2));
     expect(says(en.toastJoined('Hut')), findsOneWidget);
     await app.run(AppAction.undo);
     expect(line, findsNWidgets(4));
   });
 
-  testWidgets('is separated in the menu and in the same place', (tester) async {
+  testWidgets('shows that it stands for several, and where it is now', (
+    tester,
+  ) async {
+    final desk = _desk();
+    // Far down in a long list.
+    for (var i = 0; i < 40; i++) {
+      desk.stored.add(
+        FakeMailTalk(
+          'mail:one:${100 + i}',
+          'p$i@example.net',
+          name: 'P$i',
+          mails: [_mail('P$i', 30 + i)],
+        ),
+      );
+    }
+    desk.stored.add(
+      FakeMailTalk(
+        'mail:one:0',
+        'old@example.net',
+        name: 'Old',
+        mails: [_mail('old', 900)],
+      ),
+    );
+    desk.stored.add(
+      FakeMailTalk(
+        'mail:one:1000',
+        'older@example.net',
+        name: 'Older',
+        mails: [_mail('older', 901)],
+      ),
+    );
+    final app = await start(tester, desk, size: const Size(390, 760));
+    expect(tileOf('mail:one:0'), findsNothing);
+    final content = (app.phase as Unlocked).content;
+    final [old, older] = [
+      for (final id in ['mail:one:0', 'mail:one:1000'])
+        desk.talks.firstWhere((talk) => talk.id == id),
+    ];
+    expect(
+      await content.read(mailToastProvider.notifier).join(old, [older]),
+      isTrue,
+    );
+    await app.settle();
+    expect(tileOf('mail:one:0'), findsOneWidget);
+    final light = tester.widget<AppLightUp>(
+      find.descendant(
+        of: tileOf('mail:one:0'),
+        matching: find.byType(AppLightUp),
+      ),
+    );
+    expect(light.shows, isNotNull);
+    final avatar = tester.widget<AppAvatar>(
+      find.descendant(
+        of: tileOf('mail:one:0'),
+        matching: find.byType(AppAvatar),
+      ),
+    );
+    expect(avatar.isSeveral, isTrue);
+    final tile = tester.widget<AppConversationTile>(
+      find.descendant(
+        of: tileOf('mail:one:0'),
+        matching: find.byType(AppConversationTile),
+      ),
+    );
+    expect(tile.service, contains(en.mailAddresses(2)));
+  });
+
+  testWidgets('one is taken out, and all are separated', (tester) async {
     final desk = _desk();
     final app = await start(tester, desk);
     await openMenu(app, _hut);
     expect(find.text(en.separatePerson), findsNothing);
     await app.tap(find.text(en.mailJoin));
-    await app.tap(rows.first);
-    await openMenu(app, _hut);
-    await app.tap(find.text(en.separatePerson));
+    await app.tap(button(en.mailJoinCount(2)));
+    await openJoin(app, _hut);
+    expect(rows, findsNWidgets(3));
+    await app.tap(
+      find.byWidgetPredicate(
+        (w) =>
+            w is AppIconButton &&
+            bare(w.label) == en.mailTakeOut('news@example.com'),
+      ),
+    );
+    expect(desk.said, contains('separate $_hut news@example.com'));
     expect(says(en.mailSeparated('Hut')), findsOneWidget);
     await app.run(AppAction.undo);
     await openJoin(app, _hut);
-    expect(says('info@example.net\nnews@example.com'), findsOneWidget);
-    await app.tap(button(en.separatePerson));
-    expect(desk.said.where((said) => said == 'separate $_hut'), hasLength(2));
+    await app.tap(button(en.mailSeparateAll));
+    expect(desk.said, contains('separate $_hut'));
     expect(find.byType(MailJoinDialog), findsNothing);
+    await app.run(AppAction.undo);
+    await openMenu(app, _hut);
+    await app.tap(find.text(en.separatePerson));
+    expect(desk.said.where((said) => said == 'separate $_hut'), hasLength(2));
   });
 
   testWidgets('the search finds by name and address', (tester) async {
@@ -141,10 +226,13 @@ void main() {
     await tester.enterText(field, 'lea@');
     await app.settle();
     expect(rows, findsOneWidget);
+    await app.tap(rows.first);
     await tester.enterText(field, 'nobody');
     await app.settle();
     expect(rows, findsNothing);
     expect(find.text(en.forwardNothing), findsOneWidget);
+    // What was checked before counts, though nobody sees it now.
+    expect(button(en.mailJoinCount(3)), findsOneWidget);
   });
 
   testWidgets('what is read and written goes along', (tester) async {
@@ -154,7 +242,7 @@ void main() {
     content.read(localStoreProvider)[mailDraftName(_hutNews)] = 'not sent yet';
     await app.settle();
     await openJoin(app, _hutNews);
-    await app.tap(rows.first);
+    await app.tap(button(en.mailJoinCount(2)));
     expect(content.read(openChatProvider), _hut);
     expect(content.read(localStoreProvider)[mailDraftName(_hutNews)], isNull);
     expect(
@@ -167,7 +255,7 @@ void main() {
     final desk = _desk()..joinFailure = MailFailure.unexpected;
     final app = await start(tester, desk);
     await openJoin(app, _hut);
-    await app.tap(rows.first);
+    await app.tap(button(en.mailJoinCount(2)));
     expect(find.byType(MailJoinDialog), findsOneWidget);
     expect(line, findsNWidgets(4));
     expect(find.text(en.mailFailUnexpected), findsOneWidget);
@@ -180,7 +268,7 @@ void main() {
     expect(find.text(en.mailJoin), findsNothing);
   });
 
-  testWidgets('two with the same name show their addresses', (tester) async {
+  testWidgets('two with the same name show whose they are', (tester) async {
     await start(tester, _desk());
     String? addressOf(String id) => tester
         .widget<AppConversationTile>(
@@ -190,8 +278,9 @@ void main() {
           ),
         )
         .address;
-    expect(addressOf(_hut), contains('info@example.net'));
-    expect(addressOf(_hutNews), contains('news@example.com'));
+    // The owner of the domain tells them apart, see `tellingAddress`.
+    expect(addressOf(_hut), '\u2068example.net\u2069');
+    expect(addressOf(_hutNews), '\u2068example.com\u2069');
     expect(addressOf(_lea), isNull);
   });
 
@@ -213,10 +302,11 @@ void main() {
     await app.settle();
     await app.tap(find.text('Zusammenlegen mit …'));
     expect(find.byType(MailJoinDialog), findsOneWidget);
-    expect(
-      find.textContaining('und 5 weitere Adressen', findRichText: true),
-      findsOneWidget,
-    );
+    final more = find.textContaining('und 5 weitere Adressen');
+    await tester.ensureVisible(more);
+    await app.settle();
+    await app.tap(more);
+    expect(more, findsNothing);
     expect(tester.takeException(), isNull);
   });
 

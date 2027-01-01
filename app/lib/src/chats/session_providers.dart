@@ -21,6 +21,7 @@ import '../start/waiting_picture.dart';
 import 'deletions.dart';
 import 'drafts.dart';
 import 'partings.dart';
+import 'used_ways.dart';
 
 // These exist only in the container of an open vault, see AppController.
 
@@ -189,22 +190,38 @@ final class WaysBeside extends Notifier<({String chatId, Set<String> ids})?> {
   }
 }
 
-/// Whether a conversation shows what the person has written in all ways, and not
-/// only in the one that is open. The user can switch it, on this device.
-final waysTogetherProvider = NotifierProvider<WaysTogether, bool>(
-  WaysTogether.new,
+/// The ID of the open chat if only this way to a person is shown, and not all of
+/// them in one conversation. All are back as soon as another chat is opened.
+final aloneWayProvider = NotifierProvider<AloneWay, String?>(AloneWay.new);
+
+final class AloneWay extends Notifier<String?> {
+  @override
+  String? build() {
+    ref.listen(openChatProvider, (_, open) {
+      if (open != state) state = null;
+    });
+    return null;
+  }
+
+  /// Null shows all.
+  void show(String? chatId) => state = chatId;
+}
+
+/// A chat of a line that the list has to show and light up once, such as after
+/// two were joined: it can stand somewhere else then, and be called otherwise.
+final soughtChatProvider = NotifierProvider<SoughtChat, String?>(
+  SoughtChat.new,
 );
 
-final class WaysTogether extends Notifier<bool> {
-  static const _name = 'ways_apart';
-
+final class SoughtChat extends Notifier<String?> {
   @override
-  bool build() => ref.watch(localStoreProvider)[_name] == null;
-
-  void toggle() {
-    state = !state;
-    ref.read(localStoreProvider)[_name] = state ? null : 'yes';
+  String? build() {
+    ref.watch(userIdProvider);
+    return null;
   }
+
+  void seek(String chatId) => state = chatId;
+  void found() => state = null;
 }
 
 /// All but those that the user has put out of the list, see
@@ -448,7 +465,19 @@ final class OpenChat extends Notifier<String?> {
     final next = at < 0
         ? (by > 0 ? 0 : ids.length - 1)
         : (at + by).clamp(0, ids.length - 1);
-    this.open(ids[next]);
+    openLine(ids[next]);
+  }
+
+  /// Opens the line [id] of the list: of a person with several chats the one to
+  /// write to, see [UsedWays.toOpen].
+  void openLine(String id) {
+    final line = _list
+        .read(shownChatsProvider)
+        .where((chat) => chat.id == id)
+        .firstOrNull;
+    open(
+      line == null ? id : _list.read(usedWaysProvider.notifier).toOpen(line),
+    );
   }
 }
 

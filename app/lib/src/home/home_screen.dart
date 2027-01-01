@@ -335,6 +335,9 @@ class _ChatsState extends ConsumerState<_Chats> {
     final hidesLanes = ref.watch(
       hiddenLanesProvider.select((h) => h != null && h.chatId == openId),
     );
+    final isWayAlone = ref.watch(
+      aloneWayProvider.select((id) => id != null && id == openId),
+    );
     final target = _target();
     final leaves = ref.watch(unsubscribeTargetProvider);
     final keptTarget = _keptTarget(target);
@@ -449,16 +452,25 @@ class _ChatsState extends ConsumerState<_Chats> {
                 ? ref.read(chatFinderProvider.notifier).close
                 : openId != null && hidesLanes
                 ? () => ref.read(lanesProvider(openId).notifier).showAll()
+                : isWayAlone
+                ? () => ref.read(aloneWayProvider.notifier).show(null)
                 : null,
             list: AppGlidePage(child: ChatList(searchFocus: _searchFocus)),
             detail: openId == null
                 ? null
                 : AppKeyboardSpace(
-                    key: ValueKey(openId),
+                    // All ways to one person are one page: another one is no
+                    // new conversation.
+                    key: ValueKey(
+                      ref.watch(
+                        waysProvider(openId)
+                            .select((ways) => ways.firstOrNull?.id ?? openId),
+                      ),
+                    ),
                     child: AppGlidePage(
                       child: MailTalk.isIdOf(openId)
                           ? MailTalkView(talkId: openId)
-                          : ConversationView(chatId: openId),
+                          : ConversationPage(chatId: openId),
                     ),
                   ),
             empty: isWorkplace && !hasChats

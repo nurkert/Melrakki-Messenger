@@ -1030,6 +1030,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'list_lights': 'whether lights stand behind the list',
     'matrix_sign': 'whether chats of Matrix have a sign',
     'sender_logos': 'never here: a workplace device has no mail',
+    'mail_tidy_closed': 'the same',
     'contacts': 'never here: a workplace device does not read the contacts',
     'contacts_chosen': 'the same',
     'notice_level': 'how much a notice shows',
@@ -1045,6 +1046,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'link_previews': 'never here: this device shows none and has no switch',
     'link_previews_encrypted': 'the same',
     'ways_apart': 'never here: nobody is joined',
+    'used_ways': 'never here: nobody is joined',
     'bridge_bots': 'whether the bots of bridges are shown',
     'signed_out_chats':
         'never here: IDs of chats of a service at which an account is signed '

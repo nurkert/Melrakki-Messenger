@@ -125,6 +125,36 @@ void main() {
     isA<MailException>().having((e) => e.failure, 'failure', failure),
   );
 
+  test(
+    'a foreign signer is named only if the provider has confirmed it',
+    () async {
+      for (final (basis, reasons, passedBy) in [
+        (
+          VerdictBasis.providerHeader,
+          [VerdictReason.otherDomain],
+          'letters.example.net',
+        ),
+        // The mail says so itself, and nobody was asked.
+        (null, [VerdictReason.otherDomain], null),
+        (VerdictBasis.ownCheck, [VerdictReason.otherDomain], null),
+        (VerdictBasis.providerHeader, [VerdictReason.changed], null),
+      ]) {
+        final talk = await open(
+          [letter()],
+          verdict: SenderVerdict(
+            VerdictResult.unverified,
+            basis: basis,
+            domain: 'letters.example.net',
+            reasons: reasons,
+            checked: start,
+          ),
+        );
+        expect(talk.mails.single.passedBy, passedBy, reason: '$basis $reasons');
+        expect(talk.mails.single.mark, SenderMark.notConfirmed);
+      }
+    },
+  );
+
   test('a press looks at the sender, and one request is enough', () async {
     final talk = await open([signed]);
     final mail = talk.mails.single;

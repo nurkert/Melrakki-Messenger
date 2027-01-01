@@ -98,7 +98,7 @@ class Certificates:
     def key(self, name):
         run("openssl", "genrsa", "-out", self.folder / f"{name}.key", "2048")
 
-    def make(self, name, subjects, start=None, end=None, authority="ca"):
+    def make(self, name, subjects, start=None, end=None, authority="ca", subject=None):
         # Apple's systems refuse a certificate for more than 825 days.
         day = lambda ahead: time.strftime("%Y%m%d%H%M%SZ", time.gmtime(time.time() + ahead * 86400))
         start, end = start or day(-1), end or day(90)
@@ -107,7 +107,7 @@ class Certificates:
         extra.write_text(f"subjectAltName = {subjects}\nextendedKeyUsage = serverAuth\nbasicConstraints = CA:false\n"
                          "subjectKeyIdentifier = hash\nauthorityKeyIdentifier = keyid\n")
         run("openssl", "req", "-new", "-config", self.folder / "ca.conf", "-key", self.folder / f"{name}.key", "-subj",
-            f"/CN={name}", "-out", self.folder / f"{name}.csr")
+            f"/CN={subject or name}", "-out", self.folder / f"{name}.csr")
         run("openssl", "ca", "-batch", "-notext", "-config", self.folder / "ca.conf", "-cert", self.folder / f"{authority}.crt",
             "-keyfile", self.folder / f"{authority}.key", "-in", self.folder / f"{name}.csr", "-out", self.folder / f"{name}.crt",
             "-extfile", extra, "-startdate", start, "-enddate", end)
@@ -117,7 +117,8 @@ class Certificates:
 
     def contexts(self):
         """What a listener can begin with, by the names in faults.py."""
-        found = {None: None}
+        found = Contexts(self)
+        found[None] = None
         for name in ("good", "wrongName", "expired", "stranger", "old"):
             context = found[name] = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             source = "good" if name == "old" else name
@@ -128,6 +129,24 @@ class Certificates:
         old.minimum_version, old.maximum_version = ssl.TLSVersion.TLSv1, ssl.TLSVersion.TLSv1_1
         old.set_ciphers("ALL:@SECLEVEL=0")
         return found
+
+
+class Contexts(dict):
+    """Also "names:a.test,b.test": a good certificate for exactly these names, made when it is asked for first."""
+
+    def __init__(self, certificates):
+        super().__init__()
+        self.certificates = certificates
+
+    def __missing__(self, kind):
+        names = kind.removeprefix("names:").split(",")
+        if not kind.startswith("names:") or not all(re.fullmatch(r"(\*\.)?[a-z0-9.-]+", name) for name in names):
+            raise KeyError(kind)
+        file = f"names{len(self)}"
+        self.certificates.make(file, ",".join(f"DNS:{name}" for name in names), subject=names[0])
+        context = self[kind] = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(self.certificates.folder / f"{file}.crt", self.certificates.folder / f"{file}.key")
+        return context
 
 
 class Servers:

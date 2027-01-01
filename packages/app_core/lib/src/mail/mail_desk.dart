@@ -15,14 +15,24 @@ enum MailFailure {
   /// Nobody knows the servers of this address. They can be typed in by hand.
   unknownSettings,
 
+  /// The name servers know no such domain.
+  domainNotFound,
+
   /// The device has no connection, or the server does not answer.
   noConnection,
+
+  /// There are servers with names for mail, and none of them answers at a port for
+  /// mail, though the network works otherwise. Some networks block these ports.
+  portsBlocked,
 
   /// There is no server with this name.
   serverNotFound,
 
   /// The certificate of the server does not hold. Nothing was sent to it.
   badCertificate,
+
+  /// The certificate is for a server with another name. Nothing was sent to it.
+  wrongName,
 
   /// The server offers no encryption. Nothing was sent to it.
   notEncrypted,
@@ -35,6 +45,16 @@ enum MailFailure {
 
   /// The provider takes no password at all, only its own page.
   passwordNotTaken,
+
+  /// The server says that IMAP has to be switched on first.
+  imapOff,
+
+  /// The password is not right, or IMAP is not switched on yet: with this
+  /// provider it is off at first, and its server says the same to both.
+  passwordOrImapOff,
+
+  /// Receiving works, but the server for sending refuses the same password.
+  sendingRefused,
   tooManyAttempts,
 
   /// This address is there already.
@@ -58,9 +78,12 @@ enum MailFailure {
 
 /// Carries no words of a server, which could hold an address or a subject.
 final class MailException implements Exception {
-  const MailException(this.failure, [this.code]);
+  const MailException(this.failure, [this.code, this.host]);
 
   final MailFailure failure;
+
+  /// The name of the server that it is about, where the screen has to say it.
+  final String? host;
 
   /// What exactly went wrong, from a fixed list of ours, for whoever looks for
   /// the cause. Shown with a failure that says nothing else.
@@ -73,49 +96,139 @@ final class MailException implements Exception {
 /// How the servers of an account are reached.
 final class MailSettings {
   const MailSettings({
-    required this.userName,
     required this.incoming,
     required this.outgoing,
+    this.userName,
+    this.outgoingUserName,
   });
-
-  final String userName;
 
   /// IMAP.
   final MailServer incoming;
 
   /// SMTP.
   final MailServer outgoing;
+
+  /// Null while nobody knows it: then the whole address is tried, and after that
+  /// the part before the `@`.
+  final String? userName;
+
+  /// For sending, if it is another one than [userName].
+  final String? outgoingUserName;
 }
 
+/// Where the app has the servers of an address from, the best first.
 enum MailSettingsSource {
+  /// Somebody has signed in there for this domain on this device.
+  remembered,
+
   /// From the list within the app.
   builtIn,
 
-  /// The provider has published them.
+  /// The name server names them. Mostly nobody signs what it says.
+  nameServer,
+
+  /// The provider has published them on its website.
   provider,
 
-  /// Names that are usual. Nobody has confirmed them.
+  /// Names that are usual, and a server answers there.
   guess,
+
+  /// Typed in by the user.
+  hand,
 }
 
-/// What the app would use for an address. Nothing has signed in yet.
-final class MailSettingsProposal {
-  const MailSettingsProposal(
-    this.settings,
-    this.source, {
+/// What is known of the provider of an address before anybody is asked.
+final class MailProviderHint {
+  const MailProviderHint({
     this.needsAppPassword = false,
+    this.takesPassword = true,
     this.help,
+    this.didYouMean,
   });
-
-  final MailSettings settings;
-  final MailSettingsSource source;
 
   /// The provider takes only a password that was made for an app.
   final bool needsAppPassword;
 
+  /// False if only a sign-in on its own page works.
+  final bool takesPassword;
+
   /// The page of the provider about that, always `https`. Opened only after a
   /// press.
   final Uri? help;
+
+  /// The address at a large provider whose name is nearly the same, such as
+  /// `anna@gmail.com` for `anna@gmial.com`.
+  final String? didYouMean;
+}
+
+/// What became of the search for one server.
+final class MailServerFinding {
+  const MailServerFinding({
+    required this.host,
+    this.server,
+    this.failure,
+    this.otherName,
+    this.didYouMean,
+  });
+
+  /// Its name, or the best guess.
+  final String host;
+
+  /// Null if it was not found. Otherwise it has answered, with a certificate that
+  /// holds, and takes passwords.
+  final MailServer? server;
+  final MailFailure? failure;
+
+  /// With [MailFailure.wrongName]: for whom the certificate is, if that can be
+  /// said. The server has chosen it.
+  final String? otherName;
+
+  /// A server with nearly the same name is there.
+  final String? didYouMean;
+}
+
+/// The servers of an address. Nobody has signed in there yet, and they have
+/// learned neither the address nor the password.
+final class MailServersFound {
+  const MailServersFound({
+    required this.incoming,
+    required this.outgoing,
+    required this.source,
+    this.userName,
+    this.strangers = const [],
+    this.needsAppPassword = false,
+    this.help,
+    this.failure,
+  });
+
+  final MailServerFinding incoming;
+  final MailServerFinding outgoing;
+
+  /// The less certain one of both.
+  final MailSettingsSource source;
+
+  /// If the provider has published another one than the address.
+  final String? userName;
+
+  /// Names of servers that belong neither to the domain of the address nor to a
+  /// provider that the app knows, and that nobody but a name server has named. The
+  /// user has to see them before the password goes there, see
+  /// [MailDesk.addAccount].
+  final List<String> strangers;
+  final bool needsAppPassword;
+  final Uri? help;
+
+  /// Why nothing was found, if it is about both.
+  final MailFailure? failure;
+
+  MailSettings? get settings => switch ((incoming.server, outgoing.server)) {
+    (final incoming?, final outgoing?) => MailSettings(
+      incoming: incoming,
+      outgoing: outgoing,
+      userName: userName,
+    ),
+    _ => null,
+  };
 }
 
 enum MailAccountState {
@@ -139,6 +252,7 @@ final class OwnMailAccount {
     required this.state,
     this.problem,
     this.isFirstSync = false,
+    this.settings,
   });
 
   /// Random, and never given again.
@@ -154,6 +268,9 @@ final class OwnMailAccount {
 
   /// The mails of the last weeks are still coming.
   final bool isFirstSync;
+
+  /// Its servers. Null if the account cannot be opened.
+  final MailSettings? settings;
 }
 
 /// Somebody who writes or gets a mail.
@@ -185,6 +302,8 @@ final class MailTalk {
     required this.address,
     this.addresses = const [],
     this.name,
+    this.ownName,
+    this.claimedName,
     required this.count,
     required this.unread,
     required this.newest,
@@ -216,6 +335,13 @@ final class MailTalk {
   /// so [address] always stands somewhere beside it. Null if [address] says it
   /// best.
   final String? name;
+
+  /// What the user calls it, if he does. It is [name] then, so whoever shows it
+  /// says [claimedName] and [address] somewhere beside it.
+  final String? ownName;
+
+  /// The name as the mails have it, in full. Null without one.
+  final String? claimedName;
   final int count;
   final int unread;
   final MailItem newest;
@@ -314,6 +440,7 @@ final class MailItem {
     this.mark = SenderMark.none,
     this.reasons = const [],
     this.domain,
+    this.passedBy,
     this.mayCheck = false,
     this.answersTo,
     this.others = const [],
@@ -360,6 +487,11 @@ final class MailItem {
 
   /// The domain that stands for the mail, or has signed it.
   final String? domain;
+
+  /// Another domain than that of the sender, if the provider of the user has
+  /// confirmed that this one has signed the mail, such as a service that sends
+  /// letters for others. It says nothing for the sender.
+  final String? passedBy;
 
   /// A press can ask for the sender now, see [OpenMailTalk.checkSender].
   final bool mayCheck;
@@ -420,6 +552,24 @@ abstract interface class MailStep {
 /// of the same owner, which proves nothing.
 typedef MailCandidates = ({List<MailTalk> likely, List<MailTalk> others});
 
+/// Conversations of one account that probably belong together, such as those of
+/// one company with two domains. Only the user can know.
+final class MailGroup {
+  const MailGroup({
+    required this.accountId,
+    required this.likeness,
+    required this.talks,
+  });
+
+  final String accountId;
+
+  /// By what they are alike, for [MailDesk.keepApart].
+  final Set<String> likeness;
+
+  /// Two or more, the one with the newest mail first.
+  final List<MailTalk> talks;
+}
+
 /// Where mails can be put. Nothing is ever deleted for good.
 enum MailShelf { archive, trash }
 
@@ -461,8 +611,12 @@ abstract interface class OpenMailTalk {
   });
 
   /// Every mail of the conversation has been seen up to [upTo], or up to the
-  /// newest of [mails].
-  Future<void> markRead({String? upTo});
+  /// newest of [mails]. With [whose] only those of which it says so for the
+  /// sender: nobody has seen what is hidden between them.
+  Future<void> markRead({
+    String? upTo,
+    bool Function(MailContact? from)? whose,
+  });
 
   /// Marks the mail [mailId] as unread again, or the newest one that the user
   /// has got.
@@ -507,25 +661,51 @@ abstract interface class MailDesk {
   /// is read for the first time after [MailDesk] was opened.
   Stream<MailNews> get news;
 
-  /// Settings to try for [address], the best first. With [asksProvider] the
-  /// servers of its domain are asked for what they publish; they learn the
-  /// domain and no address. Otherwise nobody is asked.
-  Future<List<MailSettingsProposal>> proposeSettings(
+  /// What the app knows about the provider of [address]. Nobody is asked.
+  Future<MailProviderHint> hintFor(String address);
+
+  /// Looks for the servers of [address], which takes a few seconds: what has
+  /// worked before, the list within the app, the name server, the website of the
+  /// domain, and usual names. All of them learn the domain and no address.
+  /// Anything that does not work is part of the answer.
+  ///
+  /// With [incoming] and [outgoing] only these are looked at, as the user has
+  /// typed them: a name with or without a port. An empty one is looked for.
+  Future<MailServersFound> findServers(
     String address, {
-    bool asksProvider = false,
+    String? incoming,
+    String? outgoing,
   });
 
   /// Signs in to both servers, and only then stores the account. [password]
   /// goes nowhere but into the vault and, encrypted, to the two servers.
+  ///
+  /// It goes without a question only to servers of the owner of the domain, to
+  /// those that the domain names on its website, to those in the list within the
+  /// app, and to those where it worked before for this domain. For every other one
+  /// this fails with [MailFailure.refused], unless its name is among [confirmed]:
+  /// those that the user has typed or agreed to.
   Future<OwnMailAccount> addAccount({
     required String address,
     required String password,
     required MailSettings settings,
+    Set<String> confirmed = const {},
     String name = '',
   });
 
-  /// After [MailFailure.wrongPassword]: goes on with everything that waits.
+  /// Changes the password, and goes on with everything that waits.
   Future<void> renewPassword(String accountId, String password);
+
+  /// Signs in to other servers with the password that is there, and only then
+  /// uses them. [confirmed] as in [addAccount].
+  Future<void> changeServers(
+    String accountId,
+    MailSettings settings, {
+    Set<String> confirmed = const {},
+  });
+
+  /// What others see beside the address, from the next mail on.
+  Future<void> rename(String accountId, String name);
 
   /// Deletes the account with everything of it on this device, also what was not
   /// sent. On the server nothing changes.
@@ -570,13 +750,33 @@ abstract interface class MailDesk {
   /// an address. Not all if there are many: then the search finds the rest.
   Future<MailCandidates> candidatesFor(String talkId, {String query = ''});
 
-  /// Makes one of two conversations. Returns the way back. It stays so, and
-  /// whoever belongs to one of them by name and domain comes along.
-  Future<Future<void> Function()> joinTalks(String talkId, String otherId);
+  /// Makes one of several conversations of an account. Returns the way back. It
+  /// stays so, and whoever belongs to one of them by name and domain comes along.
+  /// With [name] the user calls it so.
+  Future<Future<void> Function()> joinTalks(
+    List<String> talkIds, {
+    String? name,
+  });
+
+  /// What the user calls a conversation, only here and for nobody else. With null
+  /// it has the name from the mails again. Returns the way back.
+  Future<Future<void> Function()> renameTalk(String talkId, String? name);
+
+  /// Conversations that probably belong together, the largest groups first.
+  Future<List<MailGroup>> groupsToTidy();
+
+  /// Never proposes [group] again. Returns the way back.
+  Future<Future<void> Function()> keepApart(MailGroup group);
 
   /// Takes back what the user has joined, or else what the app has. Returns the
   /// way back. It never joins them by itself again.
-  Future<Future<void> Function()> separateTalk(String talkId);
+  ///
+  /// With [address], one of [MailTalk.addresses], only this one leaves the
+  /// others.
+  Future<Future<void> Function()> separateTalk(
+    String talkId, {
+    String? address,
+  });
 
   /// A new mail that begins a lane of its own. Returns the ID of its
   /// conversation, where it waits like [OpenMailTalk.answer].

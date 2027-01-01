@@ -42,13 +42,19 @@ extension MailWords on AppLocalizations {
   String mailFailure(MailFailure failure) => switch (failure) {
     MailFailure.invalidAddress => mailFailAddress,
     MailFailure.unknownSettings => mailFailSettings,
+    MailFailure.domainNotFound => mailFailDomain,
     MailFailure.noConnection => mailFailConnection,
+    MailFailure.portsBlocked => mailFailPorts,
     MailFailure.serverNotFound => mailFailServer,
     MailFailure.badCertificate => mailFailCertificate,
+    MailFailure.wrongName => mailFailName,
     MailFailure.notEncrypted => mailFailEncryption,
     MailFailure.wrongPassword => mailFailPassword,
     MailFailure.appPasswordNeeded => mailFailAppPassword,
     MailFailure.passwordNotTaken => mailFailNoPassword,
+    MailFailure.imapOff => mailFailImapOff,
+    MailFailure.passwordOrImapOff => mailFailPasswordOrImap,
+    MailFailure.sendingRefused => mailFailSending,
     MailFailure.tooManyAttempts => mailFailAttempts,
     MailFailure.alreadyAdded => mailFailAdded,
     MailFailure.noFolder => mailFailFolder,
@@ -58,6 +64,26 @@ extension MailWords on AppLocalizations {
     MailFailure.refused => mailFailRefused,
     MailFailure.closed || MailFailure.unexpected => mailFailUnexpected,
   };
+
+  /// What is wrong with a server, at the field with its name. Null if nothing is.
+  String? mailServerProblem(MailServerFinding finding) {
+    final host = foreignName(finding.host);
+    return switch (finding.failure) {
+      null => null,
+      MailFailure.unknownSettings => mailsServerMissing,
+      MailFailure.serverNotFound => mailsServerUnknown(host),
+      MailFailure.noConnection ||
+      MailFailure.portsBlocked => mailsServerSilent(host),
+      MailFailure.wrongName => switch (finding.otherName) {
+        null => mailsServerOtherName(host),
+        final other => mailsServerOther(host, foreignName(other)),
+      },
+      MailFailure.badCertificate => mailsServerUntrusted(host),
+      MailFailure.notEncrypted => mailsServerPlain(host),
+      MailFailure.passwordNotTaken => mailsServerNoPassword(host),
+      _ => mailsServerOdd(host),
+    };
+  }
 
   /// With the exact cause where the words alone help nobody.
   String mailFailureWith(MailFailure failure, String? code) =>
@@ -85,6 +111,13 @@ extension MailWords on AppLocalizations {
           : readableAddress(talk.address),
   };
 
+  /// What [talk] would be called without the user: as its mails say, or by its
+  /// address.
+  String mailClaimedName(MailTalk talk) => switch (talk.claimedName) {
+    null => readableAddress(talk.address),
+    final name => foreignName(name),
+  };
+
   String mailSubject(String subject) =>
       subject.trim().isEmpty ? mailNoSubject : subject;
 
@@ -92,7 +125,11 @@ extension MailWords on AppLocalizations {
   /// and the first words.
   String mailPreview(MailTalk talk) {
     final MailItem(:subject, :preview, :sending, :mark, :isOwn) = talk.newest;
-    final words = (preview ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+    final words = mailPreviewOf(
+      preview ?? '',
+      subject: subject,
+      sender: isOwn ? '' : talk.name ?? '',
+    );
     final line = subject.trim().isEmpty
         ? (words.isEmpty ? mailNoSubject : words)
         : words.isEmpty

@@ -339,6 +339,7 @@ void main() {
       addTearDown(desk.close);
       if (desk.accounts.isEmpty) {
         await desk.addAccount(
+          confirmed: typedHere,
           address: user,
           password: password,
           settings: settingsOf(user, incoming: incoming, outgoing: outgoing),
@@ -370,6 +371,7 @@ void main() {
         String? address,
       }) => failure(
         desk.addAccount(
+          confirmed: typedHere,
           address: address ?? user,
           password: word ?? password,
           settings: settingsOf(user, incoming: incoming, outgoing: outgoing),
@@ -621,6 +623,7 @@ void main() {
         final desk = await openDesk(storage);
         addTearDown(desk.close);
         final account = await desk.addAccount(
+          confirmed: typedHere,
           address: user,
           password: password,
           settings: settingsOf(user, outgoing: serverAt(mute.port)),
@@ -670,6 +673,7 @@ void main() {
         final desk = await openDesk(storage, undo: const Duration(minutes: 1));
         addTearDown(desk.close);
         final account = await desk.addAccount(
+          confirmed: typedHere,
           address: user,
           password: password,
           settings: settingsOf(user), //
@@ -705,6 +709,7 @@ void main() {
       final desk = await openDesk(storage, undo: const Duration(seconds: 1));
       addTearDown(desk.close);
       final account = await desk.addAccount(
+        confirmed: typedHere,
         address: user,
         password: password,
         settings: settingsOf(user), //

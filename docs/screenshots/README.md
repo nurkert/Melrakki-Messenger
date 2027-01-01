@@ -307,10 +307,10 @@ A new device is confirmed by comparing seven pictures.
 
 ## Your way
 
-A mail account needs an address and a password. Nobody else is asked.
+A mail account needs an address and a password. The app finds the servers by itself.
 
 <p>
-<a href="mail-account-phone.webp"><img src="small/mail-account-phone.webp" width="250" alt="A mail account needs an address and a password. Nobody else is asked. (phone)"></a>
+<a href="mail-account-phone.webp"><img src="small/mail-account-phone.webp" width="250" alt="A mail account needs an address and a password. The app finds the servers by itself. (phone)"></a>
 </p>
 
 Every command can have a shortcut of your own.

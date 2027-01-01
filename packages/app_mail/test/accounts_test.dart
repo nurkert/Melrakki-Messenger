@@ -122,7 +122,9 @@ void main() {
             );
           }
           // Only while something is going on.
-          if (const {'unfinished', 'unsettled'}.contains(table)) continue;
+          if (const {'unfinished', 'unsettled', 'sides'}.contains(table)) {
+            continue;
+          }
           expect(
             await storage.opened[kind.replaceFirst('N', '$number')]!.query(
               table,
@@ -197,6 +199,11 @@ void main() {
     expect(storage.fileNames.where((f) => f.startsWith('mail_1')), isEmpty);
     expect(missedOnDisk(folder, ben.marks.values), isEmpty);
     expect(storage.hasSecret(ben.id), isTrue);
+    // The next account there is easy.
+    expect(
+      (await store.servers.of('example.org'))!.incoming.host,
+      'imap.example.org',
+    );
     await store.close();
     await storage.closeAll();
     expect(findOnDisk(folder, marks), isEmpty);

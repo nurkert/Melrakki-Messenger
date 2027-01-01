@@ -40,6 +40,20 @@ extension WayTexts on AppLocalizations {
     final service => foreignName(service),
   };
 
+  /// The same for several at once. Two of one service are told apart by a
+  /// number.
+  List<String> wayNames(List<Chat> chats) {
+    final names = chats.map(way).toList();
+    final said = <String, int>{};
+    return [
+      for (final name in names)
+        if ((said[name] = (said[name] ?? 0) + 1) case final number)
+          names.where((other) => other == name).length == 1
+              ? name
+              : '$name $number',
+    ];
+  }
+
   /// The same with what tells the person there from all others.
   String wayInFull(Chat chat) => [
     way(chat),
@@ -104,6 +118,7 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
     );
     if (!isDone || !mounted) return;
     toasts.show(ChatToast(ChatNote.joined, chat: chat, onAction: undo));
+    ref.read(soughtChatProvider.notifier).seek(chat.id);
     Navigator.pop(context);
   }
 

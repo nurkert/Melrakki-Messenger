@@ -24,6 +24,7 @@ import '../lanes/lane_lines.dart';
 import '../lanes/lane_tabs.dart';
 import '../lanes/lane_texts.dart';
 import '../lanes/lanes_controller.dart';
+import '../lanes/way_lanes.dart';
 import '../media/attachment_dialog.dart';
 import '../media/attachment_status.dart';
 import '../media/chosen_files.dart';
@@ -67,11 +68,46 @@ import 'message_view.dart';
 import 'service_report.dart';
 import 'threads_dialog.dart';
 
-/// One open chat.
-class ConversationView extends ConsumerStatefulWidget {
-  const ConversationView({super.key, required this.chatId});
+/// The open chat, or all chats with one person. Whoever chooses another way to
+/// them gets the field of that one, and everything else stays where it is.
+class ConversationPage extends StatefulWidget {
+  const ConversationPage({super.key, required this.chatId});
 
   final String chatId;
+
+  @override
+  State<ConversationPage> createState() => _ConversationPageState();
+}
+
+class _ConversationPageState extends State<ConversationPage> {
+  final _stays = ConversationStays();
+
+  @override
+  Widget build(BuildContext context) => ConversationView(
+    key: ValueKey(widget.chatId),
+    chatId: widget.chatId,
+    stays: _stays,
+  );
+}
+
+/// What goes over from one way to a person to the next.
+final class ConversationStays {
+  final timeline = GlobalKey();
+  final tabs = GlobalKey<AppLaneTabsState>();
+
+  /// The heights that were measured last, so that nothing jumps for a frame.
+  double bottom = 74, titleEnd = 0;
+
+  /// The keyboard was in the field that goes.
+  bool hadFocus = false;
+}
+
+/// One open chat.
+class ConversationView extends ConsumerStatefulWidget {
+  const ConversationView({super.key, required this.chatId, this.stays});
+
+  final String chatId;
+  final ConversationStays? stays;
 
   @override
   ConsumerState<ConversationView> createState() => _ConversationViewState();
@@ -110,7 +146,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   late final ChatFinder _finder = ref.read(chatFinderProvider.notifier);
   late final StreamSubscription<FinderGoal> _goals;
   final _scroll = AppTimelineController();
-  final _tabs = GlobalKey<AppLaneTabsState>();
+  late final _tabs = widget.stays?.tabs ?? GlobalKey<AppLaneTabsState>();
   final _toTabs = AppLaneTabsLink();
   final _room = LaneRoom();
   final _look = AppLaneLook();
@@ -144,7 +180,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   /// Height of what floats at the bottom. It can change with every frame, and
   /// then only the place of the messages follows, not what is in them.
-  final _bottom = ValueNotifier(74.0);
+  late final _bottom = ValueNotifier(widget.stays?.bottom ?? 74);
 
   /// How much of it stands above the tabs of the lanes.
   double _aboveTabs = 0;
@@ -155,7 +191,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   /// Where the title ends, for the symbols of the lanes below it.
   final _title = GlobalKey();
-  double _titleEnd = 0;
+  late double _titleEnd = widget.stays?.titleEnd ?? 0;
 
   /// Height of what plays, on a phone.
   double _playing = 0;
@@ -218,7 +254,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         _checkRead();
       },
     );
-    if (!isTouchPlatform) {
+    final hadFocus = widget.stays?.hadFocus ?? false;
+    widget.stays?.hadFocus = false;
+    if (!isTouchPlatform || hadFocus) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         // A search can lead here from outside.
         if (mounted && ref.read(chatFinderProvider) == null) {
@@ -590,16 +628,37 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final pins = view.state.pins.length;
     // Another chat has the same name.
     final ways = ref.watch(waysProvider(widget.chatId));
-    if (ways.isNotEmpty && ref.watch(waysTogetherProvider)) {
-      for (final way in ways) {
-        if (way.id != widget.chatId) ref.watch(timelineProvider(way.id));
+    final isAlone =
+        ref.watch(aloneWayProvider.select((id) => id == widget.chatId)) &&
+        ways.isNotEmpty;
+    ref.listen(aloneWayProvider, (last, next) {
+      final (was, isNow) = (last == widget.chatId, next == widget.chatId);
+      if (was != isNow && ref.read(openChatProvider) == widget.chatId) {
+        _followWays(isAlone: isNow);
       }
-      WidgetsBinding.instance.addPostFrameCallback((_) => _catchUp());
+    });
+    for (final way in ways) {
+      if (way.id == widget.chatId) continue;
+      ref
+        ..watch(timelineProvider(way.id))
+        ..listen(timelineProvider(way.id), (last, next) {
+          // Older ones can come between those that somebody reads.
+          if (last?.messages != next.messages) _holdPlace();
+        });
     }
+    final wayLanes = _wayLanes = _lanesOfWays(
+      texts,
+      ways,
+      view,
+      lanes,
+      finder,
+      isAlone: isAlone,
+    );
     // Who the person is does not change with the way.
-    final shownAs = ways.firstOrNull ?? chat;
+    final shownAs =
+        ref.watch(joinedPeopleProvider).join(ways).firstOrNull ?? chat;
     final address = ways.isNotEmpty
-        // Said below the title.
+        // The tabs tell them apart.
         ? null
         : texts.apart(ref.watch(namesakesProvider)[widget.chatId]);
     final isInside =
@@ -637,9 +696,16 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       ),
       AppAction.reply: on(about, view.canReply, reply),
       AppAction.replyInThread: on(about, view.canReplyInThread, replyInThread),
-      AppAction.nextLane: _laneBeside(1),
-      AppAction.previousLane: _laneBeside(-1),
-      AppAction.laneMenu: lanes.selected == null || !canSend
+      AppAction.nextLane: wayLanes == null ? _laneBeside(1) : _wayBeside(1),
+      AppAction.previousLane: wayLanes == null
+          ? _laneBeside(-1)
+          : _wayBeside(-1),
+      AppAction.laneMenu: wayLanes != null
+          ? () => _openWayMenu(
+              wayLanes.open,
+              _tabs.currentState?.placeOf(widget.chatId) ?? fieldPlace(),
+            )
+          : lanes.selected == null || !canSend
           ? null
           : () => openLaneMenu(
               lanes.selected!,
@@ -648,11 +714,16 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       AppAction.finishLane: lanes.selected?.threadId == null || !canSend
           ? null
           : () => _finishLane(lanes.selected!),
-      AppAction.highlightLane: _onlyChosen(lanes, canSend: canSend),
-      AppAction.showAllLanes: lanes.filter.isAll ? null : _lanes.showAll,
+      AppAction.highlightLane: wayLanes == null
+          ? _onlyChosen(lanes, canSend: canSend)
+          : () => _pressWay(wayLanes.open),
+      AppAction.showAllLanes: lanes.filter.isAll && !isAlone
+          ? null
+          : showAllLanes,
       for (final (i, action) in AppAction.toggleLanes.indexed)
         action: switch (lanes.tabs.elementAtOrNull(i)) {
-          final tab? when canSend && tab.isLane => () => _toggleLane(tab),
+          final tab? when canSend && tab.isLane && wayLanes == null =>
+            () => _toggleLane(tab),
           _ => null,
         },
       AppAction.react: on(about, view.canReact, _reactByKey),
@@ -713,11 +784,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final width = media.size.width - (isNarrow ? 0 : AppSplit.listWidth);
     final scale = media.textScaler.scale(1);
     final barWidth = 400 * scale;
+    final hasBar = !lanes.filter.isAll || isAlone && finder == null;
     final hasBarInRow =
-        !lanes.filter.isAll &&
+        hasBar &&
         finder == null &&
         width - safe.horizontal - 28 > barWidth + 300 * scale;
-    if (lanes.filter.isAll || hasBarInRow) _laneBar = 0;
+    if (!hasBar || hasBarInRow) _laneBar = 0;
     final built = <int, Widget>{};
     final out = ref.watch(outServiceProvider(widget.chatId));
     final title = Row(
@@ -732,7 +804,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             avatar: (size) => ChatAvatar(
               chat: shownAs,
               id: widget.chatId,
-              hasSign: ways.isEmpty,
               size: size,
               isEnd: true,
             ),
@@ -753,7 +824,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                                     foreignName(out.name),
                                   ))
                           : ways.isNotEmpty
-                          ? texts.wayWritesIn(texts.way(chat!))
+                          ? texts.wayNames(ways).join(' · ')
                           : chat == null || chat.isDirect
                           ? chat?.bridge?.name
                           : texts.members(chat)),
@@ -831,14 +902,14 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                           const SizedBox(width: 12),
                           ConstrainedBox(
                             constraints: BoxConstraints(maxWidth: barWidth),
-                            child: _laneBarOf(texts, lanes),
+                            child: _barOf(texts, lanes, ways),
                           ),
                         ],
                       )
                     : title,
               ),
             ),
-            if (!lanes.filter.isAll && !hasBarInRow)
+            if (hasBar && !hasBarInRow)
               Positioned(
                 top: safe.top + _barTop(safe, finder),
                 left: safe.left + 14,
@@ -847,7 +918,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                   onHeight: (height) {
                     if (height != _laneBar) setState(() => _laneBar = height);
                   },
-                  child: _laneBarOf(texts, lanes, isWide: true),
+                  child: _barOf(texts, lanes, ways, isWide: true),
                 ),
               ),
             Positioned(
@@ -862,11 +933,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (ways.isNotEmpty && finder == null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: _waysBar(texts, ways),
-                      ),
                     if (isNarrow)
                       PlayingBar(
                         slot: widget.chatId,
@@ -883,13 +949,13 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               child: AppMeasured(
                 onHeight: (height) {
                   final above = _measureAboveTabs(height, media, safe);
-                  if ((above > 0) != (_aboveTabs > 0) &&
-                      _room.columns.isNotEmpty) {
+                  if ((above > 0) != (_aboveTabs > 0) && _columns.isNotEmpty) {
                     // The field may grow higher or less high now.
                     setState(() {});
                   }
                   _aboveTabs = above;
                   _bottom.value = height;
+                  widget.stays?.bottom = height;
                 },
                 onLayout: _toTabs.moved,
                 child: ComposerArea(
@@ -904,6 +970,26 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                   isTargetLost: _hasBegun && !_isFinding,
                   tabsKey: _tabs,
                   tabsLink: _toTabs,
+                  way: switch (wayLanes?.open) {
+                    null => null,
+                    final way => (
+                      name: way.name,
+                      color: way.colorIn(AppTheme.of(context)),
+                    ),
+                  },
+                  wayTabs: wayLanes?.tabs(
+                    context,
+                    lanes,
+                    isStill: !_hasGrown,
+                    key: _tabs,
+                    link: _toTabs,
+                    onPressed: _pressWay,
+                    onMenu: _openWayMenu,
+                    onLook: _lookAtWay,
+                    onThread: chooseLane,
+                    onThreadMenu: openLaneMenu,
+                    onRest: _openOtherWays,
+                  ),
                   actions: this,
                 ),
               ),
@@ -936,21 +1022,82 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   List<Object?>? _mergedOf;
   List<WayRow>? _merged;
 
+  /// The ways beside the messages. Null with only one, and where the lanes of
+  /// its threads stand in their place.
+  WayLanes? _wayLanes;
+  List<Object?>? _wayLanesOf;
+
+  /// The columns that have room beside the messages.
+  List<int> get _columns => _wayLanes?.columns ?? _room.columns;
+  int _bends(LanesView lanes) =>
+      _wayLanes?.bends ?? bendsOf(lanes, _room.columns);
+
+  WayLanes? _lanesOfWays(
+    AppLocalizations texts,
+    List<Chat> ways,
+    TimelineView view,
+    LanesView lanes,
+    FinderView? finder, {
+    required bool isAlone,
+  }) {
+    final merged = _mergedWith(view, lanes, finder, isAlone: isAlone);
+    if (ways.isEmpty ||
+        lanes.rows != null ||
+        lanes.wholeId != null ||
+        // Alone it is a chat like any other, with its own lanes.
+        isAlone && lanes.tabs.isNotEmpty) {
+      return _wayLanes = null;
+    }
+    final others = {
+      if (merged != null)
+        for (final way in ways)
+          if (way.id != widget.chatId)
+            way.id: ref.read(timelineProvider(way.id)),
+    };
+    final from = [
+      texts.localeName,
+      merged,
+      merged == null ? view.rows : null,
+      view.hasOlder,
+      ...ways,
+      for (final other in others.values) other.isOpen && !other.hasOlder,
+    ];
+    if (_wayLanes != null && listEquals(from, _wayLanesOf)) return _wayLanes;
+    _wayLanesOf = from;
+    return WayLanes(
+      ways,
+      texts,
+      openId: widget.chatId,
+      alone: merged == null ? widget.chatId : null,
+      rows: merged == null
+          ? [for (final key in view.rows.keys) (key, widget.chatId)]
+          : [
+              for (final one in merged)
+                (one.row.message.key, one.way?.chat.id ?? widget.chatId),
+            ],
+      hasOlder: {
+        if (view.hasOlder) widget.chatId,
+        for (final MapEntry(key: id, value: other) in others.entries)
+          if (!other.isOpen || other.hasOlder) id,
+      },
+    );
+  }
+
   /// What is shown with the messages of all ways to this person. Null where only
   /// this chat is shown: while somebody searches in it or looks at one thread,
-  /// and beside lanes, which belong to one chat alone.
+  /// and if nobody wants to see the other ways.
   List<WayRow>? _mergedWith(
     TimelineView view,
     LanesView lanes,
-    FinderView? finder,
-  ) {
+    FinderView? finder, {
+    required bool isAlone,
+  }) {
     final ways = ref.read(waysProvider(widget.chatId));
     if (ways.isEmpty ||
         finder != null ||
         lanes.rows != null ||
         lanes.wholeId != null ||
-        _room.columns.isNotEmpty ||
-        !ref.read(waysTogetherProvider)) {
+        isAlone) {
       _elsewhere = const [];
       _merged = _mergedOf = null;
       return null;
@@ -981,45 +1128,93 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     return merged;
   }
 
-  /// So many pages of another way are loaded by themselves until it reaches as
-  /// far back as what is shown.
-  static const _mostPagesBeside = 10;
-  final _pagesBeside = <String, int>{};
-
   Iterable<Chat> get _otherWays => ref
       .read(waysProvider(widget.chatId))
       .where((chat) => chat.id != widget.chatId);
 
-  /// Called after each change of one of the ways.
-  void _catchUp() {
-    if (!mounted || !ref.read(waysTogetherProvider)) return;
-    final own = ref.read(timelineProvider(widget.chatId));
-    if (!own.isOpen) return;
-    for (final chat in _otherWays) {
-      final pages = _pagesBeside[chat.id] ?? 0;
-      if (pages >= _mostPagesBeside ||
-          !isBehind(own, ref.read(timelineProvider(chat.id)))) {
-        continue;
-      }
-      _pagesBeside[chat.id] = pages + 1;
-      unawaited(ref.read(timelineProvider(chat.id).notifier).loadOlder());
-    }
+  static bool _canLoadOlder(TimelineView view) =>
+      view.isOpen &&
+      view.hasOlder &&
+      !view.isLoadingOlder &&
+      view.loadFailure == null;
+
+  /// How many pages in a row of each way brought nothing. A server can go on
+  /// like that for ever, so after a few of them only a press loads more.
+  final _fruitless = <String, int>{};
+  bool _isFruitful(String chatId) =>
+      (_fruitless[chatId] ?? 0) < _mostEmptyPages;
+  bool _loadsByItself(String chatId) =>
+      _isFruitful(chatId) && _canLoadOlder(ref.read(timelineProvider(chatId)));
+
+  /// Loads more of one way, wherever it ends among the others.
+  Future<void> _loadWay(String chatId, {bool isAskedFor = false}) async {
+    if (!mounted) return;
+    if (isAskedFor) _fruitless.remove(chatId);
+    if (!_loadsByItself(chatId)) return;
+    final count = ref.read(timelineProvider(chatId)).messages.length;
+    await ref.read(timelineProvider(chatId).notifier).loadOlder();
+    // The state with the new messages comes a moment later.
+    await Future<void>.delayed(Duration.zero);
+    if (!mounted) return;
+    final isMore = ref.read(timelineProvider(chatId)).messages.length > count;
+    setState(
+      () => isMore
+          ? _fruitless.remove(chatId)
+          : _fruitless[chatId] = (_fruitless[chatId] ?? 0) + 1,
+    );
+    _scroll.lookAgain();
   }
 
-  void _loadElsewhere() {
-    if (!mounted) return;
-    for (final chat in _otherWays) {
-      final view = ref.read(timelineProvider(chat.id));
-      if (view.isOpen && view.hasOlder && !view.isLoadingOlder) {
-        unawaited(ref.read(timelineProvider(chat.id).notifier).loadOlder());
-      }
+  /// Above the oldest message that is here of a way, where those of others go on
+  /// further up: nobody may think that there was nothing. More come by
+  /// themselves as soon as this is near.
+  Widget _gapOf(AppLocalizations texts, String chatId) {
+    final view = ref.read(timelineProvider(chatId));
+    if (_loadsByItself(chatId)) {
+      scheduleMicrotask(() => unawaited(_loadWay(chatId)));
     }
+    final failure = view.loadFailure;
+    final name = _wayLanes?.of(chatId)?.name ?? '';
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      child: Center(
+        child: failure != null
+            ? _failure(
+                texts,
+                failure,
+                ref.read(timelineProvider(chatId).notifier).loadOlder,
+              )
+            : !_isFruitful(chatId)
+            ? AppTextLink(
+                label: texts.wayOlder(name),
+                onPressed: () => unawaited(_loadWay(chatId, isAskedFor: true)),
+              )
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const AppSpinner(),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      texts.wayOlder(name),
+                      style: AppTheme.of(context).text(
+                        AppTextSizes.caption,
+                        color: AppTheme.of(context).colors.textMuted,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
   }
 
   /// To the same message in the way in which it was written. There everything
   /// can be done with it.
-  void _goTo(String chatId, Message message) =>
-      ref.read(jumpProvider.notifier).open(chatId, messageId: message.id);
+  void _goTo(String chatId, Message message) {
+    widget.stays?.hadFocus = composerFocus.hasFocus;
+    ref.read(jumpProvider.notifier).open(chatId, messageId: message.id);
+  }
 
   final _readBeside = <String, String>{};
 
@@ -1057,54 +1252,174 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     }
   }
 
-  static AppIconData _iconOf(Chat chat) => switch (chat.bridge) {
-    null => AppIcons.chat,
-    final bridge => ServiceLook.named(bridge.service).icon,
-  };
+  // Ways.
 
-  Widget? _wayLabel(AppLocalizations texts, WayView? way, Message message) {
-    final chat = way?.chat ?? _chatIn(ref.read(chatsProvider));
-    return chat == null
-        ? null
-        : AppWayLabel(
-            icon: _iconOf(chat),
-            name: texts.way(chat),
-            hint: way == null ? null : texts.wayOpen,
-            onPressed: way == null ? null : () => _goTo(chat.id, message),
-          );
+  void _switchTo(String chatId, {bool isAlone = false}) {
+    widget.stays?.hadFocus = composerFocus.hasFocus;
+    // None of what is shown now stays.
+    if (isAlone) _scroll.holdNewest(part: AppBubble.boxBelow, moves: true);
+    ref.read(openChatProvider.notifier).open(chatId);
+    if (isAlone) ref.read(aloneWayProvider.notifier).show(chatId);
   }
 
-  /// The ways in which this person is reached. What is written goes the way that
-  /// is open, and to no other.
-  Widget _waysBar(AppLocalizations texts, List<Chat> ways) {
-    final names = ways.map(texts.way).toList();
-    final said = <String, int>{};
-    return AppWays(
-      open: widget.chatId,
-      onOpen: ref.read(openChatProvider.notifier).open,
-      isTogether: ref.watch(waysTogetherProvider),
-      togetherLabel: texts.waysTogether,
-      onTogether: ref.read(waysTogetherProvider.notifier).toggle,
-      ways: [
-        for (final (i, way) in ways.indexed)
-          if ((said[names[i]] = (said[names[i]] ?? 0) + 1) case final number)
-            if (names.where((name) => name == names[i]).length == 1
-                    ? names[i]
-                    : '${names[i]} $number'
-                case final name)
-              AppWay(
-                id: way.id,
-                name: name,
-                icon: _iconOf(way),
-                label: [
-                  name,
-                  if (way.unread > 0 && way.id != widget.chatId)
-                    texts.unread(way.unread),
-                ].join(', '),
-                unread: way.id == widget.chatId ? 0 : way.unread,
-                muted: way.notices == ChatNotices.none,
-              ),
-      ],
+  /// The field writes to this way from now on. Of the one that it writes to
+  /// already only the messages are shown, and after that all again.
+  void _pressWay(WayLane way) {
+    _look.end();
+    final isAlone = _wayLanes?.alone != null;
+    if (way.chat.id != widget.chatId) {
+      return _switchTo(way.chat.id, isAlone: isAlone);
+    }
+    if (ref.read(lanesProvider(widget.chatId)).selected?.threadId != null) {
+      _choose(null);
+    } else {
+      ref.read(aloneWayProvider.notifier).show(isAlone ? null : widget.chatId);
+    }
+    if (!isTouchPlatform) composerFocus.requestFocus();
+  }
+
+  VoidCallback? _wayBeside(int by) {
+    final ways = _wayLanes!.ways;
+    final to = ways.indexWhere((way) => way.chat.id == widget.chatId) + by;
+    return to < 0 || to >= ways.length ? null : () => _pressWay(ways[to]);
+  }
+
+  void _lookAtWay(WayLane? way, {required bool isHeld}) {
+    final canLook = way != null && _wayLanes?.alone == null;
+    if (!isHeld) return _look.rest(canLook ? way.lane : null);
+    if (canLook) {
+      _look.hold(way.lane);
+    } else {
+      _look
+        ..end()
+        ..rest(null);
+    }
+  }
+
+  void _openWayMenu(WayLane way, Rect place) {
+    _look.end();
+    final texts = AppLocalizations.of(context);
+    final isOpen = way.chat.id == widget.chatId;
+    final isAlone = _wayLanes?.alone == way.chat.id;
+    unawaited(
+      showAppContextMenu(
+        context,
+        place: place,
+        label: '${texts.wayMenu}: ${way.name}',
+        closeLabel: texts.close,
+        entries: [
+          if (!isOpen)
+            AppContextMenuEntry(
+              texts.laneWrite,
+              AppIcons.edit,
+              () => _pressWay(way),
+            ),
+          isAlone
+              ? AppContextMenuEntry(
+                  texts.laneShowAll,
+                  AppIcons.eye,
+                  showAllLanes,
+                )
+              : AppContextMenuEntry(
+                  texts.wayOnlyThis,
+                  AppIcons.laneOnly,
+                  () => isOpen
+                      ? ref.read(aloneWayProvider.notifier).show(widget.chatId)
+                      : _switchTo(way.chat.id, isAlone: true),
+                ),
+          AppContextMenuEntry(
+            texts.samePerson,
+            AppIcons.person,
+            () => unawaited(openSamePerson(context, way.chat.id)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openOtherWays(List<WayLane> ways, Rect place) {
+    final texts = AppLocalizations.of(context);
+    unawaited(
+      showAppContextMenu(
+        context,
+        place: place,
+        label: texts.waysLabel,
+        closeLabel: texts.close,
+        entries: [
+          for (final way in ways)
+            AppContextMenuEntry(
+              _wayLanes!.spoken(texts, way),
+              way.look.icon,
+              () => _pressWay(way),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Only this way is shown from now on, or all of them. Whoever reads keeps the
+  /// place, and gets back to exactly the first one unless they scrolled.
+  void _followWays({required bool isAlone}) {
+    const part = AppBubble.boxBelow;
+    if (isAlone) _home = _scroll.placeNow(part: part);
+    final home = _home;
+    final isStill = home != null && _scroll.isStillAt(home);
+    if (!isAlone) {
+      _home = null;
+      isStill && home.isAtEnd || !isStill && _scroll.isAtNewest
+          ? _scroll.holdNewest(part: part, moves: true)
+          : _scroll.hold(
+              part: part,
+              backTo: isStill ? home : null,
+              hasHidden: true,
+              moves: true,
+            );
+    } else if (isStill ? home.isAtNewest : _isAtNewest) {
+      _scroll.holdNewest(part: part, moves: true);
+    } else {
+      _scroll.hold(part: part, hasHidden: true, moves: true);
+    }
+    // The view says it again once it stands.
+    _isAtNewest = false;
+    final texts = AppLocalizations.of(context);
+    unawaited(
+      SemanticsService.sendAnnouncement(
+        View.of(context),
+        isAlone
+            ? texts.wayOnly(_wayLanes?.open.name ?? '')
+            : texts.laneAllShown,
+        Directionality.of(context),
+      ),
+    );
+  }
+
+  /// Says that not everything is shown.
+  Widget _barOf(
+    AppLocalizations texts,
+    LanesView lanes,
+    List<Chat> ways, {
+    bool isWide = false,
+  }) {
+    if (!lanes.filter.isAll) return _laneBarOf(texts, lanes, isWide: isWide);
+    final at = ways.indexWhere((way) => way.id == widget.chatId);
+    final look = lookOfWay(ways[at]);
+    final unread = ways.fold(
+      0,
+      (sum, way) => way.id == widget.chatId ? sum : sum + way.unread,
+    );
+    final news = unread == 0 ? null : texts.laneUnread(unread);
+    return AppLaneBar(
+      symbol: AppLaneSymbol(look.icon),
+      color: look.color(AppTheme.of(context).colors),
+      title: texts.wayOnly(texts.wayNames(ways)[at]),
+      detail: [?news, texts.waysHidden(ways.length - 1)].join(' · '),
+      news: news,
+      actionLabel: texts.laneShowAll,
+      shortcut: isTouchPlatform
+          ? const []
+          : shortcutOf(context, AppAction.showAllLanes),
+      isWide: isWide,
+      onAction: showAllLanes,
     );
   }
 
@@ -1119,15 +1434,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         _coveredTop(safe, f) -
         AppTopEdge.reach -
         // The bends of the lanes, unless a bar covers them.
-        (_room.columns.isEmpty || _aboveTabs > 0
+        (_columns.isEmpty || _aboveTabs > 0
             ? 0
             : AppLaneLines.turnOf(
                 math.max(
-                  _room.columns.length - 1,
-                  bendsOf(
-                    ref.read(lanesProvider(widget.chatId)),
-                    _room.columns,
-                  ),
+                  _columns.length - 1,
+                  _bends(ref.read(lanesProvider(widget.chatId))),
                 ),
               ));
     return height * (1 - _shareOfMessages) - 12 - safe.bottom;
@@ -1138,8 +1450,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   void _growOnce() {
     if (_hasGrown) return;
     _hasGrown = true;
-    if (ref.read(grownChatsProvider).add(widget.chatId) &&
-        _room.columns.isNotEmpty) {
+    final ways = ref.read(waysProvider(widget.chatId));
+    if (ref
+            .read(grownChatsProvider)
+            .add(ways.firstOrNull?.id ?? widget.chatId) &&
+        _columns.isNotEmpty) {
       _motion.grow();
     }
   }
@@ -1170,13 +1485,14 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   /// With large text the title is higher than the room that it has.
   void _measureTitle() {
     final title = _title.currentContext?.findRenderObject();
-    if (!mounted || title is! RenderBox || _room.columns.isEmpty) return;
+    if (!mounted || title is! RenderBox || _columns.isEmpty) return;
     final end = title.localToGlobal(
       Offset(0, title.size.height),
       ancestor: context.findRenderObject(),
     );
     if ((end.dy + 4 - _titleEnd).abs() > 0.5) {
       setState(() => _titleEnd = end.dy + 4);
+      widget.stays?.titleEnd = _titleEnd;
     }
   }
 
@@ -1204,7 +1520,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     required bool canSend,
   }) {
     final least = height + 24 + safe.bottom;
-    if (!canSend || _room.columns.isEmpty || lanes.tabs.isEmpty) return least;
+    final hasTabs = _wayLanes != null || canSend && lanes.tabs.isNotEmpty;
+    if (!hasTabs || _columns.isEmpty) return least;
     return math.max(
       least,
       height -
@@ -1212,7 +1529,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           AppLaneTabs.rimOf(context) +
           12 +
           safe.bottom +
-          AppLaneLines.turnOf(bendsOf(lanes, _room.columns)) * _tabsShare,
+          AppLaneLines.turnOf(_bends(lanes)) * _tabsShare,
     );
   }
 
@@ -1265,12 +1582,24 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       );
     }
     final shown = lanes.rows ?? view.rows;
-    final merged = _mergedWith(view, lanes, finder);
+    final wayLanes = _wayLanes;
+    final merged = _merged;
     final rows = merged == null
         ? shown.rows
         : [for (final one in merged) one.row];
     WayView? wayOf(int i) => merged?[i].way;
     final ownId = ref.read(accountProvider).identity?.userId;
+    final others = [
+      if (merged != null)
+        for (final way in _otherWays) ref.read(timelineProvider(way.id)),
+    ];
+    final waysHere = [widget.chatId, for (final way in _otherWays) way.id];
+    final stuck = [
+      if (merged != null)
+        for (final id in waysHere)
+          if (!_isFruitful(id) && _canLoadOlder(ref.read(timelineProvider(id))))
+            id,
+    ];
     final hasOlder = view.hasOlder && lanes.reachesFurther;
     final canLoad = hasOlder && view.loadFailure == null;
     final isWhole = lanes.wholeId != null;
@@ -1283,7 +1612,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         ),
       );
     }
-    if (rows.isEmpty && (!view.hasOlder || isWhole)) {
+    if (rows.isEmpty &&
+        (!view.hasOlder || isWhole) &&
+        others.every((other) => other.isOpen && !other.hasOlder)) {
       return Stack(
         fit: StackFit.expand,
         children: [
@@ -1333,34 +1664,57 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       return days[(year, month, day)] ??= texts.day(time, now);
     }
 
+    final topOfLanes = _laneBar == 0
+        ? _titleEnd + _playing
+        : safe.top + _besideTop(safe, finder) + _playing;
     final query = finder?.query;
     final found = query == null || query.isTooShort ? null : query;
     return FocusTraversalGroup(
       child: AppTimelineView(
+        key: widget.stays?.timeline,
         controller: _scroll,
         ids: merged == null ? shown.keys : _mergedKeys,
         startAt: firstNew == null ? null : shown.rowOf(firstNew),
         notice: toast,
-        lanes: laneLines(
-          context,
-          lanes,
-          _lanes,
-          columns: _room.columns,
-          rowAt: (i) => AppLaneRow(
-            lanesOf(i).graph,
-            hasNode: rows[i].isFirst || startsNew(i),
-          ),
-          tabs: _toTabs,
-          edge: 14 + (_isRtl ? safe.right : safe.left),
-          side: MessageView.side,
-          top: _laneBar == 0
-              ? _titleEnd + _playing
-              : safe.top + _besideTop(safe, finder) + _playing,
-          onRoot: (threadId) => unawaited(_show(threadId)),
-          look: _look,
-          motion: _motion,
-          onMenu: (tab, place) => openLaneMenu(tab, place),
-        ),
+        lanes: wayLanes != null
+            ? wayLanes.lines(
+                context,
+                rowAt: (i) => AppLaneRow(
+                  wayLanes.graphOf(rows[i].message.key),
+                  hasNode: rows[i].isFirst || startsNew(i),
+                ),
+                tabs: _toTabs,
+                edge: 14 + (_isRtl ? safe.right : safe.left),
+                side: MessageView.side,
+                top: topOfLanes,
+                look: _look,
+                motion: _motion,
+                onFirst: (way) {
+                  final first = rows.lastWhere(
+                    (row) => wayLanes.graphOf(row.message.key)?.own == way.lane,
+                  );
+                  _scroll.show(first.message.key);
+                },
+                onMenu: _openWayMenu,
+              )
+            : laneLines(
+                context,
+                lanes,
+                _lanes,
+                columns: _room.columns,
+                rowAt: (i) => AppLaneRow(
+                  lanesOf(i).graph,
+                  hasNode: rows[i].isFirst || startsNew(i),
+                ),
+                tabs: _toTabs,
+                edge: 14 + (_isRtl ? safe.right : safe.left),
+                side: MessageView.side,
+                top: topOfLanes,
+                onRoot: (threadId) => unawaited(_show(threadId)),
+                look: _look,
+                motion: _motion,
+                onMenu: (tab, place) => openLaneMenu(tab, place),
+              ),
         toNewestLabel: (arrived) =>
             arrived == 0 ? texts.toNewest : texts.arrived(arrived),
         // The field stands 14 from the edge.
@@ -1423,12 +1777,16 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               : openMenu(row.message, place);
         },
         onLeave: composerFocus.requestFocus,
-        onNearTop:
-            canLoad && !view.isLoadingOlder && _emptyPages < _mostEmptyPages
+        onNearTop: merged != null
+            ? waysHere.any(_loadsByItself)
+                  ? () => scheduleMicrotask(() {
+                      for (final id in waysHere) {
+                        unawaited(_loadWay(id));
+                      }
+                    })
+                  : null
+            : canLoad && !view.isLoadingOlder && _emptyPages < _mostEmptyPages
             ? () => scheduleMicrotask(() => unawaited(_loadShown()))
-            // The open way is at its beginning, and others can go on.
-            : !hasOlder && merged != null
-            ? () => scheduleMicrotask(_loadElsewhere)
             : null,
         header: Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
@@ -1437,15 +1795,25 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 ? _aboveThread(texts, lanes.whole)
                 : view.loadFailure != null
                 ? _failure(texts, view.loadFailure!, _timeline.loadOlder)
-                : view.isLoadingOlder
+                : view.isLoadingOlder ||
+                      others.any((other) => other.isLoadingOlder)
                 ? Semantics(
                     label: texts.loadingOlder,
                     child: const AppSpinner(),
                   )
-                : canLoad && _emptyPages >= _mostEmptyPages
+                : stuck.isNotEmpty ||
+                      merged == null &&
+                          canLoad &&
+                          _emptyPages >= _mostEmptyPages
                 ? AppTextLink(
                     label: texts.loadOlder,
                     onPressed: () {
+                      if (stuck.isNotEmpty) {
+                        for (final id in stuck) {
+                          unawaited(_loadWay(id, isAskedFor: true));
+                        }
+                        return;
+                      }
                       _emptyPages = 0;
                       unawaited(_loadShown());
                     },
@@ -1468,32 +1836,50 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           final row = rows[i];
           final message = row.message;
           final way = wayOf(i);
-          final label = merged != null && merged[i].startsWay
-              ? _wayLabel(texts, way, message)
+          final chatHere = way?.chat.id ?? widget.chatId;
+          final lane = wayLanes?.of(chatHere);
+          // Those that share a place say which one it is.
+          final label = lane != null && lane.isShared && merged![i].startsWay
+              ? AppWayLabel(icon: lane.look.icon, name: lane.name)
               : null;
+          final spokenWay = wayLanes?.alone == null ? lane?.name : null;
+          Widget withGap(Widget child) => !(merged?[i].lacksOlder ?? false)
+              ? child
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [_gapOf(texts, chatHere), child],
+                );
           if (way != null) {
-            return built[i] = MessageView(
-              chatId: way.chat.id,
-              row: row,
-              gone: way.view.gone,
-              startsNew: false,
-              endsBlock: i > 0 && startsNew(i - 1),
-              now: now,
-              chat: way.chat,
-              ownId: ownId,
-              sharedNames: const {},
-              isMember: way.view.state.isMember,
-              canReply: way.view.canReply(message),
-              wayLabel: label,
-              startsChat: false,
-              startsLane: false,
-              beside: null,
-              silence: null,
-              seenBy: null,
-              showsReaders: false,
-              canReact: false,
-              arriving: null,
-              actions: _Elsewhere(this, (m) => _goTo(way.chat.id, m)),
+            return built[i] = withGap(
+              MessageView(
+                chatId: way.chat.id,
+                row: row,
+                gone: way.view.gone,
+                startsNew: false,
+                endsBlock: i > 0 && startsNew(i - 1),
+                now: now,
+                chat: way.chat,
+                ownId: ownId,
+                sharedNames: const {},
+                isMember: way.view.state.isMember,
+                canReply: way.view.canReply(message),
+                wayLabel: label,
+                spokenWay: spokenWay,
+                startsChat: false,
+                startsLane: false,
+                beside: null,
+                silence: null,
+                seenBy: null,
+                showsReaders: false,
+                canReact: false,
+                arriving: null,
+                actions: _Elsewhere(
+                  this,
+                  (m) => _goTo(way.chat.id, m),
+                  (m, by) => _followWay(m, by),
+                ),
+              ),
             );
           }
           final item = MessageView(
@@ -1505,6 +1891,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 : row.album.elementAtOrNull(_tile!)?.key,
             startsNew: startsNew(i),
             wayLabel: label,
+            spokenWay: spokenWay,
             newFrom: firstNew,
             endsBlock: i > 0 && startsNew(i - 1),
             now: now,
@@ -1519,17 +1906,25 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               context,
               lanes,
               message,
-              beside: lanesOf(i),
+              // Threads have no line between the ways.
+              beside: wayLanes == null
+                  ? lanesOf(i)
+                  : const RowLanes(null, own: null, isDrawn: false),
               onPressed: (threadId) => unawaited(_show(threadId)),
             ),
             startsChat:
-                !view.hasOlder && lanes.rows == null && i == rows.length - 1,
+                !view.hasOlder &&
+                lanes.rows == null &&
+                i == rows.length - 1 &&
+                others.every((other) => !other.hasOlder),
             startsLane: firstOfThread[message.threadId] == message.key,
             // The bar says it once for all.
             showsLane:
                 single?.threadId == null ||
                 single!.threadId != message.threadId,
-            beside: _room.columns.isEmpty ? null : lanesOf(i),
+            beside: wayLanes != null || _room.columns.isEmpty
+                ? null
+                : lanesOf(i),
             silence: lanes.rows == null
                 ? row.silence
                 // Somebody may have written in a lane that is hidden.
@@ -1552,12 +1947,14 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             arriving: row.contains(_arriving?.key) ? _arriving!.symbol : null,
             actions: this,
           );
-          return built[i] = _unseen.any(row.contains)
-              ? AppSight(
-                  onChanged: (isSeen) => _onSight(row, isSeen: isSeen),
-                  child: item,
-                )
-              : item;
+          return built[i] = withGap(
+            _unseen.any(row.contains)
+                ? AppSight(
+                    onChanged: (isSeen) => _onSight(row, isSeen: isSeen),
+                    child: item,
+                  )
+                : item,
+          );
         },
       ),
     );
@@ -2146,7 +2543,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   }
 
   @override
-  void showAllLanes() => _lanes.showAll();
+  void showAllLanes() => ref.read(lanesProvider(widget.chatId)).filter.isAll
+      ? ref.read(aloneWayProvider.notifier).show(null)
+      : _lanes.showAll();
 
   void _toggleLane(LaneTab tab) {
     _look.end();
@@ -2461,6 +2860,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   /// in between. Later is negative, as in the list.
   @override
   void followLane(Message message, int by) {
+    if (_wayLanes != null) return _followWay(message, by);
     final rows = _rows.rows;
     LaneId? laneOf(MessageRow row) => _lanes.graphOf(row.message.id)?.own;
     final from = rows.indexWhere((row) => row.contains(message.key));
@@ -2469,6 +2869,20 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     for (var i = from + by; i >= 0 && i < rows.length; i += by) {
       if (laneOf(rows[i]) == lane) {
         return _scroll.show(rows[i].message.key, takesFocus: true);
+      }
+    }
+    say(AppLocalizations.of(context).laneNoMore);
+  }
+
+  /// The same along the messages that came through one service.
+  void _followWay(Message message, int by) {
+    final lanes = _wayLanes;
+    final keys = _merged == null ? _rows.keys : _mergedKeys;
+    final from = keys.indexOf(message.key);
+    final own = lanes?.graphOf(message.key)?.own;
+    for (var i = from + by; from >= 0 && i >= 0 && i < keys.length; i += by) {
+      if (lanes?.graphOf(keys[i])?.own == own) {
+        return _scroll.show(keys[i], takesFocus: true);
       }
     }
     say(AppLocalizations.of(context).laneNoMore);
@@ -3224,10 +3638,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 /// links open, and everything else leads to where it was written. So nobody
 /// answers in a way that the other person did not use, without seeing it.
 final class _Elsewhere implements MessageActions {
-  const _Elsewhere(this._here, this._go);
+  const _Elsewhere(this._here, this._go, this._follow);
 
   final MessageActions _here;
   final void Function(Message message) _go;
+  final void Function(Message message, int by) _follow;
 
   @override
   void openLink(Uri address) => _here.openLink(address);
@@ -3279,7 +3694,7 @@ final class _Elsewhere implements MessageActions {
   void showAnswered(Message message) => _go(message);
 
   @override
-  void followLane(Message message, int by) => _go(message);
+  void followLane(Message message, int by) => _follow(message, by);
 
   @override
   void toggleReaction(Message message, String symbol, {Rect? from}) =>

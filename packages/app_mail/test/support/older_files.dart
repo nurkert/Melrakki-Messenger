@@ -5,6 +5,23 @@ import 'package:sqflite_common/sqlite_api.dart';
 /// account, so that it is as an app of that time has left it. Not before 3.
 Future<void> asOfVersion(Database db, int version) async {
   assert(version >= 3, 'the steps before that are not taken back here');
+  if (version < 10) {
+    await db.execute('DROP TABLE apart');
+    await db.execute('DROP TABLE sides');
+  }
+  if (version < 9) {
+    await db.execute('DROP INDEX filed_by_rules');
+    await db.execute('ALTER TABLE filed DROP COLUMN rules');
+    for (final index in [
+      'filed_before ON filed (mail_id) WHERE is_plain IS NULL',
+      'filed_by_caller ON filed (conversation_id, caller) '
+          'WHERE state = 0 AND is_own = 0',
+      'filed_plain ON filed (conversation_id) '
+          'WHERE state = 0 AND is_own = 0 AND is_plain = 1',
+    ]) {
+      await db.execute('CREATE INDEX $index');
+    }
+  }
   if (version < 8) {
     for (final trigger in [
       'filed_added', 'filed_removed', 'filed_changed', 'conversation_gone', //

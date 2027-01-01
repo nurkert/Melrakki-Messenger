@@ -17,8 +17,8 @@ use std::{
 };
 
 use crate::{
-    Form, Key, Limits, Refusal, bytes, domain, field, looks, signatures, structure, text,
-    txt_pieces, txt_records,
+    Form, Key, Limits, Refusal, bytes, domain, field, looks, server_data, server_records,
+    signatures, structure, text, txt_pieces, txt_records,
 };
 
 /// Where the answer lies. Empty after a refusal. The caller sees the first two.
@@ -66,6 +66,8 @@ const SIGNATURES: u32 = 5;
 const TXT_ANSWER: u32 = 6;
 const TXT_PIECES: u32 = 7;
 const LOOKS: u32 = 8;
+const SERVER_ANSWER: u32 = 9;
+const SERVER_DATA: u32 = 10;
 
 /// Names of keys that are handed in with one question.
 const KEYS: u32 = 16;
@@ -156,6 +158,11 @@ pub fn answer(question: u32, input: &[u8], extra: &[u8]) -> Result<Vec<u8>, Refu
             TXT_ANSWER => txt_records(input, extra.number()? as usize)?.0,
             TXT_PIECES => txt_pieces(input)?,
             LOOKS => looks(utf8(input)?).0,
+            SERVER_ANSWER => {
+                let (kind, most) = (extra.number()?, extra.number()?);
+                server_records(input, kind, most as usize)?.0
+            }
+            SERVER_DATA => server_data(input, extra.number()?)?.0,
             _ => return Err(Refusal::Unreadable),
         })
     })

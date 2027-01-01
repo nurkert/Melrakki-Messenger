@@ -5,6 +5,7 @@ import 'package:app_core/app_core.dart';
 import 'package:app_core/stored.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
+import 'known_servers.dart';
 import 'mail_box.dart';
 import 'mail_limits.dart';
 import 'mail_news.dart';
@@ -93,6 +94,9 @@ final class MailStore {
     }
     return store;
   });
+
+  /// What has worked for each domain, whether it still has an account or not.
+  late final servers = KnownServers(_db);
 
   /// Everything that changes, in every account. See [MailChange].
   Stream<MailChange> get changes => _changes.stream;

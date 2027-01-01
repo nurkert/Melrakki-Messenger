@@ -23,8 +23,8 @@ Future<void> openMailJoin(BuildContext context, MailTalk talk) =>
       builder: (_) => MailJoinDialog(talkId: talk.id),
     );
 
-/// The place to say that two conversations by mail are one, and to take that
-/// back.
+/// The place to say that several conversations by mail are one, and to take that
+/// back. Only those of the same account are offered: no other can be joined.
 class MailJoinDialog extends ConsumerStatefulWidget {
   const MailJoinDialog({super.key, required this.talkId});
 
@@ -41,6 +41,10 @@ class _MailJoinDialogState extends ConsumerState<MailJoinDialog> {
   MailCandidates? _found;
   MailFailure? _problem;
   bool _isBusy = false;
+
+  /// Those that are checked, also while the search does not show them.
+  final _chosen = <String, MailTalk>{};
+  bool _showsAll = false;
 
   /// What was typed since counts, not the answer that comes last.
   var _asked = 0;
@@ -73,10 +77,29 @@ class _MailJoinDialogState extends ConsumerState<MailJoinDialog> {
     }
     if (!mounted || asked != _asked) return;
     setState(() {
+      if (_found == null && found != null) _choose(found.likely);
       _found = found ?? _found;
       _problem = problem;
     });
   }
+
+  /// Those with the same name are checked already. A domain alone is not enough:
+  /// several can write from it.
+  void _choose(List<MailTalk> likely) {
+    final name = _talk?.name;
+    if (name == null) return;
+    for (final other in likely) {
+      if (other.name != null &&
+          SearchText.fold(other.name!) == SearchText.fold(name)) {
+        _chosen[other.id] = other;
+      }
+    }
+  }
+
+  MailTalk? get _talk => ref
+      .read(mailTalksProvider)
+      .where((one) => one.id == widget.talkId)
+      .firstOrNull;
 
   Future<void> _run(Future<bool> Function() action) async {
     if (_isBusy) return;
@@ -127,8 +150,13 @@ class _MailJoinDialogState extends ConsumerState<MailJoinDialog> {
     final all = [...?found?.likely, ...?found?.others];
     final likely = found?.likely.length ?? 0;
     final isOne = talk.addresses.length > 1;
+    final addresses = _showsAll
+        ? talk.addresses
+        : talk.addresses.take(_mostAddresses).toList();
+    final hidden = talk.addresses.length - addresses.length;
+    final count = _chosen.length + 1;
     // Scrolls with the list: a service can have many addresses.
-    final about = [
+    final about = <Widget>[
       if (_problem case final problem?)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
@@ -138,42 +166,78 @@ class _MailJoinDialogState extends ConsumerState<MailJoinDialog> {
             text: texts.mailFailure(problem),
           ),
         ),
-      Text(
-        isOne
-            ? [
-                for (final address in talk.addresses.take(_mostAddresses))
-                  readableAddress(address),
-                if (talk.addresses.length > _mostAddresses)
-                  texts.mailMoreAddresses(
-                    talk.addresses.length - _mostAddresses,
-                  ),
-              ].join('\n')
-            : texts.mailJoinText(texts.mailTalkName(talk)),
-        style: quiet,
-      ),
-      if (isOne)
+      if (!isOne)
         Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: AppButton(
-            label: texts.separatePerson,
-            onPressed: _isBusy
-                ? null
-                : () => unawaited(_run(() => toasts.separate(talk))),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Text(
+            texts.mailJoinText(texts.mailTalkName(talk)),
+            style: quiet,
           ),
+        )
+      else ...[
+        AppSectionLabel(texts.mailJoinedNow),
+        for (final address in addresses)
+          AppPersonRow(
+            key: ValueKey('is in it: $address'),
+            title: readableAddress(address),
+            end: AppIconButton(
+              icon: AppIcon(AppIcons.minus),
+              label: texts.mailTakeOut(readableAddress(address)),
+              touch: isTouchPlatform,
+              onPressed: _isBusy
+                  ? null
+                  : () => unawaited(
+                      _run(() => toasts.separate(talk, address: address)),
+                    ),
+            ),
+          ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (hidden > 0)
+              AppButton(
+                label: texts.mailMoreAddresses(hidden),
+                kind: AppButtonKind.quiet,
+                onPressed: () => setState(() => _showsAll = true),
+              ),
+            AppButton(
+              label: texts.mailSeparateAll,
+              kind: AppButtonKind.quiet,
+              onPressed: _isBusy
+                  ? null
+                  : () => unawaited(_run(() => toasts.separate(talk))),
+            ),
+          ],
         ),
+      ],
       if (found != null && all.isEmpty)
         Padding(
-          padding: const EdgeInsets.only(top: 14),
+          padding: const EdgeInsets.fromLTRB(8, 14, 8, 0),
           child: Semantics(
             liveRegion: true,
             child: Text(texts.forwardNothing, style: quiet),
           ),
-        ),
+        )
+      else if (isOne)
+        AppSectionLabel(texts.mailJoin),
     ];
     return AppDialogPage(
       key: const ValueKey('join'),
       title: isOne ? texts.mailTalkName(talk) : texts.mailJoin,
       isList: true,
+      actions: [
+        AppButton(
+          label: texts.mailJoinCount(count),
+          kind: AppButtonKind.primary,
+          busy: _isBusy,
+          onPressed: _chosen.isEmpty
+              ? null
+              : () => unawaited(
+                  _run(() => toasts.join(talk, [..._chosen.values])),
+                ),
+        ),
+      ],
       head: Padding(
         padding: const EdgeInsets.fromLTRB(26, 0, 26, 4),
         child: AppSearchField(
@@ -191,7 +255,7 @@ class _MailJoinDialogState extends ConsumerState<MailJoinDialog> {
         itemBuilder: (context, i) {
           if (i == 0) {
             return Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+              padding: const EdgeInsets.only(top: 8, bottom: 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: about,
@@ -208,9 +272,14 @@ class _MailJoinDialogState extends ConsumerState<MailJoinDialog> {
               if (i <= likely) texts.mailJoinAlike,
             ].join('\n'),
             isWhole: true,
+            isChosen: _chosen.containsKey(other.id),
             onPressed: _isBusy
                 ? null
-                : () => unawaited(_run(() => toasts.join(talk, other))),
+                : () => setState(
+                    () => _chosen.containsKey(other.id)
+                        ? _chosen.remove(other.id)
+                        : _chosen[other.id] = other,
+                  ),
           );
         },
       ),

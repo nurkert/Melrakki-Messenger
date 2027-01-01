@@ -51,6 +51,7 @@ final class AppLaneLines {
     required this.inset,
     required this.symbolOf,
     required this.isSelected,
+    this.colorOf,
     this.tabOf = const {},
     this.tabs,
     this.top = 0,
@@ -82,6 +83,10 @@ final class AppLaneLines {
 
   /// Whether the field writes to this lane.
   final bool Function(RowLane lane) isSelected;
+
+  /// The colour of a lane that has one of its own, such as a service. Otherwise
+  /// it follows from the column.
+  final Color Function(RowLane lane)? colorOf;
 
   /// The [AppLaneTab.id] of each lane that has one: it runs there. Null is the
   /// column that many lanes share.

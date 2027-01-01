@@ -719,6 +719,11 @@ final class Story {
       bridge: _through('signal', 'Signal'),
       unread: 1,
     );
+    // It has the newest message.
+    account.chats = [
+      account.chats.last,
+      ...account.chats.take(account.chats.length - 1),
+    ];
   }
 
   /// The way to a service, with a bot that nobody sees in the chat.

@@ -22,6 +22,9 @@ const _withAccount = 'with the account';
 const _withMail = 'with the mail';
 const _afterDays = 'after the days, with the mail';
 
+/// See `KnownServers.most`.
+const mostDomains = 100;
+
 /// By the kind of database.
 const Map<String, Map<String, MailTable>> mailTables = {
   'mail': {
@@ -35,6 +38,7 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'address': 'of the user',
         'name': 'chosen by the user',
         'user_name': 'for signing in',
+        'out_user_name': 'for sending, if it is another one',
         'in_host': 'the server for reading',
         'in_port': '',
         'in_security': 'never none',
@@ -46,6 +50,27 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'trusted_servers': 'whose word on senders counts, and where it stands',
         'checks_senders': 'whether by itself when a mail arrives',
         'is_leaving': 'is being removed, and nobody sees it',
+      },
+    ),
+    'known_servers': (
+      why:
+          'where signing in has worked for a domain, so that the next account '
+          'there is easy; no address, no name and no password',
+      goes:
+          'with the vault, or when $mostDomains newer ones are there; not with '
+          'an account',
+      goesAtWork: 'never there: such a device has no mail yet',
+      columns: {
+        'number': 'which is the newest',
+        'domain': 'of the addresses',
+        'in_host': 'the server for reading',
+        'in_port': '',
+        'in_security': 'never none',
+        'in_user': 'whether the whole address signs in or its first part',
+        'out_host': 'the server for sending',
+        'out_port': '',
+        'out_security': 'never none',
+        'out_user': 'as in_user',
       },
     ),
     'own_addresses': (
@@ -206,6 +231,18 @@ const Map<String, Map<String, MailTable>> mailTables = {
       goesAtWork: 'with the last mail of all that have the bond',
       columns: {'bond': 'as in the conversation', 'side': 'null if parted'},
     ),
+    'apart': (
+      why: 'by which names nothing is to be proposed as one again',
+      goes: 'when the user takes it back, or with the account',
+      goesAtWork: 'with the last mail of all that are called so',
+      columns: {'likeness': 'a name or a part of a domain, in small letters'},
+    ),
+    'sides': (
+      why: 'gives the numbers of what the user joins',
+      goes: 'at the end of the same step; SQLite remembers the last number',
+      goesAtWork: 'as elsewhere',
+      columns: {'id': ''},
+    ),
     'unsettled': (
       why: 'whose mails have changed in a step',
       goes: 'at the end of the same step',
@@ -289,6 +326,7 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'is_own': 'whether it says that the user wrote it',
         'caller': 'the name of the sender, as it is compared',
         'is_plain': 'whether a person may have sent it',
+        'rules': 'by which rules it was filed',
       },
     ),
     'knots': (

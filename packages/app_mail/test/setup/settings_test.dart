@@ -5,12 +5,14 @@ import 'dart:io';
 import 'package:app_core/app_core.dart';
 import 'package:app_mail/app_mail.dart';
 import 'package:app_mail/src/setup/published_settings.dart';
+import 'package:app_mail/src/store/known_servers.dart';
 import 'package:app_mail/src/store/mail_passwords.dart';
 import 'package:app_mail/src/sync/folder_names.dart';
+import 'package:app_mail/src/sync/mail_lines.dart';
 import 'package:app_mail/src/sync/signal.dart';
 import 'package:test/test.dart';
 
-import '../support/mail_servers.dart' show silentKeys;
+import '../support/mail_servers.dart' show namesNone, silentKeys;
 import '../support/mail_storage.dart';
 
 const _published = '''
@@ -30,12 +32,13 @@ const _published = '''
 </emailProvider></clientConfig>''';
 
 void main() {
-  const address = 'anna@example.org';
+  const address = 'anna@example.org', domain = 'example.org';
 
   group('published settings', () {
     test('the best of those with encryption count', () {
-      final found = readSettings(_published, address)!;
-      expect(found.userName, 'anna');
+      final found = readSettings(_published, domain)!;
+      expect(found.userName, '%EMAILLOCALPART%');
+      expect(filledIn(found.userName!, address), 'anna');
       expect(
         found.incoming,
         MailServer(
@@ -54,6 +57,8 @@ void main() {
         ('smtp.example.org', '127.0.0.1'),
         ('smtp.example.org', 'localhost'),
         ('smtp.example.org', 'a b'),
+        // Whoever asks for the name of a server tells it to the name server.
+        ('smtp.example.org', '%EMAILLOCALPART%.example.org'),
         ('<hostname>smtp.example.org</hostname>', ''),
         (
           '>587</port>\n    <socketType>STARTTLS',
@@ -63,9 +68,9 @@ void main() {
       ]) {
         final text = _published.replaceFirst(from, to);
         expect(text, isNot(_published));
-        expect(readSettings(text, address), isNull, reason: to);
+        expect(readSettings(text, domain), isNull, reason: to);
       }
-      expect(readSettings('<a>' * 20000, address), isNull);
+      expect(readSettings('<a>' * 20000, domain), isNull);
       // Such a server takes only a sign-in on a page.
       expect(
         readSettings(
@@ -73,7 +78,7 @@ void main() {
             '</socketType></outgoingServer>',
             '</socketType><authentication>OAuth2</authentication></outgoingServer>',
           ),
-          address,
+          domain,
         ),
         isNull,
       );
@@ -85,84 +90,117 @@ void main() {
     });
   });
 
-  group('the desk proposes', () {
+  group('the desk', () {
     late MailStorage storage;
     late VaultMailDesk desk;
-    final asked = <Uri>[];
-    String? answer;
+    final asked = <String>[];
 
     setUp(() async {
       asked.clear();
-      answer = null;
       storage = await MailStorage.temporary();
       addTearDown(storage.dispose);
       desk = await VaultMailDesk.open(
         databases: storage,
         profile: const PersonalProfile(),
         keys: silentKeys(),
+        lines: MailLines(
+          dial: (host, port) {
+            asked.add(host);
+            throw const SocketException('Failed host lookup: nobody');
+          },
+        ),
         fetch: (address) async {
-          asked.add(address);
-          return answer;
+          asked.add('$address');
+          return null;
+        },
+        records: (name, kind, {required limit}) {
+          asked.add('${kind.name} $name');
+          return namesNone(name, kind, limit: limit);
         },
       );
       addTearDown(desk.close);
     });
 
-    test('what the app knows, without asking anybody', () async {
-      final [found] = await desk.proposeSettings(
-        'Anna@GMail.com',
-        asksProvider: true,
-      );
+    Matcher fails(MailFailure failure) =>
+        throwsA(isA<MailException>().having((e) => e.failure, 'why', failure));
+
+    test('has what the app knows, without asking anybody', () async {
+      final found = await desk.findServers('Anna@GMail.com');
       expect(found.source, MailSettingsSource.builtIn);
       expect(found.needsAppPassword, isTrue);
       expect(found.help!.isScheme('https'), isTrue);
-      expect(found.settings.incoming.host, 'imap.gmail.com');
+      expect(found.settings!.incoming.host, 'imap.gmail.com');
+      expect(found.settings!.userName, 'Anna@gmail.com');
+
+      final hint = await desk.hintFor('anna@me.com');
+      expect(hint.needsAppPassword, isTrue);
+      expect(hint.didYouMean, isNull);
+      expect(
+        (await desk.hintFor('anna@gmial.com')).didYouMean,
+        'anna@gmail.com',
+      );
+      expect((await desk.hintFor('a@outlook.com')).takesPassword, isFalse);
+      expect((await desk.hintFor(address)).needsAppPassword, isFalse);
       expect(asked, isEmpty);
     });
 
-    test('a guess, unless the provider may be asked', () async {
-      final [guess] = await desk.proposeSettings(address);
-      expect(guess.source, MailSettingsSource.guess);
-      expect(asked, isEmpty);
-
+    test('asks with the domain and never with the address', () async {
+      final found = await desk.findServers('zqvanna@example.org');
+      expect(found.failure, MailFailure.domainNotFound);
+      expect(asked, hasLength(greaterThan(10)));
+      expect(asked, everyElement(isNot(contains('zqvanna'))));
       expect(
-        await desk.proposeSettings(address, asksProvider: true),
-        hasLength(1),
-      );
-      expect(asked.map((one) => '$one'), [
-        'https://autoconfig.example.org/mail/config-v1.1.xml',
-        'https://example.org/.well-known/autoconfig/mail/config-v1.1.xml',
-      ]);
-      answer = _published;
-      final found = await desk.proposeSettings(address, asksProvider: true);
-      expect(found.map((one) => one.source), [
-        MailSettingsSource.provider, MailSettingsSource.guess, //
-      ]);
-      // A domain of one's own at a large provider.
-      answer = _published.replaceFirst('imap.%EMAILDOMAIN%', 'imap.gmail.com');
-      expect(
-        (await desk.proposeSettings(
-          address,
-          asksProvider: true,
-        )).first.needsAppPassword,
-        isTrue,
+        asked,
+        containsAll([
+          'https://autoconfig.example.org/mail/config-v1.1.xml',
+          'https://example.org/.well-known/autoconfig/mail/config-v1.1.xml',
+          'mx example.org.',
+          'srv _imaps._tcp.example.org.',
+          'srv _submission._tcp.example.org.',
+        ]),
       );
     });
 
-    test('nothing for what is no address, or takes no password', () async {
+    test('has nothing for what is no address, or takes no password', () async {
       for (final (address, failure) in [
         ('anna', MailFailure.invalidAddress),
         ('änna@example.org', MailFailure.invalidAddress),
         ('anna@outlook.com', MailFailure.passwordNotTaken),
       ]) {
-        await expectLater(
-          desk.proposeSettings(address),
-          throwsA(
-            isA<MailException>().having((e) => e.failure, 'why', failure),
-          ),
-        );
+        await expectLater(desk.findServers(address), fails(failure));
       }
     });
+  });
+
+  test('what worked for a domain knows nobody, and the newest stay', () async {
+    final storage = await MailStorage.temporary(isPlain: true);
+    addTearDown(storage.dispose);
+    final store = await storage.openStore();
+    addTearDown(store.close);
+    MailServer at(String host) =>
+        MailServer(host: host, port: 993, security: TransportSecurity.tls);
+    Future<void> keep(String domain, String host) =>
+        store.servers.keep(domain, (
+          incoming: at(host),
+          outgoing: at('smtp.$host'),
+          incomingUser: UserNameForm.localPart,
+          outgoingUser: null,
+        ));
+    await keep('Example.org', 'a.example.org');
+    for (var i = 1; i < KnownServers.most; i++) {
+      await keep('$i.example.net', 'x.example.net');
+    }
+    await keep('example.org', 'b.example.org');
+    await keep('last.example.net', 'x.example.net');
+    final known = await store.servers.of('EXAMPLE.org');
+    expect(known!.incoming.host, 'b.example.org');
+    expect(known.incomingUser!.of(address), 'anna');
+    expect(known.outgoingUser, isNull);
+    final domains = await store.servers.domains();
+    expect(domains, hasLength(KnownServers.most));
+    expect(domains, isNot(contains('1.example.net')));
+    expect(UserNameForm.from('ANNA', address), UserNameForm.localPart);
+    expect(UserNameForm.from('u1234', address), isNull);
   });
 
   test(

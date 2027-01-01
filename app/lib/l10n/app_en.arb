@@ -5718,37 +5718,10 @@
     }
   },
   "mailsAppPasswordOpen": "How to make one",
-  "mailsUnknownTitle": "Which servers?",
-  "mailsUnknownText": "The servers of {domain} are not known here. Its provider may have published them. Asking tells it that somebody sets up mail, but not your address.",
-  "@mailsUnknownText": {
-    "placeholders": {
-      "domain": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsAsk": "Ask {domain}",
-  "@mailsAsk": {
-    "placeholders": {
-      "domain": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsByHand": "Enter by hand",
-  "mailsConfirmText": "Your password goes to these servers. Are they the ones of your provider?",
+  "mailsByHand": "Enter the servers",
   "mailsIncoming": "Server for receiving (IMAP)",
   "mailsOutgoing": "Server for sending (SMTP)",
   "mailsUser": "User name",
-  "mailsServerHint": "With its port, such as {example}. The connection is always encrypted.",
-  "@mailsServerHint": {
-    "placeholders": {
-      "example": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsServerWrong": "This is not a server with a port.",
   "mailsOnline": "Connected",
   "mailsConnecting": "Connecting …",
   "mailsFirstSync": "Your mails are coming …",
@@ -5763,7 +5736,7 @@
       }
     }
   },
-  "mailsRemoveText": "Its mails and the password are deleted from this device. With your provider everything stays.",
+  "mailsRemoveText": "Its mails and the password are deleted from this device. Which servers the provider has stays here for the next account. With your provider everything stays.",
   "mailsRemoveUnsent": "{count, plural, =1{1 mail has not gone out. It is lost then.} other{{count} mails have not gone out. They are lost then.}}",
   "@mailsRemoveUnsent": {
     "placeholders": {
@@ -5775,10 +5748,10 @@
   "mailFailAddress": "This is not a mail address.",
   "mailFailSettings": "No servers were found for this address.",
   "mailFailConnection": "The mail server does not answer. Check your connection and try again.",
-  "mailFailServer": "There is no mail server with this name.",
-  "mailFailCertificate": "The mail server cannot prove who it is. Nothing was sent to it.",
-  "mailFailEncryption": "This mail server offers no encryption. Nothing was sent to it.",
-  "mailFailPassword": "The mail server does not accept address and password. Many providers want a password made for apps.",
+  "mailFailServer": "There is no mail server with this name. Check how it is written.",
+  "mailFailCertificate": "The certificate of the mail server is out of date, or nobody vouches for it. Somebody could be reading along, so nothing was sent to it. Try another network.",
+  "mailFailEncryption": "This mail server offers no encryption, so your password does not go there. Ask your provider for another server.",
+  "mailFailPassword": "Address or password is wrong. Type the password again. Some providers want one that was made for apps.",
   "mailFailAppPassword": "This provider wants a password made for apps. You make one on its website.",
   "mailFailNoPassword": "This provider lets no app sign in with a password. That way is still missing here.",
   "mailFailAttempts": "Too many attempts. Wait a few minutes.",
@@ -6111,7 +6084,6 @@
   "mailPicturesLoad": "Load from the web",
   "mailUnreadableShort": "This mail cannot be shown here as usual.",
   "mailsPasswordMissing": "Enter the password.",
-  "mailsUserMissing": "Enter the user name.",
   "signOutMailStays": "Your mail accounts stay on this device until you remove them.",
   "mailsPassword": "Password",
   "mailFilesTooLarge": "Together these files are too large. A mail carries up to {size}.",
@@ -6199,16 +6171,6 @@
     }
   },
   "sharedPeople": "who is the same person",
-  "waysTogether": "Messages from all services together",
-  "wayOpen": "Go on in this service",
-  "wayWritesIn": "You write in {way}",
-  "@wayWritesIn": {
-    "placeholders": {
-      "way": {
-        "type": "String"
-      }
-    }
-  },
   "contacts": "Contacts",
   "contactsOn": "On",
   "contactsHint": "Names and pictures that you know",
@@ -6263,5 +6225,344 @@
         "type": "String"
       }
     }
-  }
+  },
+  "mailsLooking": "Looking for the servers of {domain} …",
+  "@mailsLooking": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsSigningIn": "Signing in at {host} …",
+  "@mailsSigningIn": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsDidYouMean": "Did you mean {address}?",
+  "@mailsDidYouMean": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsUse": "Use {name}",
+  "@mailsUse": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsStrangerTitle": "Is this your provider?",
+  "mailsStrangerText": "The mail of {domain} seems to be at {hosts}. Only the name server says so, and somebody in your network could change that. Your password goes there if you agree.",
+  "@mailsStrangerText": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      },
+      "hosts": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsStrangerYes": "Yes, sign in there",
+  "mailsStrangerAnd": "{first} and {second}",
+  "@mailsStrangerAnd": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServers": "Servers",
+  "mailsNotFoundText": "Not every server was found. Your provider names them on its help pages, mostly under IMAP.",
+  "mailsServersText": "The connection is always encrypted, and the port is found by itself.",
+  "mailsServerName": "Such as {example}",
+  "@mailsServerName": {
+    "placeholders": {
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerFound": "Found, with encryption on port {port}",
+  "@mailsServerFound": {
+    "placeholders": {
+      "port": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerMissing": "Not found. Enter the name that your provider gives.",
+  "mailsServerEmpty": "Enter the name of the server.",
+  "mailsServerUnknown": "There is no server called {host}. Check how it is written.",
+  "@mailsServerUnknown": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerSilent": "{host} does not answer where mail servers do. Check the name, or try another network.",
+  "@mailsServerSilent": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerOther": "{host} has a certificate for {other} only. Nothing was sent to it.",
+  "@mailsServerOther": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "other": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerOtherName": "The certificate of {host} is for another name. Nothing was sent to it. Ask your provider for the right name.",
+  "@mailsServerOtherName": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerUntrusted": "The certificate of {host} is out of date, or nobody vouches for it. Somebody could be reading along, so nothing was sent to it. Try another network, or ask your provider.",
+  "@mailsServerUntrusted": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerPlain": "{host} offers no encryption, so your password does not go there. Ask your provider for another server.",
+  "@mailsServerPlain": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerNoPassword": "{host} lets no app sign in with a password.",
+  "@mailsServerNoPassword": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerOdd": "{host} does not answer as a mail server does. Check the name.",
+  "@mailsServerOdd": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsUserHint": "Only if your provider gave you one. Otherwise your address is used.",
+  "mailsSwitchOn": "How to switch it on",
+  "mailsNameHint": "It stands beside your address in the mails you send.",
+  "mailsNameNone": "None",
+  "mailsChangePassword": "Change the password",
+  "mailFailDomain": "There is no domain with this name. Check the address for a typing error.",
+  "mailFailPorts": "No mail server answers. Some networks, such as in hotels and offices, block mail. Try another network, such as that of your phone.",
+  "mailFailOffline": "There is no connection to the internet. Check it and try again.",
+  "mailFailName": "The certificate of the mail server is for another name. Nothing was sent to it. Check the name of the server.",
+  "mailFailImapOff": "IMAP is switched off for this mailbox. Switch it on at your provider and try again.",
+  "mailFailPasswordOrImap": "Your provider said no. Either the password is wrong, or IMAP is not switched on yet. You do that on its website.",
+  "mailFailSending": "Receiving works, but the server for sending refuses this password. Check that server, or ask your provider.",
+  "mailJoinCount": "{count, plural, other{Join {count} conversations}}",
+  "@mailJoinCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailRename": "Rename",
+  "mailRenameHint": "Only you see this name. Leave it empty for the name from the mails.",
+  "mailRenameReal": "In the mails",
+  "mailRenamed": "You call it {name} now.",
+  "@mailRenamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mailRenamedBack": "It is called {name} again, as in the mails.",
+  "@mailRenamedBack": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mailTidy": "Tidy up mail",
+  "mailTidyHint": "Put conversations together that belong together",
+  "mailTidyText": "These probably belong together, by their name or domain. Only you can know.",
+  "mailTidyNone": "Nothing more looks as if it belonged together.",
+  "mailTidyCount": "{talks, plural, other{{talks} conversations}}, {mails, plural, =1{1 mail} other{{mails} mails}}",
+  "@mailTidyCount": {
+    "placeholders": {
+      "talks": {
+        "type": "int"
+      },
+      "mails": {
+        "type": "int"
+      }
+    }
+  },
+  "mailTidyGo": "Tidy up",
+  "mailTidyAll": "{count, plural, =2{Put both together} other{Put all {count} together}}",
+  "@mailTidyAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailTidyJoined": "One conversation now",
+  "mailTidyApart": "Stays apart and is not proposed again",
+  "mailKeepApart": "Keep apart",
+  "mailTidyNote": "{count, plural, other{{count} groups of mail probably belong together.}}",
+  "@mailTidyNote": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailTidyNever": "Do not show again",
+  "mailJoinedNow": "One conversation now",
+  "mailTakeOut": "Take {address} out",
+  "@mailTakeOut": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailSeparateAll": "Separate all",
+  "mailAddresses": "{count, plural, =1{1 address} other{{count} addresses}}",
+  "@mailAddresses": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailLanes": "Addresses that write here",
+  "mailLaneMenu": "Menu of the address",
+  "mailLaneOnly": "Only {name}",
+  "@mailLaneOnly": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mailLaneOnlyThis": "Only this address",
+  "mailLanesHidden": "{count, plural, =1{1 other address hidden} other{{count} other addresses hidden}}",
+  "@mailLanesHidden": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailLanesMore": "{count, plural, =1{1 more address} other{{count} more addresses}}",
+  "@mailLanesMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailLaneCopy": "Copy {address}",
+  "@mailLaneCopy": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailLaneNext": "Next mail from this address",
+  "mailLanePrevious": "Previous mail from this address",
+  "mailLaneNoMore": "There is no other mail from this address here.",
+  "mailKindNewsletter": "Newsletter",
+  "mailKindOffers": "Offers",
+  "mailKindSecurity": "Security",
+  "mailKindAccount": "Account",
+  "mailKindBilling": "Bills",
+  "mailKindOrders": "Orders",
+  "mailKindBookings": "Bookings",
+  "mailKindDelivery": "Delivery",
+  "mailKindSupport": "Support",
+  "mailKindNotices": "Notifications",
+  "mailVia": "via {domain}",
+  "@mailVia": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "waysLabel": "Ways to this person",
+  "wayMenu": "Menu of the service",
+  "wayField": "Message on {way}",
+  "@wayField": {
+    "placeholders": {
+      "way": {
+        "type": "String"
+      }
+    }
+  },
+  "waySend": "Send on {way}",
+  "@waySend": {
+    "placeholders": {
+      "way": {
+        "type": "String"
+      }
+    }
+  },
+  "wayOnly": "Only {way}",
+  "@wayOnly": {
+    "placeholders": {
+      "way": {
+        "type": "String"
+      }
+    }
+  },
+  "wayOnlyThis": "Only this service",
+  "waysHidden": "{count, plural, =1{1 other service hidden} other{{count} other services hidden}}",
+  "@waysHidden": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "wayOlder": "Older messages on {way}",
+  "@wayOlder": {
+    "placeholders": {
+      "way": {
+        "type": "String"
+      }
+    }
+  },
+  "wayNext": "Next message on this service",
+  "wayPrevious": "Previous message on this service",
+  "mailLaneSeparate": "Separate this address"
 }

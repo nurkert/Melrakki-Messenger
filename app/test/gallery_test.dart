@@ -302,6 +302,17 @@ void main() {
   );
 
   picture(
+    'mail-lanes',
+    Topic.conversation,
+    'A company that writes from several addresses is one conversation, with a '
+        'lane for each.',
+    places: [onPhone],
+    prepare: (app, story) =>
+        app.mail = storyMail(story)..stored.add(storyShop(story)),
+    act: (at) => at.open(teaTalk),
+  );
+
+  picture(
     'mail-unsubscribe',
     Topic.conversation,
     'One press unsubscribes from a newsletter, and says before who learns '
@@ -339,31 +350,16 @@ void main() {
   picture(
     'mail-account',
     Topic.settings,
-    'A mail account needs an address and a password. Nobody else is asked.',
+    'A mail account needs an address and a password. The app finds the '
+        'servers by itself.',
     places: [onPhone],
     prepare: (app, story) => app.mail = storyMail(story)
       ..accounts = const []
       ..stored = []
-      ..proposals = [
-        MailSettingsProposal(
-          MailSettings(
-            userName: ownMail,
-            incoming: MailServer(
-              host: 'imap.example.org',
-              port: 993,
-              security: TransportSecurity.tls,
-            ),
-            outgoing: MailServer(
-              host: 'smtp.example.org',
-              port: 465,
-              security: TransportSecurity.tls,
-            ),
-          ),
-          MailSettingsSource.builtIn,
-          needsAppPassword: true,
-          help: Uri.https('example.org', '/help'),
-        ),
-      ],
+      ..hint = MailProviderHint(
+        needsAppPassword: true,
+        help: Uri.https('example.org', '/help'),
+      ),
     act: (at) async {
       await at.run(AppAction.openAccount);
       await at.tap(find.byType(MailRow));
@@ -566,8 +562,8 @@ void main() {
   picture(
     'one-person',
     Topic.people,
-    'Somebody you reach in several ways is one line in the list, and above the '
-        'chat you see where you write.',
+    'Somebody you reach in several ways is one conversation, with a line for '
+        'each service. The tab says where you write.',
     places: [onPhone],
     prepare: (app, story) async {
       story.addMiraElsewhere();

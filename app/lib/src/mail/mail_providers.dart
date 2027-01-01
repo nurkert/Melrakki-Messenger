@@ -2,7 +2,8 @@
 import 'dart:async';
 
 import 'package:app_core/app_core.dart';
-import 'package:app_mail/app_mail.dart' show ViewedMail, WebPictures, viewMail;
+import 'package:app_mail/app_mail.dart'
+    show tellingAddress, ViewedMail, viewMail, WebPictures;
 import 'package:app_ui/app_ui.dart' show AppDurations;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -82,18 +83,23 @@ final shownMailProvider = Provider<List<MailTalk>>((ref) {
   ];
 });
 
-/// The conversations by mail that have the name of another one, so that the
-/// address has to stand below it.
-final mailNamesakesProvider = Provider<Set<String>>((ref) {
-  final byName = <String, List<String>>{};
+/// What tells the conversations by mail apart that have the name of another one,
+/// by their IDs, see [tellingAddress]. It stands below the name.
+final mailNamesakesProvider = Provider<Map<String, String>>((ref) {
+  final byName = <String, List<MailTalk>>{};
   for (final talk in ref.watch(mailTalksProvider)) {
     if (talk.name case final name? when talk.address.isNotEmpty) {
-      (byName[SearchText.fold(name)] ??= []).add(talk.id);
+      (byName[SearchText.fold(name)] ??= []).add(talk);
     }
   }
   return {
-    for (final ids in byName.values)
-      if (ids.length > 1) ...ids,
+    for (final talks in byName.values)
+      if (talks.length > 1)
+        for (final talk in talks)
+          talk.id: tellingAddress(talk.address, [
+            for (final other in talks)
+              if (other != talk) other.address,
+          ]),
   };
 });
 
@@ -126,14 +132,16 @@ final class MailToast {
       unsubscribed = null,
       step = null,
       count = step.count,
-      undo = step.takeBack;
+      undo = step.takeBack,
+      isOwnName = null;
   const MailToast.failed(MailFailure this.failure)
     : shelf = null,
       joined = null,
       unsubscribed = null,
       step = null,
       count = 0,
-      undo = null;
+      undo = null,
+      isOwnName = null;
 
   /// [joined] is the conversation that is one now.
   const MailToast.joined(MailTalk this.joined, this.undo)
@@ -141,7 +149,19 @@ final class MailToast {
       failure = null,
       unsubscribed = null,
       step = null,
-      count = 1;
+      count = 1,
+      isOwnName = null;
+
+  /// [joined] has another name now, one of the user or that of the mails again.
+  const MailToast.renamed(
+    MailTalk this.joined,
+    this.undo, {
+    required this.isOwnName,
+  }) : shelf = null,
+       failure = null,
+       unsubscribed = null,
+       step = null,
+       count = 0;
 
   /// [joined] is the one that was.
   const MailToast.separated(MailTalk this.joined, this.undo)
@@ -149,7 +169,8 @@ final class MailToast {
       failure = null,
       unsubscribed = null,
       step = null,
-      count = 0;
+      count = 0,
+      isOwnName = null;
 
   /// With [step] a mail for it waits to go out.
   MailToast.unsubscribed(MailTalk this.unsubscribed, this.step)
@@ -157,7 +178,8 @@ final class MailToast {
       failure = null,
       joined = null,
       count = 0,
-      undo = step?.takeBack;
+      undo = step?.takeBack,
+      isOwnName = null;
 
   final MailShelf? shelf;
 
@@ -168,6 +190,9 @@ final class MailToast {
   final MailFailure? failure;
   final MailTalk? unsubscribed;
   final MailStep? step;
+
+  /// Null if the name has not changed.
+  final bool? isOwnName;
 }
 
 final mailToastProvider = NotifierProvider<MailToasts, MailToast?>(
@@ -246,14 +271,53 @@ final class MailToasts extends Notifier<MailToast?> {
     }
   }
 
-  /// Makes one of two conversations. Says whether it went well.
-  Future<bool> join(MailTalk talk, MailTalk other) =>
-      _decide((desk) => desk.joinTalks(talk.id, other.id), (back, desk) {
-        final ids = [talk.id, other.id];
+  /// Makes [others] one with [talk], under the name that stands there now. Says
+  /// whether it went well. The list shows then where it is.
+  Future<bool> join(MailTalk talk, List<MailTalk> others) {
+    final ids = [talk.id, for (final other in others) other.id];
+    // Otherwise the newest mail of any of them would name it.
+    final name =
+        talk.ownName ??
+        (others.every((other) => other.name == talk.name) ? null : talk.name);
+    return _decide((desk) => desk.joinTalks(ids, name: name), (back, desk) {
+      final now =
+          desk.talks.where((one) => ids.contains(one.id)).firstOrNull ?? talk;
+      _follow(ids, now.id);
+      ref.read(foundMailProvider.notifier).show(now.id);
+      return MailToast.joined(now, back);
+    });
+  }
+
+  /// The same for a page that shows the way back itself: without a toast, and
+  /// failures are thrown.
+  Future<Future<void> Function()> joinAll(
+    MailTalk main,
+    List<MailTalk> all, {
+    String? name,
+  }) async {
+    final desk = ref.read(mailDeskProvider)!;
+    final ids = [for (final one in all) one.id];
+    final back = await desk.joinTalks(
+      ids,
+      name:
+          name ??
+          main.ownName ??
+          (all.every((one) => one.name == main.name) ? null : main.name),
+    );
+    if (ref.mounted) {
+      final now = desk.talks.where((one) => ids.contains(one.id)).firstOrNull;
+      if (now != null) _follow(ids, now.id);
+    }
+    return back;
+  }
+
+  /// Calls a conversation so, or with null as its mails do. Says whether it went
+  /// well.
+  Future<bool> rename(MailTalk talk, String? name) =>
+      _decide((desk) => desk.renameTalk(talk.id, name), (back, desk) {
         final now =
-            desk.talks.where((one) => ids.contains(one.id)).firstOrNull ?? talk;
-        _follow(ids, now.id);
-        return MailToast.joined(now, back);
+            desk.talks.where((one) => one.id == talk.id).firstOrNull ?? talk;
+        return MailToast.renamed(now, back, isOwnName: name != null);
       });
 
   /// The number of one of them is that of both now. What was written there and
@@ -273,9 +337,10 @@ final class MailToasts extends Notifier<MailToast?> {
     }
   }
 
-  /// Takes back what was joined. Says whether it went well.
-  Future<bool> separate(MailTalk talk) => _decide(
-    (desk) => desk.separateTalk(talk.id),
+  /// Takes back what was joined, or takes one [address] out of it. Says whether
+  /// it went well.
+  Future<bool> separate(MailTalk talk, {String? address}) => _decide(
+    (desk) => desk.separateTalk(talk.id, address: address),
     (back, _) => MailToast.separated(talk, back),
   );
 
@@ -307,6 +372,18 @@ final class MailToasts extends Notifier<MailToast?> {
       if (ref.mounted) failed(e.failure);
     }
   }
+}
+
+/// The conversation that the list has to bring into sight and light up once,
+/// and how often that was asked for.
+final foundMailProvider =
+    NotifierProvider<FoundMail, ({String id, int times})?>(FoundMail.new);
+
+final class FoundMail extends Notifier<({String id, int times})?> {
+  @override
+  ({String id, int times})? build() => null;
+
+  void show(String id) => state = (id: id, times: (state?.times ?? 0) + 1);
 }
 
 /// Under which name the vault keeps the text that is not sent yet.

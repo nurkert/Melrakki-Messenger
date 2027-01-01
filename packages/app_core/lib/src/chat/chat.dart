@@ -42,8 +42,15 @@ final class Chat {
 
   /// One line for several chats with the same person, the newest one first. It
   /// stands for that one, and is called and looks like [lead].
+  ///
+  /// One in which nobody has written yet, such as a bridge makes for everybody
+  /// it knows, can come before those with messages: it says nothing for the
+  /// others, or the line would be folded away with it.
   factory Chat.joined(List<Chat> chats, {required Chat lead}) {
-    final first = chats.first;
+    final first = chats.firstWhere(
+      (chat) => chat.lastMessage != null,
+      orElse: () => chats.first,
+    );
     int? lowest(Iterable<int> orders) =>
         orders.isEmpty ? null : orders.reduce((a, b) => a < b ? a : b);
     final isMuted = chats.every((chat) => chat.notices == ChatNotices.none);
@@ -74,7 +81,9 @@ final class Chat {
       isQuiet: chats.every((chat) => chat.isQuiet),
       bridge: first.bridge,
       lastMessage: first.lastMessage,
-      isLastUnknown: first.isLastUnknown,
+      isLastUnknown: first.lastMessage == null
+          ? chats.any((chat) => chat.isLastUnknown)
+          : first.isLastUnknown,
       joined: chats,
     );
   }
@@ -199,8 +208,9 @@ final class Chat {
       !_isLastLost;
 
   /// A bridge makes a chat for everybody whom its service knows, also where
-  /// nobody has ever written.
+  /// nobody has ever written. Whoever joined two of them wants to find them.
   bool get isBlank =>
+      joined.isEmpty &&
       bridge != null &&
       lastMessage == null &&
       !isLastUnknown &&

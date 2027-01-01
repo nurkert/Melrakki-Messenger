@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart' show KeptPlace;
 import 'package:app_mail/app_mail.dart';
+import 'package:app_mail/src/store/known_servers.dart';
 
 import '../../../app_matrix/test/support/disk_search.dart';
 import 'invented.dart';
@@ -26,7 +27,10 @@ final class MarkedAccount {
   /// Each by the table and column in which it has to be.
   Map<String, Mark> get marks => {
     for (final what in const [
-      'accounts.address', 'accounts.name', 'accounts.user_name', //
+      'accounts.address',
+      'accounts.name',
+      'accounts.user_name',
+      'accounts.out_user_name', //
       'accounts.in_host', 'accounts.out_host', 'accounts.trusted_servers',
       'identities.address', 'identities.name', 'identities.reply_to',
       'identities.signature', 'folders.path', 'folders.server_id',
@@ -56,6 +60,7 @@ final class MarkedAccount {
       ('conversations.bond', 'mails.from_name'),
       ('conversations.together', 'mails.from_name'),
       ('hands.bond', 'mails.from_name'),
+      ('apart.likeness', 'mails.from_name'),
     ])
       place: Mark('$word $place', text(_wordOf(source))),
   };
@@ -103,11 +108,17 @@ final class MarkedAccount {
       port: 993,
       security: TransportSecurity.tls,
     );
+    MailServer common(String name) => MailServer(
+      host: '$name.example.org',
+      port: 993,
+      security: TransportSecurity.tls,
+    );
     final account = await store.addAccount(
       MailAccount(
         address: '${_of('accounts.address')}@example.org',
         name: _of('accounts.name'),
         userName: _of('accounts.user_name'),
+        outgoingUserName: _of('accounts.out_user_name'),
         incoming: server('accounts.in_host'),
         outgoing: server('accounts.out_host'),
         trustedServers: [TrustedServer(_of('accounts.trusted_servers'))],
@@ -115,6 +126,13 @@ final class MarkedAccount {
     );
     id = account.id;
     box = await store.box(id);
+    // Of the domain, so it has no word of anybody.
+    await store.servers.keep('example.org', (
+      incoming: common('imap'),
+      outgoing: common('smtp'),
+      incomingUser: UserNameForm.address,
+      outgoingUser: null,
+    ));
   }
 
   /// Fills every column of every table.
@@ -244,6 +262,7 @@ final class MarkedAccount {
     await box.conversations.separate(
       (await box.conversations.withPerson('info@example.net'))!.id,
     );
+    await box.conversations.keepApart({_of('mails.from_name')});
     await box.enqueue([
       (1, MoveWork(from: inbox.id, to: other.id)),
       (2, const FlagWork(add: MailFlags.seen)),

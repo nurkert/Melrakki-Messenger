@@ -6,7 +6,11 @@ import 'package:sqflite_common/sqlite_api.dart';
 /// and their numbers are given at the merge.
 abstract final class MailSteps {
   /// The one file that knows which accounts there are.
-  static const accounts = <SchemaStep>[_createAccounts, _createOwnAddresses];
+  static const accounts = <SchemaStep>[
+    _createAccounts,
+    _createOwnAddresses,
+    _createKnownServers,
+  ];
 
   /// A file for each account.
   static const box = <SchemaStep>[
@@ -18,6 +22,8 @@ abstract final class MailSteps {
     _createLogos,
     _createKept,
     _createTalks,
+    _createFilingRules,
+    _createApart,
   ];
 
   /// The bytes of its mails, in a file of their own.
@@ -54,6 +60,18 @@ abstract final class MailSteps {
       'CREATE TABLE filed_with (account_id TEXT NOT NULL, '
       'address TEXT NOT NULL, is_certain INTEGER NOT NULL, '
       'PRIMARY KEY (account_id, address)) WITHOUT ROWID',
+    );
+  }
+
+  /// What has worked for each domain. It outlives the accounts and names none.
+  static Future<void> _createKnownServers(Transaction t) async {
+    await t.execute('ALTER TABLE accounts ADD COLUMN out_user_name TEXT');
+    await t.execute(
+      'CREATE TABLE known_servers (number INTEGER PRIMARY KEY AUTOINCREMENT, '
+      'domain TEXT NOT NULL UNIQUE, in_host TEXT NOT NULL, '
+      'in_port INTEGER NOT NULL, in_security TEXT NOT NULL, in_user TEXT, '
+      'out_host TEXT NOT NULL, out_port INTEGER NOT NULL, '
+      'out_security TEXT NOT NULL, out_user TEXT)',
     );
   }
 
@@ -477,6 +495,40 @@ abstract final class MailSteps {
       'DELETE FROM talk_counts WHERE talk_id = old.id; '
       'INSERT OR IGNORE INTO unsettled SELECT id FROM conversations '
       'WHERE together = old.together ORDER BY id LIMIT 1; END',
+    );
+  }
+
+  /// By which rules each mail was filed, see `Filing.rules`.
+  static Future<void> _createFilingRules(Transaction t) async {
+    await t.execute(
+      'ALTER TABLE filed ADD COLUMN rules INTEGER NOT NULL DEFAULT 0',
+    );
+    await t.execute('DROP INDEX filed_before');
+    await t.execute('CREATE INDEX filed_by_rules ON filed (rules, mail_id)');
+    for (final index in ['filed_by_caller', 'filed_plain']) {
+      await t.execute('DROP INDEX $index');
+    }
+  }
+
+  /// By what the user does not want conversations to be taken for one.
+  static Future<void> _createApart(Transaction t) async {
+    await t.execute(
+      'CREATE TABLE apart (likeness TEXT PRIMARY KEY) WITHOUT ROWID',
+    );
+    // Gives the numbers of what the user joins, none of them twice. Until now it
+    // was that of a conversation in it.
+    await t.execute(
+      'CREATE TABLE sides (id INTEGER PRIMARY KEY AUTOINCREMENT)',
+    );
+    await t.execute(
+      'INSERT INTO sides SELECT coalesce(max(id), 0) + 1 FROM conversations',
+    );
+    await t.execute('DELETE FROM sides');
+    // One that was kept at the end before it was joined has taken all others
+    // there with it. What the user kept since then has the number of the group.
+    await t.execute(
+      "DELETE FROM kept WHERE place = 'end' AND conversation_id IN "
+      '(SELECT id FROM conversations WHERE talk_id <> id)',
     );
   }
 

@@ -253,7 +253,10 @@ final class OpenTalk implements OpenMailTalk {
   }
 
   @override
-  Future<void> markRead({String? upTo}) => _guard(() async {
+  Future<void> markRead({
+    String? upTo,
+    bool Function(MailContact? from)? whose,
+  }) => _guard(() async {
     final newest = (upTo == null ? _filed.firstOrNull : _mail(upTo))?.cursor;
     if (newest == null || (talk?.unread ?? 0) == 0) return;
     final work = <(int, EntryWork)>[];
@@ -262,6 +265,11 @@ final class OpenTalk implements OpenMailTalk {
       final (:time, :id) = one.cursor;
       if (time > newest.time || time == newest.time && id > newest.id) continue;
       if (one.flags.has(MailFlag.seen)) continue;
+      final from = one.mail.from;
+      if (whose != null &&
+          !whose(from == null ? null : MailContact(from.address, from.name))) {
+        continue;
+      }
       for (final mail in [one.mail.id, ...one.copies]) {
         if ((await _held.box.placesOf(mail)).isEmpty) continue;
         work.add((mail, const FlagWork(add: MailFlags.seen)));

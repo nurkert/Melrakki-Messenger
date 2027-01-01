@@ -14,6 +14,7 @@ import '../media/attachment_texts.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
 import '../shared/failure_text.dart';
+import 'mail_origin.dart';
 import 'mail_parts.dart';
 import 'mail_providers.dart';
 import 'mail_reading.dart';
@@ -31,6 +32,7 @@ class MailItemView extends ConsumerStatefulWidget {
     required this.isFocused,
     required this.label,
     required this.ways,
+    this.saysMark = true,
     required this.onMenu,
     required this.onCheck,
     required this.onTakeBack,
@@ -51,6 +53,9 @@ class MailItemView extends ConsumerStatefulWidget {
 
   /// What the menu offers, for a screen reader.
   final List<(String, AppIconData, VoidCallback)> ways;
+
+  /// False if the line above it says already what is known about the sender.
+  final bool saysMark;
   final ValueChanged<Rect> onMenu;
   final VoidCallback onCheck;
   final VoidCallback onTakeBack;
@@ -187,7 +192,7 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     );
   }
 
-  void _explain() => _explainSender(context, widget.mail, widget.onCheck);
+  void _explain() => explainSender(context, widget.mail, widget.onCheck);
 
   List<Widget> _notes(AppLocalizations texts) {
     final mail = widget.mail;
@@ -233,10 +238,9 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
       // That nobody has looked yet is no news of this mail, and would stand below
       // nearly each. The opened mail says it, and checks.
       if (texts.mailMark(mail.mark) case final said?
-          when mail.mark == SenderMark.isFalse ||
-              // A short card has nothing to press but the way to the mail, and
-              // there it stands above everything.
-              mail.mark == SenderMark.notConfirmed && !_isShort)
+          when widget.saysMark &&
+              (mail.mark == SenderMark.isFalse ||
+                  mail.mark == SenderMark.notConfirmed))
         note(
           said,
           icon: mail.mark == SenderMark.isFalse
@@ -351,7 +355,11 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     final cut = view == null || source == null
         ? null
         : _cut(view, source.pictures);
-    final words = (mail.preview ?? '').trim();
+    final words = mailPreviewOf(
+      mail.preview ?? '',
+      subject: mail.subject,
+      sender: mail.isOwn ? '' : mail.from?.name ?? '',
+    );
     final failure = _failure;
     final (String?, (String, VoidCallback)?) inPlace = switch (now) {
       null when failure != null => (
@@ -445,7 +453,8 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
 }
 
 /// Why the sender of [mail] has its mark, and how to have a look taken.
-void _explainSender(BuildContext context, MailItem mail, VoidCallback onCheck) {
+/// Why there is a mark on a mail, and the way to have a look.
+void explainSender(BuildContext context, MailItem mail, VoidCallback onCheck) {
   final texts = AppLocalizations.of(context);
   final MailItem(:mark, :reasons, :domain, :from, :mayCheck) = mail;
   unawaited(
@@ -778,7 +787,7 @@ class _MailPageState extends ConsumerState<MailPage> {
                           AppButton(
                             label: texts.mailWhy,
                             onPressed: () =>
-                                _explainSender(context, mail, widget.onCheck),
+                                explainSender(context, mail, widget.onCheck),
                           ),
                         ],
                       ),
@@ -811,6 +820,7 @@ class _MailHeadState extends State<_MailHead> {
     final colors = theme.colors;
     final mail = widget.mail;
     final from = mail.from;
+    final origin = MailOrigin.of(mail);
     final name = from == null
         ? texts.mailUnclear
         : from.name.trim().isEmpty
@@ -843,6 +853,19 @@ class _MailHeadState extends State<_MailHead> {
                 overflow: TextOverflow.ellipsis,
                 style: theme.text(AppTextSizes.body, weight: FontWeight.w600),
               ),
+              if (origin != null && origin.address != name)
+                Semantics(
+                  label: texts.mailOrigin(origin),
+                  child: AppMailOrigin(
+                    local: origin.local,
+                    domain: origin.domain,
+                    color: colors.text,
+                    way: switch (origin.via) {
+                      null => null,
+                      final via => texts.mailVia(via),
+                    },
+                  ),
+                ),
               Row(
                 children: [
                   Flexible(
