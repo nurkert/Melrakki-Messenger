@@ -6,9 +6,11 @@ import 'dart:io';
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/mail/mail_accounts_dialog.dart';
 import 'package:app/src/mail/mail_tile.dart';
+import 'package:app/src/shared/action_button.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_mail/app_mail.dart';
+import 'package:app_mail/src/sync/account_line.dart' show SyncTimes;
 import 'package:app_mail/src/unsubscribe/one_click.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/app_vault.dart';
@@ -24,8 +26,11 @@ import 'fake_account.dart';
 import 'other_program.dart';
 import 'real_time_desk.dart';
 
+export 'package:app_mail/src/sync/account_line.dart' show SyncTimes;
+
 export '../../../packages/app_mail/test/support/mail_servers.dart'
     show Fault, control, noServers, password, server, someone, stateOf;
+
 export 'app_tester.dart';
 export 'other_program.dart';
 
@@ -86,9 +91,13 @@ final class MailHands {
     List<Chat> chats = const [],
     KeyRecords Function()? keys,
     Future<OneClickEnd> Function(Uri address)? oneClick,
+    String at = 'IMAPS',
+    SyncTimes times = quickTimes,
   }) async {
     final hands = MailHands._(tester, someone('anna'))
       ..undo = undo
+      .._at = at
+      .._times = times
       .._size = size
       .._chats = chats
       .._keys = keys
@@ -107,10 +116,21 @@ final class MailHands {
   /// How long something waits before the server hears of it. Counts from the
   /// next unlock on.
   Duration undo = Duration.zero;
+
+  /// The server that receives, by its name in server/mail/README.md.
+  String _at = 'IMAPS';
+  SyncTimes _times = quickTimes;
   Size _size = desktop;
   List<Chat> _chats = const [];
   KeyRecords Function()? _keys;
   Future<OneClickEnd> Function(Uri address)? _oneClick;
+
+  /// Nobody else is ever looked for, such as the servers of a domain. Another
+  /// name is one that no name server knows.
+  static Future<ConnectionTask<Socket>> _dial(String host, int port) =>
+      host == 'localhost'
+      ? Socket.startConnect(host, port)
+      : throw const SocketException('Failed host lookup');
 
   Future<void> _begin(AppTester next) async {
     app = next;
@@ -125,8 +145,10 @@ final class MailHands {
         () => openDesk(
           _Files(session),
           undo: undo,
+          times: _times,
           keys: _keys?.call(),
           oneClick: _oneClick,
+          dial: _dial,
         ),
       );
   }
@@ -270,13 +292,14 @@ final class MailHands {
     await tester.enterText(field('Email address'), me);
     await tester.enterText(field('Password'), word);
     await pressText('Sign in');
+    await pressText('Enter the servers');
     await comes(
       'the question for the servers',
       () => field('Server for receiving (IMAP)').evaluate().isNotEmpty,
     );
     await tester.enterText(
       field('Server for receiving (IMAP)'),
-      'localhost:${incoming ?? server('IMAPS').port}',
+      'localhost:${incoming ?? server(_at).port}',
     );
     await tester.enterText(
       field('Server for sending (SMTP)'),
@@ -363,7 +386,9 @@ final class MailHands {
     await comes('"$entry" in the menu', () async {
       await tester.ensureVisible(place());
       await tester.pump();
-      await tester.tap(place(), buttons: kSecondaryButton);
+      isTouchPlatform
+          ? await tester.longPress(place())
+          : await tester.tap(place(), buttons: kSecondaryButton);
       await app.settle();
       if (words(entry).hitTestable().evaluate().isNotEmpty) return true;
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -387,6 +412,23 @@ final class MailHands {
       'the dialog is closed',
       () => find.byType(AppDialog).evaluate().isEmpty,
     );
+  }
+
+  /// Moves a finger on the row by [way], to the end if that is positive.
+  Future<void> swipe(String name, double way) async {
+    await comes('the row of $name', () => row(name) != null);
+    await tester.timedDrag(
+      tile(name),
+      Offset(way, 0),
+      const Duration(milliseconds: 400),
+    );
+    await app.settle();
+  }
+
+  /// On a phone, where the list is a step back.
+  Future<void> goBack() async {
+    await press(find.byType(BackCorner));
+    await comes('the list', () => rows.isNotEmpty);
   }
 
   /// Closes the conversation, as a press on the one that is open does on no
@@ -436,7 +478,7 @@ final class MailHands {
     Future<T> Function(OtherProgram program) work, {
     String? user,
   }) => real(() async {
-    final program = await OtherProgram.open(user ?? me);
+    final program = await OtherProgram.open(user ?? me, at: _at);
     try {
       return await work(program);
     } finally {
