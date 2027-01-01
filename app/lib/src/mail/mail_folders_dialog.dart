@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:app_core/app_core.dart';
+import 'package:app_mail/app_mail.dart' show realName;
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -458,7 +459,10 @@ class _MailFoldersDialogState extends ConsumerState<MailFoldersDialog> {
       key: ValueKey(mail.id),
       avatar: AppAvatar(
         id: (person?.address ?? '').toLowerCase(),
-        name: person == null ? name : texts.mailPerson(person),
+        // Without the signs around a name, which are no letters.
+        name: person == null
+            ? name
+            : realName(person.name) ?? readableAddress(person.address),
         icon: person == null ? AppIcons.warning : null,
       ),
       name: name,
@@ -467,6 +471,7 @@ class _MailFoldersDialogState extends ConsumerState<MailFoldersDialog> {
       time: texts.listTime(context, mail.time, now),
       timeLabel: texts.listTimeSpoken(mail.time, now),
       isMarked: mail.isUnread,
+      calls: !mail.isSpam,
       markedLabel: texts.mailFolderUnread(1),
       onPressed: () => setState(() => _mail = mail),
       menuHint: texts.messageMenu,

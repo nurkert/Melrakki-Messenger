@@ -523,7 +523,10 @@ Tests: Dovecot, a server without CONDSTORE, a UIDVALIDITY change, connection los
 - Mails in spam, trash and drafts are in the folder view only.
 - `Reply-To` is used for replying, never for identity. The display name is only a label. If it contains another address or matches a known contact with a different address, the mail shows a warning.
 - Assigning to a topic never moves mail on the server unless a rule says so.
-- The classic folder view is always available.
+- The classic folder view is always available, from the page of the mail accounts and the palette. It leaves out the inbox, because that is what the conversations are.
+- **Folders** (2027-01-01). Spam is read with the inbox, at first its newest 200 mails, header blocks only. Every other folder is read once somebody opens it, in portions of 200, and followed from then on. As soon as they are known, the mails of the user's own folders stand in the conversations too, like those of the archive. How much is unread is the count of the server (STATUS), and is said only for spam and own folders.
+- **Spam and back.** "Spam" moves the mails of others to the junk folder and marks them `$Junk`, "Not spam" moves one to the inbox and marks it `$NotJunk`. Where a server keeps no such marks they are left out. Both wait a few seconds like archiving, and undoing brings the marks from before back. Out of the trash a mail goes to where it belongs: the inbox, the sent mails or the drafts. A mail that was in spam or the trash first gives no notice when it comes to the inbox.
+- **A mail in spam by mistake.** If one that is unread and at most two weeks old says it is from an address to which the user has written, or that is in the contacts, one line above the list says so, with the address and never with the name. It gives no notice and does not claim that the mail is honest. If the provider says that the sender is false, there is no line. Closing it holds for the mails that are there.
 
 ### Who really sent it
 

@@ -883,7 +883,10 @@ class _MailHeadState extends State<_MailHead> {
       children: [
         AppAvatar(
           id: (from?.address ?? '').toLowerCase(),
-          name: name,
+          // Without the signs around a name, which are no letters.
+          name: from == null
+              ? name
+              : realName(from.name) ?? readableAddress(from.address),
           size: 36,
           icon: from == null ? AppIcons.warning : null,
         ),
