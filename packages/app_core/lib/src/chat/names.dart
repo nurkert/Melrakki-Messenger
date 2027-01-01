@@ -247,3 +247,26 @@ final class PersonTails {
     return _end(core, length);
   }
 }
+
+/// How much [name] looks like what the user would call somebody: the lower the
+/// more. Services name people differently. One takes the name from the address
+/// book of the user, another what somebody has made up for their own page, and a
+/// number or a handle is hardly a name at all.
+///
+/// It says nothing about who that is.
+int nameRank(String name) {
+  final clean = name.trim();
+  if (!_letter.hasMatch(clean)) return 3;
+  // "lena.b_92" and "@lena"
+  if (!clean.contains(' ') && _handle.hasMatch(clean)) return 2;
+  return _ornament.hasMatch(clean) ? 1 : 0;
+}
+
+final _letter = RegExp(r'\p{L}', unicode: true);
+final _handle = RegExp(r'^@|[_\d]|\p{L}\.\p{L}', unicode: true);
+
+/// Pictures, and the letters that are drawn as ornaments.
+final _ornament = RegExp(
+  r'[\p{Extended_Pictographic}\p{So}\u{1D400}-\u{1D7FF}]',
+  unicode: true,
+);
