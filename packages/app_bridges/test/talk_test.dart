@@ -28,6 +28,29 @@ void main() {
       },
     );
 
+    // A phone was locked while somebody fetched a code. The bot never heard that
+    // the sign-in was given up.
+    for (final (name, flow) in [('a page', 'cookies'), ('a number', 'phone')]) {
+      scene(
+        'also while an earlier sign-in still waits for $name',
+        isOfFramework: true,
+        prefix: '!old',
+        (s) {
+          s.bot
+            ..takesAll = true
+            ..forgeCommand('login $flow');
+          s.pass();
+          expect(s.bot.isSignInOpen, isTrue);
+          // Well before whoever waits gives up.
+          s.result(s.talk.learn(), const Duration(seconds: 10));
+          expect(s.talk.prefix, '!ex');
+          expect(s.talk.version?.program, 'simbridge');
+          expect(s.bot.strays, ['!old help'], reason: 'once and never again');
+          expect(s.result(s.talk.accounts()), isA<AccountList>());
+        },
+      );
+    }
+
     scene('the ways to sign in, the best first', (s) {
       final ways = s.result(s.talk.signInMethods())! as List<SignInMethod>;
       expect(ways.map((way) => way.id), ['page', 'code', 'qr', 'new']);

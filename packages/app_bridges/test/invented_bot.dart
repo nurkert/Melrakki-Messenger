@@ -141,6 +141,10 @@ final class InventedBot implements BotRoom {
   Future<void>? leaving;
   final messages = <String, ChatMessage>{};
 
+  /// Whether it reads lines without its prefix, and those that it got so.
+  bool takesAll = false;
+  final strays = <String>[];
+
   /// What was sent, without the prefix.
   final sent = <String>[];
 
@@ -470,7 +474,17 @@ final class InventedBot implements BotRoom {
   void _read(ChatMessage message) {
     var text = dialect?.hear(message.body) ?? message.body;
     if (!text.startsWith('$prefix ')) {
-      if (text != 'help') return;
+      if (text != 'help') {
+        // In its own chat whatever is no command is an entry.
+        if (takesAll) {
+          strays.add(text);
+          final next = _next;
+          next == null
+              ? say('Unknown command, use the `help` command for help.')
+              : next(text);
+        }
+        return;
+      }
     } else {
       text = text.substring(prefix.length + 1);
     }
