@@ -460,7 +460,11 @@ final class FakeMailDesk implements MailDesk {
         if (one.accountId != accountId) one,
     ];
     tell();
+    await removing?.call();
   }
+
+  /// An account is gone from the list, and its files still have to go.
+  Future<void> Function()? removing;
 
   @override
   Future<int> countUnsent(String accountId) async => unsent;

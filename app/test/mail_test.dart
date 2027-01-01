@@ -596,6 +596,26 @@ void main() {
       expect(find.byType(MailTile), findsNothing);
     });
 
+    testWidgets('the last one goes, however long its files take', (
+      tester,
+    ) async {
+      final isDone = Completer<void>();
+      final desk = _desk()..removing = () => isDone.future;
+      final app = await _start(tester, desk);
+      await openAccounts(app);
+      await tester.tap(find.textContaining(ownMail).last);
+      await app.settle();
+      await tester.tap(find.text('Remove account'));
+      await app.settle();
+      await tester.tap(find.text('Remove account').last);
+      await app.settle();
+      expect(tester.takeException(), isNull);
+      isDone.complete();
+      await app.settle();
+      expect(find.text('Add mail account'), findsWidgets);
+      expect(find.byType(MailAccountsDialog), findsOneWidget);
+    });
+
     testWidgets('without mail nothing of it is there', (tester) async {
       final app = await _start(tester, null);
       await app.run(AppAction.openAccount);
