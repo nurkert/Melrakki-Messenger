@@ -64,6 +64,72 @@ void main() {
     expect(JoinedPeople.none.join(chats), same(chats));
   });
 
+  group('whoever was joined is not folded away', () {
+    Chat of(
+      String id,
+      String contact, {
+      Message? last,
+      bool isUnknown = false,
+    }) => Chat(
+      id: id,
+      name: 'Lena',
+      people: const ['Lena'],
+      isDirect: true,
+      contactId: contact,
+      isEncrypted: true,
+      unread: 0,
+      lastMessage: last,
+      isLastUnknown: isUnknown,
+      bridge: ChatBridge(
+        service: 'signal',
+        name: 'Signal',
+        bot: const Person('bot', 'Bot'),
+      ),
+    );
+    Message said(int minute) => Message(
+      id: 'm$minute',
+      senderId: 'a',
+      senderName: 'Lena',
+      content: TextContent('$minute'),
+      time: DateTime(2026, 1, 1, 12, minute),
+      protection: Protection.bridged,
+    );
+    final people = _people({
+      'p': ['a', 'b'],
+    });
+    for (final (what, chats, id) in [
+      (
+        'by a chat in which nobody has written',
+        [of('blank', 'a'), of('lively', 'b', last: said(1))],
+        'lively',
+      ),
+      (
+        'by one of which nobody knows yet',
+        [of('unknown', 'a', isUnknown: true), of('lively', 'b', last: said(1))],
+        'lively',
+      ),
+      ('though nobody has written at all', [of('1', 'a'), of('2', 'b')], '1'),
+    ]) {
+      test(what, () {
+        final line = people.join(chats).single;
+        expect(line.isFolded, isFalse);
+        expect(line.id, id);
+        expect(
+          line.lastMessage,
+          chats.map((c) => c.lastMessage).nonNulls.firstOrNull,
+        );
+      });
+    }
+
+    test('unless the user has put all of them aside', () {
+      final line = people.join([
+        _chat('1', contact: 'a', isQuiet: true),
+        _chat('2', contact: 'b', isQuiet: true),
+      ]).single;
+      expect(line.isFolded, isTrue);
+    });
+  });
+
   test('a line is quiet or muted only if all of its ways are', () {
     final people = _people({
       'p': ['a', 'b'],
