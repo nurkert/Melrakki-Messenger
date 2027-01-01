@@ -79,8 +79,10 @@ final class JoinedPeople {
       ? of(chat.contactId)
       : null;
 
-  /// [chats] with one line for each person, at the place of their first chat.
-  /// The newest activity comes first there, so that is the newest one.
+  /// [chats] with one line for each person, at the place of their first chat in
+  /// which something was written. The newest activity comes first there, so that
+  /// is the newest one. A bridge can have made an empty chat only now: it must
+  /// not speak for the others, or the line would be folded away with them.
   List<Chat> join(List<Chat> chats) {
     if (all.isEmpty) return chats;
     final byPerson = <JoinedPerson, List<Chat>>{};
@@ -88,6 +90,12 @@ final class JoinedPeople {
       if (_personOf(chat) case final person?) {
         (byPerson[person] ??= []).add(chat);
       }
+    }
+    for (final MapEntry(key: person, value: group) in byPerson.entries) {
+      byPerson[person] = [
+        ...group.where((chat) => !chat.isBlank),
+        ...group.where((chat) => chat.isBlank),
+      ];
     }
     final result = <Chat>[];
     for (final chat in chats) {
