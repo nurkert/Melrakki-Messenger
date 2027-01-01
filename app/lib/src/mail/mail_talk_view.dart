@@ -943,36 +943,46 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
         ],
       );
     }
+    // Most mail is only read, and some says that nobody reads answers.
     final to = _answered(mails)!.answersTo;
+    final isDeaf =
+        to == null ||
+        isDeafAddress(hiddenSender(to.address)?.local ?? to.address);
+    final answer = isDeaf
+        ? null
+        : AppGlass(
+            radius: AppRadii.xxl,
+            child: hasTabs && AppSplit.isNarrow(context)
+                ? AppIconButton(
+                    icon: AppIcon(AppIcons.reply),
+                    label: texts.mailAnswer,
+                    touch: true,
+                    onPressed: _write,
+                  )
+                : AppButton(
+                    label: texts.mailAnswer,
+                    icon: AppIcon(AppIcons.reply),
+                    kind: AppButtonKind.quiet,
+                    onPressed: _write,
+                  ),
+          );
+    if (!hasTabs) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [tabs, ?answer],
+      );
+    }
     return Row(
       children: [
         Expanded(child: tabs),
-        // Most mail is only read, and some says that nobody reads answers.
-        if (to != null &&
-            !isDeafAddress(hiddenSender(to.address)?.local ?? to.address))
+        if (answer != null)
           Padding(
-            padding: hasTabs
-                ? const EdgeInsetsDirectional.only(
-                    start: AppLaneTabs.gap,
-                    bottom: AppLaneTabs.gap,
-                  )
-                : EdgeInsets.zero,
-            child: AppGlass(
-              radius: AppRadii.xxl,
-              child: hasTabs && AppSplit.isNarrow(context)
-                  ? AppIconButton(
-                      icon: AppIcon(AppIcons.reply),
-                      label: texts.mailAnswer,
-                      touch: true,
-                      onPressed: _write,
-                    )
-                  : AppButton(
-                      label: texts.mailAnswer,
-                      icon: AppIcon(AppIcons.reply),
-                      kind: AppButtonKind.quiet,
-                      onPressed: _write,
-                    ),
+            padding: const EdgeInsetsDirectional.only(
+              start: AppLaneTabs.gap,
+              bottom: AppLaneTabs.gap,
             ),
+            child: answer,
           ),
       ],
     );

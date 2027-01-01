@@ -412,6 +412,17 @@ void main() {
     expect(has(tester, find.widgetWithText(AppPressable, 'after')), isTrue);
   });
 
+  testWidgets('without a chosen one the keyboard begins at the first', (
+    tester,
+  ) async {
+    selected = null;
+    await pump(tester);
+    await press(tester, LogicalKeyboardKey.tab);
+    expect(has(tester, of('main')), isTrue);
+    await press(tester, LogicalKeyboardKey.tab);
+    expect(has(tester, find.widgetWithText(AppPressable, 'after')), isTrue);
+  });
+
   testWidgets('the arrows follow the direction of the script', (tester) async {
     direction = TextDirection.rtl;
     await pump(tester);

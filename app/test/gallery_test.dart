@@ -302,6 +302,17 @@ void main() {
   );
 
   picture(
+    'mail-lanes',
+    Topic.conversation,
+    'A company that writes from several addresses is one conversation, with a '
+        'lane for each.',
+    places: [onPhone],
+    prepare: (app, story) =>
+        app.mail = storyMail(story)..stored.add(storyShop(story)),
+    act: (at) => at.open(teaTalk),
+  );
+
+  picture(
     'mail-unsubscribe',
     Topic.conversation,
     'One press unsubscribes from a newsletter, and says before who learns '

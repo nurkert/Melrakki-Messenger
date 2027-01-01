@@ -94,6 +94,7 @@ final class FakeMailTalk {
     this.accountId = 'one',
     required this.mails,
     this.older = const [],
+    this.endless,
     this.logoDomain,
     this.logo,
     this.pinOrder,
@@ -119,6 +120,9 @@ final class FakeMailTalk {
 
   /// Come with each call for older ones.
   List<FakeMailItem> older;
+
+  /// Gives every page of a conversation that never ends.
+  List<FakeMailItem> Function()? endless;
 
   /// Where the user keeps it, see [MailTalk.pinOrder].
   int? pinOrder, endOrder;
@@ -589,7 +593,7 @@ final class FakeOpenTalk implements OpenMailTalk {
   ];
 
   @override
-  bool get hasOlder => _talk.older.isNotEmpty;
+  bool get hasOlder => _talk.older.isNotEmpty || _talk.endless != null;
 
   @override
   Stream<void> get updates => _changes.stream;
@@ -597,7 +601,7 @@ final class FakeOpenTalk implements OpenMailTalk {
   @override
   Future<void> loadOlder() async {
     _talk
-      ..mails = [..._talk.mails, ..._talk.older]
+      ..mails = [..._talk.mails, ..._talk.older, ...?_talk.endless?.call()]
       ..older = const [];
     _tell();
   }
