@@ -186,7 +186,10 @@ class AppMailCard extends StatelessWidget {
                 ? CrossAxisAlignment.end
                 : CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
-            children: [LaneGoal(child: bubble), ...below],
+            children: [
+              LaneGoal(child: bubble),
+              ...below,
+            ],
           ),
         ),
       ),

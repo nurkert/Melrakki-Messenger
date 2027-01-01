@@ -63,6 +63,7 @@ export 'src/layers/app_toast.dart';
 export 'src/mail/app_mail_bar.dart';
 export 'src/mail/app_mail_card.dart';
 export 'src/mail/app_mail_facts.dart';
+export 'src/mail/app_mail_origin.dart';
 export 'src/mail/app_mail_pictures.dart';
 export 'src/mail/app_mail_piece.dart';
 export 'src/mail/app_mail_texts.dart';

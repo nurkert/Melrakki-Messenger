@@ -159,6 +159,13 @@ final class TalkItems {
       mark: mail.senderMark,
       reasons: mail.wasSent ? const [] : verdict?.reasons ?? const [],
       domain: verdict?.domain,
+      // Our own look at a foreign signature asks nobody for its key.
+      passedBy:
+          !mail.wasSent &&
+              verdict?.basis == VerdictBasis.providerHeader &&
+              verdict!.reasons.contains(VerdictReason.otherDomain)
+          ? verdict.domain
+          : null,
       mayCheck:
           !mail.wasSent &&
           (verdict == null || verdict.reasons.contains(VerdictReason.noAnswer)),

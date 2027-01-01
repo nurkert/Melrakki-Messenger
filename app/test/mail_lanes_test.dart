@@ -8,6 +8,7 @@ import 'package:app/src/mail/mail_talk_view.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -103,6 +104,42 @@ AppLaneLines? _lines(WidgetTester tester) =>
 List<String> _shown(WidgetTester tester) =>
     tester.widget<AppTimelineView>(find.byType(AppTimelineView)).ids;
 
+/// The lines that say from where mails came, from the top down.
+List<String> _origins(WidgetTester tester) {
+  final lines = find.byType(AppMailOrigin).evaluate().toList()
+    ..sort(
+      (a, b) => tester
+          .getTopLeft(find.byWidget(a.widget))
+          .dy
+          .compareTo(tester.getTopLeft(find.byWidget(b.widget)).dy),
+    );
+  return [
+    for (final line in lines)
+      if (line.widget case AppMailOrigin(:final local, :final domain))
+        '$local@$domain',
+  ];
+}
+
+/// With two addresses in the conversation.
+FakeMailItem _from(
+  String address,
+  int number, {
+  String name = 'Hut',
+  SenderMark mark = SenderMark.none,
+  List<VerdictReason> reasons = const [],
+  String? passedBy,
+}) => FakeMailItem(
+  'Text $number',
+  subject: 'About $number',
+  lane: '$number',
+  time: _now.add(Duration(minutes: number)),
+  from: MailContact(address, name),
+  mark: mark,
+  reasons: reasons,
+  domain: passedBy,
+  passedBy: passedBy,
+);
+
 Finder _tab(String address) => find.descendant(
   of: find.byType(AppLaneTabs),
   matching: find.byWidgetPredicate(
@@ -154,12 +191,188 @@ void main() {
     });
   });
 
-  testWidgets('one mail of another address says from where it is', (
-    tester,
-  ) async {
-    await _open(tester, _talk(_mails('nnonn')));
-    expect(find.text('orders@hut.example.org'), findsOneWidget);
-    expect(find.text('news@hut.example.org'), findsNothing);
+  group('from where a mail came', () {
+    testWidgets('stands above each block of one address', (tester) async {
+      final app = await _open(tester, _talk(_mails('nnonn')));
+      // The newest two, the one between them, and the first two.
+      expect(_origins(tester), [
+        'news@hut.example.org',
+        'orders@hut.example.org',
+        'news@hut.example.org',
+      ]);
+      app.mail!.arrive(
+        app.mail!.stored.single,
+        _mail('n', 30, names: {'news': 'Hut Shop'}),
+      );
+      await app.settle();
+      // Another name makes no other address.
+      expect(_origins(tester), hasLength(3));
+    });
+
+    testWidgets('is in the colour of its lane', (tester) async {
+      final app = await _open(tester, _talk(_mails('nnoon')));
+      Color colorOf(String local) => tester
+          .widgetList<AppMailOrigin>(find.byType(AppMailOrigin))
+          .firstWhere((line) => line.local == local)
+          .color;
+      expect(colorOf('news'), AppColors.light.accent);
+      expect(colorOf('orders'), AppColors.light.lane1);
+      // Also where only this lane is shown.
+      await _press(app, 'orders');
+      expect(_origins(tester), ['orders@hut.example.org']);
+    });
+
+    testWidgets('says what is not known, with the reason behind it', (
+      tester,
+    ) async {
+      await _open(
+        tester,
+        _talk([
+          _from('news@hut.example.org', 5),
+          _from('news@hut.example.org', 4, mark: SenderMark.notConfirmed),
+          _from('news@hut.example.org', 3, mark: SenderMark.notChecked),
+          _from(
+            'news@hut.example.org',
+            2,
+            mark: SenderMark.notConfirmed,
+            reasons: [VerdictReason.otherDomain],
+            passedBy: 'letters.example.com',
+          ),
+        ]),
+      );
+      final lines = tester
+          .widgetList<AppMailOrigin>(find.byType(AppMailOrigin))
+          .toList();
+      expect(lines.map((line) => (line.doubt, line.way)).toSet(), {
+        (null, null),
+        ('Sender not confirmed', null),
+        ('Sender not checked', null),
+        ('Sender not confirmed', 'via letters.example.com'),
+      });
+      expect(lines.every((l) => l.icon != null || l.doubt == null), isTrue);
+      await tester.tap(find.text('Sender not confirmed').first);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(AppDialog), findsOneWidget);
+    });
+
+    testWidgets('a relay names who wrote, only if it is the relay itself', (
+      tester,
+    ) async {
+      const relay =
+          'support_at_shop_example_com_24abcdefgh1998_1dc45c31@icloud.com';
+      await _open(
+        tester,
+        _talk([
+          _from(relay, 5),
+          _from('news@hut.example.org', 4),
+          _from(relay, 3, mark: SenderMark.notConfirmed),
+        ]),
+      );
+      expect(_origins(tester), [
+        // Whoever forges it gets the address that stands there.
+        relay,
+        'news@hut.example.org',
+        'support@shop.example.com',
+      ]);
+      expect(
+        tester
+            .widgetList<AppMailOrigin>(find.byType(AppMailOrigin))
+            .singleWhere((line) => line.local == 'support')
+            .way,
+        'via icloud.com',
+      );
+    });
+
+    testWidgets('no name, letter or sign imitates it', (tester) async {
+      final app = await _open(
+        tester,
+        _talk([
+          // A name that is an address.
+          _from('x@evil.example.net', 9, name: 'support@bank.example'),
+          // The same letters to the eye, from another alphabet.
+          _from('support@b\u0430nk.example', 8, mark: SenderMark.notConfirmed),
+          // Signs that turn the direction, and one that nobody sees.
+          _from('\u202Eelpmaxe.knab\u200B@evil.example.net', 7),
+          // Letters that run from right to left.
+          _from('\u05D0\u05D1\u05D2@evil.example.net', 6),
+          // A whole address before the @, with room behind it.
+          _from('"support@bank.example${'\u2800' * 80}"@evil.example.net', 5),
+          _from('a${'\u0300' * 200}@evil.example.net', 4),
+          _from('news@hut.example.org', 3),
+        ]),
+        size: _small,
+      );
+      for (var i = 0; i < 6; i++) {
+        for (final line in tester.widgetList<AppMailOrigin>(
+          find.byType(AppMailOrigin),
+        )) {
+          expect(line.domain, isNot(contains('bank.example')));
+          expect(line.domain, matches(r'^[a-z0-9.-]+$'));
+          expect(line.local, isNot(matches('[\u202A-\u202E\u200B]')));
+          expect(RegExp('\u0300').allMatches(line.local).length, lessThan(3));
+        }
+        // Whatever stands before it, the domain is whole and within the view.
+        for (final end in find.text('@evil.example.net').evaluate()) {
+          final box = tester.getRect(find.byWidget(end.widget).first);
+          expect(box.right, lessThanOrEqualTo(360));
+          expect(box.width, greaterThan(50));
+          expect(box.height, lessThan(24));
+        }
+        await tester.drag(find.byType(AppTimelineView), const Offset(0, 250));
+        await tester.pump();
+      }
+      await app.settle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a domain is never cut, however long it is', (tester) async {
+      final long = '${'support-bank-example.' * 8}evil.example.net';
+      await _open(
+        tester,
+        _talk([_from('no@$long', 5), _from('news@hut.example.org', 3)]),
+        size: _small,
+        textScale: 2,
+      );
+      final text = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.text('@$long', skipOffstage: false),
+          matching: find.byType(RichText, skipOffstage: false),
+        ),
+      );
+      expect(text.didExceedMaxLines, isFalse);
+      expect(text.size.width, lessThanOrEqualTo(360));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('with one address only a mail that is not confirmed says so', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final app = await _open(
+        tester,
+        FakeMailTalk(
+          _hut,
+          'news@hut.example.org',
+          mails: [
+            _from('news@hut.example.org', 5),
+            _from('news@hut.example.org', 4, mark: SenderMark.notConfirmed),
+          ],
+        ),
+      );
+      expect(find.byType(AppMailOrigin), findsNothing);
+      expect(find.text('Sender not confirmed'), findsOneWidget);
+      expect(find.text('Why?'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Sender not confirmed')),
+        findsWidgets,
+      );
+      // The opened mail says the same.
+      await tester.tap(find.textContaining('Text 4', findRichText: true));
+      await app.until(() => find.byType(AppMailOrigin).evaluate().isNotEmpty);
+      expect(_origins(tester), ['news@hut.example.org']);
+      expect(find.text('Sender not confirmed'), findsWidgets);
+      semantics.dispose();
+    });
   });
 
   group('a tab is called', () {

@@ -101,6 +101,12 @@ Mails as a conversation: it always says that an answer goes out as a mail, and t
 <a href="mail-conversation-computer-dark.webp"><img src="small/mail-conversation-computer-dark.webp" width="520" alt="Mails as a conversation: it always says that an answer goes out as a mail, and to whom. (computer, dark)"></a>
 </p>
 
+A company that writes from several addresses is one conversation, with a lane for each.
+
+<p>
+<a href="mail-lanes-phone.webp"><img src="small/mail-lanes-phone.webp" width="250" alt="A company that writes from several addresses is one conversation, with a lane for each. (phone)"></a>
+</p>
+
 One press unsubscribes from a newsletter, and says before who learns what.
 
 <p>

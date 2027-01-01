@@ -45,8 +45,14 @@ FakeMailTalk storyShop(Story story, {bool hasMore = false}) {
     String subject,
     String text, {
     bool isUnread = false,
+    // Sent by somebody whom nothing connects with the shop.
+    String? by,
   }) => FakeMailItem(
     text,
+    mark: by == null ? SenderMark.none : SenderMark.notConfirmed,
+    reasons: [if (by != null) VerdictReason.otherDomain],
+    domain: by,
+    passedBy: by,
     subject: subject,
     lane: subject,
     from: MailContact('$local@tea.example.net', name),
@@ -117,6 +123,7 @@ FakeMailTalk storyShop(Story story, {bool hasMore = false}) {
           'Green tea wants patience, black tea wants a clock. A short guide.',
           'Grüner Tee will Geduld, schwarzer eine Uhr. Eine kleine Anleitung.',
         ),
+        by: 'letters.example.com',
       ),
       mail(
         'orders',

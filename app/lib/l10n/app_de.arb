@@ -2426,5 +2426,6 @@
   "mailKindBookings": "Buchungen",
   "mailKindDelivery": "Versand",
   "mailKindSupport": "Support",
-  "mailKindNotices": "Benachrichtigungen"
+  "mailKindNotices": "Benachrichtigungen",
+  "mailVia": "über {domain}"
 }

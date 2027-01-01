@@ -6243,5 +6243,13 @@
   "mailKindBookings": "Bookings",
   "mailKindDelivery": "Delivery",
   "mailKindSupport": "Support",
-  "mailKindNotices": "Notifications"
+  "mailKindNotices": "Notifications",
+  "mailVia": "via {domain}",
+  "@mailVia": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  }
 }

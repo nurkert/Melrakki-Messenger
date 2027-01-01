@@ -46,6 +46,7 @@ final class FakeMailItem {
     this.mark = SenderMark.none,
     this.reasons = const [],
     this.domain,
+    this.passedBy,
     this.answersTo,
     this.canAnswer = true,
     this.sending = MailSendState.sent,
@@ -69,7 +70,7 @@ final class FakeMailItem {
   final List<MailContact> others;
   SenderMark mark;
   final List<VerdictReason> reasons;
-  final String? domain;
+  final String? domain, passedBy;
   final MailContact? answersTo;
   final bool canAnswer;
   MailSendState sending;
@@ -235,6 +236,7 @@ final class FakeMailDesk implements MailDesk {
       mark: mail.mark,
       reasons: mail.reasons,
       domain: mail.domain,
+      passedBy: mail.passedBy,
       mayCheck: mail.mark == SenderMark.notChecked,
       answersTo: mail.canAnswer && talk.kind != ConversationKind.unclear
           ? mail.answersTo ?? other

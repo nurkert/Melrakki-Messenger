@@ -131,19 +131,21 @@ final class MailLanes {
   SenderTab? tabOf(LaneId? lane) =>
       _now.tabs.where((tab) => tab.lane == lane).firstOrNull;
 
-  /// Who wrote a mail that has no line of its own beside it. Null where the line
-  /// says it, and for one of the main lane.
-  String? strayOf(MailItem mail) {
-    if (mail.isOwn || _members.length < 2) return null;
+  /// Whether mails of several addresses stand here, so that each block of them
+  /// has to say from where it came.
+  bool get hasSeveral => _members.length > 1;
+
+  /// The column beside which a mail stands, for the colour of its address. Null
+  /// where its address has none of its own.
+  int? columnOf(MailItem mail) {
     final sender = _from(mail.from);
-    if (sender == null || sender == _now.sender) return null;
     final tab = tabOf(_now.laneOf(mail.id));
     return tab != null &&
             tab.sender == sender &&
-            (tab == _now.single ||
-                !tab.isShared && columns.contains(tab.column))
-        ? null
-        : sender;
+            !tab.isShared &&
+            columns.contains(tab.column)
+        ? tab.column
+        : null;
   }
 
   /// Whether a mail from [from] stands in a lane that is shown.

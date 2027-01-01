@@ -22,6 +22,7 @@ import 'mail_avatar.dart';
 import 'mail_files.dart';
 import 'mail_item_view.dart';
 import 'mail_lanes.dart';
+import 'mail_origin.dart';
 import 'mail_providers.dart';
 import 'mail_texts.dart';
 import 'mail_tile.dart';
@@ -665,8 +666,10 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
     else
       texts.mailUnclear,
     if (_lanes.tabOf(_lanes.now.laneOf(mail.id)) case final tab?)
-      if (_lanes.strayOf(mail) == null && names[tab.sender] != null)
+      if (_lanes.columnOf(mail) != null && names[tab.sender] != null)
         '\u2068${names[tab.sender]}\u2069',
+    if (_lanes.hasSeveral)
+      if (MailOrigin.of(mail) case final origin?) texts.mailOrigin(origin),
     texts.mailSubject(mail.subject),
     texts.moment(context, mail.time, clockTime()),
     ?texts.mailMark(mail.mark),
@@ -1197,6 +1200,14 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
           final mail = mails[i];
           final older = i == mails.length - 1 ? null : mails[i + 1];
           final isNew = mail.id == _firstNew;
+          final origin = _lanes.hasSeveral ? MailOrigin.of(mail) : null;
+          // As the name in a group.
+          final startsOrigin =
+              origin != null &&
+              (isNew ||
+                  startsDay(i) ||
+                  older == null ||
+                  MailOrigin.of(older) != origin);
           return Padding(
             padding: EdgeInsets.only(
               left: safe.left + 14,
@@ -1215,22 +1226,12 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
                   AppNewLabel(texts.mailNews),
                   const SizedBox(height: 8),
                 ],
-                if (_lanes.strayOf(mail) case final stray?
-                    when isNew ||
-                        startsDay(i) ||
-                        older == null ||
-                        _lanes.strayOf(older) != stray)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 3),
-                    child: Text(
-                      names[stray] ?? stray,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.text(
-                        AppTextSizes.caption,
-                        weight: FontWeight.w600,
-                        color: theme.colors.textMuted,
-                      ),
+                if (startsOrigin)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 3),
+                      child: _originLine(texts, theme, mail, origin),
                     ),
                   ),
                 MailItemView(
@@ -1244,6 +1245,8 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
                       older.subject != mail.subject &&
                           !_isAnswerTo(mail.subject, older.subject),
                   isShort: isOnlyRead,
+                  saysMark:
+                      !startsOrigin || texts.mailMark(origin.mark) == null,
                   isFocused: _focused == mail.id,
                   label: _labelOf(texts, mail, names: names),
                   ways: [
@@ -1273,6 +1276,31 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
           );
         },
       ),
+    );
+  }
+
+  Widget _originLine(
+    AppLocalizations texts,
+    AppThemeData theme,
+    MailItem mail,
+    MailOrigin origin,
+  ) {
+    final doubt = texts.mailMark(origin.mark);
+    final isFalse = origin.mark == SenderMark.isFalse;
+    return AppMailOrigin(
+      local: origin.local,
+      domain: origin.domain,
+      color: theme.laneText(theme.laneColor(_lanes.columnOf(mail))),
+      way: switch (origin.via) {
+        null => null,
+        final via => texts.mailVia(via),
+      },
+      doubt: doubt,
+      icon: isFalse ? AppIcons.warning : AppIcons.info,
+      warns: isFalse,
+      onDoubt: doubt == null
+          ? null
+          : () => explainSender(context, mail, () => _check(mail)),
     );
   }
 
