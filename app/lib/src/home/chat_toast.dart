@@ -98,6 +98,10 @@ class ChatToastView extends ConsumerWidget {
           ChatNote.separated => texts.toastSeparated(
             texts.shortChatName(toast.chat!),
           ),
+          ChatNote.named => texts.mailRenamed(texts.shortChatName(toast.chat!)),
+          ChatNote.unnamed => texts.renamedBack(
+            texts.shortChatName(toast.chat!),
+          ),
           ChatNote.notPossible => texts.notPossible,
           ChatNote.failed => texts.problem(toast.problem!),
         },

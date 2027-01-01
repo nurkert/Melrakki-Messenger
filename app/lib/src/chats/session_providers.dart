@@ -114,7 +114,12 @@ final class _Chats extends Notifier<List<Chat>> {
   List<Chat> build() {
     final account = ref.watch(accountProvider);
     final people = isBooked ? ref.watch(bookedPeopleProvider) : null;
-    List<Chat> named(List<Chat> chats) => people?.nameIn(chats) ?? chats;
+    final joined = ref.watch(joinedPeopleProvider);
+    List<Chat> named(List<Chat> all) {
+      final chats = joined.called(all);
+      return people?.nameIn(chats) ?? chats;
+    }
+
     final updates = account.chatUpdates.listen((next) => state = named(next));
     ref.onDispose(updates.cancel);
     return named(account.chats);

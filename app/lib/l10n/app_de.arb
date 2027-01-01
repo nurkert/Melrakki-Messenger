@@ -2538,5 +2538,12 @@
   "contactsAlikeText": "Der Dienst nennt keine Nummer dieser Personen. Der Name beweist nichts, wähle also nur die, die du dort kennst.",
   "contactsAll": "Alle wählen",
   "contactsNone": "Keine wählen",
-  "contactsAssign": "Das sind meine Kontakte"
+  "contactsAssign": "Das sind meine Kontakte",
+  "sharedNames": "die Namen, die du Personen und Gruppen gibst",
+  "renameRow": "Nur für dich",
+  "renameHint": "Diesen Namen siehst nur du. Lass ihn leer für den aus deinen Kontakten oder dem Dienst.",
+  "renameGroupHint": "Diesen Namen siehst nur du. Für alle anderen heißt die Gruppe wie bisher.",
+  "renameTake": "Name übernehmen aus",
+  "renameGroupReal": "Die Gruppe heißt {name}",
+  "renamedBack": "Der Name ist wieder {name}."
 }

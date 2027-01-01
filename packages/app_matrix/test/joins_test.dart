@@ -100,4 +100,48 @@ void main() {
     final rows = await storage.opened['matrix_work']!.query('shared');
     expect(rows, isEmpty);
   });
+
+  group('a name by hand', () {
+    String? nameOf(String contact) => account.joins.now.names[contact];
+
+    test('holds after a start, and can be taken back', () async {
+      final undo = await account.joins.rename({'a'}, 'Lena');
+      expect(nameOf('a'), 'Lena');
+      await undo();
+      expect(nameOf('a'), isNull);
+      await account.joins.rename({'a'}, 'Lena');
+      await account.close();
+      account = await storage.openAccount(httpClient: server);
+      expect(nameOf('a'), 'Lena');
+      await account.joins.rename({'a'}, null);
+      expect(nameOf('a'), isNull);
+    });
+
+    test('goes along when somebody is joined, and stays with both', () async {
+      await account.joins.rename({'b'}, 'Lena');
+      final undo = await account.joins.join(['a', 'b']);
+      expect((nameOf('a'), nameOf('b')), ('Lena', 'Lena'));
+      await undo();
+      expect((nameOf('a'), nameOf('b')), (null, 'Lena'));
+      await account.joins.join(['a', 'b']);
+      await account.joins.separate('a');
+      expect((nameOf('a'), nameOf('b')), ('Lena', 'Lena'));
+      // From now on each has one of its own.
+      await account.joins.rename({'a'}, 'Mira');
+      expect((nameOf('a'), nameOf('b')), ('Mira', 'Lena'));
+    });
+
+    test('of whom the user started from comes first', () async {
+      await account.joins.rename({'a'}, 'Lena');
+      await account.joins.rename({'b'}, 'Lenchen');
+      await account.joins.join(['b', 'a']);
+      expect((nameOf('a'), nameOf('b')), ('Lenchen', 'Lenchen'));
+    });
+
+    test('goes when the user signs out', () async {
+      await account.joins.rename({'a'}, 'Lena');
+      await account.signOut();
+      expect(nameOf('a'), isNull);
+    });
+  });
 }
