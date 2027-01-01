@@ -1,0 +1,358 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:app_bridges/app_bridges.dart' show numberToCompare;
+import 'package:app_core/app_core.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../chats/session_providers.dart';
+import '../start/local_store.dart';
+import 'system_contacts.dart';
+
+/// What the app knows of the contacts of this device.
+@immutable
+final class BookState {
+  const BookState({
+    required this.book,
+    this.isOn = false,
+    this.access,
+    this.isReading = false,
+    this.chosen = const {},
+  });
+
+  /// Whether the user wants it. Off until then.
+  final bool isOn;
+
+  /// Null while the system has not said it. It is asked for that only when
+  /// somebody looks at it or [isOn].
+  final BookAccess? access;
+  final bool isReading;
+  final AddressBook book;
+
+  /// See [BookedPeople.chosen].
+  final Map<String, String> chosen;
+
+  BookState _with({
+    bool? isOn,
+    BookAccess? access,
+    bool? isReading,
+    AddressBook? book,
+    Map<String, String>? chosen,
+  }) => BookState(
+    isOn: isOn ?? this.isOn,
+    access: access ?? this.access,
+    isReading: isReading ?? this.isReading,
+    book: book ?? this.book,
+    chosen: chosen ?? this.chosen,
+  );
+}
+
+/// The copy of the contacts in the vault, which goes with the switch. Null where
+/// there are none to read, and on a device at work.
+final addressBookProvider = NotifierProvider<AddressBookKeeper, BookState?>(
+  AddressBookKeeper.new,
+);
+
+final class AddressBookKeeper extends Notifier<BookState?> {
+  static const _copy = 'contacts';
+  static const _chosen = 'contacts_chosen';
+
+  /// That the user has said no. Android says afterwards that nobody was asked.
+  static const _refused = 'contacts_refused';
+
+  /// More than anybody has. A system that is wrong must not fill the vault.
+  static const _most = 20000;
+
+  late LocalStore _store;
+  late SystemContacts _system;
+
+  /// What began before the last switch or reading counts no more.
+  var _turn = 0;
+
+  /// Hears from now on that something has changed.
+  void Function() _listen = () {};
+
+  /// The small pictures of those who stand in the chats, only in memory.
+  final _pictures = <String, Uint8List>{};
+
+  @override
+  BookState? build() {
+    _turn++;
+    // The store belongs to one account and is empty for the next.
+    final userId = ref.watch(userIdProvider);
+    if (!SystemContacts.isHere ||
+        userId == null ||
+        ref.watch(deviceProfileProvider) is! PersonalProfile) {
+      return null;
+    }
+    _store = ref.watch(localStoreProvider);
+    _system = ref.watch(systemContactsProvider);
+    final copy = _store[_copy];
+    if (copy == null) return BookState(book: AddressBook.none);
+    Timer? soon;
+    StreamSubscription<void>? changes;
+    _listen = () => changes ??= _system.changes.listen((_) {
+      // The system tells of many changes one after the other.
+      soon?.cancel();
+      soon = Timer(const Duration(seconds: 1), () => unawaited(refresh()));
+    });
+    ref.onDispose(() {
+      soon?.cancel();
+      unawaited(changes?.cancel());
+    });
+    scheduleMicrotask(refresh);
+    return BookState(
+      isOn: true,
+      isReading: true,
+      book: _bookFrom(copy),
+      chosen: _chosenFrom(_store[_chosen]),
+    );
+  }
+
+  /// Looks what the system allows, without asking anybody.
+  Future<void> look() async {
+    if (state == null) return;
+    final turn = _turn;
+    final access = await _system.access();
+    if (_isStale(turn)) return;
+    state = state!._with(
+      access: access == BookAccess.unknown && _store[_refused] != null
+          ? BookAccess.denied
+          : access,
+    );
+  }
+
+  /// After a press, with our own sentence before it: the system asks now, if it
+  /// has not yet.
+  Future<void> turnOn() async {
+    if (state == null || state!.isOn || state!.isReading) return;
+    final turn = ++_turn;
+    state = state!._with(isReading: true);
+    final access = await _system.ask();
+    if (_isStale(turn)) return;
+    _store[_refused] = access.mayRead ? null : 'yes';
+    if (!access.mayRead) {
+      state = state!._with(
+        // Whoever closes the question of the system has said no for now.
+        access: access == BookAccess.unknown ? BookAccess.denied : access,
+        isReading: false,
+      );
+      return;
+    }
+    _store[_copy] = _empty;
+    ref.invalidateSelf();
+  }
+
+  /// Deletes the copy and what the user has said about its entries. Who was
+  /// joined stays joined.
+  Future<void> turnOff() async {
+    if (state == null) return;
+    _turn++;
+    _store[_copy] = null;
+    _store[_chosen] = null;
+    _pictures.clear();
+    state = BookState(book: AddressBook.none, access: state!.access);
+    ref.invalidateSelf();
+    await _forget();
+  }
+
+  /// Not in the free pages of the file either.
+  Future<void> _forget() async {
+    try {
+      await _store.settleForGood();
+    } on Object {
+      return; // the rows are gone, and the file is encrypted
+    }
+  }
+
+  /// Reads the contacts anew. If the system does not allow it any more, the copy
+  /// goes.
+  Future<void> refresh() async {
+    if (!ref.mounted || !(state?.isOn ?? false)) return;
+    final turn = ++_turn;
+    state = state!._with(isReading: true);
+    final access = await _system.access();
+    if (_isStale(turn)) return;
+    if (!access.mayRead) {
+      _pictures.clear();
+      final hadCopy = _store[_copy] != _empty;
+      _store[_copy] = _empty;
+      state = state!._with(
+        access: access == BookAccess.unknown ? BookAccess.denied : access,
+        isReading: false,
+        book: AddressBook.none,
+      );
+      if (hadCopy) await _forget();
+      return;
+    }
+    _listen();
+    final read = await _system.read();
+    if (_isStale(turn)) return;
+    if (read == null) {
+      // The copy from before is better than nothing.
+      state = state!._with(access: access, isReading: false);
+      return;
+    }
+    final region =
+        WidgetsBinding.instance.platformDispatcher.locale.countryCode;
+    final before = state!.book;
+    _take([
+      for (final one in read.take(_most))
+        _entryOf(one, region, before[one.id]?.picture),
+    ]);
+    state = state!._with(access: access, isReading: false);
+    final people = BookedPeople(
+      state!.book,
+      chosen: state!.chosen,
+      joined: JoinedPeople.none,
+    );
+    await _lookForPictures({
+      for (final chat in ref.read(serviceChatsProvider))
+        ?people.ownOf(chat)?.id,
+    });
+  }
+
+  void _take(List<BookEntry> all) {
+    // One without a name says nothing.
+    final entries = [
+      for (final entry in all)
+        if (entry.name.isNotEmpty) entry,
+    ];
+    final next = _textOf(entries);
+    // Otherwise every row would be made again after each opening.
+    if (_store[_copy] == next) return;
+    _store[_copy] = next;
+    state = state!._with(book: AddressBook(entries));
+  }
+
+  /// Gets the pictures of the entries [ids] and notes which they are now.
+  Future<void> _lookForPictures(Set<String> ids) async {
+    if (ids.isEmpty) return;
+    final turn = _turn;
+    final found = await _system.pictures(ids);
+    if (_isStale(turn) || !state!.isOn) return;
+    for (final id in ids) {
+      found[id] == null ? _pictures.remove(id) : _pictures[id] = found[id]!;
+    }
+    _take([
+      for (final entry in state!.book.entries)
+        ids.contains(entry.id)
+            ? entry.withPicture(_markOf(found[entry.id]))
+            : entry,
+    ]);
+  }
+
+  /// Another one for another picture, and the same after each start.
+  static String? _markOf(Uint8List? picture) => picture == null
+      ? null
+      : '${picture.length}-'
+            '${picture.fold(0, (sum, byte) => (sum * 31 + byte) & 0xFFFFFFFF)}';
+
+  /// The small picture of an entry. Null without one.
+  Future<Uint8List?> pictureOf(String id) async {
+    if (state?.book[id] == null) return null;
+    return _pictures[id] ?? (await _system.pictures([id]))[id];
+  }
+
+  bool _isStale(int turn) => !ref.mounted || turn != _turn || state == null;
+
+  /// Says that the person of [chat] is [entry], or with null that none is.
+  /// Returns what takes that back.
+  void Function() choose(Chat chat, BookEntry? entry) =>
+      _choose(chat.contactId!, entry?.id ?? '');
+
+  void Function() _choose(String contactId, String? entryId) {
+    final before = state?.chosen[contactId];
+    if (state case final now? when now.isOn) {
+      final next = {...now.chosen}..remove(contactId);
+      if (entryId != null) next[contactId] = entryId;
+      _store[_chosen] = next.isEmpty ? null : jsonEncode(next);
+      state = now._with(chosen: next);
+      if (now.book[entryId ?? ''] case final entry?
+          when entry.picture == null) {
+        unawaited(_lookForPictures({entry.id}));
+      }
+    }
+    return () {
+      if (ref.mounted) _choose(contactId, before);
+    };
+  }
+
+  Future<void> openSettings() => _system.openSettings();
+
+  // The copy
+
+  static const _empty = '[]';
+
+  static BookEntry _entryOf(
+    SystemEntry entry,
+    String? region,
+    String? picture,
+  ) => BookEntry(
+    id: entry.id,
+    name: cleanName(entry.name),
+    numbers: [
+      for (final number in entry.numbers)
+        ?numberToCompare(number, region: region),
+    ],
+    addresses: entry.addresses,
+    picture: picture,
+  );
+
+  static String _textOf(List<BookEntry> entries) => jsonEncode([
+    for (final entry in entries)
+      [
+        entry.id,
+        entry.name,
+        [...entry.numbers],
+        [...entry.addresses],
+        entry.picture,
+      ],
+  ]);
+
+  static AddressBook _bookFrom(String copy) {
+    try {
+      return AddressBook([
+        for (final one in jsonDecode(copy) as List)
+          if (one case [
+            final String id,
+            final String name,
+            final List<Object?> numbers,
+            final List<Object?> addresses,
+            final String? picture,
+          ])
+            BookEntry(
+              id: id,
+              name: name,
+              numbers: numbers.whereType(),
+              addresses: addresses.whereType(),
+              picture: picture,
+            ),
+      ]);
+    } on FormatException {
+      return AddressBook.none; // it is read anew in a moment
+    }
+  }
+
+  static Map<String, String> _chosenFrom(String? text) => text == null
+      ? const {}
+      : (jsonDecode(text) as Map).cast<String, String>();
+}
+
+/// Who of the chats stands in the address book.
+final bookedPeopleProvider = Provider<BookedPeople>((ref) {
+  final (book, chosen) = ref.watch(
+    addressBookProvider.select(
+      (state) => (state?.book ?? AddressBook.none, state?.chosen ?? const {}),
+    ),
+  );
+  return BookedPeople(
+    book,
+    chosen: chosen,
+    // Without entries it is the same, whoever was joined.
+    joined: book.isEmpty ? JoinedPeople.none : ref.watch(joinedPeopleProvider),
+  );
+});

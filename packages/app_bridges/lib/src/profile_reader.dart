@@ -408,6 +408,7 @@ final class _Build {
               : node.fail('endings', 'not allowed'),
       },
       nameless: _pattern(node, 'nameless'),
+      topic: _pattern(node, 'topic', also: {'phone'}),
     );
     node.done();
     return rules;

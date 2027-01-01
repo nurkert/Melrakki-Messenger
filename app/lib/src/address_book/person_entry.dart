@@ -1,0 +1,306 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
+import 'package:app_core/app_core.dart';
+import 'package:app_ui/app_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../l10n/generated/app_localizations.dart';
+import '../chats/session_providers.dart';
+import '../people/same_person_dialog.dart';
+import '../shared/avatars.dart';
+import '../shared/chat_texts.dart';
+import 'address_book.dart';
+import 'book_texts.dart';
+import 'contacts_dialog.dart';
+import 'system_contacts.dart';
+
+/// What the address book of this device says about the person of a chat, among
+/// the ways in which they are reached. Nothing where there is none.
+class PersonEntry extends ConsumerStatefulWidget {
+  const PersonEntry({
+    super.key,
+    required this.chat,
+    required this.onAsk,
+    required this.onChoose,
+    required this.onJoin,
+  });
+
+  final Chat chat;
+
+  /// The user thinks that this entry is the person, and is asked once more.
+  final ValueChanged<BookEntry> onAsk;
+
+  /// The user looks for the entry.
+  final VoidCallback onChoose;
+
+  /// Puts the chat together with others of the same entry, given by
+  /// [Chat.contactId]. Null while something else is done.
+  final ValueChanged<List<String>>? onJoin;
+
+  @override
+  ConsumerState<PersonEntry> createState() => _PersonEntryState();
+}
+
+class _PersonEntryState extends ConsumerState<PersonEntry> {
+  final _left = <String>{};
+
+  AddressBookKeeper get _keeper => ref.read(addressBookProvider.notifier);
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_keeper.look());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(addressBookProvider);
+    final rows = state == null
+        ? const <Widget>[]
+        : _rows(AppLocalizations.of(context), state);
+    return rows.isEmpty
+        ? const SizedBox()
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [...rows, const SizedBox(height: 8)],
+          );
+  }
+
+  List<Widget> _rows(AppLocalizations texts, BookState state) {
+    if (!state.isOn) {
+      return [
+        // Whoever has said no is not asked again here.
+        if (state.access == BookAccess.unknown ||
+            (state.access?.mayRead ?? false))
+          AppRow(
+            icon: AppIcons.person,
+            title: texts.contactsUse,
+            text: texts.contactsHint,
+            onPressed: () => unawaited(openContacts(context)),
+          ),
+      ];
+    }
+    if (state.book.isEmpty) return const [];
+    final chat = widget.chat;
+    final people = ref.watch(bookedPeopleProvider);
+    final choose = AppRow(
+      icon: AppIcons.search,
+      title: texts.contactsChoose,
+      onPressed: widget.onChoose,
+    );
+    final entry = chat.entry;
+    if (entry == null) {
+      final alike = state.chosen[chat.contactId] == ''
+          ? null
+          : state.book.namedAs(chat);
+      return [
+        AppSectionLabel(texts.contacts),
+        if (alike != null)
+          AppPersonRow(
+            avatar: EntryAvatar(alike),
+            title: alike.name,
+            text: texts.contactsSameName,
+            isWhole: true,
+            onPressed: () => widget.onAsk(alike),
+          ),
+        choose,
+      ];
+    }
+    final own = people.ownOf(chat);
+    return [
+      AppSectionLabel(texts.contacts),
+      AppPersonRow(
+        avatar: EntryAvatar(entry),
+        title: entry.name,
+        text: own == null
+            ? texts.contactsByOther
+            : state.chosen[chat.contactId] == entry.id
+            ? texts.contactsChosen
+            : texts.contactsByNumber(texts.bookNumber(chat.number!)),
+        isWhole: true,
+        actions: [
+          AppButton(
+            label: texts.contactsNot,
+            onPressed: () => _keeper.choose(chat, null),
+          ),
+        ],
+      ),
+      ..._others(texts, people, entry),
+    ];
+  }
+
+  /// The chats of the same entry that are not joined with this one yet.
+  List<Widget> _others(
+    AppLocalizations texts,
+    BookedPeople people,
+    BookEntry entry,
+  ) {
+    final chats = ref.watch(chatsProvider);
+    final here = {
+      for (final way in people.joined.chatsWith(widget.chat, chats))
+        way.contactId,
+    };
+    final others = [
+      for (final one in people.proposalsIn(chats))
+        if (one.entry.id == entry.id)
+          for (final way in one.ways)
+            if (!here.contains(way.contactId)) way,
+    ];
+    if (others.isEmpty) return const [];
+    final chosen = [
+      for (final way in others)
+        if (!_left.contains(way.contactId)) way.contactId!,
+    ];
+    return [
+      for (final way in others)
+        WayToChoose(
+          key: ValueKey('entry ${way.id}'),
+          chat: way,
+          isChosen: !_left.contains(way.contactId),
+          onPressed: () => setState(() {
+            if (!_left.remove(way.contactId)) _left.add(way.contactId!);
+          }),
+        ),
+      Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+          child: AppButton(
+            label: texts.joinPerson,
+            kind: AppButtonKind.primary,
+            onPressed: chosen.isEmpty || widget.onJoin == null
+                ? null
+                : () => widget.onJoin!(chosen),
+          ),
+        ),
+      ),
+    ];
+  }
+}
+
+/// Looks for an entry by its name, for a page of a dialog.
+class EntrySearch extends ConsumerStatefulWidget {
+  const EntrySearch({super.key, required this.onChosen});
+
+  final ValueChanged<BookEntry> onChosen;
+
+  @override
+  ConsumerState<EntrySearch> createState() => _EntrySearchState();
+}
+
+class _EntrySearchState extends ConsumerState<EntrySearch> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = AppLocalizations.of(context);
+    final theme = AppTheme.of(context);
+    final words = SearchText.fold(_search.text)
+        .split(RegExp(r'\s+'))
+        .where((word) => word.isNotEmpty);
+    final found = [
+      for (final entry
+          in ref.watch(addressBookProvider)?.book.entries ??
+              const <BookEntry>[])
+        if (words.every(SearchText.fold(entry.name).contains))
+          (SearchText.fold(entry.name), entry),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(26, 0, 26, 4),
+          child: AppSearchField(
+            controller: _search,
+            label: texts.contactsSearch,
+            clearLabel: texts.searchClear,
+            touch: isTouchPlatform,
+            onChanged: (_) => setState(() {}),
+          ),
+        ),
+        if (found.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(26, 14, 26, 26),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                texts.contactsNobody,
+                style: theme.text(
+                  AppTextSizes.small,
+                  color: theme.colors.textMuted,
+                ),
+              ),
+            ),
+          )
+        else
+          Flexible(
+            child: ListView.builder(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+              itemCount: found.length,
+              itemBuilder: (context, i) {
+                final entry = found[i].$2;
+                return AppPersonRow(
+                  key: ValueKey(entry.id),
+                  avatar: EntryAvatar(entry),
+                  title: entry.name,
+                  text: texts.entryDetails(entry),
+                  isWhole: true,
+                  onPressed: () => widget.onChosen(entry),
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Whether an entry is the person of a chat: what is known of both, before the
+/// user says yes.
+class EntryQuestion extends StatelessWidget {
+  const EntryQuestion({super.key, required this.chat, required this.entry});
+
+  final Chat chat;
+  final BookEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = AppLocalizations.of(context);
+    final theme = AppTheme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppPersonRow(
+          avatar: ChatAvatar(chat: chat, size: 40),
+          title: texts.chatName(chat),
+          text: [
+            texts.wayInFull(chat),
+            if (chat.number case final number?) texts.bookNumber(number),
+          ].join('\n'),
+          isWhole: true,
+        ),
+        AppPersonRow(
+          avatar: EntryAvatar(entry, size: 40),
+          title: entry.name,
+          text: [texts.contacts, texts.entryDetails(entry)].join('\n').trim(),
+          isWhole: true,
+        ),
+        const SizedBox(height: 12),
+        Text(
+          texts.contactsAskText,
+          style: theme.text(AppTextSizes.small, color: theme.colors.textMuted),
+        ),
+      ],
+    );
+  }
+}

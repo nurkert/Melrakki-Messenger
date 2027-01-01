@@ -667,6 +667,14 @@ Tests: changed WhatsApp IDs, room replacement, two strangers with one name, undo
 | Linux | No common interface. GNOME's contacts where present, otherwise an imported vCard file |
 | Windows | Checked at the start of stage 7, otherwise an imported vCard file |
 
+**Built on 2027-01-01** for iPhone, iPad and Mac, with a small channel of our own (`SystemContacts.swift`) and no package:
+
+- **Where a number comes from:** the ID of somebody at WhatsApp, if the profile knows it as a number and not as an internal one (`lid-`), and the topic of a private chat at Signal, if the bot itself has written it (on by default in its settings). Telegram, Instagram, Messenger, LinkedIn and Discord name none. What the API of a bridge says of its contacts would close the gap at WhatsApp; it is not asked yet.
+- **Without a number** the user chooses the entry by hand, and one of the same name comes first. That choice stays on this device. Somebody who is joined has the entry in all ways that one of them leads to.
+- **Numbers without a country** get the one of the region of the device only where a zero before them or ten digits in North America make that sure. Everything else fits nobody. This is the place for an established library, which needs the maintainer's yes.
+- **The copy** has names, numbers and addresses. Pictures are asked of the system each time and not stored. Notices do not use the entry.
+- **Open:** Android, Linux, Windows and the import of a vCard; entries in the search for a new chat; mail and chats of one entry in one line.
+
 The way for each system, above all inside the Mac and Flatpak sandboxes, is tried out at the start of stage 2. Import of a vCard file works everywhere as the fallback.
 
 Tests: access refused, limited and withdrawn; one number in two entries; numbers with and without country code; a forged mail from a known address; no contact data in requests, logs or synced data.

@@ -38,4 +38,37 @@ void main() {
       expect(numberToSend(typed), isNull, reason: typed);
     }
   });
+
+  test('to compare it, a number within a country gets that one', () {
+    String? at(String number, String? region) =>
+        numberToCompare(number, region: region);
+    expect(at('01555 0100 200', 'DE'), '+4915550100200');
+    expect(at('+49 1555 0100200', 'DE'), '+4915550100200');
+    expect(at('0049 1555 0100200', 'US'), '+4915550100200');
+    expect(at('(212) 555-0100', 'US'), '+12125550100');
+    expect(at('1 212 555 0100', 'CA'), '+12125550100');
+  });
+
+  test('a number that could be several ones is none', () {
+    for (final (number, region) in [
+      ('01555 0100200', null),
+      ('01555 0100200', ''),
+      // Without the code of the town, or a short one of a service.
+      ('5550100', 'DE'),
+      ('5550100', 'US'),
+      ('110', 'DE'),
+      ('0110', 'DE'),
+      // There the zero belongs to the number, or there is none.
+      ('06 5550 0100', 'IT'),
+      ('01555 0100200', 'XX'),
+      ('*100#', 'DE'),
+      ('01555 0100200 ext. 5', 'DE'),
+    ]) {
+      expect(
+        numberToCompare(number, region: region),
+        isNull,
+        reason: '$number in $region',
+      );
+    }
+  });
 }
