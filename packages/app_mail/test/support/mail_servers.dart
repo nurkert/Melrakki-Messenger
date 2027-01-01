@@ -15,8 +15,6 @@ import 'package:app_mail/src/sync/account_line.dart';
 import 'package:app_mail/src/sync/mail_lines.dart';
 import 'package:app_mail_native/app_mail_native.dart' show noTxtAnswer;
 
-import 'mail_storage.dart';
-
 export 'package:app_mail/src/server/imap.dart';
 export 'package:app_mail/src/server/smtp.dart';
 export 'package:app_mail/src/server/wire.dart';
@@ -195,7 +193,7 @@ KeyRecords silentKeys() => KeyRecords(
 );
 
 Future<VaultMailDesk> openDesk(
-  MailStorage storage, {
+  MailDatabases storage, {
   SyncTimes times = quickTimes,
   Duration undo = Duration.zero,
   ServerLimits limits = const ServerLimits(),

@@ -77,6 +77,9 @@ final class AppTester {
   /// Null is an app without mail.
   FakeMailDesk? mail;
 
+  /// Instead of [mail], with the files of the vault.
+  Future<MailDesk?> Function(VaultSession session)? openMail;
+
   /// Called for each opening of the vault, because a closed account is gone.
   FakeAccount Function()? newAccount;
 
@@ -304,7 +307,8 @@ final class AppTester {
                   return account = next
                     ..storedDrafts = (storedDrafts..addAll(next.storedDrafts));
                 },
-                openMail: (_, _) async => mail,
+                openMail: (_, session) async =>
+                    openMail == null ? mail : await openMail!(session),
                 brightnessFile: () async => File('${root.path}/brightness'),
                 launcherIconFile: () async => File('${root.path}/icon'),
                 openLink: (address) async {

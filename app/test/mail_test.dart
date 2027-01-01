@@ -321,6 +321,19 @@ void main() {
       expect(desk.opened, isEmpty);
     });
 
+    testWidgets('is gone through by key with the chats', (tester) async {
+      final app = await _start(tester, _desk());
+      final content = (app.phase as Unlocked).content;
+      final seen = <String?>{};
+      for (var i = 0; i < content.read(chatsProvider).length + 1; i++) {
+        await app.run(AppAction.nextConversation);
+        await app.settle();
+        seen.add(content.read(openChatProvider));
+      }
+      expect(seen, contains(_lea));
+      expect(seen, hasLength(content.read(chatsProvider).length + 1));
+    });
+
     testWidgets('loads more at its end', (tester) async {
       final desk = _desk()..hasMoreTalks = true;
       await _start(tester, desk);
