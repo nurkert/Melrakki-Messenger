@@ -35,10 +35,12 @@ class AppToast extends StatelessWidget {
     final theme = AppTheme.of(context);
     final colors = theme.colors;
     final label = actionLabel;
-    // Long words on a phone keep the whole width.
+    // Long words on a phone keep the whole width, and an action with more than a
+    // word or two never squeezes what it is about.
     final isBelow =
+        (label?.length ?? 0) > 16 ||
         MediaQuery.sizeOf(context).width < 500 &&
-        MediaQuery.textScalerOf(context).scale(text.length.toDouble()) > 60;
+            MediaQuery.textScalerOf(context).scale(text.length.toDouble()) > 60;
     final action = label == null
         ? null
         : AppTooltip(
