@@ -142,6 +142,32 @@ final waysProvider = Provider.family<List<Chat>, String>((ref, chatId) {
   return ways.length > 1 ? ways : const [];
 });
 
+/// The chats whose messages stand in the open conversation as well, because they
+/// are with the same person. Null without any.
+final waysBesideProvider =
+    NotifierProvider<WaysBeside, ({String chatId, Set<String> ids})?>(
+      WaysBeside.new,
+    );
+
+final class WaysBeside extends Notifier<({String chatId, Set<String> ids})?> {
+  @override
+  ({String chatId, Set<String> ids})? build() => null;
+
+  void show(String chatId, Set<String> ids) {
+    if (!ref.mounted ||
+        state?.chatId == chatId &&
+            state!.ids.length == ids.length &&
+            state!.ids.containsAll(ids)) {
+      return;
+    }
+    if (ids.isNotEmpty) {
+      state = (chatId: chatId, ids: ids);
+    } else if (state?.chatId == chatId) {
+      state = null;
+    }
+  }
+}
+
 /// Whether a conversation shows what the person has written in all ways, and not
 /// only in the one that is open. The user can switch it, on this device.
 final waysTogetherProvider = NotifierProvider<WaysTogether, bool>(

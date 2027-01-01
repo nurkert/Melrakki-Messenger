@@ -83,11 +83,21 @@ final class NoticeKeeper {
   ///
   /// It can say so too often of one that has only just come: it is asked again
   /// before anything is told.
-  void watch(String? chatId, {bool Function(Message message)? hides}) {
+  ///
+  /// The messages of the chats [beside] it stand in the same conversation.
+  void watch(
+    String? chatId, {
+    bool Function(Message message)? hides,
+    Set<String> beside = const {},
+  }) {
     _watched = chatId;
+    _beside = chatId == null ? const {} : beside;
     _hides = hides ?? _hidesNothing;
-    if (_forgetSeen()) _update();
+    final seen = [..._beside.where(_news.containsKey)]..forEach(_forget);
+    if (_forgetSeen() || seen.isNotEmpty) _update();
   }
+
+  Set<String> _beside = const {};
 
   /// What somebody sees is no news, also if it is hidden later.
   bool _forgetSeen() {
@@ -146,6 +156,7 @@ final class NoticeKeeper {
         for (final message in unread)
           if (known.contains(message.id) ||
               arrived.contains(message.id) &&
+                  !_beside.contains(id) &&
                   (id != _watched || _hides(message)) &&
                   _isNews(message, news.arrival))
             // Of a muted chat nothing is kept: it would all come out once it

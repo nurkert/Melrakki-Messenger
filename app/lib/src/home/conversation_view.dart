@@ -134,6 +134,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   int _emptyPages = 0;
   static const _mostEmptyPages = 4;
   late final WatchedChat _watched = ref.read(watchedChatProvider.notifier);
+  late final WaysBeside _beside = ref.read(waysBesideProvider.notifier);
   late final StreamSubscription<String> _draftChanges;
   late final AppLifecycleListener _lifecycle;
 
@@ -242,6 +243,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final watched = _watched;
     // Nothing may change while widgets go.
     scheduleMicrotask(() => watched.leave(widget.chatId));
+    final beside = _beside;
+    scheduleMicrotask(() => beside.show(widget.chatId, const {}));
     unawaited(_draftChanges.cancel());
     waitingFiles.removeListener(showWaiting);
     final drops = this.drops;
@@ -273,6 +276,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     // Read on another device, or taken back.
     if (_unseen.isNotEmpty) _unseen = _lanes.stillUnread(_unseen);
     if (!_isInFront || !_isAtNewest || !view.isOpen || isHeld || isLeft) {
+      _beside.show(widget.chatId, const {});
       return _watched.leave(widget.chatId);
     }
     _readElsewhere();
@@ -1012,6 +1016,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   /// What stands in the conversation in sight is read, in whatever way it came.
   void _readElsewhere() {
+    _beside.show(widget.chatId, {
+      if (_merged != null)
+        for (final chat in _otherWays) chat.id,
+    });
     if (_elsewhere.isEmpty) return;
     for (final chat in _otherWays) {
       final newest = ref

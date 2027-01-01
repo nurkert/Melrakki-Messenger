@@ -3,6 +3,7 @@ import 'package:app/l10n/generated/app_localizations_en.dart';
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -204,12 +205,31 @@ void main() {
       ),
       'to Matrix only',
     );
-    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await app.settle();
     List<Object> in_(String id) => [
       for (final m in app.account.timelines[id]!.state.messages) m.content,
     ];
     expect(in_('matrix'), contains(const TextContent('to Matrix only')));
     expect(in_('signal'), isNot(contains(const TextContent('to Matrix only'))));
+  });
+
+  testWidgets('is no news while the conversation is in sight', (tester) async {
+    final app = await open(tester);
+    Future<void> writes(String chatId, String sender) async {
+      app.account.tell(chatId, [message('new', sender: sender)]);
+      await tester.pump(NoticeKeeper.pause);
+      await app.settle();
+    }
+
+    await app.tap(line.first);
+    expect(openId(tester), 'signal');
+    final before = app.notices.shown.length;
+    await writes('matrix', here);
+    expect(app.notices.shown, hasLength(before));
+    // Shown apart, it is another chat again.
+    await app.tap(find.bySemanticsLabel(en.waysTogether));
+    await writes('matrix', here);
+    expect(app.notices.shown.length, greaterThan(before));
   });
 }
