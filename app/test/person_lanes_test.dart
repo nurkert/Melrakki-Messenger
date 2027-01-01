@@ -63,6 +63,7 @@ Future<AppTester> _open(
   void Function(FakeAccount account)? prepare,
 }) async {
   final app = await AppTester.create(tester);
+  app.hasLaneTabs = true;
   await app.createVault();
   app.account = FakeAccount(
     chats: [

@@ -55,6 +55,7 @@ void main() {
     Size size = desktop,
   }) async {
     final app = await AppTester.create(tester);
+    app.hasLaneTabs = true;
     await app.createVault();
     app.account = FakeAccount(
       chats: chats(),
@@ -222,6 +223,7 @@ void main() {
     ]) {
       testWidgets(what, (tester) async {
         final app = await AppTester.create(tester);
+        app.hasLaneTabs = true;
         await app.createVault();
         app.account = FakeAccount(
           chats: [

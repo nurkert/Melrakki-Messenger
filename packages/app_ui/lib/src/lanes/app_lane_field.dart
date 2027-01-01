@@ -205,6 +205,12 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
     ..onTapUp = _onTap
     ..onSecondaryTapUp = _onMenu;
 
+  /// A finger that rests on a line gets its menu.
+  late final _hold = LongPressGestureRecognizer(
+    debugOwner: this,
+    supportedDevices: const {PointerDeviceKind.touch, PointerDeviceKind.stylus},
+  )..onLongPressStart = _onHold;
+
   /// Where the lines are, for the pointer.
   LanePlan? _plan;
 
@@ -252,6 +258,7 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
   @override
   void dispose() {
     _tap.dispose();
+    _hold.dispose();
     super.dispose();
   }
 
@@ -260,7 +267,7 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
   static const _reach = 22.0;
 
   LaneId? _pinAt(Offset position) {
-    if (_lanes.onPin == null) return null;
+    if (_lanes.onPin == null && _lanes.onLine == null) return null;
     for (final (at, lane) in _pins) {
       if ((position.dx - at.dx).abs() <= _lanes.gap / 2 &&
           (position.dy - at.dy).abs() <= _reach) {
@@ -287,11 +294,30 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
 
   static const _lineReach = 7.0;
 
+  /// The lane that a press at [position] means. Everything beside the messages
+  /// belongs to the lanes, and the nearest line that is there counts.
+  LaneId? _chosenAt(Offset position) {
+    final plan = _plan;
+    if (_lanes.onLine == null || plan == null || !isAbove) return null;
+    final top = math.max(_top, _lanes.top);
+    if (position.dy < top || position.dy > size.height - _bottom) return null;
+    final from = _look.isRtl ? size.width - position.dx : position.dx;
+    final last = _lanes.start + (_lanes.columns.length - 1) * _lanes.gap;
+    if (from > last + _lanes.gap / 2) return null;
+    // Above the first message of a lane its line is not there yet.
+    final places = [
+      for (var place = 0; place < _lanes.columns.length; place++)
+        if (plan.passing(place, position.dy)?.lane.lane case final lane?)
+          ((from - _lanes.start - place * _lanes.gap).abs(), lane),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    return places.firstOrNull?.$2;
+  }
+
   /// What lies below hears of it too: scrolling begins at a symbol as well.
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
     _isOnPin = _pinAt(position) != null;
-    if (_isOnPin || _lineAt(position) != null) {
+    if (_isOnPin || _lineAt(position) != null || _chosenAt(position) != null) {
       result.add(BoxHitTestEntry(this, position));
     }
     return false;
@@ -304,11 +330,13 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
     }
     if (event is! PointerDownEvent) return;
     _lanes.look?.end();
+    final chosen = _chosenAt(entry.localPosition) != null;
     if (event.buttons == kSecondaryButton
         ? _lanes.onMenu != null
-        : _pinAt(entry.localPosition) != null) {
+        : chosen || _pinAt(entry.localPosition) != null) {
       _tap.addPointer(event);
     }
+    if (chosen && _lanes.onMenu != null) _hold.addPointer(event);
   }
 
   void _onMenu(TapUpDetails details) {
@@ -319,9 +347,23 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
     }
   }
 
+  void _onHold(LongPressStartDetails details) {
+    final at = details.globalPosition;
+    if (_chosenAt(globalToLocal(at)) case final lane?) {
+      _lanes.onMenu?.call(lane, at & Size.zero);
+    }
+  }
+
   void _onTap(TapUpDetails details) {
-    final lane = _pinAt(globalToLocal(details.globalPosition));
-    if (lane != null) _lanes.onPin?.call(lane);
+    final at = details.globalPosition;
+    final position = globalToLocal(at);
+    if (_lanes.onLine case final choose?) {
+      if (_pinAt(position) ?? _chosenAt(position) case final lane?) {
+        choose(lane, at);
+      }
+      return;
+    }
+    if (_pinAt(position) case final lane?) _lanes.onPin?.call(lane);
   }
 
   @override

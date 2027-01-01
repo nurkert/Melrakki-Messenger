@@ -280,17 +280,23 @@ AppLaneLines? mailLaneLines(
   Map<String, String> names, {
   required List<MailItem> mails,
   required SenderTab? chosen,
-  required AppLaneTabsLink link,
+  required AppLaneTabsLink? link,
   required double edge,
   required double top,
   required AppLaneLook look,
   required AppLaneMotion motion,
   required ValueChanged<SenderTab> onFirst,
   required void Function(SenderTab tab, Rect place) onMenu,
+  required void Function(SenderTab tab, Offset? place) onChosen,
 }) {
   final MailLanes(:now, :columns) = lanes;
   if (columns.isEmpty || now.tabs.isEmpty) return null;
-  final start = edge + AppLaneTabs.firstSymbol(context);
+  final texts = AppLocalizations.of(context);
+  final start =
+      edge +
+      (link == null
+          ? AppLaneLines.freeStart
+          : AppLaneTabs.firstSymbol(context));
   final gap = AppLaneLines.gapOf(context);
   final byLane = {for (final tab in now.tabs) tab.lane: tab};
   final shared = now.tabs.where((tab) => tab.isShared);
@@ -323,6 +329,22 @@ AppLaneLines? mailLaneLines(
     onPin: (lane) {
       if (byLane[lane] case final tab?) onFirst(tab);
     },
+    onLine: link != null
+        ? null
+        : (lane, place) {
+            if (byLane[lane] case final tab?) onChosen(tab, place);
+          },
+    spoken: [
+      if (link == null)
+        for (final tab in now.tabs)
+          if (!tab.isShared && columns.contains(tab.column))
+            (
+              lane: tab.lane,
+              label: texts.mailLaneSpoken(tab, names[tab.sender]!),
+              isSelected: tab.lane == chosen?.lane,
+              onPressed: () => onChosen(tab, null),
+            ),
+    ],
     look: look,
     motion: motion,
     onMenu: (lane, place) {
