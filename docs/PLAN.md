@@ -440,6 +440,34 @@ The Matrix SDK has no sliding sync, so we use classic sync with lazy-loaded memb
 
 **Sign-in.** OAuth 2.0 with PKCE in the system browser, never in an embedded view; otherwise a password over TLS. iCloud Mail needs an app-specific password, and setup links to the instructions. Tokens and passwords live only in the vault. Client IDs are build configuration and count as public; no client secret is treated as confidential. A build without a client ID hides that sign-in. The maintainer's private Google project is set to "In production" (unverified, with Google's warning at sign-in), because in "Testing" Google ends every sign-in after seven days. An expired sign-in shows one clear notice and loses no queued mail.
 
+**Finding the servers** (2027-01-01). Address and password are enough; nobody has to know a server, a port or a kind of encryption. After the press Melrakki looks for them, mostly side by side, and the first of these that works counts:
+
+1. what has worked on this device for this domain;
+2. the list within the app;
+3. who takes the mail of the domain (MX), if that is a provider of the list: a domain of one's own at a large provider;
+4. the records for mail programs (SRV, RFC 6186 and 8314);
+5. what the domain publishes over HTTPS, in the form of Thunderbird;
+6. usual names of the domain and of its owner (`imap.`, `mail.`, `smtp.`, the name itself, `pop.`), at 993, 465, 143 and 587.
+
+Trying means to connect, to check the certificate and to ask what the server can do. The search is a part of its own that gets the domain only, so neither the address nor the password can leave before. What works waits 1.5 seconds for something better. One server has 8 seconds, the name server 5, the website 6, and all of it 15. The name server is asked through the system, as for the keys of signatures; hickory-proto reads what it says.
+
+A certificate that holds for another name of the same owner (Public Suffix List) leads to that name, where everything is checked from the beginning. A wrong name is never accepted, and there is no way on without the check. If the name belongs to somebody else, the app says so and offers it as another server to look at.
+
+**Where the password goes without a question** (this replaces the rule that every unknown server is shown before). It goes only over an encrypted connection whose certificate was checked, and only to
+
+- the owner of the domain of the address: whoever can have a certificate for a name of that domain has its mail anyway;
+- a server that the domain names itself over HTTPS, because that is checked with the same certificate;
+- a server of the list within the app, also if only MX has named the provider: a forger would send the password to a large provider, and not to himself;
+- a server where signing in has worked before for this domain.
+
+A server of somebody else that only the name server has named is shown with its name and one button, because such answers are mostly not signed and whoever controls the network can change them. A name that the user has typed is the answer to that question. The desk in `app_mail` holds this rule and refuses everything else, whatever a screen asks for. Hardly anybody knows which servers a provider has, so a question at every unknown one would only be pressed away.
+
+**The user name** is the whole address, and after a plain "no" to that the part before the `@`. Never more than these two at one server for one press, because servers lock an account after a few wrong tries, and none after an answer that means something else. Sending can have another one than receiving. With a provider of the list only the address is tried.
+
+**What is remembered** for each domain: the servers, their encryption and which form of the name worked. It lies in the vault, without address, name and password, also if somebody has typed it in, and stays when the account is removed, so that the next one there is easy. The 100 newest domains stay. It goes with the vault.
+
+If nothing answers on any port for mail although names for it exist, and no other account has a connection, the network probably blocks mail, and the app says that. The servers, the password and the name that others see can be changed on the page of the account. Other servers are tried with the password that is there before they are taken.
+
 **New mail.** On desktop, IDLE runs while Melrakki is unlocked. On iPhone and iPad, iOS ends the connection in the background, and a locked vault has no password, so by default new mail appears when Melrakki is open and unlocked. The settings say this per account. Android states its limits the same way.
 
 **Watcher (opt-in per account).** A small open-source service on the user's own server that keeps an IMAP connection open and sends a fixed "New mail" through the push gateway, without sender or subject. It should get its own app password so it can be revoked alone. It stores no mails. Setup says plainly that this login can read the whole mailbox and now lives on that server. Turning the watcher off, removing the mail account or erasing Melrakki deletes the login and the push token from the watcher. If the watcher cannot be reached, Melrakki says that the login is still there and links to the page for revoking it.
@@ -1292,6 +1320,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 - Order after the Matrix core: bridges, mail, fusion.
 - People: Melrakki suggests merging, the user confirms.
 - Mail: a service that writes from several addresses of one owner is one conversation by itself, several people of one company never are, and the user can join and separate conversations by hand (wish of the maintainer, 2027-01-01; replaces "nothing else is guessed"). Details in section 4.
+- Mail: the app finds the servers by itself and remembers what worked for a domain. It asks before the password goes to a server only if that belongs to somebody else and nobody but the name server has named it (wish of the maintainer, 2027-01-01). Details in section 4.
 - Joining the chats of one person by hand comes before mail and the rest of stage 4 (wish of the maintainer, 2027-01-01). Details in section 5.
 - The system address book can be used to suggest merges and show names, if the user turns it on. It stays on the device (2026-12-23; replaces the earlier decision not to read it in version 1). Details in section 5.
 - Languages: English and German at launch. The repository is in English.

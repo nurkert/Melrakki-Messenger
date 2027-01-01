@@ -166,8 +166,9 @@ void main() {
     }) async {
       final app = await _start(tester, desk, locale: locale);
       await openAccounts(app);
-      await tester.enterText(find.byType(EditableText).first, address);
-      await tester.enterText(find.byType(EditableText).last, 'four words');
+      final texts = lookupAppLocalizations(locale);
+      await tester.enterText(_field(texts.mailField), address);
+      await tester.enterText(_field(texts.mailsPassword), 'four words');
       await app.settle();
       return app;
     }
@@ -192,7 +193,7 @@ void main() {
       expect(find.text('This is not a mail address.'), findsOneWidget);
       expect(find.text('Enter the password.'), findsOneWidget);
       expect(desk.said, isEmpty);
-      expect(find.byType(EditableText), findsNWidgets(2));
+      expect(find.byType(AppTextField), findsNWidgets(2));
       await tester.enterText(_field('Email address'), ownMail);
       await tester.enterText(_field('Password'), 'four invented words');
       await tester.tap(find.text('Sign in'));
@@ -1367,8 +1368,9 @@ void main() {
       await app.run(AppAction.openAccount);
       await app.settle();
       await tapRow(app);
-      await tester.enterText(find.byType(EditableText).first, ownMail);
-      await tester.enterText(find.byType(EditableText).last, 'four words');
+      final texts = lookupAppLocalizations(Locale(locale));
+      await tester.enterText(_field(texts.mailField), ownMail);
+      await tester.enterText(_field(texts.mailsPassword), 'four words');
       await tester.pump(AppDurations.base);
       await app.settle();
       expect(tester.takeException(), isNull);
@@ -1382,7 +1384,6 @@ void main() {
         expect(tester.takeException(), isNull);
       }
 
-      final texts = lookupAppLocalizations(Locale(locale));
       await go(texts.mailsConnect);
       await app.picture('$name-servers');
       desk.typed = foundAt(

@@ -96,9 +96,9 @@ final class ServerSearch {
   /// department has its mail with the whole house.
   late final _domains = {domain, ?MailDomain.of(domain).registrable};
 
-  /// [MailServersFound.userName] still has the words of the website for the address,
-  /// see [filledIn]. Once for each object. With [incoming] and [outgoing] only these are looked
-  /// at, and an empty one is looked for.
+  /// Once for each object. With [incoming] and [outgoing] only these are looked
+  /// at, and an empty one is looked for. [MailServersFound.userName] still has
+  /// the words of the website for the address, see [filledIn].
   Future<SearchEnd> run({String? incoming, String? outgoing}) async {
     final end = Timer(times.whole, _ending.ask);
     try {
