@@ -24,6 +24,7 @@ import 'bot_logins.dart';
 import 'bridge_api_tokens.dart';
 import 'bridge_invitations.dart';
 import 'bridge_proof.dart';
+import 'bridge_sharing.dart';
 import 'bridged_chats.dart';
 import 'browser_attempt.dart';
 import 'chat_overviews.dart';
@@ -180,6 +181,11 @@ final class MatrixAccount implements ChatAccount, HasConnections {
   /// For whoever looks for bridges and keeps those that the user confirms.
   late final bridges = MatrixBridges(() => _signedIn, _work.bridges);
 
+  /// How those travel to the other devices of the user. Null where nothing is
+  /// shared, as on a workplace device.
+  BridgeSharing? get _bridgeShares =>
+      _sharing.isAttached ? BridgeSharing(_sharing) : null;
+
   /// How the chats of those look.
   late final BridgedChats _bridged = BridgedChats(
     bridges,
@@ -195,6 +201,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       _lookAtGrounds();
       _logins?.review();
     },
+    shares: () => _bridgeShares,
     onBridges: () {
       connections.review();
       _arriving.look();
@@ -289,6 +296,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     () => _signedIn,
     _work.botChats,
     now: _now,
+    shares: () => _bridgeShares,
     leave: (client, room) => directory.leave(client, room),
     onShown: (chatId) {
       _bridged.arrived(chatId);

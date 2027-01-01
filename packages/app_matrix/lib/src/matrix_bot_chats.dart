@@ -7,6 +7,7 @@ import 'package:matrix/matrix.dart';
 
 import 'bot_chat_store.dart';
 import 'bot_chat_sweep.dart';
+import 'bridge_sharing.dart';
 import 'matrix_bot_room.dart';
 import 'matrix_client.dart';
 import 'notices.dart';
@@ -22,6 +23,7 @@ final class MatrixBotChats implements BotChats, GroupRooms {
     required this._onHidden,
     required this._leave,
     required this._onShown,
+    this._shares = _none,
   });
 
   /// Fails while nobody is signed in.
@@ -36,6 +38,10 @@ final class MatrixBotChats implements BotChats, GroupRooms {
 
   /// Told that a room which was left out until now can be shown.
   final void Function(String chatId) _onShown;
+
+  /// What the user's devices tell each other. Null where nothing is shared.
+  final BridgeSharing? Function() _shares;
+  static BridgeSharing? _none() => null;
 
   static const _requestTimeout = Duration(seconds: 35);
 
@@ -368,6 +374,13 @@ final class MatrixBotChats implements BotChats, GroupRooms {
     }
   }
 
+  /// Here and on the other devices of the user [chatId] is the chat with [bot]
+  /// from now on.
+  Future<void> _use(String chatId, String bot) async {
+    await _store.use(chatId, bot);
+    _shares()?.useChat(bot, chatId);
+  }
+
   /// A chat with [bot] that may be used, the one in use first. Fresh is one in
   /// which the bot is not yet.
   Future<({String id, bool isFresh})?> _usable(
@@ -375,6 +388,7 @@ final class MatrixBotChats implements BotChats, GroupRooms {
     String bot, {
     required bool isEncrypted,
   }) async {
+    final shared = _shares()?.chatWith(bot);
     final known = _store.chatsWith(bot);
     final others =
         [
@@ -389,10 +403,13 @@ final class MatrixBotChats implements BotChats, GroupRooms {
           (a, b) =>
               b.latestEventReceivedTime.compareTo(a.latestEventReceivedTime),
         );
-    final all = [
+    final all = {
+      // The one that the other devices use comes first, if it is such a chat.
+      ...others.where((room) => room.id == shared),
+      if (known.contains(shared)) ?client.getRoomById(RoomId(shared!)),
       for (final id in known) ?client.getRoomById(RoomId(id)),
       ...others,
-    ];
+    };
     final marked = await client.store.bridgeMarks.read();
     for (final room in all.take(_mostChats)) {
       // A chat that a bridge has made is one with other people, even if none of
@@ -507,7 +524,7 @@ final class MatrixBotChats implements BotChats, GroupRooms {
                     ))
               .timeout(_requestTimeout);
       if (isEncrypted) await client.trust.rememberEncryptedRoom(id);
-      await _store.use(id, bot);
+      await _use(id, bot);
       await client.sees(() {
         final room = client.getRoomById(id);
         return room?.membership == Membership.join &&
@@ -523,7 +540,7 @@ final class MatrixBotChats implements BotChats, GroupRooms {
   /// Takes a chat that was there before out of everything that shows chats.
   Future<void> _hide(MatrixClient client, Room room, String bot) async {
     final isKnown = _store.has(room.id);
-    await _store.use(room.id, bot);
+    await _use(room.id, bot);
     if (isKnown) return;
     if (client.isEncrypted(room)) await dropWritingKey(client, RoomId(room.id));
     await _onHidden(room.id);
