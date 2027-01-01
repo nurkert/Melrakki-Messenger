@@ -2,15 +2,15 @@
 import 'package:flutter/widgets.dart';
 
 import '../controls/app_button.dart';
+import '../controls/app_pressable.dart';
 import '../icons/app_icon.dart';
 import '../icons/icons.g.dart';
 import '../input/app_text_input.dart' show isTouchPlatform;
-import '../layers/app_glass.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 
-/// Above the field of a conversation by mail, always: that the text goes out as
-/// a mail, to whom, and below which subject.
+/// The head of the field of a conversation by mail, always: that the text goes
+/// out as a mail, to whom, and below which subject. See `AppComposer.head`.
 class AppMailBar extends StatelessWidget {
   const AppMailBar({
     super.key,
@@ -23,6 +23,7 @@ class AppMailBar extends StatelessWidget {
     this.closeLabel,
     this.onClose,
     this.files = const [],
+    this.onOpen,
   }) : assert((onToAll == null) == (toAllLabel == null)),
        assert((onClose == null) == (closeLabel == null));
 
@@ -42,6 +43,9 @@ class AppMailBar extends StatelessWidget {
   final String? closeLabel;
   final VoidCallback? onClose;
 
+  /// Set while nobody writes: then it is one quiet line, and a press shows all.
+  final VoidCallback? onOpen;
+
   /// What goes along, see `AppFileRow`.
   final List<Widget> files;
 
@@ -49,7 +53,36 @@ class AppMailBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
     final colors = theme.colors;
-    final quiet = theme.text(AppTextSizes.small, color: colors.textMuted);
+    final quiet = theme.text(AppTextSizes.caption, color: colors.textMuted);
+    if (onOpen case final onOpen?) {
+      return AppPressable(
+        label: [to, if (subject.isNotEmpty) subject].join(', '),
+        onPressed: onOpen,
+        shrinks: false,
+        radius: AppRadii.m,
+        builder: (context, state) => Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 14, 0),
+          child: Row(
+            children: [
+              AppIcon(
+                AppIcons.mail,
+                size: AppTextSizes.body,
+                color: colors.mail,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  to,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: quiet,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     final toAll = switch (onToAll) {
       null => null,
       final onToAll => Semantics(
@@ -66,18 +99,16 @@ class AppMailBar extends StatelessWidget {
         // The address needs the room of a line first.
         final isBeside =
             box.maxWidth / MediaQuery.textScalerOf(context).scale(1) > 480;
-        return AppGlass(
-          radius: AppRadii.xl,
-          isSolid: true,
-          padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 8),
+        return Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 4, 0),
           child: Row(
             children: [
               AppIcon(
                 AppIcons.mail,
-                size: AppTextSizes.title,
+                size: AppTextSizes.body,
                 color: colors.mail,
               ),
-              const SizedBox(width: 11),
+              const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -86,7 +117,7 @@ class AppMailBar extends StatelessWidget {
                     Text(
                       to,
                       style: theme.text(
-                        AppTextSizes.small,
+                        AppTextSizes.caption,
                         weight: FontWeight.w600,
                       ),
                     ),

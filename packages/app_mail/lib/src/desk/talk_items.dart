@@ -9,6 +9,7 @@ import '../store/mail_box.dart';
 import '../store/mail_entries.dart';
 import '../store/mail_values.dart';
 import '../talks/conversation_values.dart';
+import '../talks/hidden_senders.dart';
 import '../talks/sender_names.dart';
 
 /// What an answer to a mail needs of its header block.
@@ -199,10 +200,14 @@ final class TalkItems {
     final others = [
       for (final person in [
         if (!isOwn) ...head.replyTo,
-        if (!isOwn) ?sender,
+        // Whoever wants answers elsewhere gets none at the other address.
+        if (!isOwn && head.replyTo.every((one) => !one.isValid)) ?sender,
         ...received,
       ])
-        if (isOther(person) && seen.add(person.identity!)) of(person),
+        if (isOther(person) &&
+            (isOwn || !isHiddenAddress(person.address, person.name)) &&
+            seen.add(person.identity!))
+          of(person),
     ];
     final before = {...head.references, ...head.inReplyTo}.toList();
     return (

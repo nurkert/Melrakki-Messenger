@@ -40,7 +40,12 @@ class AppMailCard extends StatelessWidget {
     required this.onMenu,
     this.menuHint,
     this.spokenActions = const {},
+    this.onOpen,
   });
+
+  /// Shows the whole mail elsewhere, from a press anywhere on the card. Then
+  /// [preview] is the beginning of it, in the letters of a message.
+  final VoidCallback? onOpen;
 
   final bool isMine;
 
@@ -105,6 +110,8 @@ class AppMailCard extends StatelessWidget {
           container: true,
           explicitChildNodes: true,
           label: label,
+          button: onOpen != null,
+          onTap: onOpen,
           focused: isFocused,
           onLongPress: open,
           onLongPressHint: menuHint,
@@ -114,6 +121,7 @@ class AppMailCard extends StatelessWidget {
           },
           child: GestureDetector(
             excludeFromSemantics: true,
+            onTap: onOpen,
             onSecondaryTapUp: (_) => open(),
             onLongPressStart: isTouchPlatform
                 ? (_) {
@@ -211,7 +219,14 @@ class AppMailCard extends StatelessWidget {
         if (preview case final preview?)
           Padding(
             padding: EdgeInsets.symmetric(vertical: theme.space(3)),
-            child: Text(preview, style: quiet),
+            child: onOpen == null
+                ? Text(preview, style: quiet)
+                : Text(
+                    preview,
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.text(AppTextSizes.body),
+                  ),
           ),
         for (final (index, piece) in pieces.indexed)
           AppMailPiece(

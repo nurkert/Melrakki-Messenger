@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app_core/app_core.dart';
+import 'package:app_mail/app_mail.dart' show hiddenSender;
 
 import '../../l10n/generated/app_localizations.dart';
 import '../shared/failure_text.dart';
@@ -15,9 +16,27 @@ String? mailAddressIn(String text) {
   return trimmed.length <= 320 && _typed.hasMatch(trimmed) ? trimmed : null;
 }
 
+final _deaf = RegExp(
+  r'^(?:[a-z0-9]+[._-])*(?:no|not|non|dont|do[._-]?not)[._-]?(?:answer|antwort|reply|responder?)(?:$|[._+-])',
+  caseSensitive: false,
+);
+
+/// Whether [address] says itself that nobody reads answers, such as
+/// `no-reply@`.
+bool isDeafAddress(String address) =>
+    _deaf.hasMatch(hiddenSender(address)?.local ?? address.split('@').first);
+
 /// A mail address as it is shown: whole, because its end says whose it is, and
 /// without signs that change the words around it.
 String shownAddress(String address) => foreignId(address);
+
+/// The same, or who stands behind it if a service passes mails on: that address
+/// is as long as a line and says less. The opened mail has the real one.
+String readableAddress(String address) =>
+    shownAddress(switch (hiddenSender(address)) {
+      null => address,
+      (:final local, :final domain) => '$local@$domain',
+    });
 
 extension MailWords on AppLocalizations {
   String mailFailure(MailFailure failure) => switch (failure) {
@@ -40,6 +59,12 @@ extension MailWords on AppLocalizations {
     MailFailure.closed || MailFailure.unexpected => mailFailUnexpected,
   };
 
+  /// With the exact cause where the words alone help nobody.
+  String mailFailureWith(MailFailure failure, String? code) =>
+      failure == MailFailure.unexpected && code != null
+      ? mailFailCode(code)
+      : mailFailure(failure);
+
   String mailAccountState(OwnMailAccount account) => switch (account.state) {
     MailAccountState.connecting when account.isFirstSync => mailsFirstSync,
     MailAccountState.connecting => mailsConnecting,
@@ -57,7 +82,7 @@ extension MailWords on AppLocalizations {
     _ =>
       (talk.name ?? '').trim().isNotEmpty
           ? foreignName(talk.name!)
-          : shownAddress(talk.address),
+          : readableAddress(talk.address),
   };
 
   String mailSubject(String subject) =>

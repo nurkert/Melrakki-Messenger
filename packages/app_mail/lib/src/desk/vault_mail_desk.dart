@@ -309,6 +309,9 @@ final class VaultMailDesk implements MailDesk {
     }
   }
 
+  /// After something that the user has done: nobody waits for that.
+  Future<void> readNow() => _isClosed ? Future.value() : _readAndTell();
+
   /// Many mails come at once, and the list is read once for all of them.
   void _readSoon() {
     if (_isClosed) return;

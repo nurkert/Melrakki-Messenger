@@ -69,6 +69,9 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
 
   /// The account whose password is asked for again, or that is to be removed.
   OwnMailAccount? _renewing, _removing;
+
+  /// The account whose page is open.
+  String? _shown;
   int _unsent = 0;
 
   /// What is known about the address that was typed, without asking anybody.
@@ -158,6 +161,8 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
     _password.clear();
     if (_renewing != null || _removing != null) {
       _renewing = _removing = null;
+    } else if (_shown != null && _steps.isEmpty) {
+      _shown = null;
     } else {
       _steps.removeLast();
     }
@@ -275,7 +280,10 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
       isDone = true;
     });
     if (!mounted || !isDone) return;
-    setState(() => _removing = null);
+    setState(() {
+      _removing = null;
+      _shown = null;
+    });
   }
 
   @override
@@ -290,6 +298,8 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
       onBack: _isBusy || isFirst ? null : _back,
       pages: [
         if (hasList) _listPage(texts, accounts),
+        for (final account in accounts)
+          if (account.id == _shown) _accountPage(texts, account),
         for (final step in _steps)
           switch (step) {
             _Step.add => _addPage(texts),
@@ -325,62 +335,64 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
   ) => AppDialogPage(
     key: const ValueKey('accounts'),
     title: texts.mailsTitle,
-    actions: [
-      AppButton(
-        label: texts.mailsAdd,
-        kind: accounts.isEmpty
-            ? AppButtonKind.primary
-            : AppButtonKind.secondary,
-        onPressed: () => _go(_Step.add),
-      ),
-    ],
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _words(texts.mailsNone),
-        for (final account in accounts) ...[
-          Semantics(
-            container: true,
-            child: AppRow(
-              icon: account.state == MailAccountState.stopped
-                  ? AppIcons.warning
-                  : AppIcons.mail,
-              title: shownAddress(account.address),
-              text: texts.mailAccountState(account),
-              warns: account.state == MailAccountState.stopped,
-            ),
+        if (accounts.isEmpty) _words(texts.mailsNone),
+        for (final account in accounts)
+          AppRow(
+            icon: account.state == MailAccountState.stopped
+                ? AppIcons.warning
+                : AppIcons.mail,
+            title: shownAddress(account.address),
+            text: texts.mailAccountState(account),
+            warns: account.state == MailAccountState.stopped,
+            onPressed: () => setState(() {
+              _failure = null;
+              _shown = account.id;
+            }),
           ),
-          Padding(
-            padding: const EdgeInsetsDirectional.only(start: 40, bottom: 10),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (account.state == MailAccountState.stopped)
-                  AppButton(
-                    label: texts.mailsRenew,
-                    onPressed: _isBusy
-                        ? null
-                        : () => setState(() {
-                            _failure = null;
-                            _renewing = account;
-                          }),
-                  ),
-                AppButton(
-                  label: texts.mailsRemove,
-                  onPressed: _isBusy
-                      ? null
-                      : () => unawaited(_askToRemove(account)),
-                ),
-              ],
-            ),
-          ),
-        ],
-        if (_steps.isEmpty && _removing == null && _renewing == null)
-          _problem(texts),
+        AppRow(
+          icon: AppIcons.plus,
+          title: texts.mailsAdd,
+          onPressed: () => _go(_Step.add),
+        ),
       ],
     ),
   );
+
+  /// One account: what state it is in, and what can be done with it.
+  AppDialogPage _accountPage(AppLocalizations texts, OwnMailAccount account) =>
+      AppDialogPage(
+        key: const ValueKey('account'),
+        title: shownAddress(account.address),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _words(texts.mailAccountState(account)),
+            if (account.state == MailAccountState.stopped)
+              AppRow(
+                icon: AppIcons.lock,
+                title: texts.mailsRenew,
+                onPressed: _isBusy
+                    ? null
+                    : () => setState(() {
+                        _failure = null;
+                        _renewing = account;
+                      }),
+              ),
+            AppRow(
+              icon: AppIcons.trash,
+              title: texts.mailsRemove,
+              warns: true,
+              onPressed: _isBusy
+                  ? null
+                  : () => unawaited(_askToRemove(account)),
+            ),
+            if (_removing == null && _renewing == null) _problem(texts),
+          ],
+        ),
+      );
 
   Widget _passwordField(
     AppLocalizations texts, {

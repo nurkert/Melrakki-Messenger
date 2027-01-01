@@ -127,10 +127,19 @@ final class Chat {
   /// Whether the list folds it away at its end: not what the user keeps at the
   /// top, nor what names them, nor where their last message did not arrive.
   bool get isFolded =>
-      (isQuiet || goesOnIn != null) &&
+      (isQuiet || goesOnIn != null || _isBlank) &&
       !isPinned &&
       mentions == 0 &&
       !_isLastLost;
+
+  /// A bridge makes a chat for everybody whom its service knows, also where
+  /// nobody has ever written.
+  bool get _isBlank =>
+      bridge != null &&
+      lastMessage == null &&
+      !isLastUnknown &&
+      unread == 0 &&
+      !isMarkedUnread;
   bool get _isLastLost =>
       lastMessage?.delivery == Delivery.failed ||
       lastMessage?.unreached != null ||

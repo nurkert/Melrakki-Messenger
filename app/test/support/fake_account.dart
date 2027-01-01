@@ -52,6 +52,7 @@ Chat chat(
   Message? last,
   ChatBridge? bridge,
   bool isWithBot = false,
+  bool isLastUnknown = false,
 }) => Chat(
   id: id,
   name: name,
@@ -73,6 +74,7 @@ Chat chat(
   lastMessage: last,
   bridge: bridge,
   isWithBot: isWithBot,
+  isLastUnknown: isLastUnknown,
 );
 
 /// An account without a server. Everything it answers can be set, and what is
@@ -207,6 +209,7 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
     last: c.lastMessage,
     bridge: c.bridge,
     isWithBot: c.isWithBot,
+    isLastUnknown: c.isLastUnknown,
   );
 
   /// What the chats are once somebody has changed [hidesBots].

@@ -55,9 +55,13 @@ enum MailFailure {
 
 /// Carries no words of a server, which could hold an address or a subject.
 final class MailException implements Exception {
-  const MailException(this.failure);
+  const MailException(this.failure, [this.code]);
 
   final MailFailure failure;
+
+  /// What exactly went wrong, from a fixed list of ours, for whoever looks for
+  /// the cause. Shown with a failure that says nothing else.
+  final String? code;
 
   @override
   String toString() => 'MailException(${failure.name})';
@@ -390,6 +394,10 @@ abstract interface class OpenMailTalk {
 
   /// Every mail of the conversation has been seen up to the newest of [mails].
   Future<void> markRead();
+
+  /// Marks the mail [mailId] as unread again, or the newest one that the user
+  /// has got.
+  Future<void> markUnread({String? mailId});
 
   /// Of one mail, or of the whole conversation.
   Future<MailStep> putAway(MailShelf shelf, {String? mailId});

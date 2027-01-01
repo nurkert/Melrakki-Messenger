@@ -42,6 +42,33 @@ void main() {
     final at = old ? 'OLD_IMAPS' : 'IMAPS';
     final name = old ? 'old' : 'dovecot';
     group('with the server $name', () {
+      test('a whole conversation is read, and one mail unread again, on the '
+          'server too', () async {
+        final here = server(at);
+        await deliver(user, [
+          for (var i = 0; i < 22; i++)
+            inventedMail(to: user, subject: 'Number $i', body: 'Text $i\r\n'),
+        ], at: here);
+        await add(incoming: here);
+        await comes('all of them', () => desk.talks.singleOrNull?.unread == 22);
+        // As the list does it, without showing them.
+        final talk = await desk.openTalk(desk.talks.single.id);
+        await talk.markRead();
+        Future<int> seen() async => [
+          for (final mail in await stateOf(user, 'INBOX', server: name))
+            if ('$mail'.contains('Seen')) mail,
+        ].length;
+        await comes('each of them', () async => await seen() == 22);
+        expect(desk.talks.single.unread, 0);
+
+        await talk.markUnread(mailId: talk.mails[3].id);
+        await comes('all but one', () async => await seen() == 21);
+        await comes('unread here', () => desk.talks.single.unread == 1);
+        await talk.markUnread();
+        await comes('the newest too', () async => await seen() == 20);
+        await talk.close();
+      });
+
       test('mails come, are answered, read and put away', () async {
         final here = server(at);
         await makeFolders(user, ['Sent', 'Trash', 'Archive'], at: here);

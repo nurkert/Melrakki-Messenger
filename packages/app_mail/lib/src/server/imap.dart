@@ -347,7 +347,9 @@ final class ImapSession {
           return wrong();
         }
         if (_wanted.contains(uid)) {
-          if (bodies.containsKey(uid) || bytes.length > _longest) {
+          // One that does not know how to send a part says so, and sends all.
+          final isAll = body[1] == null && _offset == 0;
+          if (bodies.containsKey(uid) || bytes.length > _longest && !isAll) {
             return wrong();
           }
           bodies[uid] = bytes;
@@ -719,28 +721,36 @@ final class ImapSession {
       _bytes(uids, 'HEADER', 0, longest);
 
   /// Bytes of a mail exactly as the server has them, from [offset] on, at most
-  /// [length]. Null when the mail is gone.
+  /// [length]. Null when the mail is gone. More than [length] are the whole
+  /// mail, from a server that cannot send parts.
   Future<Uint8List?> bytes(
     int uid, {
     int offset = 0,
     int length = 512 << 10,
   }) async => (await _bytes([uid], '', offset, length))[uid];
 
+  /// The whole mail in one answer, for a server that is wrong about parts. Only
+  /// for one that is clearly smaller than [ServerLimits.answer].
+  Future<Uint8List?> wholeMail(int uid) async =>
+      (await _bytes([uid], '', 0, null))[uid];
+
   Future<Map<int, Uint8List>> _bytes(
     List<int> uids,
     String part,
     int offset,
-    int length,
+    int? length,
   ) async {
     final bodies = _bodies = {};
     _wanted = uids.toSet();
     _offset = offset;
-    _longest = length;
+    _longest = length ?? limits.answer;
     try {
       await _run(
         (client) => client.uidFetchMessages(
           MessageSequence.fromIds(uids, isUid: true),
-          '(UID BODY.PEEK[$part]<$offset.$length>)',
+          length == null
+              ? '(UID BODY.PEEK[$part])'
+              : '(UID BODY.PEEK[$part]<$offset.$length>)',
         ),
       );
       return bodies;
