@@ -24,6 +24,9 @@ void main() {
         AppAction.openWorkplaceChats,
         AppAction.eraseDevice,
         AppAction.protect,
+        // The menu of the system has it.
+        AppAction.quit,
+        AppAction.showWindow,
       }.contains(action);
       expect(
         menuShortcut(combo),

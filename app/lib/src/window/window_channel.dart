@@ -51,6 +51,24 @@ final class WindowChannel extends ValueNotifier<AppWindowState> {
     }
   }
 
+  /// Shows the window and brings it to the front, also a closed one. Linux
+  /// allows that only with the [token] that comes with a click.
+  static Future<void> present([String? token]) => _tell('present', token);
+
+  /// Closes the window while the app goes on. On a Mac closing does that by
+  /// itself.
+  static Future<void> hide() => _tell('hide');
+
+  static Future<void> _tell(String method, [Object? arguments]) async {
+    try {
+      await _channel.invokeMethod<void>(method, arguments);
+    } on MissingPluginException {
+      return;
+    } on PlatformException {
+      return;
+    }
+  }
+
   void drag() => unawaited(_send('drag'));
   void click(AppWindowClick click) => unawaited(_send('click', click.name));
   void minimize() => unawaited(_send('minimize'));

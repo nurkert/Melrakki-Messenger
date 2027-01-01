@@ -372,6 +372,12 @@ final class Recording extends Notifier<RecordingView> {
     if (recording != null) _keep(chatId, recording);
   }
 
+  /// The same for whatever chat it is in.
+  Future<void> leaveAny() async {
+    final chatId = state.live?.chatId;
+    chatId == null ? _closePreview() : await leave(chatId);
+  }
+
   /// Throws away what was recorded in [chats], for good.
   Future<void> forget(Set<String> chats) async {
     if (chats.contains(state.discarded?.chatId)) {

@@ -4,9 +4,9 @@ import 'dart:io';
 
 import 'package:app_core/app_core.dart';
 import 'package:dbus/dbus.dart';
-import 'package:flutter/services.dart';
 
 import '../brand.g.dart';
+import '../window/window_channel.dart';
 import 'system_notices.dart';
 
 /// Notices on a Linux desktop: through its notification service, and in a
@@ -19,7 +19,6 @@ final class LinuxNotices extends SystemNotices {
 
   final DBusClient Function() _connect;
   final bool _isSandboxed;
-  static const _window = MethodChannel('app/window');
 
   /// Null until the first use, and again after the bus was gone.
   _Service? _service;
@@ -35,11 +34,10 @@ final class LinuxNotices extends SystemNotices {
         await service.start();
         return await action(service);
       } on Object catch (error) {
-        // No bus, or nobody there who shows notices. The errors of the bus
-        // could name what was sent.
-        final service = _service;
-        if (error is! DBusMethodResponseException ||
-            !(service?.hasShown ?? false)) {
+        // The errors of the bus could name what was sent. Without anybody who
+        // shows notices the bus still tells when somebody comes, so it stays.
+        if (error is! DBusMethodResponseException) {
+          final service = _service;
           _service = null;
           unawaited(service?.close());
         }
@@ -51,23 +49,13 @@ final class LinuxNotices extends SystemNotices {
 
   _Service _open() {
     final bus = _connect();
-    return _isSandboxed ? _Portal(bus, _onOpened) : _Desktop(bus, _onOpened);
+    return (_isSandboxed ? _Portal(bus, _onOpened) : _Desktop(bus, _onOpened))
+      ..onChanged = () => onChanged?.call();
   }
 
   void _onOpened(String id, String? token) {
-    unawaited(_present(token));
+    unawaited(WindowChannel.present(token));
     opened.value = id;
-  }
-
-  /// A window may come to the front only with the token of a click.
-  static Future<void> _present(String? token) async {
-    try {
-      await _window.invokeMethod<void>('present', token);
-    } on MissingPluginException {
-      return;
-    } on PlatformException {
-      return;
-    }
   }
 
   @override
@@ -123,12 +111,44 @@ abstract class _Service {
   final DBusRemoteObject object;
   final String interface;
   final _signals = <StreamSubscription<void>>[];
-  Future<void>? _started;
+  Future<void>? _greeted;
 
-  /// Listens once it is clear that there is somebody to listen to.
-  Future<void> start() => _started ??= greet().then((_) => listenToAll());
+  /// Called when the service has come or gone.
+  void Function()? onChanged;
 
-  /// Fails if the service is not there.
+  /// Every service has this long for an answer. One that hangs must not keep
+  /// back what is withdrawn after it.
+  static const _patience = Duration(seconds: 5);
+
+  /// Fails if the service is not there, each time anew.
+  Future<void> start() async {
+    if (_signals.isEmpty) {
+      // Fails without a bus, which the signals do not say.
+      await bus.ping().timeout(_patience);
+      // Before the greeting, so that none is missed.
+      _signals.add(
+        bus.nameOwnerChanged
+            .where((event) => event.name == object.name)
+            .listen(_onOwner, onError: (_) {}),
+      );
+      listenToAll();
+    }
+    await (_greeted ??= greet().onError((Object error, StackTrace stack) {
+      _greeted = null;
+      Error.throwWithStackTrace(error, stack);
+    }));
+  }
+
+  void _onOwner(DBusNameOwnerChangedEvent event) {
+    // Another one may be able to do other things.
+    _greeted = null;
+    if (event.oldOwner != null) forget();
+    onChanged?.call();
+  }
+
+  /// The service has ended, and maybe another one is there.
+  void forget();
+
   Future<void> greet();
   void listenToAll();
 
@@ -151,15 +171,17 @@ abstract class _Service {
     String method,
     List<DBusValue> values, {
     String? signature,
-  }) async => (await object.callMethod(
-    interface,
-    method,
-    values,
-    replySignature: DBusSignature(signature ?? ''),
-  )).returnValues;
+  }) async =>
+      (await object
+              .callMethod(
+                interface,
+                method,
+                values,
+                replySignature: DBusSignature(signature ?? ''),
+              )
+              .timeout(_patience))
+          .returnValues;
 
-  /// Whether there is something to withdraw.
-  bool get hasShown;
   Future<void> show(
     String id,
     NoticeWords words,
@@ -217,20 +239,27 @@ final class _Desktop extends _Service {
   (int, String)? _token;
 
   bool _readsMarkup = false;
+  bool _hasActions = true;
 
   @override
   Future<void> greet() async {
     final answer = await call('GetCapabilities', const [], signature: 'as');
-    _readsMarkup = answer.single.asStringArray().contains('body-markup');
+    final abilities = answer.single.asStringArray();
+    _readsMarkup = abilities.contains('body-markup');
+    _hasActions = abilities.contains('actions');
+  }
+
+  /// Its numbers mean nothing to the next one, or something of another app.
+  @override
+  void forget() {
+    _shown.clear();
+    _token = null;
   }
 
   String? _idOf(int number) => [
     for (final MapEntry(:key, :value) in _shown.entries)
       if (value == number) key,
   ].firstOrNull;
-
-  @override
-  bool get hasShown => _shown.isNotEmpty;
 
   @override
   Future<void> show(
@@ -249,13 +278,20 @@ final class _Desktop extends _Service {
       const DBusString(PermanentIds.appId),
       DBusString(words.title),
       DBusString(_readsMarkup ? escapeMarkup(words.text) : words.text),
-      DBusArray.string(const [_open, '']),
+      // Some without this ability would show a window with a button instead.
+      DBusArray.string([
+        if (_hasActions) ...[_open, ''],
+      ]),
       DBusDict.stringVariant({
         'desktop-entry': const DBusString(PermanentIds.appId),
         'category': const DBusString('im.received'),
         // Low ones make no sound and do not pop up.
         'urgency': DBusByte(isQuiet ? 0 : 1),
-        if (isQuiet) 'suppress-sound': const DBusBoolean(true),
+        // Many desktops are silent unless a sound has a name.
+        if (isQuiet)
+          'suppress-sound': const DBusBoolean(true)
+        else
+          'sound-name': const DBusString('message-new-instant'),
         if (picture case (:final side, :final pixels, png: _))
           'image-data': DBusStruct([
             DBusInt32(side),
@@ -325,16 +361,16 @@ final class _Portal extends _Service {
 
   @override
   Future<void> greet() async {
-    final version = await object.getProperty(
-      interface,
-      'version',
-      signature: DBusSignature('u'),
-    );
+    final version = await object
+        .getProperty(interface, 'version', signature: DBusSignature('u'))
+        .timeout(_Service._patience);
     _version = version.asUint32();
   }
 
+  /// The portal knows the notices by our names, and the desktop that shows them
+  /// goes on when it is started again.
   @override
-  bool get hasShown => _shown.isNotEmpty;
+  void forget() {}
 
   @override
   Future<void> show(
@@ -369,7 +405,7 @@ final class _Portal extends _Service {
             'hide-content-on-lock-screen',
             isQuiet ? 'tray' : 'show-as-new',
           ]),
-          if (isQuiet) 'sound': const DBusString('silent'),
+          'sound': DBusString(isQuiet ? 'silent' : 'default'),
         },
       }),
     ]);

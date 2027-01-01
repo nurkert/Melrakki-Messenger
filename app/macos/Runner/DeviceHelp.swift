@@ -9,6 +9,7 @@ final class DeviceHelp {
   /// The state of the clipboard right after a secret was put there.
   private var secret: Int?
   private var activity: NSObjectProtocol?
+  private var attention: NSObjectProtocol?
   private var ending: NSObjectProtocol?
 
   func connect(_ messenger: FlutterBinaryMessenger) {
@@ -42,6 +43,9 @@ final class DeviceHelp {
       case "stayAwake":
         self.stayAwake(call.arguments as? Bool ?? false)
         result(true)
+      case "stayAttentive":
+        self.stayAttentive(call.arguments as? Bool ?? false)
+        result(true)
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -73,6 +77,16 @@ final class DeviceHelp {
   private func forget() {
     if secret == NSPasteboard.general.changeCount { NSPasteboard.general.clearContents() }
     secret = nil
+  }
+
+  /// Without this, App Nap delays every timer of an app without a visible window.
+  private func stayAttentive(_ on: Bool) {
+    if let attention { ProcessInfo.processInfo.endActivity(attention) }
+    attention =
+      on
+      ? ProcessInfo.processInfo.beginActivity(
+        options: .userInitiatedAllowingIdleSystemSleep, reason: "Listening for new messages")
+      : nil
   }
 
   private func stayAwake(_ on: Bool) {
