@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:app_ui/src/layers/app_place.dart' show AppPlaceState;
 import 'package:app_vault/testing_vault.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -116,7 +117,11 @@ void main() {
       ),
     );
     answer.complete();
+    final cover = tester.getRect(fox);
     await app.until(() => find.byType(AppCover).evaluate().isEmpty);
+    final place = tester.state<AppPlaceState>(find.byType(AppPlace));
+    expect(place.sign, cover, reason: 'the page has it where the cover was');
+    expect((place.signShown, place.plain), (1, 1));
     await app.press('Use the passphrase');
     expect(find.byType(EditableText), findsOneWidget);
 

@@ -35,7 +35,7 @@ class _Trouble extends StatelessWidget {
     pages: [
       AppSheetPage(
         key: ValueKey(title),
-        scene: asleep,
+        scene: closed,
         title: title,
         text: text,
         children: children,

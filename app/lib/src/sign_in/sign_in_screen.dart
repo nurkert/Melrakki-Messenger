@@ -784,7 +784,7 @@ class SessionEndedScreen extends ConsumerWidget {
       pages: [
         AppSheetPage(
           key: const ValueKey('ended'),
-          scene: asleep,
+          scene: closed,
           title: texts.endedTitle,
           text: isKept
               ? texts.endedText(foreignId(user))
