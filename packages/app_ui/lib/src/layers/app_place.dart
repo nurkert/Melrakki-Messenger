@@ -59,8 +59,9 @@ final class AppPlaceScene {
 
 /// The place in which everything between the first start and the chats happens,
 /// and the lock too: one landscape and one sheet that stay while the pages in
-/// them change. The lock has only the sign of the app. It lies below the app and draws both; what is written on the
-/// sheet belongs to `AppSheet`, so it goes with the part of the app it is from.
+/// them change. The lock has only the sign of the app. It lies below the app and
+/// draws all of it; what is written on the sheet belongs to `AppSheet`, so it
+/// goes with the part of the app it is from.
 ///
 /// Nothing moves here, and no frame is drawn, unless something changes.
 class AppPlace extends StatefulWidget {

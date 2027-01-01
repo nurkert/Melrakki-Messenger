@@ -1377,7 +1377,8 @@ class _AppPlaceAloneState extends State<AppPlaceAlone> {
 
 /// The chats, for which the sheet has become the ground. When they follow a
 /// page, the sheet grows until it is where they begin, and only then they come
-/// into view. After the lock they come at once while the sign goes. After that the place is still or, below them, not drawn at all.
+/// into view. After the lock they come at once while the sign goes. After that
+/// the place is still or, below them, not drawn at all.
 class AppSheetOpened extends StatefulWidget {
   const AppSheetOpened({
     super.key,

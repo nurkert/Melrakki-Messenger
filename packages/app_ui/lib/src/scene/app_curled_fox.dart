@@ -27,9 +27,10 @@ class AppCurledFox extends StatelessWidget {
 }
 
 /// Hides everything: the ground of the window with the sleeping fox in the
-/// middle, without a word. The lock page has its sign at the same place. The runner of iOS draws the same at the same place
-/// while the app is not in front, and while it starts, so nothing jumps when
-/// one takes the place of the other. `app/test/cover_test.dart` compares both.
+/// middle, without a word. The lock page has its sign at the same place. The
+/// runner of iOS draws the same there while the app is not in front, and while
+/// it starts, so nothing jumps when one takes the place of the other.
+/// `app/test/cover_test.dart` compares both.
 class AppCover extends StatelessWidget {
   const AppCover({super.key});
 
