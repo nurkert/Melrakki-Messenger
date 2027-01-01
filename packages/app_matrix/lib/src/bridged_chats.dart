@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:app_bridges/app_bridges.dart';
 import 'package:app_core/app_core.dart';
 import 'package:matrix/matrix.dart';
+import 'package:meta/meta.dart';
 
 import 'bot_chat_store.dart';
 import 'bridge_sharing.dart';
@@ -56,9 +57,14 @@ final class BridgedChats implements ServiceChats {
 
   final _news = StreamController<void>.broadcast();
 
-  /// Rooms with more people are looked at once they are opened: the list says
-  /// nothing about them that would be worth so many names.
+  /// Rooms with more people are read only if they were asked for before, which
+  /// the others need not wait for.
   static const _mostPeople = 100;
+
+  /// Rooms with more people are asked for once they are opened: the list says
+  /// nothing about them that would be worth so many names. The others are known
+  /// by then, so that nobody sees one change while they look at it.
+  static const _mostUnopened = 1000;
 
   /// How many people are asked for with one question.
   static const _mostAtOnce = 20000;
@@ -68,15 +74,17 @@ final class BridgedChats implements ServiceChats {
   static const _atOnce = 50;
 
   /// How long a room keeps its look after a gap in the sync, until the server
-  /// has said who is there now. It ends at once if anybody comes or writes who
-  /// does not belong to the bridge, or if there are more people than this device
-  /// knows. So the keys of what is written meanwhile go to nobody unseen.
-  static const _patience = Duration(seconds: 3);
+  /// has said who is there now, also if the app was closed in between. It ends at
+  /// once if anybody comes or writes who does not belong to the bridge, or if
+  /// there are more people than this device knows. What is written meanwhile goes
+  /// to nobody unseen: the SDK gives keys only to people whom it knows, and those
+  /// this looks at as well.
+  @visibleForTesting
+  static var patience = const Duration(seconds: 30);
 
-  /// The same for a chat with a bot, which shows and hides nobody. If it came
-  /// back into the list for each slow answer, that would only be unrest. Only
-  /// where the server counts the people, so that one more is seen at once.
-  static const _botPatience = Duration(seconds: 30);
+  /// The same where the server does not count the people, so that one more would
+  /// not be seen.
+  static const _patienceUncounted = Duration(seconds: 3);
 
   MatrixClient? _client;
   Future<ProfileBook>? _profiles;
@@ -109,6 +117,22 @@ final class BridgedChats implements ServiceChats {
 
   /// The rooms after a gap, until when they keep their look.
   final _kept = <String, Timer>{};
+
+  /// Those for which it was over without an answer. Only an answer begins anew.
+  final _isOver = <String>{};
+
+  void _keep(String id, Duration time) => _kept[id] ??= Timer(time, () {
+    _kept.remove(id);
+    // Nobody can answer, and nothing that is written leaves either.
+    if (_isOffline) return _keep(id, time);
+    _isOver.add(id);
+    _look({id});
+  });
+
+  bool get _isOffline => switch (_client?.onSyncStatus.value?.status) {
+    null || SyncStatus.error => true,
+    _ => false,
+  };
 
   /// What has to be looked at again. All of it if null.
   Set<String>? _dirty = {};
@@ -160,6 +184,7 @@ final class BridgedChats implements ServiceChats {
       timer.cancel();
     }
     _kept.clear();
+    _isOver.clear();
     for (final timer in _coming.values) {
       timer?.cancel();
     }
@@ -509,6 +534,7 @@ final class BridgedChats implements ServiceChats {
     final rooms = update.rooms;
     for (final id in rooms?.leave?.keys ?? const <String>[]) {
       _kept.remove(id)?.cancel();
+      _isOver.remove(id);
       _people.remove(id);
       _logins.remove(id);
       _opened.remove(id);
@@ -562,11 +588,7 @@ final class BridgedChats implements ServiceChats {
           final known? => _countIn(known) != null,
           null => false,
         };
-        final patience = look.isBotChat && counted ? _botPatience : _patience;
-        _kept[id] ??= Timer(patience, () {
-          _kept.remove(id);
-          _look({id});
-        });
+        _keep(id, counted ? patience : _patienceUncounted);
       }
     }
     if (touched.isNotEmpty && !isAnswer) _look(touched);
@@ -575,6 +597,11 @@ final class BridgedChats implements ServiceChats {
   /// The server has answered, [again] if it could not be reached before.
   void onOnline({required bool again}) {
     if (again) {
+      // Only now somebody can say who is there.
+      for (final id in [..._kept.keys]) {
+        _kept.remove(id)!.cancel();
+        _keep(id, patience);
+      }
       _pause?.cancel();
       _pause = null;
     }
@@ -655,9 +682,17 @@ final class BridgedChats implements ServiceChats {
       // names would be from two moments. Whatever a sync changes between two
       // parts is looked at again.
       await client.store.transaction(() async {
+        final large = [
+          for (final room in part)
+            if ((_countIn(room) ?? 0) > _mostPeople) room.id,
+        ];
+        final noted = large.isEmpty
+            ? const <String>{}
+            : await client.store.people.noted(large);
         final people = await client.store.people.of([
           for (final room in part)
             if (_opened.contains(room.id) ||
+                noted.contains(room.id) ||
                 (_countIn(room) ?? 0) <= _mostPeople)
               room.id,
         ]);
@@ -740,6 +775,7 @@ final class BridgedChats implements ServiceChats {
     );
     final isAll = isWhole && fits;
     final now = resolver.resolve(facts(isAll ? others : null));
+    if (isAll) _isOver.remove(id);
     final login = marks
         .where((mark) => mark.sender == now?.bridge.bot)
         .map((mark) => mark.account)
@@ -750,12 +786,27 @@ final class BridgedChats implements ServiceChats {
       if (resolver.ownIn(facts(others)) case (final bridge, final user)?) {
         (own[bridge.id] ??= {}).add(user);
       }
-    } else if (known != null &&
-        (now != null || marks.isEmpty) &&
+    } else if ((known != null
+            ? now != null || marks.isEmpty
+            : now != null && (count ?? _mostUnopened) < _mostUnopened) &&
         (_tries[id] ?? 0) < _mostTries) {
       _wanted.add(id);
     }
-    if (_kept[id] == null) return now;
+    if (_kept[id] == null) {
+      // The app was closed before the server could answer.
+      if (isAll ||
+          !(known?.wasWhole ?? false) ||
+          count == null ||
+          !fits ||
+          _looks[id] != null ||
+          _isOver.contains(id)) {
+        return now;
+      }
+      final last = resolver.resolve(facts(others));
+      if (last == null || !last.isResolved && !last.isBotChat) return now;
+      _keep(id, patience);
+      return last;
+    }
     if (now != null && (now.isResolved || now.isBotChat)) {
       _kept.remove(id)?.cancel();
       return now;
