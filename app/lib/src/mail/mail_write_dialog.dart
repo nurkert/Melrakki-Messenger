@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
+import '../start/local_store.dart';
 import 'mail_accounts_dialog.dart';
 import 'mail_providers.dart';
 import 'mail_texts.dart';
@@ -66,18 +67,24 @@ class MailWish extends ConsumerWidget {
   }
 }
 
-/// What was typed for a new mail that nobody has sent yet. Closing the dialog
-/// keeps it.
+/// What was typed for a new mail that nobody has sent yet. It is in the vault:
+/// a phone closes everything when somebody looks something up elsewhere.
 final class NewMailInput {
-  String to = '';
-  String subject = '';
-  String text = '';
-}
+  NewMailInput(this._store);
 
-final newMailInputProvider = Provider((ref) {
-  ref.watch(userIdProvider);
-  return NewMailInput();
-});
+  final LocalStore _store;
+  static final _name = mailDraftName('new');
+
+  (String to, String subject, String text) get typed {
+    final lines = (_store[_name] ?? '').split('\n');
+    return lines.length < 3
+        ? ('', '', '')
+        : (lines[0], lines[1], lines.skip(2).join('\n'));
+  }
+
+  void keep(String to, String subject, String text) => _store[_name] =
+      '$to$subject$text'.isEmpty ? null : '$to\n$subject\n$text';
+}
 
 class MailWriteDialog extends ConsumerStatefulWidget {
   const MailWriteDialog({super.key, this.address = ''});
@@ -89,12 +96,13 @@ class MailWriteDialog extends ConsumerStatefulWidget {
 }
 
 class _MailWriteDialogState extends ConsumerState<MailWriteDialog> {
-  late final NewMailInput _input = ref.read(newMailInputProvider);
+  late final _input = NewMailInput(ref.read(localStoreProvider));
+  late final _kept = _input.typed;
   late final _to = TextEditingController(
-    text: widget.address.isEmpty ? _input.to : widget.address,
+    text: widget.address.isEmpty ? _kept.$1 : widget.address,
   );
-  late final _subject = TextEditingController(text: _input.subject);
-  late final _text = TextEditingController(text: _input.text);
+  late final _subject = TextEditingController(text: _kept.$2);
+  late final _text = TextEditingController(text: _kept.$3);
   late String _account = ref.read(mailDeskProvider)!.accounts.first.id;
   final _subjectFocus = FocusNode();
   bool _isChecked = false;
@@ -107,9 +115,9 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog> {
   @override
   void initState() {
     super.initState();
-    _to.addListener(() => _input.to = _to.text);
-    _subject.addListener(() => _input.subject = _subject.text);
-    _text.addListener(() => _input.text = _text.text);
+    for (final one in [_to, _subject, _text]) {
+      one.addListener(_keep);
+    }
   }
 
   @override
@@ -120,6 +128,8 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog> {
     _subjectFocus.dispose();
     super.dispose();
   }
+
+  void _keep() => _input.keep(_to.text, _subject.text, _text.text);
 
   void _typed() {
     if (_isChecked || _failure != null) {
@@ -154,10 +164,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog> {
             text: _text.text.trim(),
           );
       if (!mounted) return;
-      _input
-        ..to = ''
-        ..subject = ''
-        ..text = '';
+      _input.keep('', '', '');
       ref.read(openChatProvider.notifier).open(id);
       Navigator.pop(context);
     } on MailException catch (e) {

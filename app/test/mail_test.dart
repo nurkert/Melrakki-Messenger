@@ -739,6 +739,28 @@ void main() {
       await app.until(() => _said('Hello Ben').evaluate().isNotEmpty);
     });
 
+    testWidgets('is kept when everything closes', (tester) async {
+      final app = await _start(tester, _desk());
+      Future<void> begin() async {
+        await app.run(AppAction.newConversation);
+        await app.settle();
+        await tester.tap(find.text('Write a mail'));
+        await app.settle();
+      }
+
+      await begin();
+      await tester.enterText(_field('To'), 'ben@example.org');
+      await tester.enterText(_field('Text'), 'One\n\nTwo');
+      await app.settle();
+      await app.lock();
+      app.mail = _desk();
+      await app.unlock();
+      await app.settle();
+      await begin();
+      expect(find.text('ben@example.org'), findsOneWidget);
+      expect(find.text('One\n\nTwo'), findsOneWidget);
+    });
+
     testWidgets('without an account leads to one', (tester) async {
       final app = await _start(tester, FakeMailDesk(accounts: const []));
       await app.run(AppAction.newConversation);
