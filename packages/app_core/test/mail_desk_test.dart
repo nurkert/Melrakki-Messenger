@@ -15,6 +15,47 @@ void main() {
     );
   });
 
+  test('a conversation is kept at one place at most', () {
+    final talk = MailTalk(
+      id: 'mail:a:1',
+      accountId: 'a',
+      kind: ConversationKind.person,
+      address: 'anna@example.org',
+      count: 2,
+      unread: 1,
+      newest: MailItem(
+        id: '1',
+        laneId: '1',
+        subject: 'Hut',
+        time: DateTime(2026),
+        size: 1,
+        isOwn: false,
+      ),
+      pinOrder: 3,
+    );
+    expect(talk.kept, KeptPlace.top);
+    final end = talk.keptAt(KeptPlace.end, 7);
+    expect(end.kept, KeptPlace.end);
+    expect(end.orderAt(KeptPlace.end), 7);
+    expect(end.orderAt(KeptPlace.top), isNull);
+    expect((end.id, end.address, end.unread), (talk.id, talk.address, 1));
+    expect(end.keptAt(null, null).kept, isNull);
+  });
+
+  test('ways to unsubscribe are the same if all of them is', () {
+    final address = Uri.https('example.org', '/out');
+    UnsubscribeByMail mail(String subject) =>
+        UnsubscribeByMail('out@example.org', subject: subject);
+    expect({
+      UnsubscribeByClick(address), UnsubscribeByClick(address), //
+      UnsubscribeOnPage(address), UnsubscribeOnPage(address),
+      mail('a'), mail('a'), mail('b'),
+    }, hasLength(4));
+    MailSubscription ended(int year) =>
+        MailSubscription('1', ended: DateTime(year));
+    expect({ended(2026), ended(2026), ended(2027)}, hasLength(2));
+  });
+
   test('there are settings only with both servers', () {
     final server = MailServer(
       host: 'imap.example.org',
