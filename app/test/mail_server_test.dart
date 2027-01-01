@@ -155,6 +155,20 @@ void main() {
             }
           }))!;
 
+      // The servers and the queue work in real time, the widgets do not.
+      Future<List<String>> folderHolds(String user, String name, int n) async {
+        var there = await headsIn(user, name);
+        for (var i = 0; there.length != n && i < 150; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 100)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+          there = await headsIn(user, name);
+        }
+        expect(there, hasLength(n), reason: '$name in the end');
+        return there;
+      }
+
       // An answer, which Ben gets in the same thread.
       await tester.enterText(
         find.descendant(
@@ -174,24 +188,14 @@ void main() {
             find.text('Is being sent').evaluate().isEmpty &&
             find.text('Waits for a connection').evaluate().isEmpty,
       );
-      var got = const <String>[];
-      for (var i = 0; got.isEmpty && i < 50; i++) {
-        got = await headsIn(ben, 'INBOX');
-        if (got.isEmpty) await app.settle();
-      }
-      expect(got, hasLength(1));
+      final got = await folderHolds(ben, 'INBOX', 1);
       expect(got.single, contains('Subject: Re: The hut'));
       expect(got.single.toLowerCase(), contains('in-reply-to:'));
       expect(find.text('Not sent'), findsNothing);
       await app.picture('mail-real-conversation');
 
       // The copy for Anna herself, which the app puts there.
-      var kept = const <String>[];
-      for (var i = 0; kept.isEmpty && i < 50; i++) {
-        kept = await headsIn(anna, 'Sent');
-        await app.settle();
-      }
-      expect(kept, hasLength(1));
+      await folderHolds(anna, 'Sent', 1);
 
       // Closed and opened again, everything is where it was.
       await app.lock();
@@ -219,13 +223,10 @@ void main() {
       await tester.tap(find.text('Move to trash'));
       await app.settle();
       await app.until(() => find.byType(MailTile).evaluate().isEmpty);
-      var thrown = const <String>[];
-      for (var i = 0; thrown.length < 3 && i < 50; i++) {
-        thrown = await headsIn(anna, 'Trash');
-        await app.settle();
-      }
-      expect(thrown, hasLength(3));
+      await folderHolds(anna, 'Trash', 3);
       expect(await headsIn(anna, 'INBOX'), isEmpty);
+      // With the lock every connection ends, and nothing waits any more.
+      await app.lock();
     },
     skip: noServers != null,
     timeout: const Timeout(Duration(minutes: 4)),
