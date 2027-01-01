@@ -650,6 +650,36 @@ void main() {
       });
     }
 
+    test('a connection that is torn down is noticed at once', () async {
+      final made = await open({
+        'greeting': '220 hello\r\n',
+        'script': [
+          ['^EHLO', '250-example.org\r\n250 AUTH PLAIN\r\n'],
+          ['^AUTH', '235 fine\r\n'],
+          ['^(MAIL|RCPT)', '250 fine\r\n'],
+          ['^DATA', '354 go on\r\n'],
+          [
+            r'^\.$',
+            [
+              {'reset': true},
+            ],
+          ],
+        ],
+      });
+      for (var i = 0; i < 30; i++) {
+        // With the time that a server has to think about a mail.
+        final session = await smtp('anna', at: serverAt(made.port));
+        final (sending, _) = await session
+            .send(
+              'Subject: x\r\n\r\nx',
+              from: 'a@example.org',
+              to: ['b@example.org'],
+            )
+            .timeout(const Duration(seconds: 10));
+        expect(sending, Sending.unknown);
+      }
+    });
+
     test('250 for DATA is no yes to the mail', () async {
       final (sending, _, heard) = await send(null, data: '250 fine\r\n');
       expect(sending, Sending.notSent);

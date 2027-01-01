@@ -495,8 +495,14 @@ final class VaultMailDesk implements MailDesk {
     if (parts == null) throw const MailException(MailFailure.gone);
     final (accountId, id) = parts;
     final talk = OpenTalk(this, _account(accountId), id, _open.remove);
-    await talk.load();
+    // Before it is read, or what changes meanwhile would never be heard of.
     _open.add(talk);
+    try {
+      await talk.load();
+    } on Object {
+      await talk.close();
+      rethrow;
+    }
     return talk;
   });
 
