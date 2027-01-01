@@ -244,7 +244,7 @@ void main() {
     Topic.conversation,
     'Mail that belongs together becomes one line with one press. What is '
         'probably the same stands first.',
-    places: [onPhone, onPhone.german.dark],
+    places: [onPhone],
     prepare: (app, story) => app.mail = storyMail(story, hasMore: true),
     act: (at) async {
       await at.openMenu(

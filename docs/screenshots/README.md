@@ -95,6 +95,12 @@ Mails as a conversation: it always says that an answer goes out as a mail, and t
 <a href="mail-conversation-computer-dark.webp"><img src="small/mail-conversation-computer-dark.webp" width="520" alt="Mails as a conversation: it always says that an answer goes out as a mail, and to whom. (computer, dark)"></a>
 </p>
 
+Mail that belongs together becomes one line with one press. What is probably the same stands first.
+
+<p>
+<a href="mail-join-phone.webp"><img src="small/mail-join-phone.webp" width="250" alt="Mail that belongs together becomes one line with one press. What is probably the same stands first. (phone)"></a>
+</p>
+
 A picture grows out of its place in the conversation and fills the screen.
 
 <p>
