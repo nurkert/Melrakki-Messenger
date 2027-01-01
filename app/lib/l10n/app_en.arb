@@ -5907,5 +5907,13 @@
         "type": "String"
       }
     }
+  },
+  "mailSearchAll": "Show all {count} by mail",
+  "@mailSearchAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

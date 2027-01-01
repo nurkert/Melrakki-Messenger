@@ -133,9 +133,12 @@ class _ChatListState extends ConsumerState<ChatList> {
             !view.isWaiting &&
             view.next == null;
     final chats = ref.read(shownChatsProvider);
-    if (!isSettled || chats.length + view.hits.length != 1) return false;
-    if (chats.firstOrNull case final chat?) {
-      ref.read(openChatProvider.notifier).open(chat.id);
+    final mails = ref.read(shownMailProvider);
+    if (!isSettled || chats.length + mails.length + view.hits.length != 1) {
+      return false;
+    }
+    if (chats.firstOrNull?.id ?? mails.firstOrNull?.id case final id?) {
+      ref.read(openChatProvider.notifier).open(id);
       _toComposer();
     } else {
       ref.read(searchResultsProvider.notifier).open(view.hits.single);

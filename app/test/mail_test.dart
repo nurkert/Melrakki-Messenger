@@ -336,6 +336,30 @@ void main() {
       expect(seen, hasLength(content.read(chatsProvider).length + 1));
     });
 
+    testWidgets('finds a conversation by name, address and subject', (
+      tester,
+    ) async {
+      final app = await _start(tester, _desk());
+      final field = find.descendant(
+        of: find.byType(AppSearchField),
+        matching: find.byType(EditableText),
+      );
+      for (final (typed, isThere) in [
+        ('lindner', true),
+        ('example.net', true),
+        ('hut', true),
+        ('nobody', false),
+      ]) {
+        await tester.enterText(field, typed);
+        await app.settle();
+        expect(
+          find.byType(MailTile).hitTestable(),
+          isThere ? findsOneWidget : findsNothing,
+          reason: typed,
+        );
+      }
+    });
+
     testWidgets('loads more at its end', (tester) async {
       final desk = _desk()..hasMoreTalks = true;
       await _start(tester, desk);
