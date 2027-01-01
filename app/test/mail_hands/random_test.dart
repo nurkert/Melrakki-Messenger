@@ -342,6 +342,8 @@ final class _World {
     final now = placeOf(talk);
     final place = one(KeptPlace.values);
     final name = place == KeptPlace.top ? 'top' : 'end';
+    // Beside one that shows no mail now nobody can say where it will stand.
+    if (!kept[place]!.every(rows.contains)) return;
     log.add('$talk ${now == place ? 'from' : 'to'} the $name');
     await hands.inMenu(
       nameOf(talk),
