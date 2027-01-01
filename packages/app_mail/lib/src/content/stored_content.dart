@@ -22,7 +22,7 @@ extension StoredHead on MailHead {
     written: date,
     messageId: messageId,
     providerId: providerId,
-    from: switch (sender) {
+    from: switch (author) {
       null => null,
       final person => MailAddress.of(person.address, person.name),
     },
@@ -39,7 +39,7 @@ extension StoredHead on MailHead {
     listName: list?.name ?? '',
     answersTo: [
       for (final person in [...replyTo, ?list?.post])
-        if (person.identity != sender?.identity) ?person.identity,
+        if (person.identity != author?.identity) ?person.identity,
     ],
   );
 

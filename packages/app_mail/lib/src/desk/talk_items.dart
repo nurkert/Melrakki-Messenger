@@ -167,7 +167,7 @@ final class TalkItems {
         person.isValid && !_box.checks.isOfUser(person.address);
     MailContact of(MailPerson person) =>
         MailContact(person.address, person.name);
-    final sender = head.sender;
+    final sender = head.author;
     final isOwn = sender != null && _box.checks.isOfUser(sender.address);
     final received = [...head.to, ...head.cc];
     final first = isOwn

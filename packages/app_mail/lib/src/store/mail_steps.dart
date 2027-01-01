@@ -13,6 +13,7 @@ abstract final class MailSteps {
     _createBox,
     _createConversations,
     _createChecks,
+    _createHeadRules,
   ];
 
   /// The bytes of its mails, in a file of their own.
@@ -332,6 +333,11 @@ abstract final class MailSteps {
       );
     }
   }
+
+  /// By which rules each header block was read, see `headRules`.
+  static Future<void> _createHeadRules(Transaction t) => t.execute(
+    'ALTER TABLE links ADD COLUMN read_with INTEGER NOT NULL DEFAULT 0',
+  );
 
   static Future<void> _createRaw(Transaction t) async {
     await t.execute('CREATE TABLE owner (account_id TEXT NOT NULL)');
