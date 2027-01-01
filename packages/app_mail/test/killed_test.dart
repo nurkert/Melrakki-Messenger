@@ -70,6 +70,10 @@ Future<List<String>> _seen(MailStorage storage, MailStore store) async {
             '${p.shownFlags.bits} ${p.isLeaving}')}',
       );
     }
+    for (final MapEntry(key: name, value: db) in storage.opened.entries) {
+      if (!RegExp(r'^mail_\d+$').hasMatch(name)) continue;
+      result.add('apart $name ${await db.query('apart')}');
+    }
     result.add('due ${await box.checks.due(killedAt)}');
   }
   return result;
@@ -229,7 +233,7 @@ void main() {
       'allMails', 'mail', 'placesOf', 'head', 'partsOf', 'raw', 'part',
       'entries', 'readyEntries', 'accounts', 'box', 'close', 'read',
       'conversation', 'withPerson', 'lanes', 'lane', 'mails', 'thread',
-      'candidates', 'due', 'toCheck', 'hasWrittenTo', 'oddNames',
+      'candidates', 'alike', 'due', 'toCheck', 'hasWrittenTo', 'oddNames',
       'newestHeads', 'unreadContents', 'knownDomains', 'storedAfter',
       // Only a part of what saveIdentity does.
       'setOwnAddresses',

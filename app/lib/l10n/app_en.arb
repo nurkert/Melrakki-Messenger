@@ -6285,6 +6285,25 @@
       }
     }
   },
+  "mailJoinCount": "{count, plural, other{Join {count} conversations}}",
+  "@mailJoinCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailJoinedNow": "One conversation now",
+  "mailTakeOut": "Take out",
+  "mailSeparateAll": "Separate all",
+  "mailAddresses": "{count, plural, =1{1 address} other{{count} addresses}}",
+  "@mailAddresses": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "mailSeparated": "{name} is separated again.",
   "@mailSeparated": {
     "placeholders": {

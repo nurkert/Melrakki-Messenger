@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:app_core/app_core.dart' show RefusalReason;
 import 'package:sqflite_common/sqlite_api.dart';
@@ -73,33 +74,34 @@ final class Together {
     final rows = await _t.rawQuery(
       'SELECT c.id, c.kind, c.key, c.side, c.bond, c.caller, c.together, '
       'c.talk_id, '
-      '${_caller('ASC')} AS first, ${_caller('DESC')} AS last, '
-      'EXISTS (SELECT 1 FROM filed f WHERE f.conversation_id = c.id '
-      'AND f.state = 0 AND f.is_own = 0 AND f.is_plain = 1) AS has_plain '
-      'FROM conversations c WHERE c.id $_in',
+      '${_caller()} AS newest FROM conversations c WHERE c.id $_in',
       [idList(ids)],
     );
+    final said = await _saidIn([
+      for (final row in rows)
+        if (row['kind'] == ConversationKind.person.name) row['id']! as int,
+    ]);
     final bonds = <int, String?>{
       for (final row in rows)
         row['id']! as int: row['kind'] == ConversationKind.person.name
-            ? bondOf(
-                row['key']! as String,
-                first: row['first'] as String?,
-                last: row['last'] as String?,
-                isAllMachineMade: row['has_plain'] == 0,
-                own: houses,
-              )
+            ? bondOf(row['key']! as String, said[row['id']]!, own: houses)
             : null,
     };
     for (final row in await _t.rawQuery(
       'SELECT bond, side FROM hands WHERE bond $_in',
       [
-        jsonEncode([...bonds.values.nonNulls.toSet()]),
+        jsonEncode([
+          ...{
+            ...bonds.values.nonNulls,
+            for (final row in rows) ?row['bond'] as String?,
+          },
+        ]),
       ],
     )) {
       hands[row['bond']! as String] = row['side'] as int?;
     }
     final updates = _t.batch();
+    final entering = <String, List<Row>>{};
     final groups = <String>{};
     final moved = <int>{};
     // Also those that are gone, and the former ones of those that move.
@@ -107,26 +109,40 @@ final class Together {
     for (final row in rows) {
       final id = row['id']! as int;
       final bond = bonds[id];
-      final side = (row['side'] ?? hands[bond]) as int?;
+      final before = row['bond'] as String?;
+      var own = row['side'] as int?;
+      // What the user has said of it by its former bond still holds.
+      if (own == null && before != bond && hands.containsKey(before)) {
+        own = hands[before] ?? await _newSide();
+      }
+      final side = own ?? hands[bond];
       final together = side != null
           ? 'hand $side'
           : bond == null || hands.containsKey(bond)
           ? null
           : 'bond $bond';
-      final caller = row['first'] as String?;
+      final caller = row['newest'] as String?;
       if (row['talk_id'] case final int talk) stale.add(talk);
       groups.addAll([?together, ?row['together'] as String?]);
       if (bond == row['bond'] &&
           caller == row['caller'] &&
+          own == row['side'] &&
           together == row['together'] &&
           row['talk_id'] != null &&
           (together != null || row['talk_id'] == id)) {
         continue;
       }
+      // One that is new belongs to where the others are.
+      if (together != null &&
+          together != row['together'] &&
+          row['talk_id'] != null) {
+        (entering[together] ??= []).add(row);
+      }
       updates.update(
         'conversations',
         {
           'bond': bond,
+          'side': own,
           'caller': caller,
           'together': together,
           // That of a group comes below.
@@ -136,6 +152,9 @@ final class Together {
         whereArgs: [id],
       );
       moved.addAll([id, ?row['talk_id'] as int?]);
+    }
+    for (final MapEntry(key: group, value: some) in entering.entries) {
+      await _bringFromEnd(group, some);
     }
     await updates.commit(noResult: true);
     for (final group in groups) {
@@ -147,10 +166,59 @@ final class Together {
     return moved;
   }
 
-  static String _caller(String order) =>
+  /// Before [entering] join [group]: if the user keeps only some of them at the
+  /// end of the list, nothing stays there. What stood in the middle of the list
+  /// would seem gone otherwise, and what he joins he wants to see.
+  Future<void> _bringFromEnd(String group, List<Row> entering) async {
+    final there = await _t.rawQuery(
+      'SELECT id, talk_id FROM conversations WHERE together = ?',
+      [group],
+    );
+    final all = [...entering, ...there];
+    final ends = {
+      for (final row in await _t.rawQuery(
+        'SELECT DISTINCT c.talk_id FROM kept k '
+        "JOIN conversations c ON c.id = k.conversation_id AND k.place = 'end' "
+        'WHERE c.talk_id $_in',
+        [idList(all.map((row) => row['talk_id']! as int))],
+      ))
+        row['talk_id'],
+    };
+    if (ends.isEmpty || all.every((row) => ends.contains(row['talk_id']))) {
+      return;
+    }
+    await _t.rawDelete(
+      "DELETE FROM kept WHERE place = 'end' AND conversation_id $_in",
+      [idList(all.map((row) => row['id']! as int))],
+    );
+  }
+
+  /// Its newest name, for the search and for what is alike.
+  static String _caller() =>
       '(SELECT f.caller FROM filed f WHERE f.conversation_id = c.id '
       'AND f.state = 0 AND f.is_own = 0 AND f.caller IS NOT NULL '
-      'ORDER BY f.caller $order LIMIT 1)';
+      'ORDER BY f.received_at DESC, f.caller LIMIT 1)';
+
+  /// What the first mails of each address say. Of those that came in the same
+  /// moment none is the first, so their words decide.
+  Future<Map<int, List<SaidByMail>>> _saidIn(List<int> ids) async {
+    final lookups = _t.batch();
+    for (final id in ids) {
+      lookups.rawQuery(
+        'SELECT caller, is_plain FROM filed WHERE conversation_id = ? '
+        'AND state = 0 AND is_own = 0 '
+        'ORDER BY received_at, caller, is_plain LIMIT $mailsForBond',
+        [id],
+      );
+    }
+    return {
+      for (final (i, rows) in (await lookups.commit()).indexed)
+        ids[i]: [
+          for (final row in (rows! as List<Object?>).cast<Row>())
+            (caller: row['caller'] as String?, isPlain: row['is_plain'] == 1),
+        ],
+    };
+  }
 
   /// The oldest of [group] stands for all of it. Returns the numbers that stood
   /// for any of them.
@@ -196,6 +264,13 @@ final class Together {
     );
   }
 
+  /// At those who have written [mails], though nothing of these has changed.
+  Future<void> lookAgainAt(List<int> mails) => _t.rawInsert(
+    'INSERT OR IGNORE INTO unsettled '
+    'SELECT DISTINCT conversation_id FROM filed WHERE mail_id $_in',
+    [idList(mails)],
+  );
+
   /// At the houses of [changed] colleagues write now, or not any more.
   Future<void> ownChanged(Set<String> changed) => _t.rawInsert(
     'INSERT OR IGNORE INTO unsettled SELECT id FROM conversations '
@@ -209,20 +284,38 @@ final class Together {
 
   // What the user wants
 
-  /// Makes one of two groups, and of all that will have the same bond as any of
-  /// them. What the user has said of a bond before stays.
-  Future<HandsBefore> join(int id, int otherId) async {
-    final one = await _membersOf(id), other = await _membersOf(otherId);
-    if (one.talk == other.talk) refuse();
-    final members = [...one.rows, ...other.rows];
+  /// Makes one of the groups of [ids], and of all that will have the same bond as
+  /// any of them. What the user has said of a bond before stays. With [name] he
+  /// calls it so. Otherwise it has the name that he has given the oldest of them,
+  /// and the other names come back with [part].
+  Future<HandsBefore> join(Iterable<int> ids, {String? name}) async {
+    final talks = <int, List<Row>>{};
+    for (final id in ids) {
+      final (:talk, :rows) = await _membersOf(id);
+      talks[talk] = rows;
+    }
+    if (talks.length < 2) refuse();
+    final members = [for (final rows in talks.values) ...rows];
     final before = await _before(members);
-    final side = one.talk < other.talk ? one.talk : other.talk;
+    final side = await _newSide();
     await _t.rawUpdate('UPDATE hands SET side = ? WHERE side $_in', [
       side,
       idList(before.sides.values.nonNulls),
     ]);
+    // Others with the same bond stand somewhere else because he wanted it so.
+    final elsewhere = {
+      for (final row in await _t.rawQuery(
+        'SELECT DISTINCT bond FROM conversations '
+        'WHERE bond $_in AND NOT id $_in',
+        [
+          jsonEncode([...before.bonds]),
+          idList(before.sides.keys),
+        ],
+      ))
+        row['bond'],
+    };
     for (final row in members) {
-      if (row['bond'] case final bond?) {
+      if (row['bond'] case final bond? when !elsewhere.contains(bond)) {
         await _t.insert('hands', {
           'bond': bond,
           'side': side,
@@ -233,7 +326,28 @@ final class Together {
       side,
       idList(before.sides.keys),
     ]);
+    if (name != null) {
+      await _t.rawUpdate(
+        'UPDATE conversations SET name = CASE id WHEN ? THEN ? END '
+        'WHERE id $_in',
+        [talks.keys.reduce(min), name, idList(before.sides.keys)],
+      );
+    }
     await _touch(before);
+    return before;
+  }
+
+  /// The user calls the group of [id] so, or not by a name of his any more. With
+  /// several addresses it is with the oldest, whatever comes or goes.
+  Future<HandsBefore> rename(int id, String? name) async {
+    final (:talk, :rows) = await _membersOf(id);
+    final before = await _before(rows);
+    await _t.rawUpdate(
+      'UPDATE conversations SET name = CASE id WHEN ? THEN ? END '
+      'WHERE talk_id = ?',
+      [talk, name, talk],
+    );
+    _changes.conversations.add(talk);
     return before;
   }
 
@@ -243,6 +357,13 @@ final class Together {
     final (:rows, talk: _) = await _membersOf(id);
     if (rows.length < 2) refuse();
     final before = await _before(rows);
+    // Or the next look would propose the same again.
+    final likeness = likenessesOf(rows).values.expand((some) => some).toSet();
+    for (final one in likeness) {
+      await _t.insert('apart', {
+        'likeness': one,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
     final sides = {...before.sides.values.nonNulls};
     for (final row in rows) {
       if (before.hands[row['bond']] case final side?) sides.add(side);
@@ -263,6 +384,41 @@ final class Together {
     return before;
   }
 
+  /// A number that no group had before, also none that an undo could bring back.
+  Future<int> _newSide() async {
+    final id = await _t.insert('sides', {'id': null});
+    await _t.delete('sides', where: 'id = ?', whereArgs: [id]);
+    return id;
+  }
+
+  /// Takes one address out of its group. It stands alone from then on.
+  Future<HandsBefore> leave(int id, String key) async {
+    final (:rows, talk: _) = await _membersOf(id);
+    final one = rows.where((row) => row['key'] == key).firstOrNull;
+    if (one == null || rows.length < 2) refuse(RefusalReason.notFound);
+    final before = await _before(rows);
+    final leaving = one['id']! as int;
+    final rest = [
+      for (final row in rows)
+        if (row['id'] != leaving) row['id']! as int,
+    ];
+    await _t.rawUpdate('UPDATE conversations SET side = ? WHERE id = ?', [
+      await _newSide(),
+      leaving,
+    ]);
+    // What the user calls the group stays with the group.
+    if (one['name'] case final name?
+        when before.names.values.nonNulls.length < 2) {
+      await _t.rawUpdate(
+        'UPDATE conversations SET name = CASE id WHEN ? THEN ? END '
+        'WHERE id $_in',
+        [rest.reduce(min), name, idList(before.sides.keys)],
+      );
+    }
+    await _touch(before);
+    return before;
+  }
+
   /// Everything is again as it was [before].
   Future<void> restore(HandsBefore before) async {
     for (final MapEntry(key: id, value: side) in before.sides.entries) {
@@ -277,12 +433,94 @@ final class Together {
     for (final MapEntry(key: bond, value: side) in before.hands.entries) {
       await _t.insert('hands', {'bond': bond, 'side': side});
     }
+    for (final MapEntry(key: id, value: name) in before.names.entries) {
+      await _t.rawUpdate('UPDATE conversations SET name = ? WHERE id = ?', [
+        name,
+        id,
+      ]);
+    }
+    await _t.rawDelete('DELETE FROM kept WHERE conversation_id $_in', [
+      idList(before.sides.keys),
+    ]);
+    for (final row in before.kept) {
+      await _t.insert('kept', row);
+    }
+    await _t.rawDelete('DELETE FROM apart WHERE likeness $_in', [
+      jsonEncode([...before.wasNotApart]),
+    ]);
     await _touch(before);
+  }
+
+  // What could belong together
+
+  /// By what each of [rows] could be taken for another one: its name, if that
+  /// says enough, and for the house itself the part of its domain that the owner
+  /// has chosen. Two different people are never alike by their company.
+  static Map<int, Set<String>> likenessesOf(Iterable<Row> rows) => {
+    for (final row in rows)
+      if (row['kind'] == ConversationKind.person.name)
+        row['id']! as int: likenessOf(
+          row['key']! as String,
+          caller: row['caller'] as String?,
+          bond: row['bond'] as String?,
+        ),
+  };
+
+  /// Groups of conversations, by the numbers that stand for them, that could
+  /// belong together and that the user has not kept apart.
+  static Future<List<({Set<String> likeness, List<int> talks})>> alike(
+    Database db,
+  ) async {
+    final apart = {
+      for (final row in await db.query('apart')) row['likeness']! as String,
+    };
+    final rows = await db.rawQuery(
+      'SELECT id, talk_id, kind, key, caller, bond FROM conversations c '
+      "WHERE kind = 'person' AND EXISTS "
+      '(SELECT 1 FROM conversation_counts WHERE conversation_id = c.id)',
+    );
+    final likeness = likenessesOf(rows);
+    final groups = Groups();
+    final numbers = <int, int>{}, firstWith = <String, int>{};
+    for (final row in rows) {
+      final at = numbers[row['talk_id']! as int] ??= groups.add();
+      for (final one in likeness[row['id']]!.difference(apart)) {
+        groups.join(at, firstWith.putIfAbsent(one, () => at));
+      }
+    }
+    final result = <int, ({Set<String> likeness, List<int> talks})>{};
+    for (final MapEntry(key: talk, value: at) in numbers.entries) {
+      result
+          .putIfAbsent(groups.of(at), () => (likeness: {}, talks: []))
+          .talks
+          .add(talk);
+    }
+    for (final MapEntry(key: one, value: at) in firstWith.entries) {
+      result[groups.of(at)]!.likeness.add(one);
+    }
+    return [
+      for (final one in result.values)
+        if (one.talks.length > 1) one,
+    ]..sort((a, b) => b.talks.length.compareTo(a.talks.length));
+  }
+
+  /// Does not propose anything by [likeness] again.
+  Future<HandsBefore> keepApart(Set<String> likeness) async {
+    final known = {
+      for (final row in await _t.query('apart')) row['likeness']! as String,
+    };
+    for (final one in likeness.difference(known)) {
+      await _t.insert('apart', {'likeness': one});
+    }
+    return HandsBefore._(const {}, const {}, const {}, const {}, {
+      ...likeness.difference(known),
+    }, const []);
   }
 
   Future<({int talk, List<Row> rows})> _membersOf(int id) async {
     final rows = await _t.rawQuery(
-      'SELECT id, kind, side, bond, talk_id FROM conversations WHERE talk_id = '
+      'SELECT id, kind, key, caller, name, side, bond, talk_id '
+      'FROM conversations WHERE talk_id = '
       '(SELECT talk_id FROM conversations WHERE id = ?) ORDER BY id',
       [id],
     );
@@ -306,7 +544,24 @@ final class Together {
       ))
         row['bond']! as String: row['side'] as int?,
     };
-    return HandsBefore._(sides, {...bonds, ...hands.keys}, hands);
+    final apart = {
+      for (final row in await _t.query('apart')) row['likeness']! as String,
+    };
+    return HandsBefore._(
+      sides,
+      {...bonds, ...hands.keys},
+      hands,
+      {for (final row in members) row['id']! as int: row['name'] as String?},
+      likenessesOf(members).values
+          .expand((some) => some)
+          .toSet()
+          .difference(apart),
+      await _t.rawQuery(
+        'SELECT conversation_id, place, number FROM kept '
+        'WHERE conversation_id $_in',
+        [idList(sides.keys)],
+      ),
+    );
   }
 
   /// Everybody of whom [before] says something.
@@ -328,11 +583,27 @@ final class Together {
 
 /// What the user wanted before he joined or parted something, to take that back.
 final class HandsBefore {
-  const HandsBefore._(this.sides, this.bonds, this.hands);
+  const HandsBefore._(
+    this.sides,
+    this.bonds,
+    this.hands,
+    this.names,
+    this.wasNotApart,
+    this.kept,
+  );
 
   final Map<int, int?> sides;
 
   /// All that it is about. Those that are not in [hands] were not there.
   final Set<String> bonds;
   final Map<String, int?> hands;
+
+  /// What he called each conversation.
+  final Map<int, String?> names;
+
+  /// By what he had not kept any apart yet.
+  final Set<String> wasNotApart;
+
+  /// Where he kept them in the list.
+  final List<Row> kept;
 }

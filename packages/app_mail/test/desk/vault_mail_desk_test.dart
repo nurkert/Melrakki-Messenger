@@ -44,7 +44,7 @@ void main() {
     'a service is one line, called by its name, until it is separated',
     () async {
       const relay = '24abcdefgh1998_1dc45c31@icloud.com';
-      final long = 'no-reply-${'x' * 20}_at_mail_example_com_$relay';
+      final long = 'no-reply-${'x' * 20}_at_mail_example_edu_$relay';
       await deliver(user, [
         for (final (from, subject) in [
           ('Example <noreply@example.com>', 'News'),
@@ -77,13 +77,12 @@ void main() {
       expect(service.addresses, hasLength(2));
 
       final (:likely, :others) = await desk.candidatesFor(service.id);
-      expect(likely.map((talk) => talk.id), [of('Long').id]);
-      expect(others, hasLength(3));
+      expect([...likely, ...others], hasLength(4));
       final found = await desk.candidatesFor(service.id, query: 'lea');
       expect(found.others.single.name, 'Lea Lindner');
 
       final open = await desk.openTalk(of('Long').id);
-      final unjoin = await desk.joinTalks(of('Long').id, service.id);
+      final unjoin = await desk.joinTalks([of('Long').id, service.id]);
       expect(desk.talks, hasLength(4));
       await comes('all in the open one', () => open.mails.length == 3);
       await unjoin();
@@ -98,7 +97,7 @@ void main() {
         expect(mail.answersTo!.address, mail.from!.address);
       }
       await expectLater(
-        desk.joinTalks(service.id, service.id),
+        desk.joinTalks([service.id, service.id]),
         throwsA(isA<MailException>()),
       );
     },

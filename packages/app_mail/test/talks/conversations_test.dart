@@ -59,7 +59,7 @@ void main() {
         // So is the sign for Kelvin, which becomes a k elsewhere.
         'kim@example.net', '\u212Aim@example.net',
       ].indexed) {
-        await arrive(Letter(from: 'Bob <$address>', subject: '$i'));
+        await arrive(Letter(from: 'Bob $i <$address>', subject: '$i'));
       }
       expect(await talksOf(box), hasLength(9));
     });

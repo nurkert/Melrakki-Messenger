@@ -60,6 +60,7 @@ final class MarkedAccount {
       ('conversations.bond', 'mails.from_name'),
       ('conversations.together', 'mails.from_name'),
       ('hands.bond', 'mails.from_name'),
+      ('apart.likeness', 'mails.from_name'),
     ])
       place: Mark('$word $place', text(_wordOf(source))),
   };
@@ -261,6 +262,7 @@ final class MarkedAccount {
     await box.conversations.separate(
       (await box.conversations.withPerson('info@example.net'))!.id,
     );
+    await box.conversations.keepApart({_of('mails.from_name')});
     await box.enqueue([
       (1, MoveWork(from: inbox.id, to: other.id)),
       (2, const FlagWork(add: MailFlags.seen)),

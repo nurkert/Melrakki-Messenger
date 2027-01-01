@@ -231,6 +231,18 @@ const Map<String, Map<String, MailTable>> mailTables = {
       goesAtWork: 'with the last mail of all that have the bond',
       columns: {'bond': 'as in the conversation', 'side': 'null if parted'},
     ),
+    'apart': (
+      why: 'by which names nothing is to be proposed as one again',
+      goes: 'when the user takes it back, or with the account',
+      goesAtWork: 'with the last mail of all that are called so',
+      columns: {'likeness': 'a name or a part of a domain, in small letters'},
+    ),
+    'sides': (
+      why: 'gives the numbers of what the user joins',
+      goes: 'at the end of the same step; SQLite remembers the last number',
+      goesAtWork: 'as elsewhere',
+      columns: {'id': ''},
+    ),
     'unsettled': (
       why: 'whose mails have changed in a step',
       goes: 'at the end of the same step',
@@ -314,6 +326,7 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'is_own': 'whether it says that the user wrote it',
         'caller': 'the name of the sender, as it is compared',
         'is_plain': 'whether a person may have sent it',
+        'rules': 'by which rules it was filed',
       },
     ),
     'knots': (

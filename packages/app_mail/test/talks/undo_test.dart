@@ -141,8 +141,17 @@ final class _World {
         await box.conversations.nameConversation(talk.id, 'talk $i');
       }
       final lanes = await lanesOf(box, talk.id);
+      // Those of two addresses cannot be joined.
+      final homes = {
+        for (final row in await storage.opened['mail_1']!.query('topics'))
+          row['id']: row['conversation_id'],
+      };
+      lanes.shuffle(random);
+      final first = lanes.first;
+      lanes
+        ..removeWhere((lane) => homes[lane.id] != homes[first.id])
+        ..sort((a, b) => a == first ? -1 : (b == first ? 1 : 0));
       if (lanes.length > 1 && chance(70)) {
-        lanes.shuffle(random);
         log.add('joined ${lanes[0].id} ${lanes[1].id}');
         await box.conversations.joinLanes(lanes[0].id, lanes[1].id);
       }
@@ -222,7 +231,8 @@ final class _World {
           ]..sort()}',
       ]..sort();
       result.add(
-        '${one.kind.name} ${one.key} ${one.address} '
+        // Which of several addresses came first is left to chance as well.
+        '${one.kind.name} ${[...one.addresses]..sort()} ${one.address} '
         '${one.count}/${one.unread} $lanes',
       );
     }

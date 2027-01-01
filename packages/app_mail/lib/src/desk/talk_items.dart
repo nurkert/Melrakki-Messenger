@@ -76,6 +76,8 @@ final class TalkItems {
       address: address,
       addresses: conversation.addresses,
       name: name == address || name == _readable(address) ? null : name,
+      ownName: conversation.name,
+      claimedName: conversation.claimedNames.firstOrNull,
       count: conversation.count,
       unread: conversation.unread,
       newest: item,

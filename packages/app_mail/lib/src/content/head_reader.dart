@@ -73,7 +73,9 @@ final class _HeadReader {
       references: _ids('references'),
       list: list,
       unsubscribe: unsubscribe,
-      isMachineMade: list != null || unsubscribe != null || _isAutomatic(),
+      isMachineMade: _isMachineMade(
+        hasList: list != null || unsubscribe != null,
+      ),
       warnings: _warnings,
     );
   }
@@ -145,12 +147,16 @@ final class _HeadReader {
     return _warnings.any(unclear.contains) ? null : people.single;
   }
 
-  bool _isAutomatic() {
+  bool _isMachineMade({required bool hasList}) {
     final submitted = _text('auto-submitted').trim().toLowerCase();
     // That of somebody who is away is from a person, whatever else it says.
     if (submitted.startsWith('auto-replied')) return false;
-    return submitted.startsWith('auto-generated') ||
-        _bulk.hasMatch(_text('precedence'));
+    return hasList ||
+        submitted.startsWith('auto-generated') ||
+        _bulk.hasMatch(_text('precedence')) ||
+        _byName.keys.any(_ofPrograms.contains) ||
+        // Where what cannot be delivered goes, to be counted there.
+        _bounces.hasMatch(_text('return-path'));
   }
 
   /// The only address in the `From` that is there, however oddly it is written.
@@ -356,6 +362,17 @@ final _alone = RegExp(
   '^\\s*(?:[^<>@:;,"]*:)?\\s*([^\\s<>(),:;]+)(?:\\s*$_anyComment)?\\s*[,;]?\\s*\$',
 );
 final _bulk = RegExp(r'^\s*(bulk|list|junk)\s*$', caseSensitive: false);
+
+/// Only programs that send to many write these.
+const _ofPrograms = {
+  'feedback-id', 'list-unsubscribe', 'list-unsubscribe-post', 'list-help', //
+  'x-campaign', 'x-campaignid', 'x-csa-complaints', 'x-mailgun-sid',
+  'x-mandrill-user', 'x-mc-user', 'x-sg-eid', 'x-ses-outgoing',
+};
+final _bounces = RegExp(
+  r'^\s*<\s*>|[<+._-]?\bbounces?\b|<msprvs1=|<bounce',
+  caseSensitive: false,
+);
 final _quoted = RegExp(r'^"((?:[^"\\]|\\.)*)"$');
 final _escaped = RegExp(r'\\(.)');
 

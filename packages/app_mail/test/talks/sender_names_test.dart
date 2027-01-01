@@ -94,115 +94,188 @@ void main() {
     }
   });
 
-  group('what is one conversation', () {
-    String? bond(
-      String address,
-      String name, {
-      bool isMade = false,
-      String? other,
-    }) {
-      final callers = [
-        ?callerOf(name, address),
-        if (other != null) ?callerOf(other, address),
-      ]..sort();
-      return bondOf(
-        address,
-        first: callers.firstOrNull,
-        last: callers.lastOrNull,
-        isAllMachineMade: isMade,
-        own: const {'example.org'},
-      );
-    }
+  /// A private mailbox. Each part is at a house of its own, and the letter in
+  /// front says what is one conversation there. A `*` stands for a mail that says
+  /// that a program has sent it, a number for how many there are of one kind.
+  const mailbox = <String, List<(String, String, List<String>)>>{
+    'a shop': [
+      ('a', 'order-update@example.com', ['Example*', 'Example']),
+      ('a', 'versand@example.com', ['Example Versand']),
+      ('a', 'rechnung@example.com', ['']),
+      ('a', 'newsletter@mail.example.com', ['Example News*', 'Example*']),
+      ('a', 'store+48213377@example.com', ['The Example Shop*']),
+      // Somebody who works there writes about a complaint.
+      ('b', 'm.hartmann@example.com', ['Mona Hartmann']),
+    ],
+    'a bank': [
+      ('a', 'info@example.de.com', ['Example Bank']),
+      ('a', 'sicherheit@example.de.com', ['Example Sicherheit']),
+      ('a', 'noreply@postfach.example.de.com', ['EXAMPLE']),
+      ('b', 'petra.klein@example.de.com', ['Petra Klein']),
+      ('c', 'uwe.gross@example.de.com', ['Uwe Gross']),
+    ],
+    'a social network, through relays too': [
+      ('a', 'notification@service.example.com', ['Example*']),
+      ('a', 'register@account.example.com', ['Example']),
+      ('a', 'no-reply@example.com', ['Example', 'Example Security']),
+      ('a', 'noreply_at_account_example_com_$_relay', ['Example']),
+      ('a', 'news_at_service_example_com_$_relay', ['Example News']),
+      ('a', 'hey_at_example_com_$_relay', ['Example*', 'Example']),
+      ('a', 'no-reply-9f8e7d6c5b_at_mail_example_com_$_relay', ['']),
+    ],
+    'a large service with products': [
+      ('a', 'calendar-notification@example.com', ['Example Calendar*']),
+      ('a', 'no-reply@accounts.example.com', ['Example']),
+      (
+        'a',
+        'drive-shares-dm-noreply@example.com',
+        ['Lea Berg (via Example Docs)*', 'Ben Tal (via Example Docs)*'],
+      ),
+      ('a', 'payments-noreply@example.com', ['Example Payments']),
+      // Its name says nothing of the house.
+      ('b', 'noreply@lantern.example.com', ['Lantern*']),
+      ('b', 'updates@lantern.example.com', ['Lantern*']),
+    ],
+    'a tracker in which people write': [
+      ('a', 'tracker@example.com', ['Lea (Tracker)*', 'Ben (Tracker)', 'Uwe']),
+      ('a', 'notifications@example.com', ['Example']),
+      // Two that are at work there.
+      ('b', 'lea.berg@example.com', ['Lea Berg']),
+      ('c', 'ben.tal@example.com', ['Ben Tal']),
+    ],
+    'a platform of newsletters': [
+      ('a', 'garden-letters@example.com', ['Garden Letters*']),
+      ('b', 'lantern@example.com', ['The Lantern*']),
+      // The same author, once from another address.
+      ('b', 'lantern+daily@example.com', ['The Lantern*']),
+      ('c', 'lea@example.com', ['Lea Berg via Example*']),
+      ('d', 'no-reply@example.com', ['Example']),
+    ],
+    'a market where people sell': [
+      ('-', 'msg-82371102@reply.example.com', ['Max']),
+      ('-', 'msg-55102938@reply.example.com', ['Max']),
+      ('a', 'noreply@example.com', ['Example Kleinanzeigen']),
+      ('a', 'info@example.com', ['Info']),
+    ],
+    'a system of tickets for many firms': [
+      ('a', 'support@hut.example.com', ['Hut Support']),
+      ('b', 'support@lantern.example.com', ['Lantern Help']),
+      ('c', 'support+id48213@example.com', ['Example']),
+    ],
+    'a university': [
+      ('a', 'noreply@campus.example.edu', ['Campus Example']),
+      ('a', 'bibliothek-service@example.edu', ['Example Bibliothek']),
+      ('b', 'k.sommer@example.edu', ['Prof. Dr. Karla Sommer']),
+      // She has two addresses there.
+      ('b', 'sommer@physik.example.edu', ['Prof. Dr. Karla Sommer']),
+      ('c', 'jan.sommer@example.edu', ['Jan Sommer']),
+    ],
+    'a landlord': [
+      ('a', 'info@example.net', ['Hausverwaltung Example']),
+      ('a', 'buchhaltung@example.net', ['Example GmbH']),
+      ('b', 'i.vogt@example.net', ['Ines Vogt']),
+    ],
+    'a club': [
+      // Who writes changes, and nothing says that it is a program.
+      ('a', 'vorstand@example.net', ['Ruderclub', 'Ruderclub', 'Jan']),
+      ('a', 'jugend@example.net', ['Ruderclub']),
+      ('b', 'kasse@example.net', ['Jan Sommer']),
+    ],
+    'a small firm where everybody writes as the firm': [
+      ('a', 'lea@example.net', ['Example']),
+      ('a', 'office@example.net', ['Example']),
+      ('b', 'ben@example.net', ['Ben Tal', 'Example']),
+    ],
+    'what has only changed its name': [
+      ('a', 'team@example.net', ['Lantern', 'Lantern', 'Lantern Pro']),
+      ('a', 'hello@example.net', ['Lantern']),
+    ],
+    'people at a provider': [
+      ('-', 'info@gmail.com', ['Hut']),
+      ('-', 'support@gmail.com', ['Hut']),
+      ('-', 'lea.berg@gmail.com', ['Lea Berg']),
+      ('-', 'lea.berg2@gmail.com', ['Lea Berg']),
+    ],
+    'colleagues': [
+      ('-', 'it@example.org', ['Example IT']),
+      ('-', 'lea@example.org', ['Lea Berg']),
+      ('-', 'noreply@example.org', ['Example']),
+    ],
+  };
 
-    for (final (title, all) in <(String, List<String?>)>[
-      (
-        'a service at several parts of one domain, through relays too',
-        [
-          bond('no-reply@example.net', 'Example'),
-          bond('news@service.example.net', 'EXAMPLE'),
-          bond('register@account.example.net', 'Example.net'),
-          bond('noreply@example.net', ''),
-          bond('hey@example.net', 'Example', isMade: true),
-          bond('example@example.net', 'Example'),
-          bond('no-reply-7f3a9cabcdef@mail.example.net', 'Example'),
-          bond('noreply+7f3a9c_at_example_net_$_relay', ''),
-          bond('noreply_at_account_example_net_$_relay', 'Example'),
-          bond('news_at_service_example_net_$_relay', ''),
-        ],
-      ),
-      (
-        'a part of it with a name of its own',
-        [
-          bond('info@example.net', 'Team Hut'),
-          bond('support@mail.example.net', 'team  hut'),
-        ],
-      ),
-      (
-        'programs that write for it',
-        [
-          bond('a1@example.net', 'Example Shop', isMade: true),
-          bond('b2@example.net', 'Example shop', isMade: true),
-        ],
-      ),
-    ]) {
+  String? bondFor(String address, List<String> mails) => bondOf(
+    address,
+    [
+      for (final mail in mails)
+        (
+          caller: callerOf(mail.replaceAll('*', ''), address),
+          isPlain: !mail.endsWith('*'),
+        ),
+    ],
+    own: const {'example.org'},
+  );
+
+  group('in a private mailbox:', () {
+    for (final MapEntry(key: title, value: senders) in mailbox.entries) {
       test(title, () {
-        expect(all.toSet(), hasLength(1));
-        expect(all.first, isNotNull);
+        final byLetter = <String, Set<Object>>{};
+        for (final (i, (letter, address, mails)) in senders.indexed) {
+          final bond = bondFor(address, mails);
+          if (letter == '-') {
+            expect(bond, isNull, reason: address);
+          } else {
+            (byLetter[letter] ??= {}).add(bond ?? i);
+          }
+        }
+        for (final MapEntry(key: letter, value: bonds) in byLetter.entries) {
+          expect(bonds, hasLength(1), reason: letter);
+        }
+        final all = byLetter.values.expand((bonds) => bonds).toList();
+        expect(all.toSet(), hasLength(all.length));
       });
     }
 
-    for (final (title, bond) in <(String, String?)>[
-      ('a person', bond('lea.berg@example.net', 'Lea Berg')),
-      // Two with the same full name are two people, so neither joins.
+    test('it has enough in it', () {
+      expect(mailbox.values.expand((some) => some).length, greaterThan(50));
+    });
+  });
+
+  group('a mail that comes later changes nothing:', () {
+    for (final (title, address, before, after) in [
+      ('without a sign of a program', 'x@example.net', ['Example Shop*'], ['']),
+      ('with another name', 'x@example.net', ['Lea', 'Lea'], ['Ben', 'Ben']),
+      ('with the sign', 'lea@example.net', ['Lea', 'Lea', 'Lea'], ['Lea*']),
       (
-        'somebody with the same name',
-        bond('lea.berg2@example.net', 'Lea Berg'),
-      ),
-      (
-        'a person with a newsletter',
-        bond('lea@x.example.net', 'Lea Berg', isMade: true),
-      ),
-      (
-        'somebody who uses the name of the house',
-        bond('lea@example.net', 'Example'),
-      ),
-      ('somebody without a name', bond('lea@example.net', '')),
-      (
-        'an office with names of people',
-        bond('info@example.net', 'Lea', other: 'Ben'),
-      ),
-      (
-        'a user of a platform',
-        bond('u8f3a@example.net', 'Lea Berg', isMade: true),
-      ),
-      ('a case', bond('reply+8f3a@example.net', 'Example')),
-      ('a user that nobody answers', bond('no-reply-8f3a@example.net', 'Lea')),
-      ('an office at a provider', bond('info@gmail.com', 'Info')),
-      ('one behind a relay', bond('info_at_gmail_com_$_relay', 'Info')),
-      ('a part of a public suffix', bond('info@co.uk', 'Info')),
-      ('a colleague', bond('it@example.org', 'Example')),
-      ('an office of the own house', bond('info@example.org', 'Info')),
-      (
-        'a relay that is none',
-        bond('noreply_at_example_net@icloud.com', 'Example'),
+        'many of them',
+        'x@example.net',
+        ['Hut*', 'Hut'],
+        List.filled(300, 'Ben'),
       ),
     ]) {
-      test('$title stands alone', () => expect(bond, isNull));
+      test(title, () {
+        expect(bondFor(address, before), isNotNull);
+        expect(
+          bondFor(address, [...before, ...after].take(mailsForBond).toList()),
+          bondFor(address, before),
+        );
+      });
     }
+  });
 
-    test('two houses never have the same bond', () {
-      final all = [
-        bond('info@example.net', 'Example'),
-        bond('info@example.com', 'Example'),
-        bond('info@one.github.io', 'Example'),
-        bond('info@two.github.io', 'Example'),
-        bond('info@example-net.com', 'Example'),
-        bond('info_at_example_edu_$_relay', 'Example'),
-        // Nor two names of one.
-        bond('info@example.net', 'Lantern'),
-        bond('info@example.net', 'L\u0430ntern'),
-      ];
-      expect(all.nonNulls.toSet(), hasLength(all.length));
-    });
+  test('two houses never have the same bond', () {
+    final all = [
+      for (final address in [
+        'info@example.net', 'info@example.com', 'info@one.github.io', //
+        'info@two.github.io', 'info@example-net.com', 'info@example.de.com',
+        'info_at_example_edu_$_relay',
+      ])
+        bondFor(address, ['Example']),
+      bondFor('info@example.net', ['Lantern']),
+      bondFor('info@example.net', ['L\u0430ntern']),
+    ];
+    expect(all.nonNulls.toSet(), hasLength(all.length));
+    // Where nobody has a domain of his own.
+    expect(bondFor('info@co.uk', ['Info']), isNull);
+    expect(bondFor('noreply_at_example_net@icloud.com', ['Example']), isNull);
   });
 }

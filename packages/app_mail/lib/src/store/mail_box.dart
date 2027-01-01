@@ -258,7 +258,7 @@ final class MailBox {
         final mails = await _read(
           (db) async => [
             for (final row in await db.rawQuery(
-              'SELECT mail_id FROM filed WHERE is_plain IS NULL '
+              'SELECT mail_id FROM filed WHERE rules < ${Filing.rules} '
               'AND mail_id > ? ORDER BY mail_id LIMIT 100',
               [after],
             ))
@@ -267,7 +267,10 @@ final class MailBox {
         );
         if (mails.isEmpty) return;
         after = mails.last;
-        await _write((t, changes) => Filing(t, changes, _own).refile(mails));
+        await _write((t, changes) async {
+          await Filing(t, changes, _own).refile(mails);
+          await Together(t, changes, _own).lookAgainAt(mails);
+        });
       }
     } on AccountException {
       // It closes, or fails altogether.

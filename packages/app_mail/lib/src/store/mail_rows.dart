@@ -43,7 +43,8 @@ Row rowOfMail(NewMail mail, int received) => {
 /// 1. An address can be longer, and a `From` need not be written well to say
 ///    whose the mail is.
 /// 2. A newsletter is from its sender and no list, and programs are known.
-const headRules = 2;
+/// 3. Programs are known by more signs.
+const headRules = 3;
 
 Row rowOfLinks(int mailId, MailLinks links) => {
   'read_with': headRules,

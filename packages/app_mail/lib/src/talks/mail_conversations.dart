@@ -10,7 +10,7 @@ import '../store/mail_limits.dart';
 import '../store/mail_mirror.dart';
 import '../store/mail_rows.dart';
 import '../store/mail_values.dart';
-import '../store/written_to.dart' show looksOfName;
+import 'company_names.dart';
 import 'conversation_values.dart';
 import 'filing.dart';
 import 'filing_rules.dart';
@@ -285,6 +285,24 @@ final class MailConversations {
     };
   }
 
+  /// The shortest of the names that are used again and again, in a quarter of
+  /// [said] at least. Null if there is none: then the newest counts.
+  static String? _usualOf(List<String> said) {
+    final uses = <String, int>{};
+    for (final name in said) {
+      uses.update(shortCompanyName(name), (n) => n + 1, ifAbsent: () => 1);
+    }
+    final usual = [
+      for (final MapEntry(key: name, value: count) in uses.entries)
+        if (count > 1 && count * 4 >= said.length) name,
+    ];
+    if (usual.isEmpty) return null;
+    return usual.reduce((a, b) {
+      if (a.length != b.length) return a.length < b.length ? a : b;
+      return a.compareTo(b) <= 0 ? a : b;
+    });
+  }
+
   static List<String> _namesIn(
     ConversationKind kind,
     Set<String> people,
@@ -304,12 +322,13 @@ final class MailConversations {
       case ConversationKind.person:
         // Whoever could be somebody else does not name it, if there is another.
         for (final isDoubted in [false, true]) {
-          names.addAll([
+          final said = [
             for (final mail in ofOthers)
               if ((mail['verdict'] == VerdictResult.unverified.name) ==
                   isDoubted)
                 ?realName(mail['from_name'] as String? ?? ''),
-          ]);
+          ];
+          names.addAll([?_usualOf(said), ...said]);
         }
         if (names.isEmpty && mails.isNotEmpty) {
           // What the user has written there last.
@@ -762,23 +781,33 @@ final class MailConversations {
   /// probably the same, and all others. In each the newest first. With [query]
   /// only those with it in their name or an address.
   ///
-  /// Likely are those with a domain of the same owner, and those with the same
-  /// name. That only sorts: anybody can take a name, so it has to be the user who
+  /// Likely are those with a domain of the same owner, those with the same name,
+  /// and houses that are called the same. That only sorts: anybody can take a name, so it has to be the user who
   /// joins them.
   Future<({List<MailConversation> likely, List<MailConversation> others})>
   candidates(int id, {String query = '', int limit = 50}) => _read((db) async {
     final count = limit.clamp(1, MailLimits.page);
-    final domains = <String>{}, callers = <String>{};
+    final houses = <String>{}, callers = <String>{}, likeness = <String>{};
     for (final row in await db.rawQuery(
-      'SELECT domain, caller, key FROM conversations WHERE id $_ofTalk',
+      'SELECT id, kind, key, caller, bond FROM conversations WHERE id $_ofTalk',
       [id],
     )) {
-      if (houseOf(row['key']! as String) case final house?) domains.add(house);
-      if (row['caller'] case final String caller
-          when caller != houseCaller && looksOfName(caller).isNotEmpty) {
+      if (houseOf(row['key']! as String) case final house?) houses.add(house);
+      if (row['caller'] case final String caller when caller != houseCaller) {
         callers.add(caller);
       }
+      likeness.addAll(Together.likenessesOf([row]).values.firstOrNull ?? {});
     }
+    final alike = <int>{
+      for (final row in await db.rawQuery(
+        'SELECT id, talk_id, kind, key, caller, bond, domain '
+        "FROM conversations WHERE kind = 'person'",
+      ))
+        if (houses.contains(row['domain']) ||
+            callers.contains(row['caller']) ||
+            Together.likenessesOf([row])[row['id']]!.any(likeness.contains))
+          row['talk_id']! as int,
+    };
     final words = foldName(query);
     final pattern =
         '%${words.replaceAllMapped(RegExp(r'[\\%_]'), (sign) => '\\${sign[0]}')}%';
@@ -805,30 +834,65 @@ final class MailConversations {
         ],
       ),
     );
-    const alike =
-        'IN (SELECT talk_id FROM conversations WHERE domain $_in '
-        'OR caller $_in)';
-    final of = [
-      jsonEncode([...domains]),
-      jsonEncode([...callers]),
-    ];
     return (
-      likely: await find(alike, of),
-      others: await find('NOT $alike', of),
+      likely: await find(_in, [idList(alike)]),
+      others: await find('NOT $_in', [idList(alike)]),
     );
   });
 
-  /// Makes one of two conversations. It stays so, and whoever is like one of them
-  /// comes along, until [separate].
-  Future<HandsBefore> join(int id, int otherId) =>
-      _write((t, changes) => Together(t, changes, _own()).join(id, otherId));
+  /// Makes one of several conversations. It stays so, and whoever is like one of
+  /// them comes along, until [separate]. With [name] the user calls it so.
+  Future<HandsBefore> join(Iterable<int> ids, {String? name}) => _write(
+    (t, changes) => Together(t, changes, _own()).join(ids, name: _nameOf(name)),
+  );
+
+  /// The user calls it so, or with null not by a name of his own any more. Can be
+  /// undone with [restore].
+  Future<HandsBefore> rename(int id, String? name) => _write(
+    (t, changes) => Together(t, changes, _own()).rename(id, _nameOf(name)),
+  );
+
+  /// Groups that could be one, each with what makes them alike. The largest
+  /// first, and in each the one with the newest mail.
+  Future<List<({Set<String> likeness, List<MailConversation> talks})>>
+  alike() => _read((db) async {
+    final found = await Together.alike(db);
+    final all = {
+      for (final one in await _conversations(
+        db,
+        await db.rawQuery(
+          'SELECT c.*, n.mails, n.unread, n.newest_at, n.newest_id '
+          'FROM talk_counts n JOIN conversations c ON c.id = n.talk_id '
+          'WHERE n.talk_id $_in',
+          [idList(found.expand((group) => group.talks))],
+        ),
+      ))
+        one.id: one,
+    };
+    return [
+      for (final (:likeness, :talks) in found)
+        (
+          likeness: likeness,
+          talks: [for (final id in talks) ?all[id]]
+            ..sort((a, b) => b.newest!.received.compareTo(a.newest!.received)),
+        ),
+    ];
+  });
+
+  /// Groups are not proposed by [likeness] again.
+  Future<HandsBefore> keepApart(Set<String> likeness) =>
+      _write((t, changes) => Together(t, changes, _own()).keepApart(likeness));
 
   /// Takes back what the user has joined. If nothing was, what the rule has
   /// joined parts, and stays so.
   Future<HandsBefore> separate(int id) =>
       _write((t, changes) => Together(t, changes, _own()).part(id));
 
-  /// Undoes [join] or [separate].
+  /// Takes the address [key] out of a group. It stands alone then.
+  Future<HandsBefore> separateOne(int id, String key) =>
+      _write((t, changes) => Together(t, changes, _own()).leave(id, key));
+
+  /// Undoes [join], [separate], [separateOne], [rename] or [keepApart].
   Future<void> restore(HandsBefore before) =>
       _write((t, changes) => Together(t, changes, _own()).restore(before));
 

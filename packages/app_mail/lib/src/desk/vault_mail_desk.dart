@@ -521,6 +521,10 @@ final class VaultMailDesk implements MailDesk {
   HeldAccount _account(String id) =>
       _held[id] ?? (throw const MailException(MailFailure.gone));
 
+  /// What is stored of an account, for tests without a server.
+  @visibleForTesting
+  MailBox boxOf(String accountId) => _account(accountId).box;
+
   // Accounts
 
   static String _domainOf(String address) =>
@@ -1005,20 +1009,68 @@ final class VaultMailDesk implements MailDesk {
       });
 
   @override
-  Future<Future<void> Function()> joinTalks(String talkId, String otherId) =>
+  Future<Future<void> Function()> joinTalks(
+    List<String> talkIds, {
+    String? name,
+  }) => _guard(() async {
+    final all = [for (final id in talkIds) _talk(id)];
+    final held = {for (final (held, _) in all) held}.singleOrNull;
+    if (held == null) throw const MailException(MailFailure.refused);
+    return _decided(
+      held,
+      await held.box.conversations.join([
+        for (final (_, id) in all) id,
+      ], name: name),
+    );
+  });
+
+  @override
+  Future<Future<void> Function()> renameTalk(String talkId, String? name) =>
       _guard(() async {
         final (held, id) = _talk(talkId);
-        final (otherHeld, other) = _talk(otherId);
-        if (held != otherHeld) throw const MailException(MailFailure.refused);
-        return _decided(held, await held.box.conversations.join(id, other));
+        return _decided(held, await held.box.conversations.rename(id, name));
       });
 
   @override
-  Future<Future<void> Function()> separateTalk(String talkId) =>
+  Future<List<MailGroup>> groupsToTidy() => _guard(
+    () async => [
+      for (final held in [..._held.values])
+        for (final (:likeness, :talks) in await held.box.conversations.alike())
+          MailGroup(
+            accountId: held.account.id,
+            likeness: likeness,
+            talks: [
+              for (final one in talks)
+                ?await held.items.talk(one, sends: const {}),
+            ],
+          ),
+    ],
+  );
+
+  @override
+  Future<Future<void> Function()> keepApart(MailGroup group) =>
       _guard(() async {
-        final (held, id) = _talk(talkId);
-        return _decided(held, await held.box.conversations.separate(id));
+        final held = _account(group.accountId);
+        return _decided(
+          held,
+          await held.box.conversations.keepApart(group.likeness),
+        );
       });
+
+  @override
+  Future<Future<void> Function()> separateTalk(
+    String talkId, {
+    String? address,
+  }) => _guard(() async {
+    final (held, id) = _talk(talkId);
+    final conversations = held.box.conversations;
+    return _decided(
+      held,
+      address == null
+          ? await conversations.separate(id)
+          : await conversations.separateOne(id, address),
+    );
+  });
 
   /// Shows what the user has joined or separated. Returns the way back.
   Future<Future<void> Function()> _decided(
