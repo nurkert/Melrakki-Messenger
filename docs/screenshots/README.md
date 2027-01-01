@@ -26,6 +26,13 @@ A chat is muted or deleted with one finger, and there is a way back.
 <a href="swiped-chat-phone-dark.webp"><img src="small/swiped-chat-phone-dark.webp" width="250" alt="A chat is muted or deleted with one finger, and there is a way back. (phone, dark)"></a>
 </p>
 
+Mails stand between the chats, with one conversation for each person.
+
+<p>
+<a href="mail-list-phone.webp"><img src="small/mail-list-phone.webp" width="250" alt="Mails stand between the chats, with one conversation for each person. (phone)"></a>
+<a href="mail-list-computer.webp"><img src="small/mail-list-computer.webp" width="520" alt="Mails stand between the chats, with one conversation for each person. (computer)"></a>
+</p>
+
 ## A conversation
 
 The evening before a trip, with everything a group needs in one place.
@@ -83,6 +90,14 @@ A mail in calm letters: no picture is loaded from the web without a press, and a
 <a href="mail-phone.webp"><img src="small/mail-phone.webp" width="250" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (phone)"></a>
 <a href="mail-phone-german.webp"><img src="small/mail-phone-german.webp" width="250" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (phone, German)"></a>
 <a href="mail-computer-dark.webp"><img src="small/mail-computer-dark.webp" width="520" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (computer, dark)"></a>
+</p>
+
+Mails as a conversation: it always says that an answer goes out as a mail, and to whom.
+
+<p>
+<a href="mail-conversation-phone.webp"><img src="small/mail-conversation-phone.webp" width="250" alt="Mails as a conversation: it always says that an answer goes out as a mail, and to whom. (phone)"></a>
+<a href="mail-conversation-phone-dark-german.webp"><img src="small/mail-conversation-phone-dark-german.webp" width="250" alt="Mails as a conversation: it always says that an answer goes out as a mail, and to whom. (phone, dark, German)"></a>
+<a href="mail-conversation-computer-dark.webp"><img src="small/mail-conversation-computer-dark.webp" width="520" alt="Mails as a conversation: it always says that an answer goes out as a mail, and to whom. (computer, dark)"></a>
 </p>
 
 A picture grows out of its place in the conversation and fills the screen.
@@ -281,6 +296,12 @@ A new device is confirmed by comparing seven pictures.
 </p>
 
 ## Your way
+
+A mail account needs an address and a password. Nobody else is asked.
+
+<p>
+<a href="mail-account-phone.webp"><img src="small/mail-account-phone.webp" width="250" alt="A mail account needs an address and a password. Nobody else is asked. (phone)"></a>
+</p>
 
 Every command can have a shortcut of your own.
 
