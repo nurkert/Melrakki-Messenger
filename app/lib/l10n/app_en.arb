@@ -5891,5 +5891,21 @@
   "mailsPasswordMissing": "Enter the password.",
   "mailsUserMissing": "Enter the user name.",
   "signOutMailStays": "Your mail accounts stay on this device until you remove them.",
-  "mailsPassword": "Password"
+  "mailsPassword": "Password",
+  "mailFilesTooLarge": "Together these files are too large. A mail carries up to {size}.",
+  "@mailFilesTooLarge": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "mailFileUnready": "{name} could not be prepared, so nothing was sent. Remove it or choose it again.",
+  "@mailFileUnready": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }

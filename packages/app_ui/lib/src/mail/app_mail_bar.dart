@@ -22,6 +22,7 @@ class AppMailBar extends StatelessWidget {
     this.onToAll,
     this.closeLabel,
     this.onClose,
+    this.files = const [],
   }) : assert((onToAll == null) == (toAllLabel == null)),
        assert((onClose == null) == (closeLabel == null));
 
@@ -40,6 +41,9 @@ class AppMailBar extends StatelessWidget {
   /// Lets go of a mail that was chosen to be answered.
   final String? closeLabel;
   final VoidCallback? onClose;
+
+  /// What goes along, see `AppFileRow`.
+  final List<Widget> files;
 
   @override
   Widget build(BuildContext context) {
@@ -104,6 +108,11 @@ class AppMailBar extends StatelessWidget {
                             color: colors.warning,
                           ),
                         ),
+                      ),
+                    for (final file in files)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: file,
                       ),
                     if (toAll != null && !isBeside)
                       Padding(

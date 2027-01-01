@@ -277,6 +277,7 @@ Nothing was taken away when the conversation became calmer. `app/test/facts_test
 - **Long mails are folded** after 700 letters or 14 parts, and so is the quote at the end, which stands further up anyway. "Show all" unfolds them in their place. A mail that is very long opens in the reading view instead.
 - **What the app says stands below the bubble, never in it:** the sender is not confirmed, with "Why?"; text may be hidden; pictures wait in the web; who else got it. The same two voices as in the reading view.
 - **Sending** gives a few seconds: "Goes out in a moment" with "Take back", which puts the words into the field again. "Not sent" says why and offers "Send again". "Perhaps sent" never goes out again by itself, and says first where to look.
+- **Files** stand in the bar above the field, each with its size and a way to remove it, before anything is sent. Pictures are cleaned as in a chat. What is taken back brings its files back too.
 - **Archive and trash** work for one mail and for the whole conversation, by swipe, menu and keys. The toast says how many mails went, with "Undo". Nothing is ever deleted for good.
 - **A mail address in the dialog for a new chat** offers "Write a mail to …". Without a subject the first press says so, and the second one sends.
 - **Adding an account** asks for address and password, and for more only if it has to. If a provider wants a password made for apps, that stands there before anybody is refused. Servers that are not known are named before the password goes there, and a provider is asked only after a press.

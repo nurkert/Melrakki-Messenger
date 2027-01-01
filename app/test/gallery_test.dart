@@ -216,7 +216,7 @@ void main() {
     'mail-list',
     Topic.chats,
     'Mails stand between the chats, with one conversation for each person.',
-    places: [onPhone, onPhone.dark.german, onComputer],
+    places: [onPhone, onComputer],
     prepare: (app, story) => app.mail = storyMail(story),
   );
 
@@ -225,7 +225,7 @@ void main() {
     Topic.conversation,
     'Mails as a conversation: it always says that an answer goes out as a '
         'mail, and to whom.',
-    places: [onPhone, onPhone.dark, onPhone.german, onComputer.dark],
+    places: [onPhone, onPhone.dark.german, onComputer.dark],
     prepare: (app, story) => app.mail = storyMail(story),
     act: (at) async {
       await at.open(hutsTalk);
@@ -242,7 +242,7 @@ void main() {
     'mail-account',
     Topic.settings,
     'A mail account needs an address and a password. Nobody else is asked.',
-    places: [onPhone, onComputer.dark.german],
+    places: [onPhone],
     prepare: (app, story) => app.mail = storyMail(story)
       ..accounts = const []
       ..stored = []

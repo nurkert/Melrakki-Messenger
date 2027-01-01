@@ -427,6 +427,9 @@ final class FakeOpenTalk implements OpenMailTalk {
   }) async {
     if (_desk.sendFailure case final failure?) throw MailException(failure);
     final answered = _desk._find(mailId).$2;
+    for (final file in files) {
+      _desk.said.add('file ${file.name} ${file.type}');
+    }
     _desk.said.add(
       'answer "${answered.subject}" "$text"${toAll ? ' to all' : ''}',
     );
