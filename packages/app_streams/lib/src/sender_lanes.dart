@@ -2,6 +2,7 @@
 import 'package:app_core/app_core.dart';
 
 import 'lane_filter.dart';
+import 'lane_runs.dart';
 
 /// A mail, as far as the lanes of its conversation need it. [sender] is the
 /// address it belongs to: of an own one that of the mail it answers. Null if
@@ -267,13 +268,12 @@ final class SenderLanes {
           unread: unread,
           isShown: filter.shows(id),
         );
-    final lines = <_Line>[
-      if (filter.shows(const LaneId.main()))
-        const _Line(LaneId.main(), 0, isShared: false),
+    final lines = <LaneRun>[
+      if (filter.shows(const LaneId.main())) const LaneRun(LaneId.main(), 0),
       for (final (key, lane) in open)
         if (_idOf(key) case final id
             when filter.shows(id) && last.containsKey(id))
-          _Line(
+          LaneRun(
             id,
             lane.column,
             isShared: lane.column == _shared,
@@ -313,52 +313,6 @@ final class _Lane {
   void join() {
     isFound = false;
     left.clear();
-  }
-}
-
-/// The lane between two of the shown rows. Row 0 is the newest.
-final class _Line {
-  const _Line(
-    this.lane,
-    this.column, {
-    required this.isShared,
-    this.start,
-    this.fork,
-    this.end,
-  });
-
-  final LaneId lane;
-  final int column;
-  final bool isShared;
-
-  /// Its oldest mail. Null while there can be older ones: the line runs up to
-  /// the oldest row, so these change none that is there.
-  final int? start;
-
-  /// Where it branches off, further up than [start].
-  final int? fork;
-
-  /// Null for one that leads on to its tab.
-  final int? end;
-
-  RowLane? at(
-    int row,
-    int oldest, {
-    required bool isNode,
-    required bool hasOlder,
-  }) {
-    final from = fork ?? start;
-    if (from != null && row > from || end != null && row < end!) return null;
-    final above = from == null ? row < oldest || hasOlder : row < from;
-    return RowLane(
-      lane: lane,
-      column: column,
-      above: above,
-      below: end == null || row > end!,
-      isNode: isNode,
-      isStart: !above && fork == null,
-      forkFrom: row == fork ? 0 : null,
-    );
   }
 }
 
@@ -404,7 +358,7 @@ final class SenderLanesState {
   final LaneFilter filter;
 
   final Map<String, (int, LaneId)> _standing;
-  final List<_Line> _lines;
+  final List<LaneRun> _lines;
   final bool _hasOlder;
 
   /// The only lane that is shown, or null.
@@ -423,29 +377,12 @@ final class SenderLanesState {
     final stands = _standing[id];
     if (stands == null) return null;
     final (row, own) = stands;
-    final lanes = <RowLane>[];
-    final shared = <RowLane>[];
-    for (final line in _lines) {
-      final lane = line.at(
-        row,
-        ids.length - 1,
-        isNode: line.lane == own,
-        hasOlder: _hasOlder,
-      );
-      if (lane != null) (line.isShared ? shared : lanes).add(lane);
-    }
-    return RowGraph([
-      ...lanes,
-      if (shared.isNotEmpty)
-        RowLane(
-          lane: null,
-          column: shared.first.column,
-          above: shared.any((lane) => lane.above),
-          below: shared.any((lane) => lane.below),
-          isNode: shared.any((lane) => lane.isNode),
-          isStart: shared.any((lane) => lane.isStart),
-          forkFrom: shared.map((lane) => lane.forkFrom).nonNulls.firstOrNull,
-        ),
-    ], own: own);
+    return graphOfRuns(
+      _lines,
+      row,
+      count: ids.length,
+      own: own,
+      hasOlder: _hasOlder,
+    );
   }
 }

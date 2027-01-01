@@ -2404,9 +2404,6 @@
   "toastJoined": "{name} steht jetzt in einer Zeile der Liste.",
   "toastSeparated": "{name} steht wieder in einer eigenen Zeile.",
   "sharedPeople": "wer dieselbe Person ist",
-  "waysTogether": "Nachrichten aus allen Diensten zusammen",
-  "wayOpen": "In diesem Dienst weiterschreiben",
-  "wayWritesIn": "Du schreibst in {way}",
   "mailLanes": "Adressen, die hier schreiben",
   "mailLaneMenu": "Menü der Adresse",
   "mailLaneOnly": "Nur {name}",
@@ -2427,5 +2424,15 @@
   "mailKindDelivery": "Versand",
   "mailKindSupport": "Support",
   "mailKindNotices": "Benachrichtigungen",
-  "mailVia": "über {domain}"
+  "mailVia": "über {domain}",
+  "waysLabel": "Wege zu dieser Person",
+  "wayMenu": "Menü des Dienstes",
+  "wayField": "Nachricht über {way}",
+  "waySend": "Über {way} senden",
+  "wayOnly": "Nur {way}",
+  "wayOnlyThis": "Nur dieser Dienst",
+  "waysHidden": "{count, plural, =1{1 weiterer Dienst ausgeblendet} other{{count} weitere Dienste ausgeblendet}}",
+  "wayOlder": "Ältere Nachrichten über {way}",
+  "wayNext": "Nächste Nachricht über diesen Dienst",
+  "wayPrevious": "Vorige Nachricht über diesen Dienst"
 }

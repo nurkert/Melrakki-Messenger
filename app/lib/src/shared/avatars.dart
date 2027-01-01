@@ -22,14 +22,14 @@ class ChatAvatar extends ConsumerWidget {
     this.id = '',
     this.size = 40,
     this.isEnd = false,
-    this.hasSign = true,
+    this.ways,
   });
 
   final Chat? chat;
 
-  /// Whether the sign of the service stands on it. Not where a person is meant
-  /// whom the user reaches in several ways.
-  final bool hasSign;
+  /// The chats with a person whom the user reaches in several ways, if [chat] is
+  /// only one of them. Each has its sign.
+  final List<Chat>? ways;
 
   /// If the chat is not in the list yet.
   final String id;
@@ -43,26 +43,41 @@ class ChatAvatar extends ConsumerWidget {
       name.replaceAll(RegExp('[\u2068\u2069]'), '');
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => PictureAvatar(
-    // The colour somebody has everywhere else too.
-    id: chat?.contactId ?? chat?.id ?? id,
-    name: _letters(AppLocalizations.of(context).chatName(chat)),
-    service: switch (hasSign ? chat : null) {
-      null => null,
-      Chat(:final bridge?) => ServiceLook.named(bridge.service),
-      _ => ref.watch(showsMatrixSignProvider) ? ServiceLook.matrix : null,
-    },
-    pictureId: chat?.pictureId,
-    chatId: chat?.id,
-    size: size,
-    isEnd: isEnd,
-    icon: switch (chat) {
-      null => null,
-      Chat(isDirect: false) => AppIcons.group,
-      final chat when chat.shownName.isNotEmpty => null,
-      final chat => _iconOf(chat.shownPeople.firstOrNull ?? ''),
-    },
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ways = this.ways ?? chat?.joined ?? const [];
+    final signs = [
+      if (ways.length > 1)
+        for (final way in ways) _lookOf(way)
+      else if (chat case final chat?
+          when chat.bridge != null || ref.watch(showsMatrixSignProvider))
+        _lookOf(chat),
+    ];
+    return _picture(context, signs);
+  }
+
+  static ServiceLook _lookOf(Chat chat) => switch (chat.bridge) {
+    null => ServiceLook.matrix,
+    final bridge => ServiceLook.named(bridge.service),
+  };
+
+  Widget _picture(BuildContext context, List<ServiceLook> signs) =>
+      PictureAvatar(
+        // The colour somebody has everywhere else too.
+        id: chat?.contactId ?? chat?.id ?? id,
+        name: _letters(AppLocalizations.of(context).chatName(chat)),
+        service: signs.firstOrNull,
+        others: signs.skip(1).toList(),
+        pictureId: chat?.pictureId,
+        chatId: chat?.id,
+        size: size,
+        isEnd: isEnd,
+        icon: switch (chat) {
+          null => null,
+          Chat(isDirect: false) => AppIcons.group,
+          final chat when chat.shownName.isNotEmpty => null,
+          final chat => _iconOf(chat.shownPeople.firstOrNull ?? ''),
+        },
+      );
 }
 
 /// Whoever has no name, or only a number, has no letters.
@@ -114,6 +129,7 @@ class PictureAvatar extends ConsumerStatefulWidget {
     required this.chatId,
     this.icon,
     this.service,
+    this.others = const [],
     this.label,
     this.size = 40,
     this.isEnd = false,
@@ -127,6 +143,9 @@ class PictureAvatar extends ConsumerStatefulWidget {
   final String? chatId;
   final AppIconData? icon;
   final ServiceLook? service;
+
+  /// See [AppAvatar.others].
+  final List<ServiceLook> others;
 
   /// Where no name stands beside it.
   final String? label;
@@ -293,6 +312,7 @@ class _PictureAvatarState extends ConsumerState<PictureAvatar> {
       fadesIn: _fadesIn,
       icon: widget.icon,
       service: widget.service,
+      others: widget.others,
       label: widget.label,
       size: widget.size,
       isEnd: widget.isEnd,

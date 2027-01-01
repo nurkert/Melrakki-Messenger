@@ -121,6 +121,7 @@ class MessageView extends ConsumerWidget {
     this.showsLane = true,
     this.startsLane = false,
     this.startsChat = false,
+    this.spokenWay,
     this.beside,
     this.silence,
     this.seenBy,
@@ -177,6 +178,10 @@ class MessageView extends ConsumerWidget {
 
   /// Nothing came before it in this chat.
   final bool startsChat;
+
+  /// The service through which it came, for a screen reader: it does not see the
+  /// line beside it. Null where there is only one.
+  final String? spokenWay;
 
   /// What the lanes do beside it. Null where none are shown.
   final RowLanes? beside;
@@ -724,11 +729,19 @@ class MessageView extends ConsumerWidget {
               if (canStartThread)
                 texts.actionReplyInThread: () => actions.replyInThread(message),
               if (lane case final lane?) texts.laneToFirst: lane.onPressed,
-              if (own != null) ...{
-                isInThread ? texts.threadNext : texts.laneMainNext: () =>
+              if (own != null || spokenWay != null) ...{
+                spokenWay != null
+                    ? texts.wayNext
+                    : isInThread
+                    ? texts.threadNext
+                    : texts.laneMainNext: () =>
                     actions.followLane(message, -1),
-                isInThread ? texts.threadPrevious : texts.laneMainPrevious:
-                    () => actions.followLane(message, 1),
+                spokenWay != null
+                    ? texts.wayPrevious
+                    : isInThread
+                    ? texts.threadPrevious
+                    : texts.laneMainPrevious: () =>
+                    actions.followLane(message, 1),
               },
               if (file != null && !isAlbum)
                 (file.kind == AttachmentKind.video
@@ -773,6 +786,7 @@ class MessageView extends ConsumerWidget {
             semanticLabel: [
               // With every message, not only above the first: a screen reader
               // can begin at any of them.
+              ?spokenWay,
               ?lane?.text,
               texts.messageSpoken(
                 isMine ? texts.you : texts.senderIn(chat, message),

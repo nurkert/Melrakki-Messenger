@@ -212,6 +212,10 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     final spokenActions = {
       for (final entry in entries) entry.label: entry.onPressed,
     };
+    // Of somebody who is reached in several ways.
+    final services = {
+      for (final way in chat.joined) way.bridge?.name ?? texts.wayMatrix,
+    };
     final isOut = switch (chat.bridge) {
       null => false,
       final bridge => ref.watch(
@@ -249,7 +253,10 @@ class _ChatTileState extends ConsumerState<ChatTile> {
               hasDraft: draft.isNotEmpty,
               spoken: [
                 if (shownAddress == null) ?address,
-                if (apart is! ApartByService) ?chat.bridge?.name,
+                if (chat.joined.isNotEmpty)
+                  ...services
+                else if (apart is! ApartByService)
+                  ?chat.bridge?.name,
                 if (isMuted) texts.noticesNone,
                 if (unread > 0)
                   texts.unread(unread)
@@ -308,10 +315,9 @@ class _ChatTileState extends ConsumerState<ChatTile> {
                 address: shownAddress,
                 service: [
                   if (shownAddress == null) ?address,
-                  if (chat.joined.isNotEmpty) ...{
-                    for (final way in chat.joined)
-                      way.bridge?.name ?? texts.wayMatrix,
-                  } else if (apart is! ApartByService)
+                  if (chat.joined.isNotEmpty)
+                    ...services
+                  else if (apart is! ApartByService)
                     ?chat.bridge?.name,
                 ].join(', '),
                 preview: preview,

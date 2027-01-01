@@ -6186,16 +6186,6 @@
     }
   },
   "sharedPeople": "who is the same person",
-  "waysTogether": "Messages from all services together",
-  "wayOpen": "Go on in this service",
-  "wayWritesIn": "You write in {way}",
-  "@wayWritesIn": {
-    "placeholders": {
-      "way": {
-        "type": "String"
-      }
-    }
-  },
   "mailLanes": "Addresses that write here",
   "mailLaneMenu": "Menu of the address",
   "mailLaneOnly": "Only {name}",
@@ -6251,5 +6241,50 @@
         "type": "String"
       }
     }
-  }
+  },
+  "waysLabel": "Ways to this person",
+  "wayMenu": "Menu of the service",
+  "wayField": "Message on {way}",
+  "@wayField": {
+    "placeholders": {
+      "way": {
+        "type": "String"
+      }
+    }
+  },
+  "waySend": "Send on {way}",
+  "@waySend": {
+    "placeholders": {
+      "way": {
+        "type": "String"
+      }
+    }
+  },
+  "wayOnly": "Only {way}",
+  "@wayOnly": {
+    "placeholders": {
+      "way": {
+        "type": "String"
+      }
+    }
+  },
+  "wayOnlyThis": "Only this service",
+  "waysHidden": "{count, plural, =1{1 other service hidden} other{{count} other services hidden}}",
+  "@waysHidden": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "wayOlder": "Older messages on {way}",
+  "@wayOlder": {
+    "placeholders": {
+      "way": {
+        "type": "String"
+      }
+    }
+  },
+  "wayNext": "Next message on this service",
+  "wayPrevious": "Previous message on this service"
 }
