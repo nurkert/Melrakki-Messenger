@@ -100,8 +100,14 @@ final class LastMessages {
   }
 
   Future<void> _find(MatrixClient client, Room room) async {
-    final before = room.lastEvent?.eventId;
+    var before = room.lastEvent?.eventId;
     try {
+      // While the SDK stores something of the chat, it puts another event in the
+      // place of the unknown one. The answer would be for the former, and be
+      // thrown away. So whatever is being stored ends first.
+      await quietly(() => client.store.transaction(() async {}));
+      if (_client != client || !LastEvent.isUnknown(room)) return;
+      before = room.lastEvent?.eventId;
       final isFound = await quietly(() => client.findLast(room));
       _failures = 0;
       // Not again and again. If something else has come in between, that has

@@ -10,7 +10,6 @@ All chats in one list, with the ones that matter most at the top.
 <p>
 <a href="chats-phone.webp"><img src="small/chats-phone.webp" width="250" alt="All chats in one list, with the ones that matter most at the top. (phone)"></a>
 <a href="chats-phone-dark.webp"><img src="small/chats-phone-dark.webp" width="250" alt="All chats in one list, with the ones that matter most at the top. (phone, dark)"></a>
-<a href="chats-phone-german.webp"><img src="small/chats-phone-german.webp" width="250" alt="All chats in one list, with the ones that matter most at the top. (phone, German)"></a>
 <a href="chats-computer-dark.webp"><img src="small/chats-computer-dark.webp" width="520" alt="All chats in one list, with the ones that matter most at the top. (computer, dark)"></a>
 </p>
 
@@ -26,14 +25,18 @@ A chat is muted or deleted with one finger, and there is a way back.
 <a href="swiped-chat-phone-dark.webp"><img src="small/swiped-chat-phone-dark.webp" width="250" alt="A chat is muted or deleted with one finger, and there is a way back. (phone, dark)"></a>
 </p>
 
+Mails stand between the chats, with one conversation for each person.
+
+<p>
+<a href="mail-list-phone.webp"><img src="small/mail-list-phone.webp" width="250" alt="Mails stand between the chats, with one conversation for each person. (phone)"></a>
+</p>
+
 ## A conversation
 
 The evening before a trip, with everything a group needs in one place.
 
 <p>
-<a href="conversation-computer.webp"><img src="small/conversation-computer.webp" width="520" alt="The evening before a trip, with everything a group needs in one place. (computer)"></a>
 <a href="conversation-computer-dark.webp"><img src="small/conversation-computer-dark.webp" width="520" alt="The evening before a trip, with everything a group needs in one place. (computer, dark)"></a>
-<a href="conversation-tablet.webp"><img src="small/conversation-tablet.webp" width="520" alt="The evening before a trip, with everything a group needs in one place. (tablet)"></a>
 <a href="conversation-phone.webp"><img src="small/conversation-phone.webp" width="250" alt="The evening before a trip, with everything a group needs in one place. (phone)"></a>
 <a href="conversation-phone-dark.webp"><img src="small/conversation-phone-dark.webp" width="250" alt="The evening before a trip, with everything a group needs in one place. (phone, dark)"></a>
 </p>
@@ -83,6 +86,13 @@ A mail in calm letters: no picture is loaded from the web without a press, and a
 <a href="mail-phone.webp"><img src="small/mail-phone.webp" width="250" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (phone)"></a>
 <a href="mail-phone-german.webp"><img src="small/mail-phone-german.webp" width="250" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (phone, German)"></a>
 <a href="mail-computer-dark.webp"><img src="small/mail-computer-dark.webp" width="520" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (computer, dark)"></a>
+</p>
+
+Mails as a conversation: it always says that an answer goes out as a mail, and to whom.
+
+<p>
+<a href="mail-conversation-phone.webp"><img src="small/mail-conversation-phone.webp" width="250" alt="Mails as a conversation: it always says that an answer goes out as a mail, and to whom. (phone)"></a>
+<a href="mail-conversation-computer-dark.webp"><img src="small/mail-conversation-computer-dark.webp" width="520" alt="Mails as a conversation: it always says that an answer goes out as a mail, and to whom. (computer, dark)"></a>
 </p>
 
 A picture grows out of its place in the conversation and fills the screen.
@@ -186,7 +196,6 @@ Somebody you reach in several ways is one line in the list, and above the chat y
 
 <p>
 <a href="one-person-phone.webp"><img src="small/one-person-phone.webp" width="250" alt="Somebody you reach in several ways is one line in the list, and above the chat you see where you write. (phone)"></a>
-<a href="one-person-computer-dark.webp"><img src="small/one-person-computer-dark.webp" width="520" alt="Somebody you reach in several ways is one line in the list, and above the chat you see where you write. (computer, dark)"></a>
 </p>
 
 Who is the same person is for you to say. Equal names only come first.
@@ -281,6 +290,12 @@ A new device is confirmed by comparing seven pictures.
 </p>
 
 ## Your way
+
+A mail account needs an address and a password. Nobody else is asked.
+
+<p>
+<a href="mail-account-phone.webp"><img src="small/mail-account-phone.webp" width="250" alt="A mail account needs an address and a password. Nobody else is asked. (phone)"></a>
+</p>
 
 Every command can have a shortcut of your own.
 
