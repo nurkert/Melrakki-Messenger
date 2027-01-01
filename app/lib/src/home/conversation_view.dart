@@ -58,6 +58,7 @@ import '../shared/clock.dart';
 import '../shared/failure_text.dart';
 import '../shared/people_texts.dart';
 import '../workplace/kept_chats.dart';
+import 'bottom_heights.dart';
 import 'chat_toast.dart';
 import 'composer_area.dart';
 import 'composer_bars.dart' show barrierIn;
@@ -191,7 +192,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   /// Height of what floats at the bottom. It can change with every frame, and
   /// then only the place of the messages follows, not what is in them.
-  late final _bottom = ValueNotifier(widget.stays?.bottom ?? 74);
+  late final _bottom = ValueNotifier(
+    widget.stays?.bottom ??
+        ref
+            .read(bottomHeightsProvider)
+            .of(widget.chatId, usual: 74, others: (id) => !MailTalk.isIdOf(id)),
+  );
 
   /// How much of it stands above the tabs of the lanes.
   double _aboveTabs = 0;
@@ -1001,6 +1007,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                   }
                   _aboveTabs = above;
                   _bottom.value = height;
+                  ref.read(bottomHeightsProvider).note(widget.chatId, height);
                   widget.stays?.bottom = height;
                 },
                 onLayout: _toTabs.moved,
