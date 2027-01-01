@@ -22,6 +22,7 @@ export 'src/store/mail_news.dart' hide checkUid;
 export 'src/store/mail_ports.dart' hide guarded;
 export 'src/store/mail_store.dart';
 export 'src/store/mail_values.dart';
+export 'src/store/unsubscribed.dart';
 export 'src/talks/conversation_values.dart';
 export 'src/talks/filing_rules.dart' show ConversationKind;
 export 'src/talks/hidden_senders.dart';
