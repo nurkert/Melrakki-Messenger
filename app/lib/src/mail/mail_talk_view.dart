@@ -462,24 +462,30 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppMailBar(
-            to: isToAll
-                ? texts.mailToMany(address, others)
-                : texts.mailTo(address),
-            subject: texts.mailSubject(answered.subject),
-            warning: isElsewhere ? texts.mailAnswerOther : null,
-            toAllLabel: others > 0 ? texts.mailToAll : null,
-            isToAll: isToAll,
-            onToAll: others > 0
-                ? (isToAll) => setState(() => _isToAll = isToAll)
-                : null,
-            closeLabel: isNewest ? null : texts.mailAnswerNewest,
-            onClose: isNewest
-                ? null
-                : () => setState(() => _target = mails.first.id),
+          // In very large letters it scrolls, so that the field keeps its room.
+          Flexible(
+            child: SingleChildScrollView(
+              child: AppMailBar(
+                to: isToAll
+                    ? texts.mailToMany(address, others)
+                    : texts.mailTo(address),
+                subject: texts.mailSubject(answered.subject),
+                warning: isElsewhere ? texts.mailAnswerOther : null,
+                toAllLabel: others > 0 ? texts.mailToAll : null,
+                isToAll: isToAll,
+                onToAll: others > 0
+                    ? (isToAll) => setState(() => _isToAll = isToAll)
+                    : null,
+                closeLabel: isNewest ? null : texts.mailAnswerNewest,
+                onClose: isNewest
+                    ? null
+                    : () => setState(() => _target = mails.first.id),
+              ),
+            ),
           ),
           const SizedBox(height: AppComposerArea.gap),
-          Flexible(
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: most * 0.6),
             child: AppComposer(
               controller: _text,
               focusNode: _focus,
@@ -549,7 +555,11 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> {
         controller: _scroll,
         ids: [for (final mail in mails) mail.id],
         startAt: _firstNew,
-        notice: ref.watch(mailToastProvider) == null ? null : const ListToast(),
+        // The list says it where it stands beside this.
+        notice:
+            AppSplit.isNarrow(context) && ref.watch(mailToastProvider) != null
+            ? const ListToast()
+            : null,
         toNewestLabel: (arrived) =>
             arrived == 0 ? texts.toNewest : texts.arrived(arrived),
         toNewestEnd: 14 + AppComposer.inside + safe.right,

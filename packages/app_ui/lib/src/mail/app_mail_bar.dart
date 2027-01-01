@@ -46,70 +46,88 @@ class AppMailBar extends StatelessWidget {
     final theme = AppTheme.of(context);
     final colors = theme.colors;
     final quiet = theme.text(AppTextSizes.small, color: colors.textMuted);
-    return AppGlass(
-      radius: AppRadii.xl,
-      isSolid: true,
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 8),
-      child: Row(
-        children: [
-          AppIcon(AppIcons.mail, size: AppTextSizes.title, color: colors.mail),
-          const SizedBox(width: 11),
-          Expanded(
-            child: MergeSemantics(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    to,
-                    style: theme.text(
-                      AppTextSizes.small,
-                      weight: FontWeight.w600,
-                    ),
-                  ),
-                  if (subject.isNotEmpty)
+    final toAll = switch (onToAll) {
+      null => null,
+      final onToAll => Semantics(
+        toggled: isToAll,
+        child: AppButton(
+          label: toAllLabel!,
+          icon: isToAll ? AppIcon(AppIcons.check) : null,
+          onPressed: () => onToAll(!isToAll),
+        ),
+      ),
+    };
+    return LayoutBuilder(
+      builder: (context, box) {
+        // The address needs the room of a line first.
+        final isBeside =
+            box.maxWidth / MediaQuery.textScalerOf(context).scale(1) > 480;
+        return AppGlass(
+          radius: AppRadii.xl,
+          isSolid: true,
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 8),
+          child: Row(
+            children: [
+              AppIcon(
+                AppIcons.mail,
+                size: AppTextSizes.title,
+                color: colors.mail,
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                     Text(
-                      subject,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: quiet,
-                    ),
-                  if (warning case final warning?)
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        warning,
-                        style: theme.text(
-                          AppTextSizes.small,
-                          weight: FontWeight.w600,
-                          color: colors.warning,
-                        ),
+                      to,
+                      style: theme.text(
+                        AppTextSizes.small,
+                        weight: FontWeight.w600,
                       ),
                     ),
-                ],
+                    if (subject.isNotEmpty)
+                      Text(
+                        subject,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: quiet,
+                      ),
+                    if (warning case final warning?)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          warning,
+                          style: theme.text(
+                            AppTextSizes.small,
+                            weight: FontWeight.w600,
+                            color: colors.warning,
+                          ),
+                        ),
+                      ),
+                    if (toAll != null && !isBeside)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: toAll,
+                      ),
+                  ],
+                ),
               ),
-            ),
+              if (toAll != null && isBeside) ...[
+                const SizedBox(width: 8),
+                toAll,
+              ],
+              if (onClose case final onClose?)
+                AppIconButton(
+                  icon: AppIcon(AppIcons.close),
+                  label: closeLabel!,
+                  touch: isTouchPlatform,
+                  onPressed: onClose,
+                ),
+            ],
           ),
-          if (onToAll case final onToAll?) ...[
-            const SizedBox(width: 8),
-            Semantics(
-              toggled: isToAll,
-              child: AppButton(
-                label: toAllLabel!,
-                icon: isToAll ? AppIcon(AppIcons.check) : null,
-                onPressed: () => onToAll(!isToAll),
-              ),
-            ),
-          ],
-          if (onClose case final onClose?)
-            AppIconButton(
-              icon: AppIcon(AppIcons.close),
-              label: closeLabel!,
-              touch: isTouchPlatform,
-              onPressed: onClose,
-            ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

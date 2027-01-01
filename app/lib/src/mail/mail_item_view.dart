@@ -85,9 +85,9 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
   @override
   void didUpdateWidget(MailItemView old) {
     super.didUpdateWidget(old);
-    // Another try, once there is a connection again.
+    // It has come meanwhile.
     if (_failure == MailFailure.noConnection &&
-        old.mail != widget.mail &&
+        old.mail.preview == null &&
         widget.mail.preview != null) {
       unawaited(_load());
     }

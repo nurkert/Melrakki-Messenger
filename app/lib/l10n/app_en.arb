@@ -5890,5 +5890,6 @@
   "mailUnreadableShort": "This mail cannot be shown here as usual.",
   "mailsPasswordMissing": "Enter the password.",
   "mailsUserMissing": "Enter the user name.",
-  "signOutMailStays": "Your mail accounts stay on this device until you remove them."
+  "signOutMailStays": "Your mail accounts stay on this device until you remove them.",
+  "mailsPassword": "Password"
 }

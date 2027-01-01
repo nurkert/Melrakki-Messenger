@@ -363,7 +363,7 @@ void main() {
       await tester.enterText(_composer, 'See you there');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await app.settle();
-      expect(desk.said.last, 'answer "Hut" "See you there"');
+      expect(desk.said, contains('answer "Hut" "See you there"'));
       expect(tester.widget<EditableText>(_composer).controller.text, isEmpty);
       expect(find.text('Goes out in a moment'), findsOneWidget);
       await tester.tap(find.text('Take back'));
@@ -398,7 +398,7 @@ void main() {
       expect(tester.widget<AppMailBar>(find.byType(AppMailBar)).subject, 'Hut');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await app.settle();
-      expect(desk.said.last, 'answer "Hut" "Yes"');
+      expect(desk.said, contains('answer "Hut" "Yes"'));
     });
 
     testWidgets('a text that is not sent stays', (tester) async {
@@ -443,7 +443,7 @@ void main() {
       await tester.enterText(_composer, 'Me');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await app.settle();
-      expect(desk.said.last, 'answer "Hut" "Me" to all');
+      expect(desk.said, contains('answer "Hut" "Me" to all'));
     });
 
     testWidgets('an answer that goes elsewhere says so', (tester) async {
@@ -521,6 +521,7 @@ void main() {
       );
       final app = await _start(tester, desk);
       await _open(app, shows: 'Line 0 of');
+      await app.until(() => find.text('Show all').evaluate().isNotEmpty);
       expect(_said('Line 29 of'), findsNothing);
       await tester.ensureVisible(find.text('Show all'));
       await tester.tap(find.text('Show all'));

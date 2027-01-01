@@ -2323,5 +2323,6 @@
   "mailUnreadableShort": "Diese Mail lässt sich hier nicht wie üblich zeigen.",
   "mailsPasswordMissing": "Gib das Passwort ein.",
   "mailsUserMissing": "Gib den Benutzernamen ein.",
-  "signOutMailStays": "Deine Mail-Konten bleiben auf diesem Gerät, bis du sie entfernst."
+  "signOutMailStays": "Deine Mail-Konten bleiben auf diesem Gerät, bis du sie entfernst.",
+  "mailsPassword": "Passwort"
 }
