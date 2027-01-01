@@ -55,6 +55,7 @@ final class FakeMailItem {
     this.ways = const [],
     this.doubt,
     this.ended,
+    this.answers,
     Map<String, List<int>> files = const {},
   }) : raw = raw ?? plainMail(text, subject: subject, files: files);
 
@@ -83,6 +84,9 @@ final class FakeMailItem {
   final UnsubscribeDoubt? doubt;
   DateTime? ended;
   late String id;
+
+  /// The mail that this one answers.
+  final FakeMailItem? answers;
 }
 
 /// A conversation by mail that is there from the beginning.
@@ -299,6 +303,11 @@ final class FakeMailDesk implements MailDesk {
       sending: mail.sending,
       sendingProblem: mail.problem,
       sendsAt: mail.sendsAt,
+      messageId: '${mail.id}@example.org',
+      answeredId: switch (mail.answers) {
+        null => null,
+        final one => '${_idOf(one)}@example.org',
+      },
       subscription: mail.ways.isEmpty && mail.doubt == null
           ? null
           : MailSubscription(mail.id, ended: mail.ended),
