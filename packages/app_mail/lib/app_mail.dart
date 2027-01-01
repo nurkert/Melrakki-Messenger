@@ -28,6 +28,7 @@ export 'src/talks/conversation_values.dart';
 export 'src/talks/filing_rules.dart' show ConversationKind;
 export 'src/talks/hidden_senders.dart';
 export 'src/talks/mail_conversations.dart';
+export 'src/talks/sender_lanes.dart';
 export 'src/talks/sender_names.dart' show realName, talkName;
 export 'src/talks/together.dart' show HandsBefore;
 export 'src/view/mail_view.dart' hide saysTheSame, viewContent, viewWithoutHtml;

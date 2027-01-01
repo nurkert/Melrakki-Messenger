@@ -460,8 +460,9 @@ abstract interface class OpenMailTalk {
     List<MailFileToSend> files = const [],
   });
 
-  /// Every mail of the conversation has been seen up to the newest of [mails].
-  Future<void> markRead();
+  /// Every mail of the conversation has been seen up to the newest of [mails],
+  /// with [whose] only those of which it says so for the sender.
+  Future<void> markRead({bool Function(MailContact? from)? whose});
 
   /// Marks the mail [mailId] as unread again, or the newest one that the user
   /// has got.

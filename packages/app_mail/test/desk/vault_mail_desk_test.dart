@@ -96,6 +96,15 @@ void main() {
       for (final mail in talk.mails) {
         expect(mail.answersTo!.address, mail.from!.address);
       }
+      // One address is read, and the other one stays as it is.
+      expect(talk.talk!.unread, 2);
+      final read = senderLane(talk.mails.last.from!.address);
+      await talk.markRead(whose: (from) => senderLane(from!.address) == read);
+      await comes('one is unread', () => talk.talk!.unread == 1);
+      expect(
+        senderLane(talk.mails.singleWhere((m) => m.isUnread).from!.address),
+        isNot(read),
+      );
       await expectLater(
         desk.joinTalks(service.id, service.id),
         throwsA(isA<MailException>()),
