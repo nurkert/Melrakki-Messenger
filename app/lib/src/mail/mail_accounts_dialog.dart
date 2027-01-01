@@ -387,7 +387,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
     required VoidCallback onDone,
     bool autofocus = false,
   }) => AppTextField(
-    label: texts.password,
+    label: texts.mailsPassword,
     controller: _password,
     hint: texts.mailsPasswordHint,
     error: _isChecked && _password.text.isEmpty
