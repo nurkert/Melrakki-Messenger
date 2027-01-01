@@ -35,5 +35,5 @@ AppPlaceScene startScene(
   isShy: isShy,
 );
 
-/// Everything is locked, or cannot be opened.
-const asleep = AppPlaceScene(isAsleep: true);
+/// Everything is locked, or cannot be opened: only the sign of the app.
+const closed = AppPlaceScene.sign();

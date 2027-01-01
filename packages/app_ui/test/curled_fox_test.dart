@@ -94,4 +94,39 @@ void main() {
     expect(await drawn(tester, direction: TextDirection.rtl), normal);
     expect(await drawn(tester, textScale: 2), normal);
   });
+
+  testWidgets('the place without a sheet shows exactly the cover', (
+    tester,
+  ) async {
+    for (final brightness in Brightness.values) {
+      final pictures = <List<int>>[];
+      for (final child in const [
+        AppPlace(child: AppPlaceAlone()),
+        AppCover(),
+      ]) {
+        final key = GlobalKey();
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(size: Size(800, 600)),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: AppTheme(
+                settings: AppearanceSettings(brightness: brightness),
+                child: RepaintBoundary(key: key, child: child),
+              ),
+            ),
+          ),
+        );
+        await tester.runAsync(() async {
+          final image =
+              await (key.currentContext!.findRenderObject()!
+                      as RenderRepaintBoundary)
+                  .toImage();
+          final bytes = await image.toByteData();
+          pictures.add(bytes!.buffer.asUint8List());
+        });
+      }
+      expect(pictures.first, pictures.last, reason: brightness.name);
+    }
+  });
 }

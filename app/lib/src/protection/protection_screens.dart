@@ -125,7 +125,7 @@ class KeyNotReleasedScreen extends StatelessWidget {
       pages: [
         AppSheetPage(
           key: const ValueKey('not released'),
-          scene: asleep,
+          scene: closed,
           // The slots go first, so by now it is not true that nothing changed.
           title: eraseFailed
               ? texts.eraseFailedTitle

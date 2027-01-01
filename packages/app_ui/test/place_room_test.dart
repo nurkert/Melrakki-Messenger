@@ -13,7 +13,6 @@ import 'package:flutter_test/flutter_test.dart';
 /// In the drawing: how far the hills go, and what belongs to the fox.
 const hills = (left: -4800.0, right: 6000.0);
 const awakeFox = Rect.fromLTRB(436, 419, 636, 826);
-const sleepingFox = Rect.fromLTRB(466, 597, 794, 804);
 
 /// The lower edge of the open eyes, with the way they look down.
 const eyes = 530.0;
@@ -63,8 +62,6 @@ void main() {
             for (final camera in [
               for (var step = 0; step < 5; step++)
                 place.awake(sheet, step: step),
-              place.asleep(sheet),
-              place.asleep(place.away),
               if (!place.isWide) place.open,
               if (place.size.width > 760)
                 place.beside(const Rect.fromLTWH(10, 10, 308, 500), foot: 112),
@@ -103,17 +100,47 @@ void main() {
               );
               expect(onScreen(camera, awakeFox).top, greaterThan(0));
             } else {
-              for (final fox in [
-                onScreen(place.awake(sheet), awakeFox),
-                onScreen(place.asleep(sheet), sleepingFox),
-              ]) {
-                expect(fox.overlaps(sheet), isFalse, reason: reason);
-                expect(fox.left, greaterThanOrEqualTo(0), reason: reason);
-                expect(fox.right, lessThanOrEqualTo(place.size.width));
-                expect(fox.top, greaterThanOrEqualTo(0));
-                expect(fox.bottom, lessThanOrEqualTo(place.size.height));
-              }
+              final fox = onScreen(place.awake(sheet), awakeFox);
+              expect(fox.overlaps(sheet), isFalse, reason: reason);
+              expect(fox.left, greaterThanOrEqualTo(0), reason: reason);
+              expect(fox.right, lessThanOrEqualTo(place.size.width));
+              expect(fox.top, greaterThanOrEqualTo(0));
+              expect(fox.bottom, lessThanOrEqualTo(place.size.height));
             }
+          }
+        }
+      });
+
+      test('$name, ${isLtr ? 'left to right' : 'right to left'}: without a '
+          'landscape the sign stays above the words, and at the place of the '
+          'cover as long as there is room', () {
+        for (final keyboard in keyboards) {
+          final place = room(keyboard: keyboard);
+          Rect? before;
+          for (var height = 60.0; height < 1400; height += 4) {
+            final column = place.column(height);
+            final sign = place.sign(column);
+            final reason = '$height above $keyboard';
+            expect(column.top, greaterThanOrEqualTo(place.top), reason: reason);
+            expect(column.left, greaterThanOrEqualTo(0));
+            expect(
+              column.bottom,
+              lessThanOrEqualTo(place.size.height - keyboard + 0.01),
+            );
+            expect(sign.top, greaterThanOrEqualTo(place.top), reason: reason);
+            expect(sign.bottom, lessThanOrEqualTo(column.top), reason: reason);
+            expect(sign.center.dx, place.size.width / 2);
+            expect(sign.width, lessThanOrEqualTo(PlaceRoom.signSize));
+            if (column.top >= place.cover.bottom + 8) {
+              expect(sign, place.cover, reason: reason);
+            }
+            // It never jumps while a page or a keyboard grows.
+            if (before != null && sign.width > 0) {
+              expect(sign.width, greaterThanOrEqualTo(40));
+              expect((sign.top - before.top).abs(), lessThan(8));
+              expect((sign.width - before.width).abs(), lessThan(8));
+            }
+            before = sign;
           }
         }
       });

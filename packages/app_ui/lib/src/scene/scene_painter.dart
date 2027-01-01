@@ -16,12 +16,10 @@ typedef SceneCamera = ({double x, double y, double scale});
 /// Everything about the landscape that can change, at one moment.
 final class ScenePose {
   const ScenePose({
-    required this.awake,
-    required this.asleep,
+    required this.camera,
     this.lanes = const [0, 0, 0, 0],
     this.glow = 0,
     this.morning = 0,
-    this.sleep = 0,
     this.lids = 0,
     this.turn = 0,
     this.nod = 0,
@@ -29,7 +27,7 @@ final class ScenePose {
     this.ear = 0,
   });
 
-  final SceneCamera awake, asleep;
+  final SceneCamera camera;
 
   /// How far each lane of the tail has its colour, from 0 to 1.
   final List<double> lanes;
@@ -39,9 +37,6 @@ final class ScenePose {
 
   /// The sun behind the hills, only by day.
   final double morning;
-
-  /// From the fox that is awake to the one that sleeps.
-  final double sleep;
 
   /// 1 has the eyes closed.
   final double lids;
@@ -83,8 +78,6 @@ final class ScenePainter {
   late final Picture _head = _record(welcomeHead);
   late final Picture _eyes = _record(welcomeEyes);
   late final Picture _lids = _record(closedEyes);
-  late final Picture _lockedSky = _record(lockedSky);
-  late final Picture _locked = _record([...lockedHills, ...lockedFox]);
 
   static final List<PathMetric> _lanes = [
     for (final lane in welcomeLanes) lane.path.computeMetrics().single,
@@ -119,13 +112,7 @@ final class ScenePainter {
     canvas
       ..save()
       ..clipRect(Offset.zero & size);
-    if (pose.sleep < 1) _paintAwake(canvas, size, pose);
-    if (pose.sleep > 0) {
-      final isFading = pose.sleep < 1;
-      if (isFading) canvas.saveLayer(null, _fade(pose.sleep));
-      _paintAsleep(canvas, size, pose);
-      if (isFading) canvas.restore();
-    }
+    _paintScene(canvas, size, pose);
     canvas.restore();
   }
 
@@ -138,10 +125,11 @@ final class ScenePainter {
     ..scale(at.scale)
     ..translate(-at.x, -at.y);
 
-  void _paintAwake(Canvas canvas, Size size, ScenePose pose) {
-    final view = Offset(pose.awake.x, pose.awake.y) & (size / pose.awake.scale);
+  void _paintScene(Canvas canvas, Size size, ScenePose pose) {
+    final view =
+        Offset(pose.camera.x, pose.camera.y) & (size / pose.camera.scale);
     canvas.drawColor(_colors.sky, BlendMode.srcOver);
-    _place(canvas, pose.awake);
+    _place(canvas, pose.camera);
     if (isDark) {
       _paintStars(canvas, view);
       if (pose.glow > 0) {
@@ -194,9 +182,6 @@ final class ScenePainter {
     canvas.restore();
   }
 
-  /// To the right of the moon in the drawing, with some air.
-  static final double _moonEnd = lockedSky.first.path.getBounds().right + 24;
-
   /// Around both eyes, with everywhere they can look.
   static const _eyeRoom = Rect.fromLTRB(-200, -40, 200, 100);
   static const _white = Color(0xFFFFFFFF);
@@ -220,26 +205,6 @@ final class ScenePainter {
       end = _seen * way + beyond * math.pow(way, 12);
     }
     canvas.drawPath(metric.extractPath(0, end), paint);
-  }
-
-  void _paintAsleep(Canvas canvas, Size size, ScenePose pose) {
-    canvas.drawColor(_colors.sky, BlendMode.srcOver);
-    _place(canvas, pose.asleep);
-    if (isDark) {
-      _paintStars(
-        canvas,
-        Offset(pose.asleep.x, pose.asleep.y) & (size / pose.asleep.scale),
-      );
-    }
-    // On a narrow screen the moon moves in, so that no edge cuts it.
-    final right = pose.asleep.x + size.width / pose.asleep.scale;
-    canvas
-      ..save()
-      ..translate(math.min(0, right - _moonEnd), 0)
-      ..drawPicture(_lockedSky)
-      ..restore()
-      ..drawPicture(_locked)
-      ..restore();
   }
 
   // The sky.
