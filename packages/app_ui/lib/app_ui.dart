@@ -55,6 +55,7 @@ export 'src/layers/app_page_stack.dart';
 export 'src/layers/app_palette.dart';
 export 'src/layers/app_place.dart' show AppFoxLook, AppPlace, AppPlaceScene;
 export 'src/layers/app_scene_card.dart';
+export 'src/layers/app_selection_bar.dart';
 export 'src/layers/app_service_page.dart';
 export 'src/layers/app_sheet.dart';
 export 'src/layers/app_split.dart';

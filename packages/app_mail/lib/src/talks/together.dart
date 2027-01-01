@@ -327,11 +327,11 @@ final class Together {
       idList(before.sides.keys),
     ]);
     if (name != null) {
-      await _t.rawUpdate(
-        'UPDATE conversations SET name = CASE id WHEN ? THEN ? END '
-        'WHERE id $_in',
-        [talks.keys.reduce(min), name, idList(before.sides.keys)],
-      );
+      // Of several names that of the oldest counts. The others wait.
+      await _t.rawUpdate('UPDATE conversations SET name = ? WHERE id = ?', [
+        name,
+        talks.keys.reduce(min),
+      ]);
     }
     await _touch(before);
     return before;

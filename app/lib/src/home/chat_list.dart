@@ -14,6 +14,7 @@ import '../chats/partings.dart';
 import '../chats/session_providers.dart';
 import '../identity/identity_note.dart';
 import '../mail/mail_providers.dart';
+import '../mail/mail_selection.dart';
 import '../mail/mail_tidy_dialog.dart';
 import '../mail/mail_tile.dart';
 import '../media/avatar_store.dart';
@@ -202,6 +203,9 @@ class _ChatListState extends ConsumerState<ChatList> {
     final isPhone = isNarrow && isTouchPlatform;
     final isLeaving = isPhone && _hasSearchFocus && !isSearching;
     final canClose = isPhone && (_hasSearchFocus || isSearching);
+    final isSelecting = ref.watch(
+      mailSelectionProvider.select((ids) => ids != null),
+    );
     final ground = isNarrow ? theme.colors.window : theme.colors.pane;
     final search = Focus(
       canRequestFocus: false,
@@ -252,7 +256,7 @@ class _ChatListState extends ConsumerState<ChatList> {
           if (!isSearching) const ServicesNote(),
           if (!isSearching) const ProtectNotes(),
           if (!isSearching) const NoticesNote(),
-          if (!isSearching) const MailTidyNote(),
+          if (!isSearching && !isSelecting) const MailTidyNote(),
         ],
       ),
     );
@@ -280,7 +284,12 @@ class _ChatListState extends ConsumerState<ChatList> {
                 14,
                 12 + safe.bottom + MediaQuery.viewInsetsOf(context).bottom,
               ),
-              child: search,
+              child: isSelecting ? const MailSelectionBar() : search,
+            )
+          else if (isSelecting)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: MailSelectionBar(),
             ),
         ],
       ),
@@ -369,10 +378,11 @@ class _ChatListState extends ConsumerState<ChatList> {
     );
     return PopScope(
       // An open chat lies above this and goes first.
-      canPop: !canClose || ref.watch(openChatProvider) != null,
+      canPop: !canClose && !isSelecting || ref.watch(openChatProvider) != null,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop || !canClose || ref.read(openChatProvider) != null) return;
-        _closeSearch();
+        if (didPop || ref.read(openChatProvider) != null) return;
+        if (isSelecting) return ref.read(mailSelectionProvider.notifier).end();
+        if (canClose) _closeSearch();
       },
       child: list,
     );
@@ -720,11 +730,13 @@ class _ChatsState extends ConsumerState<_Chats> {
           padding: const EdgeInsets.only(top: 2),
           child: _light(
             shown[i].id,
-            ChatTile(
-              chat: shown[i],
-              isNarrow: widget.isNarrow,
-              now: now,
-              nodes: _nodes,
+            _Aside(
+              child: ChatTile(
+                chat: shown[i],
+                isNarrow: widget.isNarrow,
+                now: now,
+                nodes: _nodes,
+              ),
             ),
           ),
         ),
@@ -758,11 +770,13 @@ class _ChatsState extends ConsumerState<_Chats> {
             ),
             _ => _light(
               id,
-              ChatTile.kept(
-                chat: row as Chat,
-                isNarrow: isNarrow,
-                now: now,
-                nodes: _nodes,
+              _Aside(
+                child: ChatTile.kept(
+                  chat: row as Chat,
+                  isNarrow: isNarrow,
+                  now: now,
+                  nodes: _nodes,
+                ),
               ),
             ),
           },
@@ -923,12 +937,14 @@ class _ChatsState extends ConsumerState<_Chats> {
                         child: switch (row) {
                           final Chat chat => _light(
                             id,
-                            ChatTile(
-                              isAway: _going.contains(id),
-                              chat: chat,
-                              isNarrow: isNarrow,
-                              now: now,
-                              nodes: _nodes,
+                            _Aside(
+                              child: ChatTile(
+                                isAway: _going.contains(id),
+                                chat: chat,
+                                isNarrow: isNarrow,
+                                now: now,
+                                nodes: _nodes,
+                              ),
                             ),
                           ),
                           final MailTalk talk => MailTile(
@@ -963,6 +979,35 @@ class _ChatsState extends ConsumerState<_Chats> {
               child: SizedBox(height: widget.covered.bottom + 12),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A chat steps back while conversations by mail are selected: what can be done
+/// with those cannot be done with it.
+class _Aside extends ConsumerWidget {
+  const _Aside({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isAside = ref.watch(
+      mailSelectionProvider.select((ids) => ids != null),
+    );
+    return ExcludeFocus(
+      excluding: isAside,
+      child: ExcludeSemantics(
+        excluding: isAside,
+        child: IgnorePointer(
+          ignoring: isAside,
+          child: AnimatedOpacity(
+            opacity: isAside ? 0.45 : 1,
+            duration: AppTheme.of(context).duration(AppDurations.fast),
+            child: child,
+          ),
         ),
       ),
     );

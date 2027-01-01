@@ -99,6 +99,12 @@ Mails as a conversation: it always says that an answer goes out as a mail, and t
 <a href="mail-conversation-phone.webp"><img src="small/mail-conversation-phone.webp" width="250" alt="Mails as a conversation: it always says that an answer goes out as a mail, and to whom. (phone)"></a>
 </p>
 
+A company that writes from several addresses is one conversation, with a lane for each.
+
+<p>
+<a href="mail-lanes-phone.webp"><img src="small/mail-lanes-phone.webp" width="250" alt="A company that writes from several addresses is one conversation, with a lane for each. (phone)"></a>
+</p>
+
 One press unsubscribes from a newsletter, and says before who learns what.
 
 <p>
@@ -177,7 +183,6 @@ The search finds chats, people and every message on this device.
 One shortcut leads to every chat and every command.
 
 <p>
-<a href="commands-computer.webp"><img src="small/commands-computer.webp" width="520" alt="One shortcut leads to every chat and every command. (computer)"></a>
 <a href="commands-computer-dark.webp"><img src="small/commands-computer-dark.webp" width="520" alt="One shortcut leads to every chat and every command. (computer, dark)"></a>
 </p>
 
@@ -208,10 +213,10 @@ A chat from another service looks like any other. How it gets there is said open
 <a href="service-chat-phone.webp"><img src="small/service-chat-phone.webp" width="250" alt="A chat from another service looks like any other. How it gets there is said openly. (phone)"></a>
 </p>
 
-Somebody you reach in several ways is one line in the list, and above the chat you see where you write.
+Somebody you reach in several ways is one conversation, with a line for each service. The tab says where you write.
 
 <p>
-<a href="one-person-phone.webp"><img src="small/one-person-phone.webp" width="250" alt="Somebody you reach in several ways is one line in the list, and above the chat you see where you write. (phone)"></a>
+<a href="one-person-phone.webp"><img src="small/one-person-phone.webp" width="250" alt="Somebody you reach in several ways is one conversation, with a line for each service. The tab says where you write. (phone)"></a>
 </p>
 
 Who is the same person is for you to say. Equal names only come first.
