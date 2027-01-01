@@ -2245,7 +2245,7 @@
   "mailTo": "Mail an {address}",
   "mailToMany": "Mail an {address} und {count} weitere",
   "mailToAll": "An alle",
-  "mailAnswerOther": "Der Absender will Antworten an diese Adresse, nicht an die, von der die Mail kam.",
+  "mailAnswerOther": "Nicht die Adresse, von der die Mail kam",
   "mailWrite": "Mail schreiben",
   "mailWriteTo": "Mail an {address} schreiben",
   "mailSendNow": "Mail senden",
