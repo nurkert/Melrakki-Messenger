@@ -126,14 +126,16 @@ final class MailToast {
       unsubscribed = null,
       step = null,
       count = step.count,
-      undo = step.takeBack;
+      undo = step.takeBack,
+      isOwnName = null;
   const MailToast.failed(MailFailure this.failure)
     : shelf = null,
       joined = null,
       unsubscribed = null,
       step = null,
       count = 0,
-      undo = null;
+      undo = null,
+      isOwnName = null;
 
   /// [joined] is the conversation that is one now.
   const MailToast.joined(MailTalk this.joined, this.undo)
@@ -141,7 +143,19 @@ final class MailToast {
       failure = null,
       unsubscribed = null,
       step = null,
-      count = 1;
+      count = 1,
+      isOwnName = null;
+
+  /// [joined] has another name now, one of the user or that of the mails again.
+  const MailToast.renamed(
+    MailTalk this.joined,
+    this.undo, {
+    required this.isOwnName,
+  }) : shelf = null,
+       failure = null,
+       unsubscribed = null,
+       step = null,
+       count = 0;
 
   /// [joined] is the one that was.
   const MailToast.separated(MailTalk this.joined, this.undo)
@@ -149,7 +163,8 @@ final class MailToast {
       failure = null,
       unsubscribed = null,
       step = null,
-      count = 0;
+      count = 0,
+      isOwnName = null;
 
   /// With [step] a mail for it waits to go out.
   MailToast.unsubscribed(MailTalk this.unsubscribed, this.step)
@@ -157,7 +172,8 @@ final class MailToast {
       failure = null,
       joined = null,
       count = 0,
-      undo = step?.takeBack;
+      undo = step?.takeBack,
+      isOwnName = null;
 
   final MailShelf? shelf;
 
@@ -168,6 +184,9 @@ final class MailToast {
   final MailFailure? failure;
   final MailTalk? unsubscribed;
   final MailStep? step;
+
+  /// Null if the name has not changed.
+  final bool? isOwnName;
 }
 
 final mailToastProvider = NotifierProvider<MailToasts, MailToast?>(
@@ -262,6 +281,38 @@ final class MailToasts extends Notifier<MailToast?> {
       return MailToast.joined(now, back);
     });
   }
+
+  /// The same for a page that shows the way back itself: without a toast, and
+  /// failures are thrown.
+  Future<Future<void> Function()> joinAll(
+    MailTalk main,
+    List<MailTalk> all, {
+    String? name,
+  }) async {
+    final desk = ref.read(mailDeskProvider)!;
+    final ids = [for (final one in all) one.id];
+    final back = await desk.joinTalks(
+      ids,
+      name:
+          name ??
+          main.ownName ??
+          (all.every((one) => one.name == main.name) ? null : main.name),
+    );
+    if (ref.mounted) {
+      final now = desk.talks.where((one) => ids.contains(one.id)).firstOrNull;
+      if (now != null) _follow(ids, now.id);
+    }
+    return back;
+  }
+
+  /// Calls a conversation so, or with null as its mails do. Says whether it went
+  /// well.
+  Future<bool> rename(MailTalk talk, String? name) =>
+      _decide((desk) => desk.renameTalk(talk.id, name), (back, desk) {
+        final now =
+            desk.talks.where((one) => one.id == talk.id).firstOrNull ?? talk;
+        return MailToast.renamed(now, back, isOwnName: name != null);
+      });
 
   /// The number of one of them is that of both now. What was written there and
   /// not sent yet goes along, and so does who reads it.

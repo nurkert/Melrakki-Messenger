@@ -456,7 +456,7 @@ final class FakeMailDesk implements MailDesk {
     said.add('join ${talkIds.join(' ')}${name == null ? '' : ' as $name'}');
     final [one, ...others] = [for (final id in talkIds) _stored(id)]
       ..sort((a, b) => a.id.compareTo(b.id));
-    final before = (stored, one.mails, one.addresses, one.ownName);
+    final before = (one.mails, one.addresses, one.ownName);
     one
       ..ownName = name ?? one.ownName
       ..mails = ([...one.mails, for (final other in others) ...other.mails]
@@ -471,11 +471,12 @@ final class FakeMailDesk implements MailDesk {
     ];
     tell();
     return () async {
-      stored = before.$1;
+      // In whichever order things are taken back.
+      stored = [...stored, ...others];
       one
-        ..mails = before.$2
-        ..addresses = before.$3
-        ..ownName = before.$4;
+        ..mails = before.$1
+        ..addresses = before.$2
+        ..ownName = before.$3;
       tell();
     };
   }

@@ -196,7 +196,13 @@ void main() {
     await app.tap(button(en.mailJoinCount(2)));
     await openJoin(app, _hut);
     expect(rows, findsNWidgets(3));
-    await app.tap(button(en.mailTakeOut).last);
+    await app.tap(
+      find.byWidgetPredicate(
+        (w) =>
+            w is AppIconButton &&
+            bare(w.label) == en.mailTakeOut('news@example.com'),
+      ),
+    );
     expect(desk.said, contains('separate $_hut news@example.com'));
     expect(says(en.mailSeparated('Hut')), findsOneWidget);
     await app.run(AppAction.undo);

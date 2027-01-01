@@ -12,6 +12,7 @@ import '../home/link_dialog.dart';
 import '../shared/failure_text.dart';
 import 'mail_providers.dart';
 import 'mail_texts.dart';
+import 'mail_tidy_dialog.dart';
 import 'sender_logos.dart';
 
 /// The way to the mail accounts, in the dialog for the own account. Not there
@@ -358,6 +359,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
           title: texts.mailsAdd,
           onPressed: () => _go(_Step.add),
         ),
+        if (accounts.isNotEmpty) const MailTidyRow(),
         if (accounts.isNotEmpty) const SenderLogosRow(),
       ],
     ),

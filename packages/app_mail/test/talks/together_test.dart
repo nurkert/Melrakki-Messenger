@@ -456,6 +456,80 @@ void main() {
     });
   });
 
+  group('what probably belongs together', () {
+    Future<List<Set<String>>> proposed() async => [
+      for (final (likeness: _, :talks) in await box.conversations.alike())
+        {for (final talk in talks) ...talk.addresses},
+    ];
+
+    setUp(() async {
+      for (final from in [
+        // One house under two domains, and once called after both.
+        'Example <info@example.net>', 'Example <news@example.net>',
+        'Example <info@example.com>', 'noreply@example.edu',
+        // One with a legal form, one without.
+        'Lantern Tea Ltd <tea@gmail.com>', 'Lantern Tea <shop@gmx.de>',
+        // A person at two places, two that only share the first name, and two
+        // that only work at the same house.
+        'Lea Berg <lea@gmail.com>', 'Lea Berg <l.berg@example.com>',
+        'Max <max@gmail.com>', 'Max <max@gmx.de>',
+        'Ben Tal <ben@example.net>', 'Uwe Gross <uwe@example.com>',
+        // Every house has one of these.
+        'Info <info@gmail.com>', 'Info <info@gmx.de>',
+      ]) {
+        await arrive(Letter(from: from));
+      }
+    });
+
+    const example = {
+      'info@example.net', 'news@example.net', 'info@example.com', //
+      'noreply@example.edu',
+    };
+    const tea = {'tea@gmail.com', 'shop@gmx.de'};
+    const lea = {'lea@gmail.com', 'l.berg@example.com'};
+
+    test('is found by name and house, the largest first', () async {
+      final all = await proposed();
+      expect(all.first, example);
+      expect(all.skip(1), unorderedEquals([tea, lea]));
+    });
+
+    test('is not proposed again once it is joined or kept apart', () async {
+      final conversations = box.conversations;
+      final groups = await conversations.alike();
+      await conversations.join([
+        for (final talk in groups.first.talks) talk.id,
+      ]);
+      expect(await proposed(), unorderedEquals([tea, lea]));
+      final second = groups.firstWhere(
+        (one) => one.likeness.contains('leaberg'),
+      );
+      final before = await conversations.keepApart(second.likeness);
+      await restart();
+      expect(await proposed(), [tea]);
+      await arrive(const Letter(from: 'Lea Berg <lea@gmx.de>'));
+      expect(await proposed(), [tea]);
+      await box.conversations.restore(before);
+      expect(await proposed(), contains(equals({...lea, 'lea@gmx.de'})));
+    });
+
+    test('what the user has separated is not proposed either', () async {
+      final conversations = box.conversations;
+      final tea = (await conversations.alike()).firstWhere(
+        (one) => one.likeness.contains('lanterntea'),
+      );
+      final ids = [for (final talk in tea.talks) talk.id];
+      await conversations.join(ids);
+      final before = await conversations.separate(ids.first);
+      expect(
+        (await conversations.alike()).expand((one) => one.likeness),
+        isNot(contains('lanterntea')),
+      );
+      await conversations.restore(before);
+      expect(await talkOf('tea@gmail.com'), await talkOf('shop@gmx.de'));
+    });
+  });
+
   group('attacks:', () {
     test('a stranger with the same name stays outside', () async {
       await arrive(const Letter(from: 'Example <info@example.net>'));
