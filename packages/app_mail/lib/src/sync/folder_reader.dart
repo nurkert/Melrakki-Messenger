@@ -50,6 +50,21 @@ final class FolderReader {
       (await _box.folders()).where((folder) => folder.id == id).firstOrNull ??
       (throw const AccountException.refused(RefusalReason.notFound));
 
+  /// From now on [catchUp] brings what comes into a folder. What lies there
+  /// already is not asked for.
+  Future<void> beginAtEnd(ImapSession session, int folderId) async {
+    final opened = await session.select((await _folder(folderId)).path);
+    await _box.openFolder(folderId, opened.uidValidity);
+    await _box.applyNews(
+      FolderNews(
+        folderId: folderId,
+        uidValidity: opened.uidValidity,
+        uidNext: opened.uidNext,
+        modSeq: opened.modSeq,
+      ),
+    );
+  }
+
   /// Learns everything that is new in a folder. The first time it reads back to
   /// [since]. [resyncs] says whether the server may be asked for all changes in
   /// one answer, which cannot be divided. Nothing is taken for known before

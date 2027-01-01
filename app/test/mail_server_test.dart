@@ -131,16 +131,16 @@ void main() {
       await app.until(() => _said('Who brings').evaluate().isNotEmpty);
       await tester.tap(find.byType(MailTile));
       await app.until(
-        () =>
-            find.byType(AppMailCard).evaluate().isNotEmpty &&
-            find
-                .descendant(
-                  of: find.byType(AppMailPiece),
-                  matching: _said('Who brings the cheese?'),
-                )
-                .evaluate()
-                .isNotEmpty,
+        () => find
+            .descendant(
+              of: find.byType(AppMailCard),
+              matching: _said('Who brings the cheese?'),
+            )
+            .evaluate()
+            .isNotEmpty,
       );
+      // Most mail is only read, so the field comes with a press.
+      await app.press('Answer');
       Future<List<String>> headsIn(String user, String folder) async =>
           (await tester.runAsync(() async {
             final session = await imap(user);

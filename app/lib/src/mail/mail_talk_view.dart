@@ -109,6 +109,9 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
   /// passes many of them.
   String? _seenTo;
   Timer? _seenSoon;
+
+  /// Something has changed since [_isReading], which was not looked at.
+  bool _looksAgain = false;
   bool _isLoadingOlder = false;
   bool _isSending = false;
   MailFailure? _olderFailure;
@@ -455,7 +458,14 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
 
   void _checkRead() {
     final open = _open;
-    if (!mounted || open == null || _isReading || _staysUnread || !_isInFront) {
+    if (_isReading) _looksAgain = true;
+    if (!mounted ||
+        open == null ||
+        _isReading ||
+        _staysUnread ||
+        !_isInFront ||
+        // It closes with the next frame.
+        ref.read(openChatProvider) != widget.talkId) {
       return;
     }
     final seenTo = _isAtNewest ? null : _seenTo;
@@ -465,6 +475,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
         : _lanes.shown.skipWhile((mail) => mail.id != seenTo);
     if (!seen.any((mail) => mail.isUnread)) return;
     _isReading = true;
+    _looksAgain = false;
     unawaited(
       open
           .markRead(
@@ -473,7 +484,10 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
             whose: _lanes.now.filter.isAll ? null : _lanes.showsFrom,
           )
           .then((_) {}, onError: (_) {})
-          .whenComplete(() => _isReading = false),
+          .whenComplete(() {
+            _isReading = false;
+            if (_looksAgain) _checkRead();
+          }),
     );
   }
 
