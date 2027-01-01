@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:app/l10n/generated/app_localizations_en.dart';
 import 'package:app/src/address_book/address_book.dart';
 import 'package:app/src/address_book/book_pictures.dart';
+import 'package:app/src/address_book/book_shelf.dart';
 import 'package:app/src/address_book/contacts_dialog.dart';
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/mail/mail_providers.dart';
@@ -20,6 +21,7 @@ import 'support/app_tester.dart';
 import 'support/fake_account.dart';
 import 'support/fake_contacts.dart';
 import 'support/fake_mail.dart';
+import 'support/sample_faces.dart';
 
 /// A picture of one point.
 const _onePixel =
@@ -111,6 +113,18 @@ void main() {
       ];
   });
 
+  /// Waits for [work], of which a part happens outside of the time of a test.
+  Future<void> whole(AppTester app, Future<void> work) async {
+    var isDone = false;
+    unawaited(work.whenComplete(() => isDone = true));
+    await app.until(() => isDone);
+  }
+
+  Future<void> refresh(AppTester app) => whole(
+    app,
+    inside(app.tester).read(addressBookProvider.notifier).refresh(),
+  );
+
   final everywhere = const TargetPlatformVariant({
     TargetPlatform.iOS,
     TargetPlatform.macOS,
@@ -156,6 +170,7 @@ void main() {
         .map((tile) => tile.name);
     expect(names, ['Lena Brandt', 'Lena Brandt', 'lena 🌸']);
     expect(contacts.calls, contains('pictures lena'));
+    await app.until(() => named(app, 'wa').pictureId != null);
     final pictures = inside(tester).read(shownPicturesProvider);
     expect(
       pictures.has(named(app, 'wa').pictureId!, ProfileSize.small),
@@ -294,26 +309,82 @@ void main() {
         FakeContacts.entry('$i', 'Nr $i', numbers: ['+49 1555 010050$i']),
       FakeContacts.entry('us', 'Avery Cole', numbers: ['+1 212 555 0100']),
     ];
-    await inside(tester).read(addressBookProvider.notifier).refresh();
+    await refresh(app);
     await app.settle();
     expect(named(app, 'wa').entry!.id, 'lena');
   }, variant: onIPhone);
 
-  testWidgets('who stands there is called so from the first frame on', (
+  Future<int> shelved(AppTester app) async =>
+      (await app.tester.runAsync(() async {
+        final database = inside(app.tester).read(localStoreProvider).database;
+        final tables = await database.query(
+          'sqlite_master',
+          where: "name = 'contact_pictures'",
+        );
+        return tables.isEmpty
+            ? -1
+            : (await database.query('contact_pictures')).length;
+      }))!;
+
+  testWidgets(
+    'who stands there is called and looks so from the first frame on',
+    (tester) async {
+      contacts
+        ..picture = await tester.runAsync(() => facePng(Face.lena))
+        ..entries.first['hasPicture'] = true;
+      final app = await open(tester);
+      await app.until(() => named(app, 'wa').pictureId != null);
+      expect(await shelved(app), 1);
+      await app.lock();
+      // The system does not answer at all.
+      contacts
+        ..holds = Completer<void>().future
+        ..calls.clear();
+      await app.unlock();
+      final tiles = tester.widgetList<AppConversationTile>(
+        find.byType(AppConversationTile),
+      );
+      expect(tiles.map((tile) => tile.name), isNot(contains('Len 🌊')));
+      expect(tiles.first.name, 'Lena Brandt');
+      final avatar = tester.widget<AppAvatar>(
+        find.descendant(
+          of: find.byType(AppConversationTile).first,
+          matching: find.byType(AppAvatar),
+        ),
+      );
+      expect(avatar.picture, isNotNull);
+      // Small, and drawn anew.
+      expect(avatar.picture!.width, lessThanOrEqualTo(BookShelf.side));
+      expect(contacts.calls, isNot(contains(startsWith('pictures'))));
+      expect(inside(tester).read(addressBookProvider)!.isReading, isTrue);
+    },
+    variant: onIPhone,
+  );
+
+  testWidgets('a picture goes with the contact, its own, and the switch', (
     tester,
   ) async {
+    contacts.picture = await tester.runAsync(() => facePng(Face.lena));
     final app = await open(tester);
-    await app.lock();
-    // The system does not answer at all.
-    contacts.holds = Completer<void>().future;
-    await app.unlock();
-    // The list itself was never drawn with another name.
-    final names = tester
-        .widgetList<AppConversationTile>(find.byType(AppConversationTile))
-        .map((tile) => tile.name);
-    expect(names, containsAll(['Lena Brandt']));
-    expect(names, isNot(contains('Len 🌊')));
-    expect(inside(tester).read(addressBookProvider)!.isReading, isTrue);
+    await app.until(() => named(app, 'wa').pictureId != null);
+    final before = named(app, 'wa').pictureId;
+    contacts.picture = await tester.runAsync(() => facePng(Face.mira));
+    await refresh(app);
+    expect(named(app, 'wa').pictureId, allOf(isNotNull, isNot(before)));
+    expect(await shelved(app), 1);
+    // No picture at all, whatever somebody has sent.
+    contacts.picture = utf8.encode('<svg>');
+    await refresh(app);
+    expect(named(app, 'wa').pictureId, isNull);
+    expect(await shelved(app), 0);
+    contacts.picture = await tester.runAsync(() => facePng(Face.lena));
+    await refresh(app);
+    expect(await shelved(app), 1);
+    await whole(
+      app,
+      inside(tester).read(addressBookProvider.notifier).turnOff(),
+    );
+    expect(await shelved(app), -1);
   }, variant: onIPhone);
 
   testWidgets('a mail has the name, and a forged one does not', (tester) async {
@@ -403,7 +474,7 @@ void main() {
       inside(tester).read(addressBookProvider)!.book['lena'],
     );
     expect(store()['contacts_chosen'], isNotNull);
-    await tester.runAsync(keeper.turnOff);
+    await whole(app, keeper.turnOff());
     await app.settle();
     expect(store()['contacts'], isNull);
     expect(store()['contacts_chosen'], isNull);
@@ -457,9 +528,7 @@ void main() {
   testWidgets('access that is taken back deletes the copy', (tester) async {
     final app = await open(tester);
     contacts.access = 'permanentlyDenied';
-    await tester.runAsync(
-      inside(tester).read(addressBookProvider.notifier).refresh,
-    );
+    await refresh(app);
     await app.settle();
     expect(named(app, 'wa').entry, isNull);
     final store = inside(tester).read(localStoreProvider);

@@ -95,6 +95,10 @@ void main() {
     await app.settle();
     await app.picture('$name-before');
     await app.tap(find.widgetWithText(AppSwitchRow, texts.contactsUse));
+    await app.until(
+      () =>
+          inside.read(chatsProvider).any((chat) => chat.entry?.picture != null),
+    );
     await app.pictures();
     await app.picture('$name-on');
     expect(find.byType(WayToChoose), findsNWidgets(2));
