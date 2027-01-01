@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../controls/app_spinner.dart';
@@ -100,13 +101,20 @@ class _AppPullState extends State<AppPull> {
       return false;
     }
     if (_step != _Step.pulls) return false;
-    if (_isClosed) {
-      unawaited(_look());
-    } else {
-      _pulled.value = pulled;
-      if (pulled == 0) setState(() => _step = _Step.rests);
-    }
+    // A list can also come to rest while it is laid out, such as when a row is
+    // added above. Nothing may change then.
+    SchedulerBinding.instance.schedulerPhase ==
+            SchedulerPhase.persistentCallbacks
+        ? SchedulerBinding.instance.addPostFrameCallback((_) => _letGo(pulled))
+        : _letGo(pulled);
     return false;
+  }
+
+  void _letGo(double pulled) {
+    if (!mounted || _step != _Step.pulls) return;
+    if (_isClosed) return unawaited(_look());
+    _pulled.value = pulled;
+    if (pulled == 0) setState(() => _step = _Step.rests);
   }
 
   Future<void> _look() async {

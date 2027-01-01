@@ -530,6 +530,9 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
       mails.where((mail) => mail.id == _target).firstOrNull ??
       _lanes.shown.firstOrNull;
 
+  /// An answer that is being stored. It is shown before this ends.
+  Future<void>? _sending;
+
   Future<void> _send() async {
     final open = _open;
     final answered = open == null ? null : _answered(open.mails);
@@ -572,8 +575,10 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
   }
 
   Future<void> _takeBack(MailItem mail) async {
+    // Otherwise the field would be emptied of what comes back.
+    await _sending;
     final (talk, open) = (_talk, _open);
-    if (talk == null || open == null) return;
+    if (!mounted || talk == null || open == null) return;
     // Its conversation goes with it, and the field here too.
     final isOnly = open.mails.length == 1 && !open.hasOlder;
     try {
@@ -1108,7 +1113,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
         sendLabel: texts.mailSendNow,
         onSend: _isSending || areFilesTooLarge
             ? null
-            : () => unawaited(_send()),
+            : () => unawaited(_sending = _send()),
         onAttach: _isSending ? null : attach,
         attachLabel: texts.attachButton,
         head: AppMailBar(
@@ -1177,6 +1182,11 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
     if (open == null) return const Center(child: AppLateSpinner());
     _isStarted = true;
     final mails = _lanes.shown;
+    // The oldest one of two that say they are the same.
+    final byMessageId = {
+      for (final mail in mails)
+        if (mail.messageId case final id?) id: mail,
+    };
     if (mails.isEmpty) {
       return Center(
         child: Text(
@@ -1287,6 +1297,10 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
           final mail = mails[i];
           final older = i == mails.length - 1 ? null : mails[i + 1];
           final isNew = mail.id == _firstNew;
+          final answered = switch (byMessageId[mail.answeredId]) {
+            final one? when one.id != mail.id => one,
+            _ => null,
+          };
           final origin = _lanes.hasSeveral ? MailOrigin.of(mail) : null;
           // As the name in a group.
           final startsOrigin =
@@ -1332,6 +1346,10 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
                       older.subject != mail.subject &&
                           !_isAnswerTo(mail.subject, older.subject),
                   isShort: isOnlyRead,
+                  answered: answered,
+                  onAnswered: answered == null
+                      ? null
+                      : () => _scroll.show(answered.id),
                   saysMark:
                       !startsOrigin || texts.mailMark(origin.mark) == null,
                   isFocused: _focused == mail.id,

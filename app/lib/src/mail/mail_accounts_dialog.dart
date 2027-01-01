@@ -409,7 +409,8 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
     final texts = AppLocalizations.of(context);
     final accounts = ref.watch(mailNowProvider.select((now) => now.accounts));
     final account = accounts.where((one) => one.id == _shown).firstOrNull;
-    final hasList = accounts.isNotEmpty || _steps.isEmpty;
+    // The last one leaves the list a moment before everything of it is gone.
+    final hasList = accounts.isNotEmpty || _steps.isEmpty || _shown != null;
     final isFirst = hasList
         ? _steps.isEmpty && account == null
         : _steps.length <= 1;

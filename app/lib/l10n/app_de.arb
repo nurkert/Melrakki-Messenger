@@ -1070,6 +1070,12 @@
   "ownerTakeBackTitle": "Gehört es dir nicht mehr?",
   "ownerTakeBackText": "Ab jetzt bekommt es von hier keine älteren Nachrichten und keine Schlüssel mehr. Was es schon hat, lässt sich nicht zurückholen: Damit kann es weiter ältere Nachrichten lesen und in deinem Namen Geräte bestätigen. Deine anderen Geräte zählen es vielleicht noch als deins. Wenn du ihm nicht mehr traust, melde es ab.",
   "contentPoll": "Umfrage: {question}",
+  "contentCall": "Anruf",
+  "contentCallVideo": "Videoanruf",
+  "contentCallMissed": "Verpasster Anruf",
+  "contentCallMissedVideo": "Verpasster Videoanruf",
+  "callAnswerIn": "in {service} annehmen",
+  "callSaid": "Die Bridge hat geschrieben: {text}",
   "contentPollEnded": "Umfrage beendet",
   "contentPollEndedOf": "Umfrage beendet: {question}",
   "contentPollEndClaimed": "Laut dieser Nachricht ist eine Umfrage beendet. Das ist nicht bestätigt.",
@@ -2573,5 +2579,14 @@
   "renameGroupHint": "Diesen Namen siehst nur du. Für alle anderen heißt die Gruppe wie bisher.",
   "renameTake": "Name übernehmen aus",
   "renameGroupReal": "Die Gruppe heißt {name}",
-  "renamedBack": "Der Name ist wieder {name}."
+  "renamedBack": "Der Name ist wieder {name}.",
+  "likelyPeople": "Wahrscheinlich",
+  "otherPeople": "Alle anderen",
+  "likeContact": "Derselbe Kontakt",
+  "likeNumber": "Dieselbe Nummer",
+  "likeSpelling": "Derselbe Name, anders geschrieben",
+  "likeOrder": "Derselbe Name in anderer Reihenfolge",
+  "likeHandle": "Benutzername wie dieser Name",
+  "likePart": "Teil des Namens",
+  "likeSlip": "Fast derselbe Name"
 }

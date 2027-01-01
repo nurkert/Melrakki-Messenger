@@ -352,6 +352,20 @@ class _AppTimelineViewState extends State<AppTimelineView>
 
   /// What was there when the newest item was last in view.
   Set<String> _seen = const {};
+
+  /// The oldest one, if it is new as well, so that nothing was seen before.
+  String? _firstOfAll;
+
+  /// How many of the newest nobody has come to.
+  int get _unseen {
+    final known = widget.ids.indexWhere(_seen.contains);
+    if (known >= 0) return known;
+    final first = _firstOfAll;
+    return _seen.isNotEmpty || first == null
+        ? 0
+        : widget.ids.indexOf(first) + 1;
+  }
+
   List<String>? _seenIds;
   int _arrived = 0;
 
@@ -456,8 +470,8 @@ class _AppTimelineViewState extends State<AppTimelineView>
   /// What has come up from below was seen, also if it went by quickly.
   void _seeNewer() {
     final ids = widget.ids;
-    final known = ids.indexWhere(_seen.contains);
-    if (known <= 0 || _isPlacing || !_isPlaced) return;
+    final known = _unseen;
+    if (known == 0 || _isPlacing || !_isPlaced) return;
     final bottom = context.size!.height - widget.bottomPadding;
     final room = bottom - widget.topPadding;
     for (var i = 0; i < known; i++) {
@@ -526,6 +540,7 @@ class _AppTimelineViewState extends State<AppTimelineView>
     if (start > 0) {
       _newer = start;
       _seen = widget.ids.skip(start + 1).toSet();
+      if (_seen.isEmpty) _firstOfAll = widget.startAt;
       _isPlaced = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -1077,8 +1092,7 @@ class _AppTimelineViewState extends State<AppTimelineView>
       _seenIds = ids;
       _seen = ids.toSet();
     }
-    final known = isAtNewest ? 0 : ids.indexWhere(_seen.contains);
-    final arrived = math.max(0, known);
+    final arrived = isAtNewest ? 0 : _unseen;
     final isAway = distance > 240 || arrived > 0;
     if (isAway != _isAway || arrived != _arrived) {
       setState(() {

@@ -9,6 +9,9 @@ import 'package:app_mail/src/sync/mail_lines.dart';
 import 'package:app_vault/app_vault.dart';
 import 'package:sqflite_common/sqlite_api.dart' show Database;
 
+import '../../../packages/app_mail/test/support/mail_servers.dart'
+    show namesNone, silentKeys;
+
 /// The mail of the app at the servers of tool/with_mail_server.sh, whose
 /// certificate only a test trusts. Everything else is as in the app.
 final class RealMail {
@@ -32,10 +35,19 @@ final class RealMail {
       ? VaultMailDesk.open(
           databases: _Files(session),
           profile: profile,
-          lines: MailLines(trusted: _trusted),
+          lines: MailLines(trusted: _trusted, dial: _dial),
+          keys: silentKeys(),
+          fetch: (_) async => null,
+          records: namesNone,
           undo: const Duration(seconds: 1),
         )
       : null;
+
+  /// Nobody else is ever looked for, such as the servers of a domain.
+  static Future<ConnectionTask<Socket>> _dial(String host, int port) =>
+      host == 'localhost'
+      ? Socket.startConnect(host, port)
+      : throw const SocketException('Failed host lookup');
 
   Future<ImapSession> _imap(String user) => ImapSession.open(
     MailServer(

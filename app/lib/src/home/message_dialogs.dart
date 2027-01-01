@@ -81,6 +81,8 @@ class MessageDetailsDialog extends ConsumerWidget {
                 if (saysSomething(message.content) &&
                     message.content is! AttachmentContent)
                   note(texts.origin(message, view.state.bridge)),
+                if (message.content case CallContent(:final said))
+                  note(texts.callSaid(foreignName(said))),
                 if (message.content case final PollContent poll)
                   ..._aboutResult(texts, ref, message, poll, note),
                 if (message.edit case final edit?) ...[

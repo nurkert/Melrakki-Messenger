@@ -54,6 +54,13 @@ String _profile(String id, String name) => jsonEncode({
     {'when': 'Successfully logged in as (?P<name>.+)', 'then': 'done'},
     {'when': 'Login `.*` not found', 'then': 'fail', 'reason': 'notSignedIn'},
   ],
+  'calls': [
+    {
+      'when': r'Incoming call\. Use the WhatsApp app to answer\.',
+      'is': 'incoming',
+      'plain': true,
+    },
+  ],
   'delivery': {
     'refused': '⚠️ Your message was not bridged: (?P<why>.*)',
     'unsure': '⚠️ Your message may not have been bridged: (?P<why>.*)',

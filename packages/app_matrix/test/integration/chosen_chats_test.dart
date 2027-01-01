@@ -330,12 +330,9 @@ void main() {
           'name late',
           'room space',
         },
-        'box_non_preload_room_states': {
-          ...hosts,
-          ...people,
-          ...abouts,
-          'room space',
-        },
+        // The topic is in the other table: it can name the number of somebody,
+        // and has to be known at the start.
+        'box_non_preload_room_states': {...hosts, ...people, 'room space'},
         'box_room_members': {
           ...hosts,
           ...people,

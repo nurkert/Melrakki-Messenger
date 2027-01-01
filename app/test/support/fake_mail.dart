@@ -55,6 +55,7 @@ final class FakeMailItem {
     this.ways = const [],
     this.doubt,
     this.ended,
+    this.answers,
     Map<String, List<int>> files = const {},
   }) : raw = raw ?? plainMail(text, subject: subject, files: files);
 
@@ -83,6 +84,9 @@ final class FakeMailItem {
   final UnsubscribeDoubt? doubt;
   DateTime? ended;
   late String id;
+
+  /// The mail that this one answers.
+  final FakeMailItem? answers;
 }
 
 /// A conversation by mail that is there from the beginning.
@@ -252,6 +256,9 @@ final class FakeMailDesk implements MailDesk {
   /// Mails are marked as read, and whoever asked still waits for this.
   Future<void> Function()? reading;
 
+  /// The same for an answer, which is shown already.
+  Future<void> Function()? answering;
+
   /// What the next call of these fails with.
   MailFailure? addFailure, findFailure, sendFailure, sourceFailure, openFailure;
   MailFailure? lookFailure, unsubscribeFailure;
@@ -410,6 +417,11 @@ final class FakeMailDesk implements MailDesk {
       sending: mail.sending,
       sendingProblem: mail.problem,
       sendsAt: mail.sendsAt,
+      messageId: '${mail.id}@example.org',
+      answeredId: switch (mail.answers) {
+        null => null,
+        final one => '${_idOf(one)}@example.org',
+      },
       subscription: mail.ways.isEmpty && mail.doubt == null
           ? null
           : MailSubscription(mail.id, ended: mail.ended),
@@ -568,7 +580,11 @@ final class FakeMailDesk implements MailDesk {
         if (one.accountId != accountId) one,
     ];
     tell();
+    await removing?.call();
   }
+
+  /// An account is gone from the list, and its files still have to go.
+  Future<void> Function()? removing;
 
   @override
   Future<int> countUnsent(String accountId) async => unsent;
@@ -920,6 +936,7 @@ final class FakeOpenTalk implements OpenMailTalk {
         : 'Re: ${answered.subject}';
     _talk.mails = [_desk._own(text, subject, answered.lane), ..._talk.mails];
     _desk.tell();
+    await _desk.answering?.call();
   }
 
   @override

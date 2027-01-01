@@ -38,7 +38,14 @@ class MailItemView extends ConsumerStatefulWidget {
     required this.onTakeBack,
     required this.onSendAgain,
     this.isShort = false,
+    this.answered,
+    this.onAnswered,
   });
+
+  /// The mail of this conversation that [mail] answers, if it is here, and the
+  /// way to it.
+  final MailItem? answered;
+  final VoidCallback? onAnswered;
 
   /// Only the beginning, and a press opens the mail: most of what nobody answers
   /// is long and was written for many.
@@ -183,12 +190,7 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     MailView view,
     AppMailPictures pictures,
   ) {
-    final own = [...view.pieces];
-    while (own.isNotEmpty && own.last.quotes > 0) {
-      own.removeLast();
-    }
-    // A mail that is nothing but a quote is shown.
-    final base = own.isEmpty ? view.pieces : own;
+    final base = view.own;
     final shown = <ShownPiece>[];
     var letters = 0;
     for (final piece in base) {
@@ -209,7 +211,7 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
       pieces: _isWhole ? view.pieces : shown,
       hasMore:
           shown.length < base.where((p) => !_isRemote(p)).length ||
-          own.length < view.pieces.length,
+          view.quoted.isNotEmpty,
       isLong: view.isCut || view.pieces.length > _unfolds,
     );
   }
@@ -332,6 +334,41 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     ];
   }
 
+  /// What this mail answers, as in a chat: the mail itself if it is in the
+  /// conversation, otherwise the words that are quoted.
+  Widget? _answered(AppLocalizations texts, MailView? view) {
+    final isOwn = widget.mail.isOwn;
+    if (widget.answered case final answered?) {
+      final words = mailPreviewOf(
+        answered.preview ?? '',
+        subject: answered.subject,
+        sender: answered.isOwn ? '' : answered.from?.name ?? '',
+      );
+      return AppQuote(
+        sender: answered.isOwn
+            ? texts.you
+            : answered.from == null
+            ? texts.mailUnclear
+            : texts.mailPerson(answered.from!),
+        text: words.isEmpty ? texts.mailSubject(answered.subject) : words,
+        onAccent: isOwn,
+        onPressed: widget.onAnswered,
+      );
+    }
+    // All of it stands below then.
+    if (_isWhole || view == null || view.quoted.isEmpty) return null;
+    final words = wordsOfQuote(view.quoted);
+    return words.isEmpty
+        ? null
+        : AppQuote(
+            text: words,
+            onAccent: isOwn,
+            onPressed: view.isCut || view.pieces.length > _unfolds
+                ? _openPage
+                : () => setState(() => _isWhole = true),
+          );
+  }
+
   void _explainUnknown() {
     final texts = AppLocalizations.of(context);
     unawaited(
@@ -418,6 +455,7 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
           : mail.from == null
           ? texts.mailUnclear
           : texts.mailSender(mail.from!),
+      quote: isShort ? null : _answered(texts, view),
       pieces: isShort ? const [] : cut?.pieces ?? const [],
       preview: isShort ? words.replaceAll(RegExp(r'\s+'), ' ') : inPlace.$1,
       onOpen: isShort ? _openPage : null,

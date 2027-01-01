@@ -139,14 +139,35 @@ void main() {
         await comes('two lines', () => desk.talks.singleOrNull?.count == 2);
         await comes('inbox', () async => (await there('INBOX')).length == 2);
         expect('${await there('INBOX')}', isNot(contains(r'$Junk')));
-        // Nothing of all this was news.
-        await desk.refresh();
-        expect(
-          told
-              .expand((news) => news.talks)
-              .where((one) => one.arrived.isNotEmpty),
-          isEmpty,
+        // One that came into spam while the app was open.
+        await deliver(
+          user,
+          [inventedMail(to: user, subject: 'Late', from: 'zoe@example.net')],
+          folder: 'Junk',
+          at: here,
         );
+        await comes('the late one', () => spam.mails.length == 1);
+        await spam.move(spam.mails.single.id, MailShelf.back);
+        await comes('its own line', () => desk.talks.length == 2);
+        // What comes straight into the inbox afterwards is news, so the one from
+        // spam had its time.
+        await deliver(user, [
+          inventedMail(to: user, subject: 'Real', from: 'zoe@example.net'),
+        ], at: here);
+        bool isTold(String subject) => told.any(
+          (news) => news.talks.any(
+            (talk) => talk.unread.any(
+              (mail) =>
+                  mail.subject == subject && talk.arrived.contains(mail.id),
+            ),
+          ),
+        );
+        await comes('the real one', () => isTold('Real'));
+        expect(isTold('Late'), isFalse);
+        // Nothing of all this was news.
+        for (final subject in ['One', 'Two']) {
+          expect(isTold(subject), isFalse);
+        }
       });
 
       test('a folder shows its newest mails and loads on', () async {
@@ -168,7 +189,14 @@ void main() {
         );
         expect((listed.name, listed.unread), ('Work', 230));
 
-        final work = await open(MailFolderKind.own);
+        final told = <int>[];
+        final work = await desk.openFolder(listed.id);
+        addTearDown(work.close);
+        final listening = work.updates.listen(
+          (_) => told.add(work.folder!.unread),
+        );
+        addTearDown(listening.cancel);
+        await comes('the server was asked', () => !work.isReading);
         expect(work.mails, hasLength(50));
         expect(work.hasOlder, isTrue);
         expect(desk.talks, isEmpty, reason: 'a look changes nothing');
@@ -182,6 +210,10 @@ void main() {
         expect(times, [...times]..sort((a, b) => b.compareTo(a)));
         expect(desk.talks, isEmpty);
         await comes('all counted', () => work.folder!.unread == 230);
+
+        expect(told, isNotEmpty);
+        expect(told.toSet(), {230}, reason: 'what comes is not counted twice');
+        await listening.cancel();
 
         await work.mark(work.mails.first.id, isRead: true);
         await comes('one less', () => work.folder!.unread == 229);

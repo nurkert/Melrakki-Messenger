@@ -487,10 +487,17 @@ final class MailItem {
     this.sendsAt,
     this.subscription,
     this.isSpam = false,
+    this.messageId,
+    this.answeredId,
   });
 
   /// Within its account. Never given again. A later one has a larger number.
   final String id;
+
+  /// What its sender calls it, and the mail that it says it answers. Claims like
+  /// every other header: good for finding that mail among those of the same
+  /// conversation, and for nothing else.
+  final String? messageId, answeredId;
 
   /// Mails that answer each other have the same one. A new subject begins
   /// another lane.

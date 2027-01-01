@@ -977,7 +977,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     _chatUpdates.add(chats);
     directory.refresh(client);
     _lastMessages.onList(chats);
-    joins.carryNames(chats);
+    if (_limits == null) joins.carryNames(chats);
   }
 
   /// The list as it was shown last, by chat.

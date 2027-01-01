@@ -126,6 +126,8 @@ Protection? _doubt(Message message) => switch (message.protection) {
 // there. The same for a change in what is known about the sender. Two messages
 // of different lanes never share one: the first of a block says its thread.
 bool _belong(Message older, Message newer) =>
+    older.content is! CallContent &&
+    newer.content is! CallContent &&
     older.senderId == newer.senderId &&
     older.threadId == newer.threadId &&
     isSameDay(older, newer) &&

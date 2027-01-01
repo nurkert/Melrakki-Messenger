@@ -22,6 +22,7 @@ typedef AnswerHead = ({
   List<String> references,
   List<UnsubscribeWay> ways,
   String? listId,
+  String? answeredId,
 });
 
 /// Puts the mails of one account into the words of the interface.
@@ -194,6 +195,8 @@ final class TalkItems {
           ? send?.due
           : null,
       isSpam: isSpam,
+      messageId: mail.messageId,
+      answeredId: head?.answeredId,
       subscription: filed.isOwn || isSpam || head == null || head.ways.isEmpty
           ? null
           : MailSubscription(
@@ -277,6 +280,7 @@ final class TalkItems {
       ],
       ways: waysIn(head.unsubscribe),
       listId: head.list?.id,
+      answeredId: head.inReplyTo.lastOrNull,
     );
   }
 }
