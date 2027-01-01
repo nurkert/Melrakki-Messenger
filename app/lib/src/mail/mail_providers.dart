@@ -2,7 +2,8 @@
 import 'dart:async';
 
 import 'package:app_core/app_core.dart';
-import 'package:app_mail/app_mail.dart' show ViewedMail, WebPictures, viewMail;
+import 'package:app_mail/app_mail.dart'
+    show tellingAddress, ViewedMail, viewMail, WebPictures;
 import 'package:app_ui/app_ui.dart' show AppDurations;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

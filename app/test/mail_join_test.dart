@@ -262,7 +262,7 @@ void main() {
     expect(find.text(en.mailJoin), findsNothing);
   });
 
-  testWidgets('two with the same name show their addresses', (tester) async {
+  testWidgets('two with the same name show whose they are', (tester) async {
     await start(tester, _desk());
     String? addressOf(String id) => tester
         .widget<AppConversationTile>(
@@ -272,8 +272,9 @@ void main() {
           ),
         )
         .address;
-    expect(addressOf(_hut), contains('info@example.net'));
-    expect(addressOf(_hutNews), contains('news@example.com'));
+    // The owner of the domain tells them apart, see `tellingAddress`.
+    expect(addressOf(_hut), '\u2068example.net\u2069');
+    expect(addressOf(_hutNews), '\u2068example.com\u2069');
     expect(addressOf(_lea), isNull);
   });
 
