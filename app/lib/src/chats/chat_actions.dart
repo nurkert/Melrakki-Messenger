@@ -54,6 +54,10 @@ enum ChatNote {
   joined,
   separated,
 
+  /// [ChatToast.chat] has the name that the user gave it, or none any more.
+  named,
+  unnamed,
+
   /// A command that was chosen cannot run any more.
   notPossible,
   failed,

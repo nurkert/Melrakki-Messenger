@@ -983,6 +983,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'shortcuts': 'never here: they are not shared',
     'services': 'never here: they are not shared',
     'people': 'never here: nobody is joined',
+    'names': 'never here: nobody is renamed',
   },
   'matrix_work.scheduled': {
     'waiting': 'the server does not have it',

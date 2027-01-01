@@ -6591,5 +6591,26 @@
   "contactsAlikeText": "The service gives no number of these people. The name proves nothing, so choose only those whom you know there.",
   "contactsAll": "Choose all",
   "contactsNone": "Choose none",
-  "contactsAssign": "These are my contacts"
+  "contactsAssign": "These are my contacts",
+  "sharedNames": "the names you give people and groups",
+  "renameRow": "Only for you",
+  "renameHint": "Only you see this name. Leave it empty for the one from your contacts or the service.",
+  "renameGroupHint": "Only you see this name. The name of the group stays as it is for everybody else.",
+  "renameTake": "Take a name from",
+  "renameGroupReal": "The group is called {name}",
+  "@renameGroupReal": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "renamedBack": "It is called {name} again.",
+  "@renamedBack": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }

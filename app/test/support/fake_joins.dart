@@ -7,24 +7,50 @@ import 'package:app_core/app_core.dart';
 final class FakeJoins implements PeopleJoins {
   final _changes = StreamController<JoinedPeople>.broadcast();
   var _values = <String, Map<String, Object?>>{};
+  var _named = <String, GivenName>{};
   var _made = 0;
 
   @override
-  JoinedPeople get now => JoinedPeople(_values);
+  JoinedPeople get now => JoinedPeople(
+    _values,
+    names: GivenNames({
+      for (final MapEntry(:key, :value) in _named.entries)
+        key: GivenNames.valueOf(value),
+    }),
+  );
 
   @override
   Stream<JoinedPeople> get changes => _changes.stream;
 
-  Future<void> Function() _set(Map<String, Map<String, Object?>> next) {
-    final before = _values;
+  Future<void> Function() _set(
+    Map<String, Map<String, Object?>> next, [
+    Map<String, GivenName>? names,
+  ]) {
+    final (before, called) = (_values, _named);
     _values = next;
+    _named = names ?? _named;
     _changes.add(now);
-    return () async => _set(before);
+    return () async => _set(before, called);
   }
+
+  Map<String, GivenName> _renamed(Set<String> ids, String? name) {
+    final next = {..._named};
+    for (final MapEntry(:key, :value)
+        in now.names.changed(ids, name, newId: () => 'n${_made++}').entries) {
+      value == null ? next.remove(key) : next[key] = value;
+    }
+    return next;
+  }
+
+  @override
+  Future<Future<void> Function()> rename(Set<String> ids, String? name) async =>
+      _set(_values, _renamed(ids, name));
 
   @override
   Future<Future<void> Function()> join(List<String> contacts) async {
     final persons = {for (final contact in contacts) ?now.of(contact)};
+    final name = nameOfJoined(now, contacts);
+    final all = {for (final person in persons) ...person.contacts, ...contacts};
     return _set({
       for (final MapEntry(:key, :value) in _values.entries)
         if (!persons.any((person) => person.id == key)) key: value,
@@ -32,7 +58,7 @@ final class FakeJoins implements PeopleJoins {
         for (final person in persons) ...person.contacts,
         ...contacts,
       ]),
-    });
+    }, name == null ? null : _renamed(all, name));
   }
 
   @override

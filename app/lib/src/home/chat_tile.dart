@@ -15,6 +15,7 @@ import '../media/attachment_texts.dart';
 import '../media/avatar_store.dart';
 import '../media/recording.dart';
 import '../people/chat_dialog.dart';
+import '../people/chat_rename_dialog.dart';
 import '../people/same_person_dialog.dart';
 import '../services/services_providers.dart';
 import '../shared/apart.dart';
@@ -55,6 +56,12 @@ List<AppContextMenuEntry> _entriesFor(
       ),
     // Nobody means all of the ways with one press.
     if (chat.joined.isEmpty) _goodbye(texts, ref, chat),
+    if (canRename(ref, chat))
+      AppContextMenuEntry(
+        texts.mailRename,
+        AppIcons.edit,
+        () => unawaited(openChatRename(context, chat.id)),
+      ),
     if (canJoin(ref, chat)) _same(context, texts, chat),
     AppContextMenuEntry(
       texts.actionChatDetails,

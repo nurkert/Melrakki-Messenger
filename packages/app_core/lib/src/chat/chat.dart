@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'address_book.dart';
+import 'given_names.dart';
 import 'message.dart';
 import 'names.dart';
 import 'pins.dart';
@@ -28,6 +29,7 @@ final class Chat {
     this.likelyId,
     this.number,
     this.entry,
+    this.givenName,
     this.pictureId,
     this.pinOrder,
     this.endOrder,
@@ -68,6 +70,8 @@ final class Chat {
       likelyId: chats.every((chat) => chat.isDirect) ? null : first.personId,
       number: first.number,
       entry: lead.entry ?? chats.map((c) => c.entry).nonNulls.firstOrNull,
+      givenName:
+          lead.givenName ?? chats.map((c) => c.givenName).nonNulls.firstOrNull,
       pictureId:
           lead.pictureId ?? chats.map((c) => c.pictureId).nonNulls.firstOrNull,
       isEncrypted: chats.every((chat) => chat.isEncrypted),
@@ -92,7 +96,12 @@ final class Chat {
   }
 
   /// The same chat with somebody who stands in the address book of this device.
-  Chat inBook(BookEntry entry) => Chat(
+  Chat inBook(BookEntry entry) => _with(entry: entry, givenName: givenName);
+
+  /// The same chat with the name that the user gives it, or with null without.
+  Chat called(String? name) => _with(entry: entry, givenName: name);
+
+  Chat _with({required BookEntry? entry, required String? givenName}) => Chat(
     id: id,
     name: name,
     people: people,
@@ -110,7 +119,8 @@ final class Chat {
     likelyId: likelyId,
     number: number,
     entry: entry,
-    pictureId: entry.pictureId ?? pictureId,
+    givenName: givenName,
+    pictureId: entry?.pictureId ?? pictureId,
     pinOrder: pinOrder,
     endOrder: endOrder,
     isQuiet: isQuiet,
@@ -167,6 +177,10 @@ final class Chat {
   /// them. It gives them the name and the picture, and proves nothing. Nothing
   /// of it may leave the device.
   final BookEntry? entry;
+
+  /// What the user calls the person or the group, for themself alone. It comes
+  /// before every other name, see [GivenNames].
+  final String? givenName;
 
   /// The picture that stands for the chat, see `ProfilePictures`: in a chat with
   /// one person that of the person, otherwise that of the chat. Null without
