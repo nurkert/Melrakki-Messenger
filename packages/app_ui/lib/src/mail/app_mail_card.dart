@@ -27,6 +27,7 @@ class AppMailCard extends StatelessWidget {
     required this.isMine,
     this.subject,
     this.sender,
+    this.quote,
     required this.pieces,
     this.preview,
     required this.texts,
@@ -56,6 +57,9 @@ class AppMailCard extends StatelessWidget {
 
   /// Where others than one person write, with the address.
   final String? sender;
+
+  /// What the mail answers, see `AppQuote`.
+  final Widget? quote;
   final List<ShownPiece> pieces;
 
   /// The first words, while [pieces] are not read yet, or what stands in their
@@ -232,6 +236,11 @@ class AppMailCard extends StatelessWidget {
               subject,
               style: theme.text(AppTextSizes.body, weight: FontWeight.w700),
             ),
+          ),
+        if (quote case final quote?)
+          Padding(
+            padding: const EdgeInsets.only(top: 2, bottom: 6),
+            child: quote,
           ),
         if (preview case final preview?)
           Padding(

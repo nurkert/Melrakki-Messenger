@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'bridge_text.dart';
+import 'call_words.dart';
 import 'connector.dart';
 import 'fail_reason.dart';
 import 'message_words.dart';
@@ -222,6 +223,7 @@ final class BotProfile {
     this.isAlonePrivate = false,
     this.chats,
     this.delivery,
+    this.calls = const [],
     this.elsewhere,
     this.isAdded = false,
   });
@@ -272,6 +274,10 @@ final class BotProfile {
   /// How the bot says that a message did not get through. Null if that is not
   /// known.
   final DeliveryRules? delivery;
+
+  /// How the program says that there is or was a call. The first that fits
+  /// counts.
+  final List<CallRule> calls;
 
   /// Describes the links of the service that only its own app can follow.
   final SafePattern? elsewhere;

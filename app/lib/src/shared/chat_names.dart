@@ -5,17 +5,22 @@ import 'package:app_core/app_core.dart';
 extension ChatNames on Chat {
   /// The name somebody gave the chat, empty without one. Nobody can call a
   /// chat like the ID of a person who is not in it.
-  /// Somebody in the address book is called as there.
-  String get shownName => switch (entry) {
-    null => serviceName,
-    final entry => cleanPersonName(entry.name, personId),
+  /// What the user calls it, then the address book, then the service.
+  String get shownName => switch ((givenName, entry)) {
+    (final name?, _) => cleanName(name),
+    (_, final entry?) => cleanPersonName(entry.name, personId),
+    _ => serviceName,
   };
 
-  /// The same without the address book, for everything that leaves the app.
+  /// The same as the service says it, whatever it is called here.
   String get serviceName => cleanPersonName(name ?? '', personId);
 
+  /// What the service calls the person of a chat with one. Null without a name.
+  String? get saidName =>
+      serviceName.isNotEmpty ? serviceName : shownPeople.firstOrNull;
+
   /// Everything that the chat and its person are called.
-  Iterable<String> get allNames => [?entry?.name, ?name, ...people];
+  Iterable<String> get allNames => [?givenName, ?entry?.name, ?name, ...people];
 
   /// The names of the others, without one that poses as an ID.
   List<String> get shownPeople => [

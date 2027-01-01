@@ -206,6 +206,86 @@ void main() {
     expect(find.text('WhatsApp'), findsNothing);
   });
 
+  testApp('one in which nobody has written gives no mark to its namesake', (
+    tester,
+  ) async {
+    Chat lena(String id, String tail, Message? last) => chat(
+      id,
+      name: 'Lena',
+      contactId: '@whatsapp_$id:example.org',
+      contactMark: PersonMark(tail, service: 'WhatsApp'),
+      bridge: _bridge(),
+      last: last,
+    );
+    final account = FakeAccount(
+      chats: [lena('1', '5249', message('Hi')), lena('2', '7710', null)],
+      messages: {
+        '1': [message('Hi')],
+      },
+    );
+    final app = await open(tester, account);
+    expect(find.bySemanticsLabel(RegExp('^Lena, .*5249')), findsNothing);
+    await app.tap(find.byType(AppConversationTile).first);
+    expect(
+      tester.widget<AppTitlePill>(find.byType(AppTitlePill)).subtitle,
+      'WhatsApp',
+    );
+  });
+
+  testApp('a call is a quiet line, with the words of the bridge behind it', (
+    tester,
+  ) async {
+    const said = 'Incoming call. Use the WhatsApp app to answer.';
+    Message call(DateTime time, {CallStep step = CallStep.incoming}) => message(
+      '',
+      sender: _lena.id,
+      name: 'Lena',
+      time: time,
+      content: CallContent(step: step, service: 'WhatsApp', said: said),
+    );
+    final now = DateTime.now();
+    final talk = [
+      call(now),
+      call(now.subtract(const Duration(hours: 1)), step: CallStep.missed),
+      message(
+        'Hello',
+        sender: _lena.id,
+        name: 'Lena',
+        time: now.subtract(const Duration(hours: 2)),
+      ),
+      call(now.subtract(const Duration(hours: 3))),
+    ];
+    final account = _account([_private(last: talk.first)]);
+    account.timelines['lena'] = FakeTimeline(talk);
+    final app = await open(tester, account);
+    expect(
+      find.descendant(
+        of: find.byType(AppConversationTile),
+        matching: find.text('Call'),
+      ),
+      findsOne,
+    );
+    await app.tap(find.byType(AppConversationTile));
+    expect(find.byType(AppBubble), findsOneWidget);
+    final lines = [
+      for (final line in tester.widgetList<AppEventLine>(
+        find.byType(AppEventLine),
+      ))
+        line.text.replaceAll(RegExp('[\u2066-\u2069]'), ''),
+    ];
+    expect(lines, hasLength(3));
+    // Only the one of this moment can still be taken.
+    expect(lines.where((l) => l.startsWith('Call · answer in WhatsApp')), [
+      anything,
+    ]);
+    expect(lines.where((line) => line.startsWith('Missed call · ')), [
+      anything,
+    ]);
+    expect(find.textContaining('Use the WhatsApp app'), findsNothing);
+    await app.tap(find.byType(AppEventLine).first);
+    expect(inDialog(find.textContaining(said)), findsOneWidget);
+  });
+
   testApp('a service without a sign of its own is named in the list', (
     tester,
   ) async {

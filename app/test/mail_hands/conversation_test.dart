@@ -132,6 +132,9 @@ void main() {
             hands.composer.evaluate().isNotEmpty &&
             hands.typed == 'Me, and my seven cousins',
       );
+      await hands.openAccounts();
+      await hands.isConnected();
+      await hands.closeDialogs();
       await hands.send('Only me');
       await hands.shows('Goes out in a moment');
       // The lock waits for nobody, so what waits only to be taken back goes.

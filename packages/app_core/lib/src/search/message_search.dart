@@ -24,6 +24,7 @@ String? searchTextOf(MessageContent content) => switch (content) {
     description,
   PlaceContent() ||
   PollEndedContent() ||
+  CallContent() ||
   LivePlaceContent() ||
   RedactedContent() ||
   UndecryptableContent() ||

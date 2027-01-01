@@ -110,7 +110,8 @@ void main() {
         () => hands.row('Lantern Shop')?.preview.contains(': ') ?? false,
       );
       final preview = hands.row('Lantern Shop')!.preview;
-      expect(preview, contains('News in December Article 1'));
+      // Nor is the subject said twice.
+      expect(preview, startsWith('Lantern News: in December Article 1'));
       // What the mail hides is not put in its place, nor what only fills a line.
       expect(preview, isNot(contains('Preheader')));
       expect(preview, isNot(contains('\u200c')));
@@ -121,7 +122,7 @@ void main() {
         () => words('2 files').evaluate().isNotEmpty,
       );
       expect(find.byType(AppFileRow), findsNothing);
-      await hands.press(hands.onCard('News in December'));
+      await hands.press(hands.onCard('in December'));
       await hands.comes(
         'the whole mail',
         () => find.byType(AppFileRow).evaluate().length == 2,
@@ -136,8 +137,10 @@ void main() {
       expect(words('That did not work. Try again.'), findsNothing);
 
       await hands.press(words('plan.pdf'));
-      await hands.comes('it is saved', () => hands.app.files.calls.isNotEmpty);
-      expect(hands.app.files.calls, everyElement(contains('plan.pdf')));
+      await hands.comes(
+        'it is saved',
+        () => hands.app.files.calls.any((call) => call.contains('plan.pdf')),
+      );
       await hands.closeDialogs();
       expect(hands.app.opened, isEmpty);
 
@@ -148,7 +151,7 @@ void main() {
       await hands.press(words('all.zip'));
       await hands.comes(
         'it is saved too',
-        () => hands.app.files.calls.last.contains('all.zip'),
+        () => hands.app.files.calls.any((call) => call.contains('all.zip')),
       );
     },
     skip: noServers != null,

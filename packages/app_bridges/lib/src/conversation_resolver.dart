@@ -193,7 +193,13 @@ final class ConversationResolver {
     final others = people.difference(own);
     if (others.length != 1) return null;
     final expected = {bot, ...others, ...own};
-    return count > expected.length
+    // Some bridges make private chats without their bot. Whoever is counted in
+    // its place would be a stranger.
+    final isBotHere =
+        room.known.contains(bot) ||
+        room.creator == bot ||
+        marks.any((mark) => mark.sender == bot);
+    return count > expected.length - (isBotHere ? 0 : 1)
         ? null
         : ResolvedRoom._(bridge, likely: others.single, expected: expected);
   }

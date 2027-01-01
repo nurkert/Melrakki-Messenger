@@ -54,4 +54,50 @@ void main() {
       );
     }
   });
+
+  test('a chat that only looks like one with somebody names all others', () {
+    const lena = '@service_1:example.org', bot = '@servicebot:example.org';
+    const stranger = '@mallory:example.org';
+    Message by(String id) => Message(
+      id: id,
+      senderId: id,
+      senderName: 'Name',
+      time: DateTime.utc(2026),
+      content: const TextContent('hello'),
+      protection: Protection.bridged,
+    );
+    Chat of({String? contactId, String? likelyId}) => Chat(
+      id: 'a',
+      name: null,
+      people: const ['Lena'],
+      isDirect: contactId != null,
+      contactId: contactId,
+      likelyId: likelyId,
+      isEncrypted: true,
+      unread: 0,
+      lastMessage: null,
+      bridge: ChatBridge(
+        service: 'service',
+        name: 'Service',
+        bot: const Person(bot, 'Bot'),
+      ),
+    );
+    final likely = of(likelyId: lena);
+    for (final chat in [likely, of(contactId: lena)]) {
+      expect(chat.looksDirect, isTrue);
+      expect(chat.personId, lena);
+      expect(chat.namesSenderOf(by(lena)), isFalse);
+      expect(chat.namesSenderOf(by(stranger)), isTrue);
+      expect(chat.namesSenderOf(by(bot)), isTrue);
+    }
+    expect(of().namesSenderOf(by(lena)), isTrue);
+    // For whatever is more than looks it is a chat with anybody.
+    expect(likely.isDirect, isFalse);
+    expect(likely.contactId, isNull);
+    expect([lena, bot, stranger].where(likely.isUnexpected), [stranger]);
+
+    final joined = Chat.joined([of(contactId: lena), likely], lead: likely);
+    expect(joined.looksDirect, isTrue);
+    expect(joined.isDirect, isFalse);
+  });
 }

@@ -51,12 +51,10 @@ void main() {
 
       await hands.openAccounts();
       await hands.typeAccount(word: 'wrong');
-      await hands.shows('does not accept address and password');
+      await hands.shows('Address or password is wrong');
       expect(find.byType(MailTile), findsNothing);
-      // Back to the password, twice. The address is still there.
-      for (var i = 0; i < 2; i++) {
-        await hands.press(find.bySemanticsLabel('Back').last);
-      }
+      // Back to the password. The address is still there.
+      await hands.press(find.bySemanticsLabel('Back').last);
       expect(find.text(hands.me), findsOneWidget);
       await hands.typeAccount(word: password);
       await hands.isConnected();

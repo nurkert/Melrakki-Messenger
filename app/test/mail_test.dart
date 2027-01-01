@@ -596,6 +596,26 @@ void main() {
       expect(find.byType(MailTile), findsNothing);
     });
 
+    testWidgets('the last one goes, however long its files take', (
+      tester,
+    ) async {
+      final isDone = Completer<void>();
+      final desk = _desk()..removing = () => isDone.future;
+      final app = await _start(tester, desk);
+      await openAccounts(app);
+      await tester.tap(find.textContaining(ownMail).last);
+      await app.settle();
+      await tester.tap(find.text('Remove account'));
+      await app.settle();
+      await tester.tap(find.text('Remove account').last);
+      await app.settle();
+      expect(tester.takeException(), isNull);
+      isDone.complete();
+      await app.settle();
+      expect(find.text('Add mail account'), findsWidgets);
+      expect(find.byType(MailAccountsDialog), findsOneWidget);
+    });
+
     testWidgets('without mail nothing of it is there', (tester) async {
       final app = await _start(tester, null);
       await app.run(AppAction.openAccount);
@@ -784,6 +804,28 @@ void main() {
       expect(tester.widget<EditableText>(_composer).controller.text, isEmpty);
       expect(find.text('Goes out in a moment'), findsOneWidget);
       await tester.tap(find.text('Take back'));
+      await app.settle();
+      expect(
+        tester.widget<EditableText>(_composer).controller.text,
+        'See you there',
+      );
+      expect(find.byType(AppMailCard), findsNWidgets(3));
+    });
+
+    testWidgets('taken back in the same moment the text is there once', (
+      tester,
+    ) async {
+      final isDone = Completer<void>();
+      final desk = _desk()..answering = () => isDone.future;
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'See you on Friday');
+      await tester.enterText(_composer, 'See you there');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await app.settle();
+      // It is shown, and the field has not heard yet that it is sent.
+      await tester.tap(find.text('Take back'));
+      await app.settle();
+      isDone.complete();
       await app.settle();
       expect(
         tester.widget<EditableText>(_composer).controller.text,
@@ -1104,6 +1146,80 @@ void main() {
         find.textContaining('does not come from this domain'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('an answer shows what it answers, and hides the quote', (
+      tester,
+    ) async {
+      final asked = FakeMailItem('Is the hut free?', time: _ago(30));
+      final desk = _desk(
+        mails: [
+          FakeMailItem(
+            'And the key?\n\nOn 12/18/26 11:03 AM, Lea wrote:\n> Long gone',
+            time: _ago(3),
+          ),
+          FakeMailItem(
+            'Yes, it is.\n\nOn 12/18/26 11:03 AM, Lea wrote:\n'
+            '> Is the hut free?',
+            time: _ago(5),
+            isOwn: true,
+            answers: asked,
+          ),
+          asked,
+        ],
+      );
+      final app = await _start(tester, desk);
+      final introduction = find.descendant(
+        of: find.byType(AppMailCard),
+        matching: find.textContaining('wrote:'),
+      );
+      await _open(app, shows: 'And the key?');
+      await app.until(
+        () =>
+            find.byType(AppQuote).evaluate().length == 2 &&
+            introduction.evaluate().isEmpty,
+      );
+      AppQuote quote(String text) => tester
+          .widgetList<AppQuote>(find.byType(AppQuote))
+          .singleWhere((one) => one.text == text);
+      expect(find.byType(AppQuote), findsNWidgets(2));
+      // The mail is here, so it says who wrote it, and leads there.
+      expect(quote('Is the hut free?').sender, isNotNull);
+      expect(quote('Is the hut free?').onAccent, isTrue);
+      quote('Is the hut free?').onPressed!();
+      await app.settle();
+      // This one is not here: nobody knows more than the words.
+      expect(quote('Long gone').sender, isNull);
+      expect(introduction, findsNothing);
+      quote('Long gone').onPressed!();
+      await app.settle();
+      expect(introduction, findsOneWidget);
+    });
+
+    testWidgets('who stands behind a relay is said, and its address', (
+      tester,
+    ) async {
+      const written =
+          'no-reply_at_hut-example_org_24abcdefgh1998_1dc45c31@icloud.com';
+      final desk = _desk(
+        mails: [
+          FakeMailItem(
+            'Your booking',
+            time: _ago(3),
+            from: const MailContact(written, 'Hut'),
+            mark: SenderMark.notConfirmed,
+            reasons: const [VerdictReason.openContent],
+          ),
+        ],
+      );
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'Your booking');
+      await tester.tap(find.text('Why?'));
+      await app.settle();
+      expect(find.textContaining('no-reply@hut-example.org'), findsWidgets);
+      expect(find.textContaining('24abcdefgh1998'), findsOneWidget);
+      expect(find.textContaining('Hide My Email'), findsOneWidget);
+      expect(find.textContaining('does not cover'), findsOneWidget);
     });
 
     testWidgets('a sender that nobody has checked is checked by a press', (

@@ -114,7 +114,12 @@ final class _Chats extends Notifier<List<Chat>> {
   List<Chat> build() {
     final account = ref.watch(accountProvider);
     final people = isBooked ? ref.watch(bookedPeopleProvider) : null;
-    List<Chat> named(List<Chat> chats) => people?.nameIn(chats) ?? chats;
+    final joined = ref.watch(joinedPeopleProvider);
+    List<Chat> named(List<Chat> all) {
+      final chats = joined.called(all);
+      return people?.nameIn(chats) ?? chats;
+    }
+
     final updates = account.chatUpdates.listen((next) => state = named(next));
     ref.onDispose(updates.cancel);
     return named(account.chats);
@@ -818,6 +823,8 @@ final lineNamesakesProvider = Provider<Map<String, Apart>>(
   ),
 );
 
+bool _isInUse(Chat chat) => !chat.isBlank && chat.goesOnIn == null;
+
 Map<String, Apart> _namesakesAmong(List<Chat> all) {
   final byName = <String, List<Chat>>{};
   for (final chat in all) {
@@ -825,7 +832,13 @@ Map<String, Apart> _namesakesAmong(List<Chat> all) {
   }
   return {
     for (final chats in byName.values)
-      if (chats.length > 1) ...tellApart(chats),
+      if (chats.length > 1)
+        for (final MapEntry(key: id, value: apart) in tellApart(chats).entries)
+          // Nobody takes it for one in which nobody has ever written, or that
+          // has gone on elsewhere. Those say what they are themselves.
+          if (chats.where(_isInUse).length > 1 ||
+              chats.any((chat) => chat.id == id && !_isInUse(chat)))
+            id: apart,
   };
 }
 

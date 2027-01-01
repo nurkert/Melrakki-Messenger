@@ -15,16 +15,14 @@ extension BookTexts on AppLocalizations {
   String bookNumber(String number) =>
       foreignName(readableNumber(number.replaceFirst('+', '')) ?? number);
 
-  /// What the service calls somebody whom the address book calls otherwise. Null
-  /// where both say the same, or the service nothing.
+  /// What the service calls somebody who is called otherwise here. Null where
+  /// both say the same, or the service nothing.
   String? nameThere(Chat chat) {
-    final entry = chat.entry;
-    final said = chat.serviceName.isNotEmpty
-        ? chat.serviceName
-        : chat.shownPeople.firstOrNull;
-    return entry == null ||
+    final said = chat.saidName;
+    return !chat.looksDirect ||
             said == null ||
-            comparableName(said) == comparableName(entry.name)
+            chat.givenName == null && chat.entry == null ||
+            comparableName(said) == comparableName(chat.shownName)
         ? null
         : contactsNameThere(foreignName(said));
   }

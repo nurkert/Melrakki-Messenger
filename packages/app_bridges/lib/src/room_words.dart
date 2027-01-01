@@ -9,6 +9,7 @@ import 'package:app_core/app_core.dart';
 
 import 'bridge_registry.dart';
 import 'bridge_text.dart';
+import 'call_words.dart';
 import 'conversation_resolver.dart';
 import 'message_words.dart';
 
@@ -85,6 +86,20 @@ final class RoomReader {
       return now == null ? null : MessageWord.readNotice(now, rules, time);
     });
   }
+
+  /// What [word] says about a call at the service of [bridge]. It has to come
+  /// from somebody whom the bridge has made, or from the user themself, in whose
+  /// name a bridge can write.
+  CallWord? callWord(ConfirmedBridge bridge, RoomWord word) =>
+      word.stateKey == null &&
+          _registry.holds(bridge) &&
+          (word.sender == bridge.account ||
+              _registry.isGhost(bridge, word.sender))
+      ? CallWord.read(
+          RoomContent(word.content),
+          _registry.profileOf(bridge)?.calls ?? const [],
+        )
+      : null;
 
   /// Whether the program of [bridge] takes a message with [text] as a command. It
   /// says of one that it was taken, and passes nothing on.

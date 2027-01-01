@@ -1486,7 +1486,7 @@ final class _App {
     await tester.enterText(_mailField('Email address'), me);
     await tester.enterText(_mailField('Password'), mail.password);
     await press('Sign in');
-    await press('Enter by hand');
+    await press('Enter the servers');
     await waitFor(_mailField('Server for receiving (IMAP)'));
     await tester.enterText(
       _mailField('Server for receiving (IMAP)'),
