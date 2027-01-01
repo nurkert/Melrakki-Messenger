@@ -180,13 +180,10 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
     _isReading = true;
     _looksAgain = false;
     unawaited(
-      open
-          .markRead()
-          .then((_) {}, onError: (_) {})
-          .whenComplete(() {
-            _isReading = false;
-            if (_looksAgain) _checkRead();
-          }),
+      open.markRead().then((_) {}, onError: (_) {}).whenComplete(() {
+        _isReading = false;
+        if (_looksAgain) _checkRead();
+      }),
     );
   }
 
