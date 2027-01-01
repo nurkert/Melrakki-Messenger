@@ -91,6 +91,12 @@ Uint8List writeMail(MailDraft draft, {required String messageId}) {
   return ascii.encode('$head\r\n${quotedPrintable(draft.text)}');
 }
 
+/// The header block of what [writeMail] has written, with its empty line.
+Uint8List headBlockOf(Uint8List mail) {
+  final end = ascii.decode(mail).indexOf('\r\n\r\n') + 4;
+  return Uint8List.sublistView(mail, 0, end);
+}
+
 final _id = RegExp(r'^[!-;=?-~]{1,900}$');
 
 const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];

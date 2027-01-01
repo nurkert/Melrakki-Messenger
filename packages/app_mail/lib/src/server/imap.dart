@@ -134,6 +134,10 @@ final class ImapSession {
       session._signingIn = false;
       // Asked again: before signing in a server tells only half of it.
       await session._run((client) => client.capability());
+      // Nobody may use it without having said so (RFC 7162).
+      if (session.canResync) {
+        await session._run((client) => client.enable(['QRESYNC']));
+      }
       return session;
     } on TimeoutException {
       session.close();

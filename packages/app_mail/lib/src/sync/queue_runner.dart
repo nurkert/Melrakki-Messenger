@@ -164,6 +164,9 @@ final class QueueRunner {
     final news = <FolderNews>[];
     var isBegun = false;
     try {
+      if (places.isEmpty) {
+        places.addAll(await _findIn(session, source, entry.mailId));
+      }
       for (final place in places) {
         if (!await open(session, source, place.uidValidity)) continue;
         isBegun = true;
@@ -186,9 +189,36 @@ final class QueueRunner {
       if (!session.isOpen) rethrow;
       return {source.id};
     }
-    // Without a place somebody else has moved it already.
+    // If it is not there, somebody else has moved it already.
     await _box.settle(id, EntryDone(news: news));
     return {source.id, target.id};
+  }
+
+  /// Where a mail is that was put into [folder] by a server that did not say
+  /// where. Nothing if that is not clear.
+  Future<List<MailPlace>> _findIn(
+    ImapSession session,
+    MailFolder folder,
+    int mailId,
+  ) async {
+    final id = (await _box.mail(mailId))?.messageId;
+    if (id == null) return const [];
+    final opened = await session.select(folder.path);
+    final uids = await session.uidsWithId(id);
+    if (uids.length != 1) return const [];
+    final told = await session.mailsBetween(uids.single, uids.single);
+    final flags = told.firstOrNull?.flags;
+    if (flags == null || flags.has(MailFlag.deleted)) return const [];
+    return [
+      MailPlace(
+        folderId: folder.id,
+        uidValidity: opened.uidValidity,
+        uid: uids.single,
+        flags: flags,
+        shownFlags: flags,
+        isLeaving: false,
+      ),
+    ];
   }
 
   Future<List<FolderNews>> _moveOne(

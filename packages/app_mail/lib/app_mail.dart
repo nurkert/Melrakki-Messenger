@@ -9,6 +9,7 @@ export 'src/content/mail_head.dart';
 export 'src/content/mail_reader.dart' hide readApart;
 export 'src/content/mail_source.dart';
 export 'src/content/stored_content.dart';
+export 'src/desk/vault_mail_desk.dart' show VaultMailDesk;
 export 'src/sender/key_records.dart';
 export 'src/sender/sender_check.dart';
 export 'src/sender/sender_limits.dart';
