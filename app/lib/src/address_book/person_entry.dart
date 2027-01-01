@@ -179,7 +179,7 @@ class _PersonEntryState extends ConsumerState<PersonEntry> {
 class EntrySearch extends ConsumerStatefulWidget {
   const EntrySearch({super.key, required this.chat, required this.onChosen});
 
-  /// Whoever is called like its person comes first.
+  /// Whoever is called alike comes first, and the rest by name.
   final Chat chat;
 
   final ValueChanged<BookEntry> onChosen;
@@ -204,13 +204,27 @@ class _EntrySearchState extends ConsumerState<EntrySearch> {
     final words = SearchText.fold(_search.text)
         .split(RegExp(r'\s+'))
         .where((word) => word.isNotEmpty);
+    final ways = ref
+        .watch(joinedPeopleProvider)
+        .chatsWith(widget.chat, ref.watch(chatsProvider));
+    final entries =
+        ref.watch(addressBookProvider)?.book.entries ?? const <BookEntry>[];
     final found = [
-      for (final entry
-          in ref.watch(addressBookProvider)?.book.entries ??
-              const <BookEntry>[])
+      for (final entry in entries)
         if (words.every(SearchText.fold(entry.name).contains))
-          (SearchText.fold(entry.name), entry),
-    ]..sort((a, b) => a.$1.compareTo(b.$1));
+          (
+            score: switch (entryLikeness(ways, entry)) {
+              final likeness? when likeness.isLikely => likeness.score,
+              _ => 0,
+            },
+            name: SearchText.fold(entry.name),
+            entry: entry,
+          ),
+    ];
+    found.sort((a, b) {
+      final byScore = b.score.compareTo(a.score);
+      return byScore != 0 ? byScore : a.name.compareTo(b.name);
+    });
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -246,7 +260,7 @@ class _EntrySearchState extends ConsumerState<EntrySearch> {
               padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
               itemCount: found.length,
               itemBuilder: (context, i) {
-                final entry = found[i].$2;
+                final entry = found[i].entry;
                 return AppPersonRow(
                   key: ValueKey(entry.id),
                   avatar: EntryAvatar(entry),

@@ -73,6 +73,9 @@ void main() {
           tail: 'e8f9',
           number: '+4915550100300',
         ),
+        _chat('discord', 'Discord', called: 'lena.brandt_92', tail: '5521'),
+        _chat('linkedin', 'LinkedIn', called: 'Lena B.', tail: '9031'),
+        _chat('mira', 'Messenger', called: 'Mira Vogt', tail: '1188'),
         _chat('flora', 'Telegram', called: 'Flora Winter', tail: '7733'),
       ],
     );
@@ -107,7 +110,11 @@ void main() {
     await app.pictures();
     await app.picture('$name-list');
 
-    for (final (id, rest) in [('wa', 'person'), ('flora', 'alike')]) {
+    for (final (id, rest) in [
+      ('wa', 'person'),
+      ('signal', 'likely'),
+      ('flora', 'alike'),
+    ]) {
       openSamePerson(context(), id).ignore();
       await app.settle();
       await app.pictures();
@@ -135,7 +142,14 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
-  for (final look in looks) {
+  const huge = (
+    name: 'phone-huge',
+    locale: Locale('de'),
+    size: Size(360, 720),
+    scale: 2.0,
+    brightness: Brightness.light,
+  );
+  for (final look in [...looks, huge]) {
     testWidgets(
       'the contacts of the device, ${look.name}',
       (tester) => show(tester, look, 'contacts-${look.name}'),

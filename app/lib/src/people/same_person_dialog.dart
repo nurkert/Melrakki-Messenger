@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../address_book/address_book.dart';
 import '../address_book/book_texts.dart';
+import '../address_book/contacts_dialog.dart';
 import '../address_book/person_entry.dart';
 import '../chats/chat_actions.dart';
 import '../chats/session_providers.dart';
@@ -34,6 +35,18 @@ Future<void> openSamePerson(BuildContext context, String chatId) =>
     );
 
 extension WayTexts on AppLocalizations {
+  /// Why somebody is perhaps the same person, in a few words.
+  String likeness(LikeReason reason) => switch (reason) {
+    LikeReason.contact => likeContact,
+    LikeReason.number => likeNumber,
+    LikeReason.name => sameNameOnly,
+    LikeReason.spelling => likeSpelling,
+    LikeReason.order => likeOrder,
+    LikeReason.handle => likeHandle,
+    LikeReason.part => likePart,
+    LikeReason.slip => likeSlip,
+  };
+
   /// Through what a chat reaches the person.
   String way(Chat chat) => switch (chat.bridge?.name) {
     null => wayMatrix,
@@ -220,28 +233,52 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
     ),
   };
 
-  /// Whoever is alike comes first, then the newest activity. A name only sorts:
-  /// anybody can take it.
-  List<({Chat chat, bool isAlike})> _found(Chat chat, List<Chat> chats) {
-    final people = ref.read(joinedPeopleProvider);
-    final own = people.chatsWith(chat, chats).map((way) => way.personId);
+  /// So many stand before all others at most.
+  static const _mostLikely = 5;
+
+  /// Who is probably the same person, and everybody else by the newest message.
+  /// It only sorts: a name proves nothing.
+  ({List<Candidate> likely, List<Candidate> others}) _found(
+    Chat chat,
+    List<Chat> chats,
+  ) {
     final words = SearchText.fold(_search.text)
         .split(RegExp(r'\s+'))
         .where((word) => word.isNotEmpty);
-    final seen = {...own};
-    final found = [
-      for (final other in chats)
-        if (canJoin(ref, other) &&
-            words.every(SearchText.fold(other.allNames.join(' ')).contains) &&
-            seen.add(other.contactId))
-          (chat: other, isAlike: areNamedAlike(chat, other)),
+    // The contacts above offer these already, see [PersonEntry].
+    final offered = {
+      if (words.isEmpty && chat.entry != null)
+        for (final one in ref.read(bookProposalsProvider))
+          if (one.entry.id == chat.entry!.id)
+            for (final way in one.ways) way.contactId,
+    };
+    final all = [
+      for (final one in LikelyPeople(
+        chats,
+        ref.read(joinedPeopleProvider),
+        now: ref.read(clockProvider)(),
+        // Whoever looks for somebody finds them, also who was taken apart.
+      ).forPersonOf(chat, withApart: words.isNotEmpty))
+        if (!offered.contains(one.chat.contactId) &&
+            words.every(
+              SearchText.fold(
+                [
+                  ...one.chat.allNames,
+                  if (one.chat.bridge == null) ?one.chat.contactId,
+                ].join(' '),
+              ).contains,
+            ))
+          one,
     ];
-    return [
-      for (final one in found)
-        if (one.isAlike) one,
-      for (final one in found)
-        if (!one.isAlike) one,
-    ];
+    final likely = all
+        .takeWhile((one) => one.likeness?.isLikely ?? false)
+        .take(_mostLikely)
+        .toList();
+    final rest = all.skip(likely.length).toList();
+    // By the newest message, also those who are likely but had no room.
+    final order = {for (final (i, one) in chats.indexed) one.id: i};
+    rest.sort((a, b) => order[a.chat.id]!.compareTo(order[b.chat.id]!));
+    return (likely: likely, others: rest);
   }
 
   AppDialogPage _ways(AppLocalizations texts, Chat chat, List<Chat> chats) {
@@ -249,6 +286,61 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
     final quiet = theme.text(AppTextSizes.small, color: theme.colors.textMuted);
     final ways = ref.watch(joinedPeopleProvider).chatsWith(chat, chats);
     final found = _found(chat, chats);
+    // Only those in sight are built: a bridge can bring thousands.
+    final rows = <Widget Function()>[
+      // Whoever looks for somebody wants to see them.
+      if (_search.text.trim().isEmpty)
+        () => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (ways.length == 1)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
+                child: Text(
+                  texts.samePersonText(texts.chatName(chat)),
+                  style: quiet,
+                ),
+              )
+            else
+              for (final way in ways)
+                AppPersonRow(
+                  key: ValueKey('way ${way.id}'),
+                  avatar: ChatAvatar(chat: way, size: 32),
+                  title: texts.chatName(way),
+                  text: [
+                    texts.wayInFull(way),
+                    ?texts.nameThere(way),
+                  ].join('\n'),
+                  isWhole: true,
+                  end: AppButton(
+                    label: texts.separatePerson,
+                    onPressed: _isBusy ? null : () => unawaited(_separate(way)),
+                  ),
+                ),
+            PersonEntry(
+              chat: chat,
+              onChoose: () => setState(() => _isChoosing = true),
+              onJoin: _isBusy
+                  ? null
+                  : (others) => unawaited(_join(chat, others)),
+            ),
+          ],
+        ),
+      if (found.likely.isNotEmpty) ...[
+        () => AppSectionLabel(texts.likelyPeople),
+        for (final one in found.likely) () => _candidate(texts, one),
+        if (found.others.isNotEmpty) () => AppSectionLabel(texts.otherPeople),
+      ],
+      for (final one in found.others) () => _candidate(texts, one),
+      if (found.likely.isEmpty && found.others.isEmpty)
+        () => Padding(
+          padding: const EdgeInsets.all(8),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(texts.forwardNothing, style: quiet),
+          ),
+        ),
+    ];
     return AppDialogPage(
       key: const ValueKey('ways'),
       title: texts.samePerson,
@@ -272,77 +364,29 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
       child: ListView.builder(
         shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
-        itemCount: found.isEmpty ? 2 : found.length + 1,
-        itemBuilder: (context, i) {
-          if (i == 0) {
-            // Whoever looks for somebody wants to see them.
-            if (_search.text.trim().isNotEmpty) return const SizedBox();
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (ways.length == 1)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
-                    child: Text(
-                      texts.samePersonText(texts.chatName(chat)),
-                      style: quiet,
-                    ),
-                  )
-                else
-                  for (final way in ways)
-                    AppPersonRow(
-                      key: ValueKey('way ${way.id}'),
-                      avatar: ChatAvatar(chat: way, size: 32),
-                      title: texts.chatName(way),
-                      text: [
-                        texts.wayInFull(way),
-                        ?texts.nameThere(way),
-                      ].join('\n'),
-                      isWhole: true,
-                      end: AppButton(
-                        label: texts.separatePerson,
-                        onPressed: _isBusy
-                            ? null
-                            : () => unawaited(_separate(way)),
-                      ),
-                    ),
-                PersonEntry(
-                  chat: chat,
-                  onChoose: () => setState(() => _isChoosing = true),
-                  onJoin: _isBusy
-                      ? null
-                      : (others) => unawaited(_join(chat, others)),
-                ),
-              ],
-            );
-          }
-          if (found.isEmpty) {
-            return Padding(
-              padding: const EdgeInsets.all(8),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(texts.forwardNothing, style: quiet),
-              ),
-            );
-          }
-          final (chat: other, :isAlike) = found[i - 1];
-          return AppPersonRow(
-            key: ValueKey(other.id),
-            avatar: ChatAvatar(chat: other, size: 32),
-            title: texts.chatName(other),
-            text: [
-              texts.wayInFull(other),
-              ?texts.nameThere(other),
-              if (isAlike) texts.sameNameOnly,
-            ].join('\n'),
-            isWhole: true,
-            onPressed: () => setState(() {
-              _other = other;
-              _problem = null;
-            }),
-          );
-        },
+        itemCount: rows.length,
+        itemBuilder: (context, i) => rows[i](),
       ),
+    );
+  }
+
+  Widget _candidate(AppLocalizations texts, Candidate one) {
+    final (chat: other, :likeness) = one;
+    return AppPersonRow(
+      key: ValueKey(other.id),
+      avatar: ChatAvatar(chat: other, size: 32),
+      title: texts.chatName(other),
+      text: [
+        texts.wayInFull(other),
+        ?texts.nameThere(other),
+        if (likeness != null && likeness.isLikely)
+          texts.likeness(likeness.reason),
+      ].join('\n'),
+      isWhole: true,
+      onPressed: () => setState(() {
+        _other = other;
+        _problem = null;
+      }),
     );
   }
 

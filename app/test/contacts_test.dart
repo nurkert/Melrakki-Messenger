@@ -10,6 +10,7 @@ import 'package:app/src/address_book/contacts_dialog.dart';
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/mail/mail_providers.dart';
 import 'package:app/src/media/chosen_files.dart';
+import 'package:app/src/notices/notice_center.dart';
 import 'package:app/src/start/local_store.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -444,15 +445,41 @@ void main() {
     expect(find.textContaining('Len 🌊'), findsWidgets);
   }, variant: onIPhone);
 
-  testWidgets('a notice knows nothing of the contacts', (tester) async {
+  testWidgets('a notice knows nothing of the contacts, but the name by hand', (
+    tester,
+  ) async {
     final app = await open(tester);
-    app.account.tell('wa', [message('new', sender: whatsApp)]);
+    inside(tester).read(noticeLevelProvider.notifier).set(NoticeLevel.full);
+    Future<String> told() async {
+      app.account.tell('wa', [message('new', sender: whatsApp)]);
+      await tester.pump(NoticeKeeper.pause);
+      await app.settle();
+      return app.notices.lines.last;
+    }
+
+    expect(named(app, 'wa').entry!.name, 'Lena Brandt');
+    expect(await told(), contains('Len 🌊'));
+    // Nor when the service calls them otherwise while it is still shown.
+    app.account.chats = [
+      for (final one in app.account.chats)
+        one.id != 'wa'
+            ? one
+            : chat(
+                'wa',
+                people: ['Leni 🌊'],
+                unread: 1,
+                contactId: whatsApp,
+                number: '+4915550100200',
+                bridge: one.bridge,
+                last: one.lastMessage,
+              ),
+    ];
     await tester.pump(NoticeKeeper.pause);
     await app.settle();
-    expect(app.notices.shown, isNotEmpty);
-    for (final notice in app.notices.lines) {
-      expect(notice, isNot(contains('Brandt')));
-    }
+    expect(app.notices.lines.last, contains('Leni 🌊'));
+    await app.account.joins.rename({whatsApp}, 'Schwester');
+    await app.settle();
+    expect(await told(), contains('Schwester'));
   }, variant: onIPhone);
 
   testWidgets('the copy waits in the vault and goes with the switch', (

@@ -6634,5 +6634,14 @@
         "type": "String"
       }
     }
-  }
+  },
+  "likelyPeople": "Probably",
+  "otherPeople": "Everybody else",
+  "likeContact": "Same contact",
+  "likeNumber": "Same number",
+  "likeSpelling": "Same name, spelled differently",
+  "likeOrder": "Same name in another order",
+  "likeHandle": "User name like this name",
+  "likePart": "Part of the name",
+  "likeSlip": "Nearly the same name"
 }

@@ -2553,5 +2553,14 @@
   "renameGroupHint": "Diesen Namen siehst nur du. Für alle anderen heißt die Gruppe wie bisher.",
   "renameTake": "Name übernehmen aus",
   "renameGroupReal": "Die Gruppe heißt {name}",
-  "renamedBack": "Der Name ist wieder {name}."
+  "renamedBack": "Der Name ist wieder {name}.",
+  "likelyPeople": "Wahrscheinlich",
+  "otherPeople": "Alle anderen",
+  "likeContact": "Derselbe Kontakt",
+  "likeNumber": "Dieselbe Nummer",
+  "likeSpelling": "Derselbe Name, anders geschrieben",
+  "likeOrder": "Derselbe Name in anderer Reihenfolge",
+  "likeHandle": "Benutzername wie dieser Name",
+  "likePart": "Teil des Namens",
+  "likeSlip": "Fast derselbe Name"
 }
