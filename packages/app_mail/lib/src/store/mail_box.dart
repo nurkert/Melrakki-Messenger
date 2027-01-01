@@ -1242,6 +1242,18 @@ final class MailBox {
 
   // Deleting
 
+  /// The mails that are in no folder. Those that wait to be sent are among them.
+  Future<Set<int>> lost() => _read(
+    (db) async => {
+      for (final row in await db.query(
+        'mails',
+        columns: ['id'],
+        where: 'lost_at IS NOT NULL',
+      ))
+        row['id']! as int,
+    },
+  );
+
   /// Deletes the mails that have been in no folder since [before]. To be called
   /// after all folders were compared: until then a mail that was moved
   /// elsewhere is only on its way. What is in the queue stays.

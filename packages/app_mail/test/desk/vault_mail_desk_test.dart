@@ -173,6 +173,64 @@ void main() {
         }
       });
 
+      test('what another program puts away goes here at once, with its '
+          'number', () async {
+        final here = server(at);
+        await desk.close();
+        desk = await openDesk(
+          storage,
+          times: const SyncTimes(inbox: Duration(seconds: 1)),
+        );
+        await makeFolders(user, ['Archive', 'Trash'], at: here);
+        // What lies there already is no part of any conversation.
+        await deliver(
+          user,
+          [inventedMail(to: user, subject: 'Old')],
+          folder: 'Trash',
+          at: here,
+        );
+        await deliver(user, [
+          for (final subject in ['One', 'Two', 'Three'])
+            inventedMail(to: user, subject: subject),
+        ], at: here);
+        await add(incoming: here);
+        await comes('all', () => desk.talks.singleOrNull?.unread == 3);
+        final box = desk.held.single.box;
+        await comes(
+          'the trash is known from here on',
+          () async => (await box.folders()).any(
+            (one) => one.role == FolderRole.trash && one.uidNext != null,
+          ),
+        );
+        final other = await imap(user, at: here);
+        addTearDown(other.close);
+        Future<void> putAway(int uid, String folder) async {
+          await other.select('INBOX');
+          if (other.canMove) {
+            await other.move(uid, folder);
+            return;
+          }
+          await other.copy(uid, folder);
+          await other.mark([uid], add: MailFlags(const [MailFlag.deleted]));
+        }
+
+        await putAway(1, 'Trash');
+        await comes('two', () => desk.talks.single.unread == 2);
+        expect(desk.talks.single.count, 2);
+        // What is archived stays a part of the conversation.
+        await putAway(2, 'Archive');
+        await comes('it is in the archive', () async {
+          final archive = (await box.folders()).singleWhere(
+            (one) => one.role == FolderRole.archive,
+          );
+          return (await box.knownUids(archive.id)).isNotEmpty;
+        });
+        expect(desk.talks.single.count, 2);
+        await putAway(3, 'Trash');
+        await comes('only that one', () => desk.talks.single.unread == 1);
+        expect(desk.talks.single.count, 1);
+      });
+
       test('mails come, are answered, read and put away', () async {
         final here = server(at);
         await makeFolders(user, ['Sent', 'Trash', 'Archive'], at: here);

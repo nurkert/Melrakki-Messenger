@@ -231,6 +231,7 @@ void main() {
       'conversation', 'withPerson', 'lanes', 'lane', 'mails', 'thread',
       'candidates', 'due', 'toCheck', 'hasWrittenTo', 'oddNames',
       'newestHeads', 'unreadContents', 'knownDomains', 'storedAfter',
+      'lost',
       // Only a part of what saveIdentity does.
       'setOwnAddresses',
     };
