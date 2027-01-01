@@ -46,23 +46,27 @@ void main() {
               settings: AppearanceSettings(
                 brightness: isDark ? Brightness.dark : Brightness.light,
               ),
-              child: Overlay.wrap(
-                child: RepaintBoundary(
-                  key: whole,
-                  child: Builder(
-                    builder: (context) => ColoredBox(
-                      color: AppTheme.of(context).colors.window,
-                      child: ValueListenableBuilder(
-                        valueListenable: items,
-                        builder: (context, ids, _) => AppTimelineView(
-                          ids: ids,
-                          controller: controller,
-                          toNewestLabel: (_) => 'Newest',
-                          topPadding: topPadding,
-                          bottomPadding: bottomPadding,
-                          itemBuilder: (_, i) => Padding(
-                            padding: EdgeInsets.fromLTRB(20, 0, 20, gap),
-                            child: itemOf(int.parse(ids[i])),
+              // How strong the light is, is measured beside black and white.
+              child: AppOwnBubblesScope(
+                value: AppOwnBubbles.plain,
+                child: Overlay.wrap(
+                  child: RepaintBoundary(
+                    key: whole,
+                    child: Builder(
+                      builder: (context) => ColoredBox(
+                        color: AppTheme.of(context).colors.window,
+                        child: ValueListenableBuilder(
+                          valueListenable: items,
+                          builder: (context, ids, _) => AppTimelineView(
+                            ids: ids,
+                            controller: controller,
+                            toNewestLabel: (_) => 'Newest',
+                            topPadding: topPadding,
+                            bottomPadding: bottomPadding,
+                            itemBuilder: (_, i) => Padding(
+                              padding: EdgeInsets.fromLTRB(20, 0, 20, gap),
+                              child: itemOf(int.parse(ids[i])),
+                            ),
                           ),
                         ),
                       ),

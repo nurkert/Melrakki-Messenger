@@ -117,6 +117,37 @@ void main() {
     expect(await tester.pumpAndSettle(), lessThanOrEqualTo(3));
   });
 
+  testWidgets('one that the list only keeps asks for no frame', (tester) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery.fromView(
+          view: tester.view,
+          child: AppTheme(
+            child: ListView(
+              controller: scroll,
+              children: const [
+                _Kept(
+                  child: AppOwnGround(
+                    corners: _corners,
+                    child: SizedBox(height: 40),
+                  ),
+                ),
+                SizedBox(height: 5000),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    scroll.jumpTo(4000);
+    expect(await tester.pumpAndSettle(), lessThanOrEqualTo(3));
+    expect(find.byType(AppOwnGround, skipOffstage: false), findsOneWidget);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
   testWidgets('keeps one colour without motion', (tester) async {
     final scroll = await show(
       tester,
@@ -143,4 +174,24 @@ void main() {
       expect(await colorOf(tester), color);
     }
   });
+}
+
+class _Kept extends StatefulWidget {
+  const _Kept({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_Kept> createState() => _KeptState();
+}
+
+class _KeptState extends State<_Kept> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
 }

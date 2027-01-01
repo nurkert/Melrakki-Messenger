@@ -904,6 +904,8 @@
   "listensAtEarText": "Hold the phone to your ear, and a voice message goes on there, quietly.",
   "matrixSign": "Sign for Matrix chats",
   "matrixSignText": "It stands at the picture once there are also chats from other services or mails.",
+  "listLights": "Northern lights behind the chats",
+  "listLightsText": "They wander slowly behind the list.",
   "ownBubblesTitle": "Your bubbles",
   "ownBubblesSample": "See you at the hut",
   "ownBubblesLights": "Northern lights",

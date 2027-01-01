@@ -30,9 +30,11 @@ import '../shared/avatars.dart';
 import '../shared/clock.dart';
 import '../sign_in/browser_sign_in_controller.dart';
 import '../sign_in/browser_steps.dart';
+import '../start/system_power.dart';
 import '../workplace/kept_chats.dart';
 import 'account_dialog.dart';
 import 'chat_tile.dart';
+import 'list_lights.dart';
 
 class ChatList extends ConsumerStatefulWidget {
   const ChatList({super.key, required this.searchFocus});
@@ -281,74 +283,86 @@ class _ChatListState extends ConsumerState<ChatList> {
         ],
       ),
     );
+    final hasLights = ref.watch(listLightsProvider);
     final list = AppActions(
       handlers: {AppAction.scrollToTop: _toTop},
-      child: AppFloating(
-        top: top,
-        bottom: bottom,
-        builder: (context, covered) => Stack(
-          fit: StackFit.expand,
-          children: [
-            // Kept, so that it is where it was after a search.
-            Padding(
-              padding: sides,
-              child: Offstage(
-                offstage: isSearching,
-                child: ExcludeFocus(
-                  excluding: isSearching,
-                  child: AnimatedOpacity(
-                    opacity: isLeaving ? 0.45 : 1,
-                    duration: theme.duration(AppDurations.fast),
-                    child: _Chats(
-                      isNarrow: isNarrow,
-                      scroll: _scroll,
-                      covered: covered,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (hasLights)
+            AppNorthernLights(mayMove: ref.watch(mayWanderProvider)),
+          AppOverLights(
+            key: const ValueKey('on the ground'),
+            isOn: hasLights,
+            child: AppFloating(
+              top: top,
+              bottom: bottom,
+              builder: (context, covered) => Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Kept, so that it is where it was after a search.
+                  Padding(
+                    padding: sides,
+                    child: Offstage(
+                      offstage: isSearching,
+                      child: ExcludeFocus(
+                        excluding: isSearching,
+                        child: AnimatedOpacity(
+                          opacity: isLeaving ? 0.45 : 1,
+                          duration: theme.duration(AppDurations.fast),
+                          child: _Chats(
+                            isNarrow: isNarrow,
+                            scroll: _scroll,
+                            covered: covered,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-            ),
-            // Takes every finger, whatever it wants from the list. A
-            // screen reader still gets to the chats.
-            if (isLeaving)
-              GestureDetector(
-                key: const ValueKey('leaves the search'),
-                behavior: HitTestBehavior.opaque,
-                excludeFromSemantics: true,
-                onTap: _closeSearch,
-                onPanStart: (_) => _closeSearch(),
-              ),
-            if (isSearching)
-              Padding(
-                padding: sides,
-                child: _HidesKeyboard(
-                  onHide: isPhone ? _hideKeyboard : null,
-                  child: SearchResultsView(
-                    isNarrow: isNarrow,
-                    scroll: _searchScroll,
-                    results: _results,
-                    covered: covered,
-                    onLeave: widget.searchFocus.requestFocus,
-                    onType: _typeOn,
+                  // Takes every finger, whatever it wants from the list. A
+                  // screen reader still gets to the chats.
+                  if (isLeaving)
+                    GestureDetector(
+                      key: const ValueKey('leaves the search'),
+                      behavior: HitTestBehavior.opaque,
+                      excludeFromSemantics: true,
+                      onTap: _closeSearch,
+                      onPanStart: (_) => _closeSearch(),
+                    ),
+                  if (isSearching)
+                    Padding(
+                      padding: sides,
+                      child: _HidesKeyboard(
+                        onHide: isPhone ? _hideKeyboard : null,
+                        child: SearchResultsView(
+                          isNarrow: isNarrow,
+                          scroll: _searchScroll,
+                          results: _results,
+                          covered: covered,
+                          onLeave: widget.searchFocus.requestFocus,
+                          onType: _typeOn,
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    child: AppTopEdge(covered: covered.top, ground: ground),
                   ),
-                ),
+                  // On a phone an open chat lies above this and says it.
+                  if (!isNarrow || ref.watch(openChatProvider) == null)
+                    Positioned(
+                      left: safe.left + 10,
+                      right: safe.right + 10,
+                      bottom: covered.bottom + (isNarrow ? 4 : 12),
+                      child: const Center(child: ListToast()),
+                    ),
+                ],
               ),
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              child: AppTopEdge(covered: covered.top, ground: ground),
             ),
-            // On a phone an open chat lies above this and says it.
-            if (!isNarrow || ref.watch(openChatProvider) == null)
-              Positioned(
-                left: safe.left + 10,
-                right: safe.right + 10,
-                bottom: covered.bottom + (isNarrow ? 4 : 12),
-                child: const Center(child: ListToast()),
-              ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
     return PopScope(

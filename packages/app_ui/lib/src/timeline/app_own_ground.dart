@@ -10,7 +10,8 @@ import '../theme/app_theme.dart';
 /// The ground of what the user has written, in the shape of [corners].
 ///
 /// With [AppOwnBubbles.lights] the colour comes from where on the screen it is,
-/// as if all of them were windows to the same lights. A bubble alone is almost of one colour.
+/// as if all of them were windows to the same lights. A bubble alone is almost of
+/// one colour.
 class AppOwnGround extends SingleChildRenderObjectWidget {
   const AppOwnGround({
     super.key,
@@ -39,13 +40,8 @@ class AppOwnGround extends SingleChildRenderObjectWidget {
       ..screen = MediaQuery.sizeOf(context).height;
   }
 
-  List<Color> _colors(BuildContext context) {
-    final theme = AppTheme.of(context);
-    final grounds = theme.ownGrounds;
-    final lane = this.lane;
-    if (lane == null) return grounds;
-    return [for (final color in grounds) theme.laneTrace(lane, on: color)];
-  }
+  List<Color> _colors(BuildContext context) =>
+      AppTheme.of(context).ownGroundsOf(lane);
 }
 
 class _RenderOwnGround extends RenderProxyBox {
@@ -146,7 +142,8 @@ abstract final class _Movement {
       // Null until it is painted for the first time.
       if (before == null) continue;
       final now = one._topNow;
-      if ((now - before).abs() <= 0.5) continue;
+      // What a list only keeps has no place: that is no number, and no movement.
+      if (!now.isFinite || (now - before).abs() <= 0.5) continue;
       one._top = now;
       (moved ??= []).add(one);
     }

@@ -243,7 +243,10 @@ class AppTheme extends StatelessWidget {
 /// What stands on the northern lights. Their ground changes, so words that are
 /// quiet or green have colours of their own there.
 class AppOverLights extends StatelessWidget {
-  const AppOverLights({super.key, required this.child});
+  const AppOverLights({super.key, this.isOn = true, required this.child});
+
+  /// Whether they are there now.
+  final bool isOn;
 
   final Widget child;
 
@@ -253,7 +256,7 @@ class AppOverLights extends StatelessWidget {
     return _ThemeScope(
       data: theme._with(
         // Without them the ground is the one that every colour is made for.
-        isOverLights: !theme.reduceTransparency,
+        isOverLights: isOn && !theme.reduceTransparency,
       ),
       child: child,
     );
