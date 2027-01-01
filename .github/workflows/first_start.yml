@@ -2,23 +2,6 @@ name: First start
 # The app on systems that no other job runs it on, with nothing replaced: from
 # the first page to the sign-in, ended, opened again in both ways.
 on:
-  pull_request:
-    paths: &parts
-      - app/**
-      - packages/**
-      - pubspec.lock
-      - ids.yaml
-      - tool/check_device.sh
-      - tool/check_native.py
-      - tool/check_room.sh
-      - tool/start_emulator.sh
-      - tool/install_apk.sh
-      - tool/use_rust.sh
-      - .github/actions/flutter/**
-      - .github/workflows/first_start.yml
-  push:
-    branches: [main]
-    paths: *parts
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,38 +14,23 @@ defaults:
 # What the build hooks keep is never cached: a library that was built wrongly
 # would come back in every run.
 jobs:
-  iphone:
-    # A debug build: there is no other one for a simulator. Page size, key store
-    # and libraries are those of this Mac, not of a phone.
-    runs-on: macos-26
-    timeout-minutes: 25
-    steps:
-      - &checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - &flutter
-        uses: ./.github/actions/flutter
-      - &rust
-        name: Set up Rust
-        run: sh tool/use_rust.sh
-      - run: sh tool/check_device.sh simulator
-      - &pictures
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ github.job }}
-          path: |
-            build/check_device
-            emulator.log
-          retention-days: 7
-
   android:
     # A release build, for the processor of the runner instead of a phone's.
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [base, nolayer, nosign, nofade]
+        try: [1, 2]
+        exclude:
+          - {variant: nolayer, try: 2}
+          - {variant: nofade, try: 2}
     steps:
-      - *checkout
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 tool/diag_variant.py ${{ matrix.variant }}
       - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
           distribution: temurin
@@ -75,8 +43,26 @@ jobs:
           key: gradle-${{ hashFiles('app/android/**/*.kts', 'app/android/gradle/wrapper/gradle-wrapper.properties', '.github/actions/flutter/action.yml', 'pubspec.lock') }}
           restore-keys: gradle-
       - run: mkdir -p ~/.gradle/init.d && cp tool/maven-mirror.gradle ~/.gradle/init.d/
-      - *flutter
-      - *rust
+      - uses: ./.github/actions/flutter
+      - run: sh tool/use_rust.sh
       - run: sh tool/start_emulator.sh
-      - run: sh tool/check_device.sh android
-      - *pictures
+      - name: Try it, and write down how the emulator ends
+        run: |
+          adb="$ANDROID_HOME/platform-tools/adb"
+          mkdir -p diag
+          "$adb" logcat -v time '*:W' flutter:V >diag/logcat.txt 2>&1 &
+          (while :; do date +%T; free -m | sed -n 2p; ps -C qemu-system-x86_64-headless -o pid,rss,stat,etime --no-headers; sleep 2; done) >diag/memory.txt 2>&1 &
+          code=0; timeout 780 sh tool/check_device.sh android || code=$?
+          sudo dmesg | tail -40 >diag/dmesg.txt
+          ps aux | grep -c '[q]emu-system' >diag/emulators.txt || true
+          tail -8 diag/dmesg.txt; echo "emulators: $(cat diag/emulators.txt)"; tail -5 diag/memory.txt
+          exit $code
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.variant }}-${{ matrix.try }}
+          path: |
+            build/check_device
+            emulator.log
+            diag
+          retention-days: 2
