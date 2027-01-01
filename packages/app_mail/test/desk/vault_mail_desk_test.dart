@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+@Timeout(Duration(minutes: 2))
+library;
+
+import 'dart:convert';
+
+import 'package:app_core/app_core.dart';
+import 'package:app_mail/app_mail.dart';
+import 'package:test/test.dart';
+
+import '../support/mail_servers.dart';
+import '../support/mail_storage.dart';
+import '../support/waiting.dart';
+
+void main() {
+  late MailStorage storage;
+  late VaultMailDesk desk;
+  late String user;
+
+  setUp(() async {
+    storage = await MailStorage.temporary();
+    addTearDown(storage.dispose);
+    desk = await openDesk(storage);
+    addTearDown(() => desk.close());
+    user = someone('bert');
+  });
+
+  Future<OwnMailAccount> add({MailServer? incoming, MailServer? outgoing}) =>
+      desk.addAccount(
+        address: user,
+        password: password,
+        settings: settingsOf(user, incoming: incoming, outgoing: outgoing),
+        name: 'Bert Tal',
+      );
+
+  for (final old in [false, true]) {
+    final at = old ? 'OLD_IMAPS' : 'IMAPS';
+    final name = old ? 'old' : 'dovecot';
+    group('with the server $name', () {
+      test('mails come, are answered, read and put away', () async {
+        final here = server(at);
+        await makeFolders(user, ['Sent', 'Trash', 'Archive'], at: here);
+        await deliver(user, [inventedMail(to: user)], at: here);
+        final account = await add(incoming: here);
+        await comes('the first mail', () => desk.talks.length == 1);
+        expect(desk.talks.single.address, 'anna@example.net');
+        expect(desk.talks.single.unread, 1);
+        await comes('its text', () => desk.talks.single.newest.preview != null);
+        expect(desk.talks.single.newest.preview, startsWith('Hello'));
+        await comes(
+          'it is online',
+          () =>
+              desk.accounts.single.state == MailAccountState.online &&
+              !desk.accounts.single.isFirstSync,
+        );
+
+        await deliver(user, [
+          inventedMail(to: user, subject: 'More', body: 'Second\r\n'),
+        ], at: here);
+        await comes('the second', () => desk.talks.single.count == 2);
+
+        final talk = await desk.openTalk(desk.talks.single.id);
+        expect(talk.mails, hasLength(2));
+        await talk.markRead();
+        await comes(
+          'read on the server',
+          () async => (await stateOf(
+            user,
+            'INBOX',
+            server: name,
+          )).every((mail) => '$mail'.contains('Seen')),
+        );
+        await comes('read here', () => desk.talks.single.unread == 0);
+
+        final first = talk.mails.last;
+        await talk.answer(first.id, 'Thank you, Ännchen');
+        expect(talk.mails.first.isOwn, isTrue);
+        expect(talk.mails.first.subject, 'Re: Plans');
+        expect(talk.mails.first.laneId, first.laneId);
+        await comes(
+          'sent',
+          () => talk.mails.first.sending == MailSendState.sent,
+        );
+        await comes(
+          'one copy on the server',
+          () async => (await stateOf(user, 'Sent', server: name)).length == 1,
+        );
+        // Anna is at example.net, which the server takes too.
+        final anna = await imap('anna@example.net');
+        addTearDown(anna.close);
+
+        final step = await talk.putAway(MailShelf.trash);
+        expect(step.count, 3);
+        await comes(
+          'the trash',
+          () async => (await stateOf(user, 'Trash', server: name)).length == 3,
+        );
+        await comes('no conversation', () => desk.talks.isEmpty);
+        await step.takeBack();
+        await comes(
+          'back again',
+          () async =>
+              (await stateOf(user, 'INBOX', server: name)).length == 2 ||
+              old && (await stateOf(user, 'INBOX', server: name)).length >= 2,
+        );
+        await comes('the conversation', () => desk.talks.length == 1);
+        expect(account.address, user);
+      });
+    });
+  }
+
+  test('a mail that begins a conversation arrives, with its words', () async {
+    final other = someone('clara');
+    final account = await add();
+    final id = await desk.write(
+      accountId: account.id,
+      to: other,
+      subject: 'Grüße aus dem Garten',
+      text: 'Hallo Clara,\n.\nFrom here: ${'lang ' * 300}\n= ü',
+    );
+    expect(MailTalk.isIdOf(id), isTrue);
+    final talk = await desk.openTalk(id);
+    await comes('sent', () => talk.mails.single.sending == MailSendState.sent);
+    final inbox = await imap(other);
+    addTearDown(inbox.close);
+    final opened = await inbox.select('INBOX');
+    expect(opened.count, 1);
+    final raw = await inbox.bytes(1);
+    final read = await readMail(raw!) as MailContent;
+    expect(read.head.subject, 'Grüße aus dem Garten');
+    expect(read.head.sender!.name, 'Bert Tal');
+    expect(
+      read.plain!.trimRight(),
+      'Hallo Clara,\n.\nFrom here: ${'lang ' * 300}\n= ü',
+    );
+    expect(ascii.decode(raw), isNot(contains('Bcc')));
+    await comes(
+      'one copy',
+      () async => (await stateOf(user, 'Sent')).length == 1,
+    );
+  });
+}

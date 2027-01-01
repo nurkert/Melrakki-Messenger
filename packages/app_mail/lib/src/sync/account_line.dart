@@ -1,0 +1,672 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+import 'dart:collection';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:app_core/app_core.dart';
+
+import '../content/mail_content.dart';
+import '../content/stored_content.dart';
+import '../sender/sender_check.dart';
+import '../server/imap.dart';
+import '../server/smtp.dart';
+import '../server/wire.dart';
+import '../store/mail_box.dart';
+import '../store/mail_limits.dart';
+import '../store/mail_passwords.dart';
+import '../store/mail_values.dart';
+import '../view/mail_view.dart';
+import 'folder_names.dart';
+import 'folder_reader.dart';
+import 'mail_lines.dart';
+import 'queue_runner.dart';
+import 'signal.dart';
+
+/// How often and how far mails are fetched.
+final class SyncTimes {
+  const SyncTimes({
+    this.first = const Duration(days: 90),
+    this.idle = const Duration(minutes: 9),
+    this.inbox = const Duration(minutes: 1),
+    this.sent = const Duration(minutes: 2),
+    this.others = const Duration(minutes: 10),
+    this.pauses = const [
+      Duration(seconds: 1), Duration(seconds: 3), Duration(seconds: 10), //
+      Duration(seconds: 30), Duration(minutes: 1), Duration(minutes: 3),
+      Duration(minutes: 5),
+    ],
+    this.lost = const Duration(days: 1),
+  });
+
+  /// How far back the first round goes.
+  final Duration first;
+
+  /// How long one IDLE lasts. Routers forget a silent connection sooner than the
+  /// 29 minutes that the standard allows, and nobody would notice.
+  final Duration idle;
+
+  /// How often the inbox is asked for where there is no IDLE.
+  final Duration inbox;
+  final Duration sent;
+  final Duration others;
+
+  /// Before the next try, the longer the more have failed.
+  final List<Duration> pauses;
+
+  /// How long a mail that is in no folder any more is kept: it may be on its way
+  /// to another one.
+  final Duration lost;
+}
+
+typedef _Request = ({
+  Future<void> Function(ImapSession session) run,
+  void Function(Object error) fail,
+});
+
+/// Keeps one account in step with its servers for as long as the vault is open:
+/// one connection waits at the inbox, one does everything else, and one sends
+/// when there is something to send.
+final class AccountLine {
+  AccountLine({
+    required this.accountId,
+    required this._box,
+    required this._account,
+    required this._passwords,
+    required this._check,
+    required this._lines,
+    required this._tell,
+    this.times = const SyncTimes(),
+    DateTime Function()? now,
+    DateTime? oldest,
+  }) : _now = now ?? DateTime.now,
+       _oldest = oldest,
+       _reader = FolderReader(_box, now: now, oldest: oldest),
+       _queue = QueueRunner(_box, _account, now: now);
+
+  final String accountId;
+  final MailBox _box;
+  final Future<MailAccount> Function() _account;
+  final MailPasswords _passwords;
+  final SenderCheck _check;
+  final MailLines _lines;
+  final SyncTimes times;
+  final DateTime Function() _now;
+  final DateTime? _oldest;
+  final FolderReader _reader;
+  final QueueRunner _queue;
+
+  /// Called after [state], [problem] or [isFirstSync] has changed.
+  final void Function() _tell;
+
+  MailAccountState get state => _state;
+  MailAccountState _state = MailAccountState.connecting;
+  MailFailure? get problem => _problem;
+  MailFailure? _problem;
+  bool get isFirstSync => _isFirstSync;
+  bool _isFirstSync = false;
+
+  /// Larger mails are loaded when somebody opens them.
+  static const _small = 1 << 20;
+
+  var _isClosed = false;
+  var _isStopped = false;
+  var _hasSignedIn = false;
+  var _refusals = 0;
+
+  /// A server that has once answered too much is asked in portions from then on.
+  var _resyncs = true;
+
+  final _endings = <Ending>{};
+  final _inboxSignal = Signal(), _workSignal = Signal();
+  final _sendSignal = Signal(), _checkSignal = Signal();
+  final _requests = Queue<_Request>();
+
+  /// When each folder was read the last time, by its role.
+  final _polled = <FolderRole, DateTime>{};
+  final _hasFolders = Completer<void>();
+  var _hasInbox = false;
+
+  /// Mails that could not be loaded since the start.
+  final _unloadable = <int>{};
+  Future<void>? _running;
+
+  void start() {
+    if (_running != null || _isClosed) return;
+    _running = Future.wait([
+      _forEver(_inboxSignal, _watchInbox),
+      _forEver(_workSignal, _work),
+      _forEver(_sendSignal, _send),
+    ]);
+    unawaited(_checkAll());
+  }
+
+  /// Ends every connection at once. Completes when nothing uses the vault any
+  /// more.
+  Future<void> close() async {
+    _isClosed = true;
+    _cut(const MailFault(MailProblem.cancelled));
+    // Whoever still reads a mail finds the vault closed afterwards.
+    await Future.any([
+      ?_running,
+      Future<void>.delayed(const Duration(seconds: 1)),
+    ]);
+  }
+
+  void _cut(MailFault why) {
+    for (final ending in _endings.toList()) {
+      ending.ask();
+    }
+    _failRequests(why);
+    _wakeAll();
+  }
+
+  void _wakeAll() {
+    for (final signal in [
+      _inboxSignal, _workSignal, _sendSignal, _checkSignal, //
+    ]) {
+      signal.give();
+    }
+  }
+
+  void _failRequests(Object why) {
+    while (_requests.isNotEmpty) {
+      _requests.removeFirst().fail(why);
+    }
+  }
+
+  /// Something waits in the queue.
+  void hurry() {
+    _workSignal.give();
+    _sendSignal.give();
+  }
+
+  /// Looks for new mail now, also if the next try was to be later.
+  void refresh() {
+    _polled.clear();
+    _wakeAll();
+  }
+
+  /// There is another password. Everything goes on.
+  void signInAgain() {
+    _isStopped = false;
+    _refusals = 0;
+    _hasSignedIn = false;
+    _show(MailAccountState.connecting, null);
+    _wakeAll();
+  }
+
+  void _show(MailAccountState state, MailFailure? problem) {
+    if (_isClosed || _state == state && _problem == problem) return;
+    _state = state;
+    _problem = problem;
+    _tell();
+  }
+
+  /// Runs [turn] again and again. Each has a connection of its own, and one that
+  /// has failed waits before the next.
+  Future<void> _forEver(Signal signal, Future<void> Function() turn) async {
+    var failures = 0;
+    while (!_isClosed) {
+      if (_isStopped) {
+        await signal.wait();
+        continue;
+      }
+      final began = Stopwatch()..start();
+      try {
+        await turn();
+        failures = 0;
+        continue;
+      } on MailFault catch (fault) {
+        if (_isClosed) return;
+        if (signal != _sendSignal || _isAboutSignIn(fault)) {
+          _failed(fault, isInbox: signal == _inboxSignal);
+        }
+        if (signal == _workSignal) _failRequests(fault);
+      } on AccountException {
+        // The vault closes, or something was taken away under our hands. What is
+        // not done is done the next time.
+        if (signal == _workSignal) {
+          _failRequests(const MailFault(MailProblem.lost));
+        }
+      }
+      if (_isClosed) return;
+      // One that has held for a while was a good one.
+      if (began.elapsed > const Duration(minutes: 1)) failures = 0;
+      final pause = times.pauses[min(failures++, times.pauses.length - 1)];
+      await signal.wait(pause);
+    }
+  }
+
+  static bool _isAboutSignIn(MailFault fault) => const {
+    MailProblem.signInRefused, MailProblem.appPasswordNeeded, //
+  }.contains(fault.problem);
+
+  void _failed(MailFault fault, {required bool isInbox}) {
+    if (_isAboutSignIn(fault)) {
+      _refusals++;
+      // Servers also refuse for other reasons, such as too many connections, and
+      // not all of them say so.
+      if (!_hasSignedIn ||
+          fault.code == 'AUTHENTICATIONFAILED' ||
+          _refusals >= 3) {
+        _isStopped = true;
+        _show(MailAccountState.stopped, failureOf(fault));
+        _cut(fault);
+        return;
+      }
+    }
+    if (!isInbox) return;
+    _show(MailAccountState.offline, failureOf(fault));
+    // Nothing else can begin yet.
+    if (!_hasFolders.isCompleted) _failRequests(fault);
+  }
+
+  /// Gives a connection to [use], and ends it in any case.
+  Future<void> _withEnding(Future<void> Function(Ending ending) use) async {
+    final ending = Ending();
+    _endings.add(ending);
+    try {
+      await use(ending);
+    } finally {
+      _endings.remove(ending);
+      ending.ask();
+    }
+  }
+
+  Future<T> _open<T>(
+    Future<T> Function(MailAccount account, String password) open,
+  ) async {
+    final account = await _account();
+    final password = await _passwords.of(accountId);
+    if (password == null) throw const MailFault(MailProblem.signInRefused);
+    final session = await open(account, password);
+    _hasSignedIn = true;
+    _refusals = 0;
+    return session;
+  }
+
+  Future<ImapSession> _imap(Ending ending) => _open(
+    (account, password) => _lines.imap(
+      account.incoming,
+      userName: account.userName,
+      password: password,
+      ending: ending,
+    ),
+  );
+
+  DateTime get _since {
+    final day = _now().subtract(times.first);
+    final oldest = _oldest;
+    return oldest != null && oldest.isAfter(day) ? oldest : day;
+  }
+
+  Future<MailFolder?> _folderFor(FolderRole role) async =>
+      (await _box.folders()).where((folder) => folder.role == role).firstOrNull;
+
+  Future<void> _readFolders(ImapSession session) async {
+    await _box.setFolders(withUsualRoles(await session.folders()));
+    if (!_hasFolders.isCompleted) _hasFolders.complete();
+  }
+
+  // The inbox
+
+  Future<void> _watchInbox() => _withEnding((ending) async {
+    final known = await _folderFor(FolderRole.inbox);
+    if (known != null && !_hasFolders.isCompleted) _hasFolders.complete();
+    if (known?.uidNext == null && !_isFirstSync) {
+      _isFirstSync = true;
+      _tell();
+    }
+    if (_state != MailAccountState.online) {
+      _show(MailAccountState.connecting, _problem);
+    }
+    final session = await _imap(ending);
+    await _readFolders(session);
+    while (!_isClosed) {
+      final inbox = await _folderFor(FolderRole.inbox);
+      if (inbox == null) throw const MailFault(MailProblem.unreadable);
+      // Whoever has signed in is there, also while mails are still coming.
+      _show(MailAccountState.online, null);
+      await _catchUp(session, inbox.id);
+      _hasInbox = true;
+      if (_isFirstSync) {
+        _isFirstSync = false;
+        _tell();
+      }
+      _workSignal.give();
+      _checkSignal.give();
+      if (session.canIdle) {
+        final news = _inboxSignal.wait(times.idle);
+        await session.idle(times.idle, stop: news);
+        _inboxSignal.release();
+        await news;
+      } else {
+        await _inboxSignal.wait(times.inbox);
+      }
+    }
+  });
+
+  Future<void> _catchUp(ImapSession session, int folderId) async {
+    try {
+      await _reader.catchUp(
+        session,
+        folderId,
+        since: _since,
+        resyncs: _resyncs,
+      );
+    } on MailFault catch (fault) {
+      if (fault.problem == MailProblem.tooMuch) _resyncs = false;
+      rethrow;
+    }
+  }
+
+  // Everything else
+
+  Future<void> _work() => _withEnding((ending) async {
+    await Future.any([_hasFolders.future, ending.asked]);
+    if (_isClosed || ending.isAsked) {
+      throw const MailFault(MailProblem.cancelled);
+    }
+    final session = await _imap(ending);
+    _pollAgain(await _queue.resolve(session));
+    while (!_isClosed) {
+      if (_requests.isNotEmpty) {
+        await _requests.removeFirst().run(session);
+        if (!session.isOpen) throw const MailFault(MailProblem.lost);
+        continue;
+      }
+      if (await _queue.doNext(session) case final changed?) {
+        _pollAgain(changed);
+        continue;
+      }
+      if (await _pollNext(session)) continue;
+      if (await _loadNext(session)) continue;
+      _checkSignal.give();
+      var pause = times.sent;
+      if (await _queue.nextDue(ofSending: false) case final due?) {
+        final left = due.difference(_now());
+        if (left < pause) pause = left.isNegative ? Duration.zero : left;
+      }
+      await _workSignal.wait(pause + const Duration(milliseconds: 20));
+    }
+  });
+
+  final _changedFolders = <int>{};
+  void _pollAgain(Set<int> folders) => _changedFolders.addAll(folders);
+
+  /// Runs [work] on the connection for everything, before all that is not asked
+  /// for. Fails with the connection.
+  Future<T> ask<T>(Future<T> Function(ImapSession session) work) {
+    final result = Completer<T>();
+    if (_isClosed || _isStopped) {
+      return Future.error(const MailFault(MailProblem.cancelled));
+    }
+    _requests.add((
+      run: (session) async {
+        try {
+          result.complete(await work(session));
+        } on Object catch (error) {
+          result.completeError(error);
+        }
+      },
+      fail: (error) => result.completeError(error),
+    ));
+    _workSignal.give();
+    return result.future;
+  }
+
+  /// Reads the folder that has waited longest beyond its time.
+  Future<bool> _pollNext(ImapSession session) async {
+    final now = _now();
+    for (final (role, often) in [
+      (FolderRole.sent, times.sent),
+      (FolderRole.archive, times.others),
+      (FolderRole.trash, times.others),
+    ]) {
+      final folder = await _folderFor(role);
+      if (folder == null || !folder.canOpen) continue;
+      // The trash matters only for what was put there from here.
+      if (role == FolderRole.trash && folder.uidNext == null) continue;
+      final before = _polled[role];
+      final isChanged = _changedFolders.remove(folder.id);
+      if (!isChanged &&
+          before != null &&
+          now.difference(before) < often &&
+          !now.isBefore(before)) {
+        continue;
+      }
+      _polled[role] = now;
+      await _catchUp(session, folder.id);
+      if (role == FolderRole.sent) {
+        _pollAgain(await _queue.resolve(session));
+      }
+      if (_hasInbox) await _box.forgetLost(now.subtract(times.lost));
+      return true;
+    }
+    return false;
+  }
+
+  /// Loads the newest mail whose text nobody has read yet.
+  Future<bool> _loadNext(ImapSession session) async {
+    final some = await _box.unreadContents(
+      most: _small,
+      limit: 1,
+      except: _unloadable,
+    );
+    if (some.isEmpty) return false;
+    final mail = some.single;
+    try {
+      await _load(session, mail.id);
+    } on AccountException {
+      // Its bytes do not fit to it, or it has gone.
+      _unloadable.add(mail.id);
+    } on MailException {
+      _unloadable.add(mail.id);
+    }
+    return true;
+  }
+
+  /// The whole mail, from the vault or from the server.
+  Future<Uint8List> source(int mailId) async {
+    if (await _stored(mailId) case final bytes?) return bytes;
+    final bytes = await ask((session) => _load(session, mailId));
+    _checkSignal.give();
+    return bytes;
+  }
+
+  Future<Uint8List?> _stored(int mailId) async {
+    final raw = await _box.raw(mailId);
+    if (raw == null) return null;
+    try {
+      return await raw.read(0, raw.length);
+    } on AccountException catch (error) {
+      // It can go at any time to make room.
+      if (error.reason != RefusalReason.notFound) rethrow;
+      return null;
+    }
+  }
+
+  Future<Uint8List> _load(ImapSession session, int mailId) async {
+    var bytes = await _stored(mailId);
+    if (bytes == null) {
+      bytes = await _download(session, mailId);
+      await _box.saveRaw(mailId, Stream.value(bytes));
+    }
+    await readContent(_box, mailId, bytes);
+    return bytes;
+  }
+
+  /// Notes the first words and the files of a mail.
+  static Future<void> readContent(
+    MailBox box,
+    int mailId,
+    Uint8List bytes,
+  ) async {
+    final viewed = await viewMail(bytes);
+    await box.saveContent(
+      mailId,
+      preview: viewed.view?.preview ?? '',
+      parts: switch (viewed.mail) {
+        final MailContent content => content.parts,
+        _ => const [],
+      },
+    );
+  }
+
+  Future<Uint8List> _download(ImapSession session, int mailId) async {
+    final mail = await _box.mail(mailId);
+    if (mail == null) throw const MailException(MailFailure.gone);
+    if (mail.size > MailLimits.bytes) {
+      throw const MailException(MailFailure.tooLarge);
+    }
+    final folders = {
+      for (final folder in await _box.folders()) folder.id: folder,
+    };
+    // Some servers are a little wrong about the size, none by this much.
+    final most = min(MailLimits.bytes, mail.size * 2 + (1 << 20));
+    const portion = 512 << 10;
+    for (final place in await _box.placesOf(mailId)) {
+      final folder = folders[place.folderId];
+      if (folder == null ||
+          !await QueueRunner.open(session, folder, place.uidValidity)) {
+        continue;
+      }
+      final all = BytesBuilder(copy: false);
+      var isWhole = false;
+      while (!isWhole) {
+        final piece = await session.bytes(
+          place.uid,
+          offset: all.length,
+          length: portion,
+        );
+        if (piece == null) break;
+        all.add(piece);
+        isWhole = piece.length < portion;
+        if (all.length > most) {
+          throw const MailException(MailFailure.tooLarge);
+        }
+      }
+      if (isWhole) return all.takeBytes();
+    }
+    throw const MailException(MailFailure.gone);
+  }
+
+  bool hasOlder(int folderId) => _reader.hasOlder(folderId);
+
+  /// Loads a portion of older mails from each folder that has some. False if
+  /// none has.
+  Future<bool> loadOlder() => ask((session) async {
+    var isMore = false;
+    for (final role in [
+      FolderRole.inbox, FolderRole.sent, FolderRole.archive, //
+    ]) {
+      final folder = await _folderFor(role);
+      if (folder == null || !folder.canOpen || !hasOlder(folder.id)) continue;
+      if (await _reader.readOlder(session, folder.id)) isMore = true;
+    }
+    return isMore;
+  });
+
+  /// Whether the server may have mails that are older than what is here.
+  Future<bool> get mayHaveOlder async {
+    for (final folder in await _box.folders()) {
+      if (const {
+            FolderRole.inbox, FolderRole.sent, FolderRole.archive, //
+          }.contains(folder.role) &&
+          folder.uidNext != null &&
+          hasOlder(folder.id)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Sending
+
+  Future<void> _send() async {
+    final waiting = await _queue.toSend();
+    if (waiting.isEmpty) {
+      final due = await _queue.nextDue(ofSending: true);
+      final left = due?.difference(_now());
+      await _sendSignal.wait(
+        left == null
+            ? null
+            : (left.isNegative ? Duration.zero : left) +
+                  const Duration(milliseconds: 20),
+      );
+      return;
+    }
+    await _withEnding((ending) async {
+      await _makeSentFolder();
+      final SmtpSession session = await _open(
+        (account, password) => _lines.smtp(
+          account.outgoing,
+          userName: account.userName,
+          password: password,
+          ending: ending,
+        ),
+      );
+      for (final entry in waiting) {
+        if (_isClosed || !session.isOpen) break;
+        await _queue.send(session, entry.id);
+      }
+    });
+    _workSignal.give();
+  }
+
+  /// The copy of a mail needs a place. Only if the server has none at all.
+  Future<void> _makeSentFolder() async {
+    if (!_hasFolders.isCompleted || await _folderFor(FolderRole.sent) != null) {
+      return;
+    }
+    try {
+      await ask((session) async {
+        final inbox = await _folderFor(FolderRole.inbox);
+        try {
+          await session.createFolder('Sent');
+        } on MailFault {
+          if (!session.isOpen) rethrow;
+          // Some servers want every folder within the inbox.
+          await session.createFolder('INBOX${inbox?.delimiter ?? '.'}Sent');
+        }
+        await _readFolders(session);
+      });
+    } on Object {
+      // The mail matters more. Its copy then stays on this device.
+    }
+  }
+
+  // Who sent it
+
+  Future<void> _checkAll() async {
+    while (!_isClosed) {
+      await _checkSignal.wait();
+      if (_isClosed) return;
+      try {
+        await _check.checkDue(isWanted: () => !_isClosed);
+      } on AccountException {
+        // The vault closes, or the mail has gone. The next round goes on.
+      }
+    }
+  }
+}
+
+/// What a screen can say about [fault].
+MailFailure failureOf(MailFault fault) => switch (fault.problem) {
+  MailProblem.unreachable ||
+  MailProblem.silent ||
+  MailProblem.lost ||
+  MailProblem.cancelled => MailFailure.noConnection,
+  MailProblem.notFound => MailFailure.serverNotFound,
+  MailProblem.untrusted => MailFailure.badCertificate,
+  MailProblem.noEncryption => MailFailure.notEncrypted,
+  MailProblem.signInRefused => MailFailure.wrongPassword,
+  MailProblem.appPasswordNeeded => MailFailure.appPasswordNeeded,
+  MailProblem.recipientRefused => MailFailure.recipientRefused,
+  MailProblem.refused => switch (fault.code) {
+    'LIMIT' || 'INUSE' || '421' => MailFailure.tooManyAttempts,
+    _ => MailFailure.refused,
+  },
+  MailProblem.tooMuch || MailProblem.unreadable => MailFailure.unexpected,
+};
