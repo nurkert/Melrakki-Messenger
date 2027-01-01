@@ -129,7 +129,13 @@ final class MatrixServices implements ChatServices {
     if (_changes.isClosed) return;
     final registry = _client == null ? null : _bridged.openRegistry;
     final known = registry?.bridges ?? const <KnownBridge>[];
-    final confirmed = {for (final one in known) one.bridge.bot};
+    // One that is only new here is offered like one that was found, if it was.
+    bool isOffered(KnownBridge one) => one.stop?.isOnlyNew ?? false;
+    final confirmed = {
+      for (final one in known)
+        if (!isOffered(one)) one.bridge.bot,
+    };
+    String idOf(ConfirmedBridge one) => '${one.bot} ${one.service.value}';
     final byName = _byName == null
         ? null
         : [
@@ -150,8 +156,9 @@ final class MatrixServices implements ChatServices {
       found: _candidates == null
           ? null
           : [
-              for (final one in _candidates!.values)
-                BridgeQuestion.describe(one),
+              for (final MapEntry(key: id, value: one) in _candidates!.entries)
+                if (!known.any((it) => !isOffered(it) && idOf(it.bridge) == id))
+                  BridgeQuestion.describe(one),
             ],
       byName: byName,
       typed: _typed == null ? null : BridgeQuestion.describe(_typed!),
@@ -159,7 +166,11 @@ final class MatrixServices implements ChatServices {
       isSearching: _searching != null,
       isSearchOpen: _isSearchOpen,
       shown: [
-        for (final KnownBridge(:bridge, :shown, :stop) in known)
+        for (final KnownBridge(:bridge, :shown, :stop) in known.where(
+          (one) =>
+              !isOffered(one) ||
+              !(_candidates?.containsKey(idOf(one.bridge)) ?? false),
+        ))
           ShownService(
             id: bridge.id.value,
             service: bridge.service.value,
@@ -201,6 +212,11 @@ final class MatrixServices implements ChatServices {
       hasIdentity: stop.identity != null,
       hasOtherDescription: stop.hasOtherProfile,
       otherNames: stop.announced,
+      doubts: {for (final one in stop.doubts) BridgeQuestion.doubtFor(one)},
+      isProposal: stop.isProposal,
+      isUnchecked: stop.isUnchecked,
+      isTold: stop.isTold,
+      isNew: stop.isNew,
     );
     _stops[id] = (stop, shown);
     return shown;

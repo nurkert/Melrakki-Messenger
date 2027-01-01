@@ -145,6 +145,29 @@ final class ProfileBook {
 
   final Map<BotProfile, String> _sources;
 
+  /// Whether [name] looks like that of a service that a profile describes.
+  bool isLikeKnown(String name) => _knownNames.contains(_folded(name));
+
+  late final _knownNames = {
+    for (final profile in profiles)
+      for (final name in [
+        profile.service?.value,
+        profile.serviceName,
+        ...profile.signs.called,
+        ...profile.signs.protocols,
+      ])
+        if (name != null) _folded(name),
+  };
+
+  /// Only its letters and digits, without the letters that show nothing.
+  static String _folded(String name) =>
+      name.toLowerCase().replaceAll(_noLetter, '');
+
+  static final _noLetter = RegExp(
+    r'[^\p{L}\p{N}]|[\u115F\u1160\u3164\uFFA0]',
+    unicode: true,
+  );
+
   /// What stands in the file of [profile] if the user added it, without the
   /// spaces between its parts. Null for one of the app.
   String? sourceOf(BotProfile profile) => _sources[profile];
