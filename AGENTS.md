@@ -73,7 +73,7 @@ sh tool/screenshots.sh         # after a visible change: draws docs/screenshots;
 
 `sh tool/with_homeserver.sh sh tool/with_element.sh sh tool/check_element.sh` runs our client against Element Web; it also needs Node and Chrome. Use it after a change to what is sent to a chat or read from it; CI does so only on `main` and by hand.
 
-`sh tool/with_mail_server.sh <command>` puts mail servers beside a command, also hostile ones; see `server/mail/README.md`.
+`sh tool/with_mail_server.sh <command>` puts mail servers beside a command, also hostile ones; see `server/mail/README.md`. Use it after changes in `app_mail`, as in `sh tool/with_mail_server.sh sh tool/check_app.sh app_mail`: without them the tests of everything that talks to a server are left out. CI always does.
 
 `sh tool/test_web.sh` signs in on the page of an invented service with the real web engine of this system and looks for what is left on the disk. Use it after a change in `app_web` or to the window for such a page; CI does so on macOS and Linux. `sh tool/test_web.sh iphone` does the same in a simulator, also with real fingers; it needs Xcode with a simulator of iOS. `python3 server/with_bridge.py env WEB_TARGET=integration_test/bridge_sign_in_test.dart sh tool/test_web.sh` goes through the screens of the app instead, beside the simulated bridge.
 

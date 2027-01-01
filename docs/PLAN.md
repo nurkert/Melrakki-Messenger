@@ -33,7 +33,7 @@ A Dart workspace of small packages. Dependencies only point inward to `app_core`
 | `app_web` | Shows the page of a service in the web engine of each system, with a profile that is gone afterwards. Asks before anything opens and knows no rules itself |
 | `app` | Composition, navigation, platform code |
 
-Libraries: `matrix` (Famedly) with `vodozemac`, `sqlite3` with SQLCipher, `flutter_secure_storage`, `riverpod`, `re2`, and `enough_mail` (MPL-2.0) behind our own interface, at least 3.0.0 because older versions have serious security bugs. If it fails the stage 3a check (QRESYNC, IDLE, OAuth, large mailboxes, malformed mails), a Rust IMAP and MIME library takes its place.
+Libraries: `matrix` (Famedly) with `vodozemac`, `sqlite3` with SQLCipher, `flutter_secure_storage`, `riverpod`, `re2`, and `enough_mail` (MPL-2.0) behind our own interface, at least 3.0.0 because older versions have serious security bugs. Only its low-level IMAP and SMTP clients are used, and only `app_mail/lib/src/server` may name it: a layer of our own opens the connection, bounds what a server can send, ends every call and keeps the words of the server out of logs. [Prototype 15](prototypes/15-mail-libraries.md) says why. It brings `basic_utils`, `encrypter_plus`, `pointycastle`, `asn1lib` and `enough_convert`; their cryptography serves functions that Melrakki does not call. The version is fixed to 3.0.0, the newest that was old enough on 2027-01-01; the next ones repair faults that the layer keeps away. `xml`, which comes with it, reads the settings that a provider has published. If the library fails, a Rust one for IMAP takes its place.
 
 The squares of a code to scan are worked out by `qr` (BSD-3-Clause, needs only `meta`, pinned): a small library that has long existed for exactly this, while one with widgets would bring a drawing of its own. Melrakki draws the squares itself. Nothing in the app reads codes or pictures of them.
 
@@ -452,7 +452,9 @@ The server is the truth; the vault holds a mirror and a queue of local changes.
 - Folder roles come from SPECIAL-USE, with a manual choice if missing.
 - Read, archive, move and delete are queued offline and safe to repeat. Delete means move to trash. Acting on a whole conversation names the number of mails and can be undone.
 - At most three connections per account; IDLE on the inbox, polling elsewhere.
-- Sent copy: one setting per account, saved by the server or uploaded by Melrakki, preset for known providers.
+- Sent copy: one setting per account, saved by the server or uploaded by Melrakki, preset for known providers. Either way Melrakki first looks for the mail in the folder by its `Message-ID`, so there is never a second copy. Where the server should keep one and has none after two minutes, Melrakki puts it there: the only copy must not get lost.
+- A folder is read from its newest mail down, by places. Between the oldest mail that is here and the newest none is missing, so older ones come as portions of the whole folder and never for one person alone.
+- What others have marked as deleted is hidden, as other programs do, and comes back if the mark goes.
 - A mail whose sending result is unknown is marked and never resent silently.
 
 Tests: Dovecot, a server without CONDSTORE, a UIDVALIDITY change, connection loss while sending.

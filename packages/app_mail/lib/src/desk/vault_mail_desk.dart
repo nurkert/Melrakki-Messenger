@@ -24,6 +24,7 @@ import '../store/mail_values.dart';
 import '../sync/account_line.dart';
 import '../sync/mail_lines.dart';
 import 'failures.dart';
+import 'in_turn.dart';
 import 'open_talk.dart';
 import 'talk_items.dart';
 
@@ -120,11 +121,14 @@ final class VaultMailDesk implements MailDesk {
   final _updates = StreamController<void>.broadcast();
   var _isClosed = false;
   Timer? _soon;
-  Future<void>? _reading;
-  var _readsAgain = false;
+  final _sinceRead = Stopwatch();
   Set<String> _domains = const {};
 
   static const _bundle = Duration(milliseconds: 120);
+
+  /// As long as change follows change, such as while the texts of many mails are
+  /// loaded.
+  static const _busyBundle = Duration(milliseconds: 700);
   static const _page = 50;
   var _shown = _page;
 
@@ -211,7 +215,9 @@ final class VaultMailDesk implements MailDesk {
   /// Many mails come at once, and the list is read once for all of them.
   void _readSoon() {
     if (_isClosed) return;
-    _soon ??= Timer(_bundle, () {
+    final isBusy =
+        _sinceRead.isRunning && _sinceRead.elapsed < const Duration(seconds: 1);
+    _soon ??= Timer(isBusy ? _busyBundle : _bundle, () {
       _soon = null;
       unawaited(_readAndTell());
     });
@@ -224,27 +230,13 @@ final class VaultMailDesk implements MailDesk {
       // The vault closes.
       return;
     }
+    _sinceRead
+      ..reset()
+      ..start();
     _tell();
   }
 
-  /// Whoever asks while it runs gets what is read after that.
-  Future<void> _read() async {
-    if (_reading != null) {
-      _readsAgain = true;
-      return _reading;
-    }
-    final done = _reading = () async {
-      do {
-        _readsAgain = false;
-        await _readOnce();
-      } while (_readsAgain && !_isClosed);
-    }();
-    try {
-      await done;
-    } finally {
-      _reading = null;
-    }
-  }
+  late final _read = InTurn(_readOnce);
 
   Future<void> _readOnce() async {
     final all = <MailTalk>[];

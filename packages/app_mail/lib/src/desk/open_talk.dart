@@ -13,6 +13,7 @@ import '../store/mail_values.dart';
 import '../talks/conversation_values.dart';
 import '../view/mail_view.dart';
 import 'failures.dart';
+import 'in_turn.dart';
 import 'vault_mail_desk.dart';
 
 /// A conversation on the screen. It reads itself again with every change.
@@ -29,8 +30,6 @@ final class OpenTalk implements OpenMailTalk {
   var _shown = _page;
   var _hasMoreHere = false;
   var _isClosed = false;
-  Future<void>? _reading;
-  var _readsAgain = false;
   Timer? _soon;
   List<FiledMail> _filed = const [];
 
@@ -53,8 +52,7 @@ final class OpenTalk implements OpenMailTalk {
     final shown = {for (final one in _filed) one.mail.id};
     if (!change.conversations.contains(_id) &&
         !change.mails.any(shown.contains) &&
-        change.entries.isEmpty &&
-        change.folders.isEmpty) {
+        change.entries.isEmpty) {
       return;
     }
     _soon ??= Timer(const Duration(milliseconds: 50), () {
@@ -77,24 +75,7 @@ final class OpenTalk implements OpenMailTalk {
     if (!_updates.isClosed) _updates.add(null);
   }
 
-  /// Whoever asks while it runs gets what is read after that.
-  Future<void> load() async {
-    if (_reading != null) {
-      _readsAgain = true;
-      return _reading;
-    }
-    final done = _reading = () async {
-      do {
-        _readsAgain = false;
-        await _loadOnce();
-      } while (_readsAgain && !_isClosed);
-    }();
-    try {
-      await done;
-    } finally {
-      _reading = null;
-    }
-  }
+  late final load = InTurn(_loadOnce);
 
   Future<void> _loadOnce() async {
     final found = <FiledMail>[];
@@ -267,10 +248,13 @@ final class OpenTalk implements OpenMailTalk {
         final folders = await _held.box.folders();
         MailFolder? inRole(FolderRole role) =>
             folders.where((folder) => folder.role == role).firstOrNull;
-        final target = inRole(switch (shelf) {
-          MailShelf.archive => FolderRole.archive,
-          MailShelf.trash => FolderRole.trash,
-        });
+        final target = switch (shelf) {
+          // Some providers have only a folder with all mails, and to archive
+          // means to take a mail out of the inbox.
+          MailShelf.archive =>
+            inRole(FolderRole.archive) ?? inRole(FolderRole.all),
+          MailShelf.trash => inRole(FolderRole.trash),
+        };
         if (target == null) throw const MailException(MailFailure.noFolder);
         final hidden = {
           for (final folder in folders)
