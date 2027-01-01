@@ -7,6 +7,7 @@ Chat _chat(
   String? person,
   String? likely,
   String? goesOnIn,
+  List<String> formerIds = const [],
   String name = 'lenab',
 }) => Chat(
   id: id,
@@ -16,6 +17,7 @@ Chat _chat(
   contactId: person,
   likelyId: likely,
   goesOnIn: goesOnIn,
+  formerIds: formerIds,
   isEncrypted: true,
   unread: 0,
   lastMessage: null,
@@ -118,6 +120,19 @@ void main() {
     final chats = [_chat('!old', goesOnIn: '!new'), _chat('!new')];
     expect(people.carriedIn(chats), {'!new': 'Hut'});
     expect(JoinedPeople.none.carriedIn(chats), isEmpty);
+  });
+
+  test('a person keeps it when a bridge gives them another user', () {
+    final people = JoinedPeople(
+      const {},
+      names: _names({
+        '1': (name: 'Lena', of: {'@old:x'}),
+      }),
+    );
+    final chat = _chat('!1', person: '@new:x', formerIds: ['@old:x']);
+    expect(people.called([chat]).single.givenName, 'Lena');
+    expect(people.called([chat]).single.formerIds, ['@old:x']);
+    expect(people.carriedIn([chat]), {'@new:x': 'Lena'});
   });
 
   test('which name a joined person has', () {

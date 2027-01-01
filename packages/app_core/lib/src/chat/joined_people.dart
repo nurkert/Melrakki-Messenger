@@ -116,20 +116,27 @@ final class JoinedPeople {
 
   /// Of a joined person the name in the order in which they were joined.
   String? _nameOf(Chat chat) => switch (chat.personId) {
-    final person? when chat.looksDirect => names.ofAny(
-      of(person)?.contacts ?? [person],
-    ),
+    final person? when chat.looksDirect => names.ofAny([
+      ...of(person)?.contacts ?? [person],
+      // The bridge had another user for them.
+      ...chat.formerIds,
+    ]),
     _ => names[chat.id],
   };
 
-  /// What has to be named so that a group is called the same when its bridge has
-  /// replaced the chat: the new ones, by the one that has gone on there.
+  /// What has to be named so that everybody is called the same when a bridge has
+  /// replaced the chat of a group, or the user that stands for a person: the new
+  /// ones, by the ones before.
   Map<String, String> carriedIn(List<Chat> chats) => {
     if (!names.isEmpty)
-      for (final chat in chats)
+      for (final chat in chats) ...{
         if ((chat.goesOnIn, names[chat.id]) case (final next?, final name?)
             when names[next] == null)
           next: name,
+        if ((chat.contactId, names.ofAny(chat.formerIds))
+            case (final person?, final name?) when names[person] == null)
+          person: name,
+      },
   };
 
   /// Null for somebody who is joined with nobody.

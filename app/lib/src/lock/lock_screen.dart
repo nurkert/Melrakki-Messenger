@@ -59,12 +59,19 @@ class _LockScreenState extends ConsumerState<LockScreen> {
 
   /// While the system asks for the owner of a phone.
   bool _isAsking = false;
+  bool _isAskedByItself = false;
 
-  /// The sign of the app takes the place of the sheet from before the question
-  /// until it is answered. The system covers the app in the same way.
+  /// The sign of the app is alone from before the question until it is
+  /// answered. The system covers the app in the same way.
+  bool _isAlone(UnlockState state) =>
+      isTouchPlatform && (_isAsking && state.isBusy || _isAboutToAsk);
+
+  bool get _isAboutToAsk => _mayAsk && !_withPassphrase && !_withKey;
+
+  /// Whether the cover lies on the page. What somebody has pressed goes softly
+  /// instead.
   bool _isCovered(UnlockState state) =>
-      isTouchPlatform &&
-      (_isAsking && state.isBusy || _mayAsk && !_withPassphrase && !_withKey);
+      _isAlone(state) && (_isAboutToAsk || _isAskedByItself);
 
   bool get _hasDevice => widget.ways.contains(Slot.device);
   bool get _hasPassphrase => widget.ways.contains(Slot.passphrase);
@@ -89,13 +96,17 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     if (!mounted || !_mayAsk || !isInFront) return;
     _mayAsk = false;
     if (_withPassphrase || _withKey) return;
+    _isAskedByItself = true;
     unawaited(_askDevice());
   }
 
   Future<void> _askDevice() async {
     setState(() => _isAsking = true);
     await _unlock.withDevice();
-    if (mounted) setState(() => _isAsking = false);
+    // It may have been asked again meanwhile.
+    if (mounted && !ref.read(unlockProvider).isBusy) {
+      setState(() => _isAsking = false);
+    }
   }
 
   @override
@@ -150,20 +161,8 @@ class _LockScreenState extends ConsumerState<LockScreen> {
         fit: StackFit.expand,
         children: [
           sheet,
-          // There at once, and gone softly.
-          AnimatedSwitcher(
-            duration: Duration.zero,
-            reverseDuration: AppTheme.of(context).duration(AppDurations.fast),
-            transitionBuilder: (child, shown) => ListenableBuilder(
-              listenable: shown,
-              builder: (context, child) => IgnorePointer(
-                ignoring: shown.status == AnimationStatus.reverse,
-                child: child,
-              ),
-              child: FadeTransition(opacity: shown, child: child),
-            ),
-            child: _isCovered(state) ? const AppCover() : null,
-          ),
+          // Below it the sign stands at the same place.
+          if (_isCovered(state)) const AppCover(),
         ],
       ),
     );
@@ -189,9 +188,11 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   /// Without a field: while the system asks, there is nothing to do here.
   AppSheetPage _devicePage(AppLocalizations texts, UnlockState state) {
     final biometry = ref.watch(biometryProvider).value ?? Biometry.other;
+    // After a press on a phone they go together with all other words.
+    final showsWays = !state.isBusy || _isAlone(state) && !_isCovered(state);
     return AppSheetPage(
       key: const ValueKey('device'),
-      scene: asleep,
+      scene: AppPlaceScene.sign(isAlone: _isAlone(state)),
       title: texts.lockTitle(Brand.shortName),
       children: [
         if (!state.isBusy &&
@@ -206,11 +207,12 @@ class _LockScreenState extends ConsumerState<LockScreen> {
         busy: state.isBusy,
         onPressed: () {
           _wasPressed = true;
+          _isAskedByItself = false;
           unawaited(_askDevice());
         },
       ),
       below: [
-        if (!state.isBusy)
+        if (showsWays)
           if (_hasPassphrase)
             SheetWay(
               texts.lockUsePassphrase,
@@ -223,7 +225,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
             ),
         // Not while the system asks: a row that comes and goes would only
         // distract.
-        if (!state.isBusy) const LastEndWay(),
+        if (showsWays) const LastEndWay(),
       ],
     );
   }
@@ -252,7 +254,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     final time = '${seconds ~/ 60}:${'${seconds % 60}'.padLeft(2, '0')}';
     return AppSheetPage(
       key: const ValueKey('passphrase'),
-      scene: asleep,
+      scene: closed,
       title: texts.lockTitle(Brand.shortName),
       text: texts.lockText,
       focus: _passphraseFocus,
@@ -304,7 +306,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     void open() => unawaited(_unlock.withRecoveryKey(_recoveryKey.text));
     return AppSheetPage(
       key: const ValueKey('recovery key'),
-      scene: asleep,
+      scene: closed,
       title: texts.lockTitle(Brand.shortName),
       text: texts.lockKeyText,
       focus: _keyFocus,

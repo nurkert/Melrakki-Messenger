@@ -197,6 +197,9 @@ final class FakeMailDesk implements MailDesk {
   final _arrived = <FakeMailItem>{};
   var _next = 1;
 
+  /// Mails are marked as read, and whoever asked still waits for this.
+  Future<void> Function()? reading;
+
   /// What the next call of these fails with.
   MailFailure? addFailure, findFailure, sendFailure, sourceFailure, openFailure;
   MailFailure? lookFailure, unsubscribeFailure;
@@ -857,6 +860,7 @@ final class FakeOpenTalk implements OpenMailTalk {
       }
     }
     _desk.tell();
+    await _desk.reading?.call();
   }
 
   @override

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../scene/app_curled_fox.dart';
 import '../scene/moving.dart';
 import '../scene/place_room.dart';
 import '../scene/scene_painter.dart';
@@ -29,17 +30,26 @@ final class AppPlaceScene {
   const AppPlaceScene({
     this.lanes = const [false, false, false, false],
     this.look = AppFoxLook.sheet,
-    this.isAsleep = false,
     this.isShy = false,
-  });
+  }) : isPlain = false,
+       isAlone = false;
+
+  /// No landscape: the sign of the app on the ground of the window, as on
+  /// [AppCover], and the words without a sheet below them. For everything that
+  /// is locked or cannot be opened. If it [isAlone] no words are shown.
+  const AppPlaceScene.sign({this.isAlone = false})
+    : lanes = const [false, false, false, false],
+      look = AppFoxLook.ahead,
+      isShy = false,
+      isPlain = true;
 
   /// Which of the four lanes of the tail have their colour. Each stands for one thing that
   /// is done, so any of them can be missing.
   final List<bool> lanes;
   final AppFoxLook look;
 
-  /// Everything is locked.
-  final bool isAsleep;
+  final bool isPlain;
+  final bool isAlone;
 
   /// Keeps its eyes shut, because somebody types what nobody may see.
   final bool isShy;
@@ -49,8 +59,9 @@ final class AppPlaceScene {
 
 /// The place in which everything between the first start and the chats happens,
 /// and the lock too: one landscape and one sheet that stay while the pages in
-/// them change. It lies below the app and draws both; what is written on the
-/// sheet belongs to `AppSheet`, so it goes with the part of the app it is from.
+/// them change. The lock has only the sign of the app. It lies below the app and
+/// draws all of it; what is written on the sheet belongs to `AppSheet`, so it
+/// goes with the part of the app it is from.
 ///
 /// Nothing moves here, and no frame is drawn, unless something changes.
 class AppPlace extends StatefulWidget {
@@ -93,18 +104,19 @@ class AppPlaceState extends State<AppPlace>
   late final tone = _steady(0, AppDurations.base);
   late final presence = _steady(0, AppDurations.fast);
 
-  // The two cameras.
-  late final _awake = [
-    for (final near in [0.05, 0.05, 0.0001])
-      _spring(1, response: _drift, near: near),
-  ];
-  late final _asleep = [
+  // Without a landscape. [_plain] is 1 while there is none.
+  late final _plain = _steady(0, AppDurations.base);
+  late final _signX = _spring(0);
+  late final _signY = _spring(0);
+  late final _signSize = _spring(PlaceRoom.signSize);
+  late final _signShown = _steady(0, AppDurations.fast);
+
+  late final _camera = [
     for (final near in [0.05, 0.05, 0.0001])
       _spring(1, response: _drift, near: near),
   ];
 
   // The fox, the sky and the lanes.
-  late final sleep = _steady(1, AppDurations.wake);
   late final _lids = _steady(0, AppDurations.press);
   late final _turn = _spring(0, response: _drift, near: 0.01);
   late final _nod = _spring(0, response: _drift, near: 0.01);
@@ -147,7 +159,8 @@ class AppPlaceState extends State<AppPlace>
     super.initState();
     // Every number exists from the start, so that one clock moves all.
     [left, top, width, height, upper, lower, tone, presence];
-    [_awake, _asleep, sleep, _lids, _turn, _nod, _lookX, _lookY];
+    [_plain, _signX, _signY, _signSize, _signShown];
+    [_camera, _lids, _turn, _nod, _lookX, _lookY];
     [_glow, _morning, _lanes, _blink, _twitch, _cut];
     motion.onStep.add(_onStep);
   }
@@ -180,6 +193,24 @@ class AppPlaceState extends State<AppPlace>
     return (1 - way).clamp(0, 1);
   }
 
+  bool get isPlain => _plain.target == 1;
+
+  /// In seconds. After the lock the sign goes first, and what comes waits this
+  /// long: it would lie among the chats, or on the face of the other fox.
+  static final double signGoes =
+      AppDurations.fast.inMicroseconds / Duration.microsecondsPerSecond * 0.75;
+
+  /// 1 while nothing of a landscape is seen.
+  double get plain => _plain.value;
+
+  /// Where the sign of the app is, and how clear.
+  Rect get sign => Rect.fromCenter(
+    center: Offset(_signX.value, _signY.value),
+    width: math.max(0, _signSize.value),
+    height: math.max(0, _signSize.value),
+  );
+  double get signShown => _signShown.value;
+
   RRect get shape => RRect.fromRectAndCorners(
     rect,
     topLeft: Radius.circular(math.max(0, upper.value)),
@@ -197,7 +228,8 @@ class AppPlaceState extends State<AppPlace>
     if (next.size != before.size || next.isLtr != before.isLtr) return true;
     // The sheet stands on the keyboard and moves together with it.
     final up = before.keyboard - next.keyboard;
-    if (!next.isWide && !motion.held.containsKey(top)) {
+    final stands = isPlain ? next.isFlush : !next.isWide;
+    if (stands && !motion.held.containsKey(top)) {
       top
         ..value += up
         ..target += up;
@@ -217,23 +249,41 @@ class AppPlaceState extends State<AppPlace>
     motion.send(_cut, 1);
   }
 
-  /// Where the numbers for the sheet at [to] and for [scene] have to be, for
-  /// a finger that goes there.
-  Map<Moving, double> ends(Rect to, AppPlaceScene scene, double corner) => {
-    left: to.left,
-    top: to.top,
-    width: to.width,
-    height: to.height,
-    upper: corner,
-    lower: room.isFlush ? 0 : corner,
-    ..._sceneEnds(scene, room.awake(to, step: scene._done), room.asleep(to)),
-    for (final (i, lane) in _lanes.indexed) lane: scene.lanes[i] ? 1 : 0,
-  };
+  /// Where the numbers for a page of this [height] and for [scene] have to be,
+  /// for a finger that goes there.
+  Map<Moving, double> ends(double height, AppPlaceScene scene, double corner) {
+    if (scene.isPlain) return _plainEnds(room.column(height), scene);
+    final to = room.sheet(height);
+    return {
+      left: to.left,
+      top: to.top,
+      width: to.width,
+      this.height: to.height,
+      upper: corner,
+      lower: room.isFlush ? 0 : corner,
+      ..._sceneEnds(scene, room.awake(to, step: scene._done)),
+      for (final (i, lane) in _lanes.indexed) lane: scene.lanes[i] ? 1 : 0,
+    };
+  }
+
+  Map<Moving, double> _plainEnds(Rect column, AppPlaceScene scene) {
+    final sign = scene.isAlone ? room.cover : room.sign(column);
+    return {
+      left: column.left,
+      top: column.top,
+      width: column.width,
+      height: column.height,
+      upper: 0,
+      lower: 0,
+      _signX: sign.center.dx,
+      _signY: sign.center.dy,
+      _signSize: sign.width,
+    };
+  }
 
   Map<Moving, double> _sceneEnds(
     AppPlaceScene scene,
-    SceneCamera awake,
-    SceneCamera asleep, {
+    SceneCamera camera, {
     double? glow,
   }) {
     // On a phone the sheet lies below the fox, else beside it.
@@ -248,12 +298,9 @@ class AppPlaceState extends State<AppPlace>
       AppFoxLook.curious => (-5.0, 0.0, Offset(12 * aside, 4)),
     };
     return {
-      _awake[0]: awake.x,
-      _awake[1]: awake.y,
-      _awake[2]: awake.scale,
-      _asleep[0]: asleep.x,
-      _asleep[1]: asleep.y,
-      _asleep[2]: asleep.scale,
+      _camera[0]: camera.x,
+      _camera[1]: camera.y,
+      _camera[2]: camera.scale,
       _turn: turn,
       _nod: nod,
       _lookX: look.dx,
@@ -262,13 +309,25 @@ class AppPlaceState extends State<AppPlace>
     };
   }
 
-  /// Sends the sheet to [to] and the landscape to [scene].
+  /// Sends the sheet to where a page of this [height] stands, and the
+  /// landscape to [scene]. Without a landscape words that nobody sees yet are
+  /// at their place at once, and those that only go keep it.
   void show(
-    Rect to,
+    double height,
     AppPlaceScene scene,
     double corner, {
     bool atOnce = false,
+    bool keepsSheet = false,
+    bool isUnseen = false,
   }) {
+    if (scene.isPlain) {
+      return _showPlain(
+        keepsSheet && isPlain ? rect : room.column(height),
+        scene,
+        atOnce: atOnce,
+        isUnseen: isUnseen,
+      );
+    }
     final wasCovered = _isCovered;
     _comesFromChats = !atOnce && (_comesFromChats || tone.target == 1);
     if (_isCovered) {
@@ -276,61 +335,89 @@ class AppPlaceState extends State<AppPlace>
       _isCovered = false;
       _stand();
     }
-    final isFirst = !_isPlaced;
+    final isFirst = !_isPlaced || isPlain;
     if (isFirst) {
       _isPlaced = true;
-      final from = room.away;
-      left.jump(from.left);
-      top.jump(from.top);
-      width.jump(from.width);
-      height.jump(from.height);
+      _leave();
       upper.jump(corner);
       lower.jump(room.isFlush ? 0 : corner);
       presence.jump(0);
     }
     final isSceneAtOnce = atOnce || isFirst || wasCovered;
-    if (isSceneAtOnce) sleep.jump(scene.isAsleep ? 1 : 0);
-    final sheet = {left, top, width, height, upper, lower};
+    final sheet = {left, top, width, this.height, upper, lower};
     for (final MapEntry(key: moving, value: end) in ends(
-      to,
+      height,
       scene,
       corner,
     ).entries) {
-      if (_lanes.contains(moving) || _keepsStill(moving, scene.isAsleep)) {
-        continue;
-      }
-      _go(
-        moving,
-        end,
-        atOnce: sheet.contains(moving)
-            ? atOnce
-            : isSceneAtOnce || _isUnseen(moving, scene.isAsleep),
-      );
+      if (_lanes.contains(moving)) continue;
+      _go(moving, end, atOnce: sheet.contains(moving) ? atOnce : isSceneAtOnce);
     }
+    _go(_plain, 0, atOnce: atOnce);
+    _go(_signShown, 0, atOnce: atOnce);
     _go(tone, 0, atOnce: atOnce);
     _go(presence, 1, atOnce: atOnce);
     _go(_morning, 0, atOnce: isSceneAtOnce);
-    _go(sleep, scene.isAsleep ? 1 : 0, atOnce: isSceneAtOnce);
     _colour(scene, atOnce: isSceneAtOnce);
     _shut(isShy: scene.isShy, atOnce: isSceneAtOnce);
   }
 
-  /// One fox fades into the other. The one that goes stays where it is, and
-  /// the one that comes is where it belongs.
-  bool _keepsStill(Moving camera, bool isAsleep) =>
-      (isAsleep ? _awake : _asleep).contains(camera) &&
-      sleep.value != (isAsleep ? 1 : 0);
-
-  /// Whether [camera] shows the fox that comes, before anybody sees it.
-  bool _isUnseen(Moving camera, bool isAsleep) =>
-      (isAsleep ? _asleep : _awake).contains(camera) &&
-      sleep.value == (isAsleep ? 0 : 1);
-
-  /// Takes the sheet away and lets the fox sleep: nothing is open.
-  void clear() {
+  /// The sheet is out of sight.
+  void _leave() {
     final from = room.away;
-    show(from, const AppPlaceScene(isAsleep: true), 0, atOnce: true);
-    presence.jump(0);
+    left.jump(from.left);
+    top.jump(from.top);
+    width.jump(from.width);
+    height.jump(from.height);
+  }
+
+  /// Only the sign of the app, with words at [column]. Whatever was open is
+  /// gone at once, and only the sign comes softly.
+  void _showPlain(
+    Rect column,
+    AppPlaceScene scene, {
+    required bool atOnce,
+    bool isUnseen = false,
+  }) {
+    final ofSign = {_signX, _signY, _signSize};
+    final comesFromChats = tone.target == 1;
+    final isFirst = !_isPlaced;
+    final begins = isFirst || comesFromChats || !isPlain;
+    if (_isCovered || comesFromChats) {
+      _isCovered = false;
+      _stand();
+      tone.jump(0);
+      presence.jump(0);
+      _signShown.jump(0);
+    }
+    _isPlaced = true;
+    _comesFromChats = false;
+    for (final MapEntry(key: moving, value: end) in _plainEnds(
+      column,
+      scene,
+    ).entries) {
+      _go(
+        moving,
+        end,
+        atOnce: atOnce || begins || isUnseen && !ofSign.contains(moving),
+      );
+    }
+    _go(_plain, 1, atOnce: atOnce || isFirst || comesFromChats);
+    _go(presence, 0, atOnce: atOnce);
+    _go(_signShown, 1, atOnce: atOnce || isFirst);
+  }
+
+  /// Nothing is open: the sign alone, as [AppCover] has it.
+  void clear() {
+    _isCovered = false;
+    _stand();
+    tone.jump(0);
+    _showPlain(
+      room.away,
+      const AppPlaceScene.sign(isAlone: true),
+      atOnce: true,
+    );
+    _leave();
     motion.wake();
   }
 
@@ -345,7 +432,7 @@ class AppPlaceState extends State<AppPlace>
       }
       _go(lane, to, atOnce: atOnce);
     }
-    if (isNew && !scene.isAsleep) {
+    if (isNew) {
       _twitch
         ..jump(1)
         ..delay = 0.26;
@@ -362,7 +449,7 @@ class AppPlaceState extends State<AppPlace>
 
   /// Another page: the fox notices it.
   void blink() {
-    if (_isReduced || sleep.value > 0) return;
+    if (_isReduced || isPlain) return;
     _blink.jump(1);
     motion.send(_blink, 0);
     motion.send(_lids, 1);
@@ -390,23 +477,30 @@ class AppPlaceState extends State<AppPlace>
   /// The sheet goes away downwards, and the whole landscape is seen once.
   void standBack(AppPlaceScene scene) {
     final away = room.away;
+    _go(_plain, 0);
+    _go(_signShown, 0);
     _go(top, room.isWide ? away.top : room.size.height + 40);
     if (room.isWide) _go(presence, 0);
     _finish(scene, room.isWide ? null : room.open);
   }
 
-  /// The sheet becomes the ground of the chats, or of their list.
+  /// The sheet becomes the ground of the chats, or of their list. Out of the
+  /// lock there is none, and they come at their place while the sign goes. If
+  /// something opaque [hidesScene] no landscape is seen on the way.
   void open(
     AppPlaceScene scene, {
     required bool isSplit,
     required double corner,
     required Color ground,
+    required bool hidesScene,
     bool atOnce = false,
   }) {
     _chats = ground;
     final to = listRect(isSplit: isSplit);
     if (!_isPlaced) atOnce = true;
     _isPlaced = true;
+    final isUnlocked = isPlain && tone.target == 0;
+    if (isUnlocked) presence.jump(isSplit ? 0 : 1);
     for (final (moving, end) in [
       (left, to.left),
       (top, to.top),
@@ -415,30 +509,36 @@ class AppPlaceState extends State<AppPlace>
       (upper, isSplit ? corner : 0.0),
       (lower, isSplit ? corner : 0.0),
       (tone, 1.0),
-      (presence, 1.0),
     ]) {
-      _go(moving, end, atOnce: atOnce);
+      _go(moving, end, atOnce: atOnce || isUnlocked);
+    }
+    _go(presence, 1, atOnce: atOnce);
+    final isUnseen = _plain.value == 1;
+    if (!hidesScene || !isPlain) _go(_plain, 0, atOnce: atOnce);
+    _go(_signShown, 0, atOnce: atOnce);
+    if (isUnlocked && !atOnce && !_isReduced) {
+      _plain.delay = presence.delay = signGoes;
     }
     _finish(
       scene,
       isSplit ? room.beside(to, foot: AppSceneCard.room) : room.open,
-      atOnce: atOnce,
+      atOnce: atOnce || isUnseen,
     );
   }
 
-  void _finish(AppPlaceScene scene, SceneCamera? awake, {bool atOnce = false}) {
-    final sheet = rect;
+  void _finish(
+    AppPlaceScene scene,
+    SceneCamera? camera, {
+    bool atOnce = false,
+  }) {
     for (final MapEntry(key: moving, value: end) in _sceneEnds(
       scene,
-      awake ?? room.awake(room.sheet(height.value)),
-      room.asleep(sheet),
+      camera ?? room.awake(room.sheet(height.value)),
       glow: 1,
     ).entries) {
-      if (_keepsStill(moving, false)) continue;
-      _go(moving, end, atOnce: atOnce || _isUnseen(moving, false));
+      _go(moving, end, atOnce: atOnce);
     }
     _go(_morning, 1, atOnce: atOnce);
-    _go(sleep, 0, atOnce: atOnce);
     _colour(scene, atOnce: atOnce);
     _shut(isShy: false, atOnce: atOnce);
   }
@@ -461,15 +561,13 @@ class AppPlaceState extends State<AppPlace>
   void _stand() {
     for (final moving in [
       left, top, width, height, upper, lower, tone, presence, //
-      ..._awake, ..._asleep, ..._lanes, _glow, _morning, sleep, //
+      _plain, _signX, _signY, _signSize, _signShown, //
+      ..._camera, ..._lanes, _glow, _morning, //
       _turn, _nod, _lookX, _lookY, _lids, _blink, _twitch, _cut,
     ]) {
       moving.jump(moving.target);
     }
   }
-
-  SceneCamera _camera(List<Moving> at) =>
-      (x: at[0].value, y: at[1].value, scale: math.max(0.01, at[2].value));
 
   /// Up, down past its place, and back.
   double get _ear {
@@ -486,12 +584,14 @@ class AppPlaceState extends State<AppPlace>
 
   _Look _now() => _Look(
     pose: ScenePose(
-      awake: _camera(_awake),
-      asleep: _camera(_asleep),
+      camera: (
+        x: _camera[0].value,
+        y: _camera[1].value,
+        scale: math.max(0.01, _camera[2].value),
+      ),
       lanes: [for (final lane in _lanes) lane.value],
       glow: _glow.value,
       morning: _morning.value,
-      sleep: Curves.easeInOut.transform(sleep.value),
       lids: _lids.value,
       turn: _turn.value,
       nod: _nod.value,
@@ -501,6 +601,9 @@ class AppPlaceState extends State<AppPlace>
     sheet: shape,
     tone: tone.value,
     presence: presence.value,
+    plain: _plain.value,
+    sign: sign,
+    signShown: signShown,
   );
 
   @override
@@ -518,6 +621,7 @@ class AppPlaceState extends State<AppPlace>
                   painter: _PlacePainter(
                     this,
                     isDark: theme.isDark,
+                    window: theme.colors.window,
                     sheet: theme.colors.dialog,
                     shadow: theme.shadow(theme.colors.sheetShadow),
                   ),
@@ -555,29 +659,64 @@ final class _Look {
     required this.sheet,
     required this.tone,
     required this.presence,
+    required this.plain,
+    required this.sign,
+    required this.signShown,
   });
 
   final ScenePose pose;
   final RRect sheet;
   final double tone;
   final double presence;
+  final double plain;
+  final Rect sign;
+  final double signShown;
 }
 
 class _PlacePainter extends CustomPainter {
   _PlacePainter(
     this.place, {
     required this.isDark,
+    required this.window,
     required this.sheet,
     required this.shadow,
   }) : super(repaint: place.motion);
 
   final AppPlaceState place;
   final bool isDark;
+  final Color window;
   final Color sheet;
   final List<BoxShadow> shadow;
 
   void _paint(Canvas canvas, Size size, _Look look) {
-    ScenePainter.of(isDark: isDark).paint(canvas, size, look.pose);
+    if (look.plain < 1) {
+      ScenePainter.of(isDark: isDark).paint(canvas, size, look.pose);
+    }
+    if (look.plain > 0) {
+      canvas.drawRect(
+        Offset.zero & size,
+        Paint()..color = window.withValues(alpha: look.plain),
+      );
+    }
+    _paintSheet(canvas, size, look);
+    _paintSign(canvas, look);
+  }
+
+  /// It fades where it shrinks to nothing.
+  void _paintSign(Canvas canvas, _Look look) {
+    final shown = look.signShown * (look.sign.width / 40).clamp(0, 1);
+    // Nobody sees one so small.
+    if (shown == 0 || look.sign.shortestSide < 4) return;
+    // It comes a little closer, and goes the same way.
+    final place = Rect.fromCenter(
+      center: look.sign.center,
+      width: look.sign.width * (0.92 + 0.08 * look.signShown),
+      height: look.sign.height * (0.92 + 0.08 * look.signShown),
+    );
+    paintSign(canvas, place, isDark: isDark, opacity: shown);
+  }
+
+  void _paintSheet(Canvas canvas, Size size, _Look look) {
     if (look.presence == 0 || look.sheet.isEmpty) return;
     // A sheet at the lower edge goes on below the keyboard.
     final shape = look.sheet.blRadiusX == 0 && look.sheet.bottom < size.height
@@ -637,7 +776,7 @@ class _PlacePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PlacePainter old) =>
-      isDark != old.isDark || sheet != old.sheet;
+      isDark != old.isDark || window != old.window || sheet != old.sheet;
 }
 
 class _PlaceScope extends InheritedWidget {

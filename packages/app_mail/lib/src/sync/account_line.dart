@@ -446,6 +446,7 @@ final class AccountLine {
       // Whoever has signed in is there, also while mails are still coming.
       _show(MailAccountState.online, null);
       await _catchUp(session, inbox.id);
+      await _seekLost();
       await _noteArrivals(inbox.id, isLate: isLate);
       _endLooks();
       isLate = false;
@@ -471,6 +472,21 @@ final class AccountLine {
       }
     }
   });
+
+  /// Mails that are in no folder, as far as it is known.
+  var _lost = const <int>{};
+
+  /// Another program has put them somewhere else. Until that is found they stand
+  /// in their conversations, so nobody waits for the next round.
+  Future<void> _seekLost() async {
+    final lost = await _box.lost();
+    if (!_lost.containsAll(lost)) {
+      _polled
+        ..remove(FolderRole.archive)
+        ..remove(FolderRole.trash);
+    }
+    _lost = lost;
+  }
 
   Future<void> _noteArrivals(int folderId, {required bool isLate}) async {
     final before = _lastRound, now = _now();
@@ -562,8 +578,12 @@ final class AccountLine {
     ]) {
       final folder = await _folderFor(role);
       if (folder == null || !folder.canOpen) continue;
-      // The trash matters only for what was put there from here.
-      if (role == FolderRole.trash && folder.uidNext == null) continue;
+      // The trash matters only for what is put there from now on, here or in
+      // another program.
+      if (role == FolderRole.trash && folder.uidNext == null) {
+        await _reader.beginAtEnd(session, folder.id);
+        return true;
+      }
       final before = _polled[role];
       final isChanged = _changedFolders.remove(folder.id);
       if (!isChanged &&
@@ -696,7 +716,9 @@ final class AccountLine {
     for (final place in await _box.placesOf(mailId)) {
       final folder = folders[place.folderId];
       if (folder == null ||
-          !await QueueRunner.open(session, folder, place.uidValidity)) {
+          !await QueueRunner.open(session, folder, place.uidValidity, [
+            place.uid,
+          ])) {
         continue;
       }
       for (final inParts in [

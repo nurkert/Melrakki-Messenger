@@ -153,13 +153,19 @@ final class BookedPeople {
     // called otherwise a moment later.
     final contact = chat.personId;
     if (!chat.looksDirect || chat.isWithBot || contact == null) return null;
-    return switch (chosen[contact]) {
+    return switch (_saidOf(chat)) {
       null => book.withNumber(chat.number),
       '' => null,
       // One that is gone says nothing any more.
       final id => book[id] ?? book.withNumber(chat.number),
     };
   }
+
+  /// What the user has said of the person of [chat], also while the bridge had
+  /// another user for them.
+  String? _saidOf(Chat chat) =>
+      chosen[chat.personId] ??
+      chat.formerIds.map((id) => chosen[id]).nonNulls.firstOrNull;
 
   /// Who in [chats] is called like one entry, and only like it, and is not known
   /// by a number. A bridge that the user has confirmed must have made the chat,
@@ -183,7 +189,7 @@ final class BookedPeople {
       for (final MapEntry(key: (id, _), value: ways) in found.entries)
         if (ways.length == 1)
           if (ways.values.single case final chat
-              when chat.entry == null && chosen[chat.contactId] == null)
+              when chat.entry == null && _saidOf(chat) == null)
             (entry: book[id]!, chat: chat),
     ];
     // A whole name says more than a first one. Otherwise by the newest message.
@@ -225,7 +231,7 @@ final class BookedPeople {
     BookEntry? entryOf(Chat chat) {
       final person = joined.of(chat.personId);
       if (person == null) return own[chat.personId];
-      if (chosen[chat.personId] == '') return null;
+      if (_saidOf(chat) == '') return null;
       final known = person.contacts.where(own.containsKey);
       final said = known.where(
         (contact) => book[chosen[contact] ?? ''] != null,

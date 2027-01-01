@@ -188,6 +188,9 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
   /// From the lower edge of the sheet to that of the button.
   SpringMoving? _foot;
   SteadyMoving? _buttonShown;
+
+  /// All words, which are gone while the sign of the app is alone.
+  SteadyMoving? _told;
   double _buttonHeight = 0;
 
   /// What a finger leads back to.
@@ -233,6 +236,8 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
     _way = _motion.add(
       SpringMoving(0, response: AppSprings.soft.response, near: 0.002),
     );
+    final isAlone = widget.pages.last.scene.isAlone;
+    _told = _motion.add(SteadyMoving(isAlone ? 0 : 1, AppDurations.fast));
     _motion.onStep.add(_onStep);
     _now = _Layer(widget.pages.last, _motion);
     _layers.add(_now);
@@ -266,7 +271,7 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
     if (_place != null) {
       _motion.held = const {};
       _motion.onStep.remove(_onStep);
-      for (final moving in [_foot!, _buttonShown!, _way!]) {
+      for (final moving in [_foot!, _buttonShown!, _told!, _way!]) {
         _motion.remove(moving);
       }
     }
@@ -315,6 +320,7 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
 
   void _update() {
     final page = widget.pages.last;
+    _tell(page);
     if (page.key == _now.page.key) {
       _now.page = page;
       final next = _next;
@@ -366,6 +372,19 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
     _aim(layer);
     _moveOn();
     _refresh();
+  }
+
+  /// The words go together and come one after the other, as on a new page.
+  void _tell(AppSheetPage page) {
+    final told = page.scene.isAlone ? 0.0 : 1.0;
+    if (_told!.target == told) return;
+    if (told == 1 && _told!.value == 0 && !_place!.isReduced) {
+      _told!.jump(1);
+      _buttonShown!.jump(0);
+      _arrive(_now, wait: 0);
+    } else {
+      _motion.send(_told!, told);
+    }
   }
 
   void _arrive(_Layer layer, {required double wait}) {
@@ -438,6 +457,7 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
   // Where everything goes.
 
   double get _corner => AppTheme.of(context).radius(AppRadii.xxl).topLeft.x;
+  bool get _isPlain => _now.page.scene.isPlain;
   double get _side => _place!.room.isWide ? 32 : 24;
 
   /// Sends the sheet, the landscape and the button to where [layer] wants
@@ -446,16 +466,28 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
     final height = layer.height;
     if (height == null || layer != _now) return;
     final place = _place!;
+    final isSeen =
+        _told!.value > 0 && (layer.clock.value > 0 || _layers.length > 1);
+    // Words that go because the sign stays alone fade where they are.
+    final stays = layer.page.scene.isAlone && isSeen && !_isAtOnce;
     place.show(
-      place.room.sheet(height),
+      height,
       layer.page.scene,
       _corner,
       atOnce: _isAtOnce,
+      keepsSheet: stays,
+      isUnseen: !isSeen,
     );
+    if (stays) return;
     if (_footOf(layer) case final foot?) {
       // A button that comes back is where it belongs.
       final comes = _buttonShown!.value == 0;
-      _motion.send(_foot!, foot, atOnce: _isAtOnce || comes || place.isReduced);
+      _motion.send(
+        _foot!,
+        foot,
+        atOnce:
+            _isAtOnce || comes || !isSeen && place.isPlain || place.isReduced,
+      );
     }
   }
 
@@ -655,11 +687,7 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
     final next = _next;
     if (next == null || _motion.held.isNotEmpty) return;
     final place = _place!;
-    final ends = place.ends(
-      place.room.sheet(next.height!),
-      next.page.scene,
-      _corner,
-    );
+    final ends = place.ends(next.height!, next.page.scene, _corner);
     _motion.held = {
       for (final MapEntry(key: moving, value: to) in ends.entries)
         moving: (moving.value, to),
@@ -831,7 +859,7 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-              if (MediaQuery.highContrastOf(context))
+              if (MediaQuery.highContrastOf(context) && !_isPlain)
                 IgnorePointer(
                   child: CustomPaint(
                     painter: _SheetEdge(
@@ -904,11 +932,14 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
     final page = layer.page;
     final isNow = layer == _now;
     final room = _place!.room;
+    final isPlain = page.scene.isPlain;
+    final isTight = room.keyboard > 0 && room.isFlush;
+    final align = isPlain ? TextAlign.center : null;
     var index = 0;
     Widget word(Widget child) =>
         FadeTransition(opacity: _WordFade(layer, index++), child: child);
     final button = page.button;
-    final top = room.keyboard > 0 && room.isFlush ? 22.0 : _side;
+    final top = isTight ? 22.0 : _side;
     final content = Padding(
       padding: EdgeInsets.fromLTRB(_side, top, _side, _least),
       child: Column(
@@ -922,8 +953,11 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
                 header: true,
                 child: Text(
                   page.title,
+                  textAlign: align,
                   style: theme.text(
-                    room.keyboard > 0 && room.isFlush
+                    isPlain
+                        ? AppTextSizes.heading
+                        : isTight
                         ? AppTextSizes.large
                         : AppTextSizes.display,
                     weight: FontWeight.w700,
@@ -937,26 +971,29 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
             word(
               Text(
                 text,
+                textAlign: align,
                 style: theme.text(
-                  room.keyboard > 0 && room.isFlush
-                      ? AppTextSizes.body
-                      : AppTextSizes.title,
+                  isTight || isPlain ? AppTextSizes.body : AppTextSizes.title,
                   color: theme.colors.textMuted,
                 ),
               ),
             ),
           ],
-          if (page.children.isNotEmpty)
-            SizedBox(height: room.keyboard > 0 && room.isFlush ? 14 : 20),
+          if (page.children.isNotEmpty) SizedBox(height: isTight ? 14 : 20),
           for (final child in page.children) word(child),
           if (button != null) ...[
-            SizedBox(height: room.keyboard > 0 && room.isFlush ? 14 : 22),
+            SizedBox(height: isTight ? 14 : 22),
             KeyedSubtree(
               key: layer.gap,
-              child: AppButton.wideRoom(
-                context,
-                button.label,
-                hasLeading: button.busy,
+              // Where the button is read: before the ways below it.
+              child: Semantics(
+                container: isNow,
+                traversalParentIdentifier: isNow ? _button : null,
+                child: AppButton.wideRoom(
+                  context,
+                  button.label,
+                  hasLeading: button.busy,
+                ),
               ),
             ),
           ],
@@ -978,7 +1015,7 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
     return RepaintBoundary(
       key: ValueKey(layer),
       child: IgnorePointer(
-        ignoring: !isNow || _isFresh || _next != null,
+        ignoring: !isNow || _isFresh || _next != null || page.scene.isAlone,
         child: ExcludeSemantics(
           excluding: !isNow,
           child: ExcludeFocus(
@@ -1009,12 +1046,12 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
 
   /// Longer text goes away below the title and below the button.
   Widget _buildEdge({required bool atTop}) {
-    final ground = AppTheme.of(context).colors.dialog;
+    final colors = AppTheme.of(context).colors;
     return AppScrollEdge(
       atTop: atTop,
       covered: atTop ? 8 : _buttonHeight + _least + 6,
       fade: _SheetFlow.fade,
-      ground: ground,
+      ground: _isPlain ? colors.window : colors.dialog,
     );
   }
 
@@ -1029,7 +1066,8 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
       child: ExcludeFocus(
         excluding: !isThere,
         child: IgnorePointer(
-          ignoring: !isThere || _isFresh || _next != null,
+          ignoring:
+              !isThere || _isFresh || _next != null || _now.page.scene.isAlone,
           child: _MeasuredBox(
             key: _button,
             onHeight: (height) {
@@ -1037,13 +1075,17 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
               _buttonHeight = height;
               _aim(_now);
             },
-            child: AppButton(
-              label: button.label,
-              kind: button.kind,
-              busy: button.busy,
-              focusNode: button.focusNode,
-              isWide: true,
-              onPressed: button.onPressed,
+            child: Semantics(
+              container: true,
+              traversalChildIdentifier: _button,
+              child: AppButton(
+                label: button.label,
+                kind: button.kind,
+                busy: button.busy,
+                focusNode: button.focusNode,
+                isWide: true,
+                onPressed: button.onPressed,
+              ),
             ),
           ),
         ),
@@ -1081,14 +1123,20 @@ class _SheetFlow extends FlowDelegate {
     final isButton = i == state._layers.length + 2;
     return BoxConstraints.tightFor(
       width: room.sheetWidth - (isButton ? 2 * state._side : 0),
-    ).copyWith(maxHeight: isButton ? double.infinity : room.maxHeight);
+    ).copyWith(
+      maxHeight: isButton
+          ? double.infinity
+          : state._isPlain
+          ? room.maxPlainHeight
+          : room.maxHeight,
+    );
   }
 
   @override
   void paintChildren(FlowPaintingContext context) {
     final layers = state._layers;
     final sheet = state._place!.rect;
-    final settled = state._place!.settled;
+    final settled = state._place!.settled * state._told!.value;
     void paint(int i, double y, {double x = 0, double opacity = 1}) =>
         context.paintChild(
           i,
@@ -1301,8 +1349,8 @@ class _BackAction extends DismissAction {
   void invoke(DismissIntent intent) => back();
 }
 
-/// The place without a sheet, while there is nothing to ask or nothing may be
-/// seen. At once, whatever was there.
+/// The sign of the app alone, as `AppCover` has it, while there is nothing to
+/// ask or nothing may be seen. At once, whatever was there.
 class AppPlaceAlone extends StatefulWidget {
   const AppPlaceAlone({super.key});
 
@@ -1329,7 +1377,8 @@ class _AppPlaceAloneState extends State<AppPlaceAlone> {
 
 /// The chats, for which the sheet has become the ground. When they follow a
 /// page, the sheet grows until it is where they begin, and only then they come
-/// into view. After that the place is still or, below them, not drawn at all.
+/// into view. After the lock they come at once while the sign goes. After that
+/// the place is still or, below them, not drawn at all.
 class AppSheetOpened extends StatefulWidget {
   const AppSheetOpened({
     super.key,
@@ -1362,6 +1411,9 @@ class _AppSheetOpenedState extends State<AppSheetOpened> {
   SteadyMoving? _moment;
   bool _isUsable = false;
 
+  /// They follow the lock.
+  bool _isUnlocked = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -1370,6 +1422,7 @@ class _AppSheetOpenedState extends State<AppSheetOpened> {
     _place = place;
     final motion = place.motion;
     final follows = place.guest == PlaceGuest.sheet;
+    _isUnlocked = follows && place.isPlain;
     place
       ..beginChange()
       ..guest = PlaceGuest.chats;
@@ -1378,7 +1431,11 @@ class _AppSheetOpenedState extends State<AppSheetOpened> {
     if (_isUsable) motion.send(_content!, 1);
     // Beside a list the landscape is seen anyway.
     final waits =
-        follows && widget.isMoment && !widget.isSplit && !place.isReduced;
+        follows &&
+        widget.isMoment &&
+        !widget.isSplit &&
+        !_isUnlocked &&
+        !place.isReduced;
     _moment = motion.add(SteadyMoving(waits ? 1 : 0, AppDurations.moment));
     if (waits) motion.send(_moment!, 0);
     motion.onStep.add(_onStep);
@@ -1401,6 +1458,8 @@ class _AppSheetOpenedState extends State<AppSheetOpened> {
       _open();
       if (place.hasOpened) {
         setState(() => _isUsable = true);
+        // The sign goes first, so that it hardly lies among the chats.
+        if (_isUnlocked) _content!.delay = AppPlaceState.signGoes;
         place.motion.send(_content!, 1);
       }
     }
@@ -1414,6 +1473,7 @@ class _AppSheetOpenedState extends State<AppSheetOpened> {
       isSplit: widget.isSplit,
       corner: theme.radius(AppRadii.xl).topLeft.x,
       ground: widget.isSplit ? theme.colors.pane : theme.colors.window,
+      hidesScene: widget.hidesScene,
       atOnce: atOnce,
     );
   }

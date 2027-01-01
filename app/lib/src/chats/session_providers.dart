@@ -823,6 +823,8 @@ final lineNamesakesProvider = Provider<Map<String, Apart>>(
   ),
 );
 
+bool _isInUse(Chat chat) => !chat.isBlank && chat.goesOnIn == null;
+
 Map<String, Apart> _namesakesAmong(List<Chat> all) {
   final byName = <String, List<Chat>>{};
   for (final chat in all) {
@@ -830,7 +832,13 @@ Map<String, Apart> _namesakesAmong(List<Chat> all) {
   }
   return {
     for (final chats in byName.values)
-      if (chats.length > 1) ...tellApart(chats),
+      if (chats.length > 1)
+        for (final MapEntry(key: id, value: apart) in tellApart(chats).entries)
+          // Nobody takes it for one in which nobody has ever written, or that
+          // has gone on elsewhere. Those say what they are themselves.
+          if (chats.where(_isInUse).length > 1 ||
+              chats.any((chat) => chat.id == id && !_isInUse(chat)))
+            id: apart,
   };
 }
 

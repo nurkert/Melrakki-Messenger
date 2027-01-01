@@ -13,6 +13,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
+import '../home/bottom_heights.dart';
+import '../lanes/lane_choice.dart';
 import '../media/chosen_files.dart';
 import '../shared/action_button.dart';
 import '../shared/chat_texts.dart';
@@ -56,7 +58,15 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
   }
 
   final _scroll = AppTimelineController();
-  final _bottom = ValueNotifier(120.0);
+  late final _bottom = ValueNotifier(
+    ref
+        .read(bottomHeightsProvider)
+        .of(widget.talkId, usual: 44, others: MailTalk.isIdOf),
+  );
+  void _onBottom(double height) {
+    _bottom.value = height;
+    ref.read(bottomHeightsProvider).note(widget.talkId, height);
+  }
 
   /// How many lanes have room is decided when the conversation is opened.
   late final _lanes = MailLanes(places: AppSplit.isNarrow(context) ? 3 : 4);
@@ -108,6 +118,9 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
   /// passes many of them.
   String? _seenTo;
   Timer? _seenSoon;
+
+  /// Something has changed since [_isReading], which was not looked at.
+  bool _looksAgain = false;
   bool _isLoadingOlder = false;
   bool _isSending = false;
   MailFailure? _olderFailure;
@@ -155,6 +168,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
 
   @override
   void dispose() {
+    _hint.hide();
     _seenSoon?.cancel();
     _look.dispose();
     _motion.dispose();
@@ -235,6 +249,27 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
     _look.end();
     if (_lanes.now.single?.lane == tab.lane) return _showLanes(null);
     _showLanes(tab);
+  }
+
+  /// Without tabs the lines themselves are pressed, see [laneTabsProvider].
+  bool get _hasTabs => ref.read(laneTabsProvider) && _lanes.now.tabs.isNotEmpty;
+
+  final _hint = AppLaneHint();
+
+  /// From a line, at [place], or from a screen reader.
+  void _chooseLane(SenderTab tab, Offset? place) {
+    AppHaptics.of(context).mark();
+    if (place != null) {
+      final name = _lanes.namesIn(AppLocalizations.of(context))[tab.sender]!;
+      _hint.show(
+        context,
+        at: place,
+        symbol: mailLaneSymbol(name),
+        name: name,
+        color: AppTheme.of(context).laneColor(tab.column),
+      );
+    }
+    _press(tab);
   }
 
   void _showLanes(SenderTab? only) {
@@ -432,7 +467,14 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
 
   void _checkRead() {
     final open = _open;
-    if (!mounted || open == null || _isReading || _staysUnread || !_isInFront) {
+    if (_isReading) _looksAgain = true;
+    if (!mounted ||
+        open == null ||
+        _isReading ||
+        _staysUnread ||
+        !_isInFront ||
+        // It closes with the next frame.
+        ref.read(openChatProvider) != widget.talkId) {
       return;
     }
     final seenTo = _isAtNewest ? null : _seenTo;
@@ -442,6 +484,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
         : _lanes.shown.skipWhile((mail) => mail.id != seenTo);
     if (!seen.any((mail) => mail.isUnread)) return;
     _isReading = true;
+    _looksAgain = false;
     unawaited(
       open
           .markRead(
@@ -450,7 +493,10 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
             whose: _lanes.now.filter.isAll ? null : _lanes.showsFrom,
           )
           .then((_) {}, onError: (_) {})
-          .whenComplete(() => _isReading = false),
+          .whenComplete(() {
+            _isReading = false;
+            if (_looksAgain) _checkRead();
+          }),
     );
   }
 
@@ -704,6 +750,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(laneTabsProvider);
     final texts = AppLocalizations.of(context);
     final media = MediaQuery.of(context);
     final isNarrow = AppSplit.isNarrow(context);
@@ -865,7 +912,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
                 right: safe.right + 14,
                 bottom: 12 + media.viewInsets.bottom + safe.bottom,
                 child: AppMeasured(
-                  onHeight: (height) => _bottom.value = height,
+                  onHeight: _onBottom,
                   onLayout: _toTabs.moved,
                   child: _bottomOf(
                     texts,
@@ -927,7 +974,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
   double _belowMails(double height, EdgeInsets safe) {
     // Nothing floats there if nobody can be answered.
     final least = (height == 0 ? 14 : height + 24) + safe.bottom;
-    if (_lanes.columns.isEmpty || _lanes.now.tabs.isEmpty) return least;
+    if (_lanes.columns.isEmpty || !_hasTabs) return least;
     return math.max(
       least,
       height -
@@ -946,20 +993,22 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
     SenderTab? chosenLane,
     double most,
   ) {
-    final hasTabs = _lanes.now.tabs.isNotEmpty;
-    final tabs = mailLaneTabs(
-      context,
-      _lanes,
-      names,
-      key: _tabs,
-      chosen: chosenLane,
-      link: _toTabs,
-      isStill: !_isStarted,
-      onPressed: _press,
-      onMenu: _openLaneMenu,
-      onLook: _lookAt,
-      onRest: _openOtherLanes,
-    );
+    final hasTabs = _hasTabs;
+    final tabs = !ref.read(laneTabsProvider)
+        ? const SizedBox()
+        : mailLaneTabs(
+            context,
+            _lanes,
+            names,
+            key: _tabs,
+            chosen: chosenLane,
+            link: _toTabs,
+            isStill: !_isStarted,
+            onPressed: _press,
+            onMenu: _openLaneMenu,
+            onLook: _lookAt,
+            onRest: _openOtherLanes,
+          );
     if (_hasField(mails)) {
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -1152,7 +1201,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
           names,
           mails: mails,
           chosen: chosenLane,
-          link: _toTabs,
+          link: _hasTabs ? _toTabs : null,
           edge: 14 + (isRtl ? safe.right : safe.left),
           top: covered,
           look: _look,
@@ -1164,6 +1213,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
             if (first != null) _scroll.show(first.id);
           },
           onMenu: _openLaneMenu,
+          onChosen: _chooseLane,
         ),
         // The list says it where it stands beside this.
         notice:

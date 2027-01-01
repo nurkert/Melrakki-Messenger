@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/app.dart';
+import 'package:app/src/lanes/lane_choice.dart';
 import 'package:app/src/media/file_drops.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/device_check.dart';
@@ -486,7 +487,15 @@ final class AppTester {
     await tester.enterText(find.byType(EditableText), testPassphrase);
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await until(() => phase is Unlocked || phase is AccountNotOpened);
+    if (phase case Unlocked(:final content) when hasLaneTabs) {
+      content.read(laneTabsProvider.notifier).set(isOn: true);
+      await tester.pump();
+    }
   }
+
+  /// Whether the lanes of a person and of addresses have tabs, see
+  /// [laneTabsProvider].
+  bool hasLaneTabs = false;
 
   /// Locks and waits until every file is closed.
   Future<void> lock() async {

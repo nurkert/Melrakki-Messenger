@@ -94,6 +94,37 @@ final class MatrixJoins implements PeopleJoins {
     };
   }
 
+  /// In the private chats [chats] the bridge has given some people another user.
+  /// Whoever was joined by the former one is so by the new one: the same bridge
+  /// says it in the same chat. Not while another chat still goes by the former
+  /// one, nor where the user has joined the new one with somebody.
+  void follow(Iterable<Chat> chats) {
+    if (now.all.isEmpty) return;
+    final here = {for (final chat in chats) ?chat.contactId};
+    final next = <String, List<String>>{};
+    for (final chat in chats) {
+      final contact = chat.contactId;
+      if (contact == null || now.of(contact) != null) continue;
+      for (final former in chat.formerIds) {
+        final person = now.of(former);
+        if (person == null || here.contains(former)) continue;
+        final contacts = next[person.id] ?? person.contacts;
+        if (!contacts.contains(former)) continue;
+        next[person.id] = [
+          for (final one in contacts) one == former ? contact : one,
+        ];
+        break;
+      }
+    }
+    if (next.isEmpty) return;
+    unawaited(
+      _write({
+        for (final MapEntry(:key, :value) in next.entries)
+          (SharedKind.people, key): JoinedPeople.valueOf(value),
+      }).then((_) {}).onError((_, _) {}),
+    );
+  }
+
   @override
   Future<Future<void> Function()> join(List<String> contacts) {
     final persons = {for (final contact in contacts) ?now.of(contact)};

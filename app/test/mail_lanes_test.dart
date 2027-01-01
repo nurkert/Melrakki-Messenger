@@ -81,6 +81,7 @@ Future<AppTester> _open(
   Brightness brightness = Brightness.light,
 }) async {
   final app = await AppTester.create(tester);
+  app.hasLaneTabs = true;
   app.mail = FakeMailDesk(talks: [talk], now: () => _now);
   await app.createVault();
   await app.start(
