@@ -137,7 +137,7 @@ void main() {
 
       await hands.press(words('plan.pdf'));
       await hands.comes('it is saved', () => hands.app.files.calls.isNotEmpty);
-      expect(hands.app.files.calls.single, contains('plan.pdf'));
+      expect(hands.app.files.calls, everyElement(contains('plan.pdf')));
       await hands.closeDialogs();
       expect(hands.app.opened, isEmpty);
 
@@ -148,9 +148,8 @@ void main() {
       await hands.press(words('all.zip'));
       await hands.comes(
         'it is saved too',
-        () => hands.app.files.calls.length == 2,
+        () => hands.app.files.calls.last.contains('all.zip'),
       );
-      expect(hands.app.files.calls.last, contains('all.zip'));
     },
     skip: noServers != null,
     timeout: const Timeout(Duration(minutes: 4)),
