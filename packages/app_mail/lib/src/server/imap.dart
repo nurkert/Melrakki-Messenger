@@ -13,6 +13,7 @@ import 'package:enough_mail/enough_mail.dart'
         MailboxFlag,
         MessageSequence,
         QResyncParameters,
+        StatusFlags,
         StoreAction;
 // Not exported, but needed to hand over a connection of our own. The version
 // is pinned.
@@ -216,6 +217,11 @@ final class ImapSession {
   final _told = <ToldMail>[];
   final _gone = <UidRange>[];
   bool _signingIn = false, _idling = false, _searched = false;
+  int? _unseen;
+
+  /// The marks that the open folder keeps for good, in small letters. Empty if
+  /// the server has not said it.
+  Set<String> _keeps = const {};
 
   /// What [_wanted] names is asked for with its bytes.
   Map<int, Uint8List>? _bodies;
@@ -258,6 +264,10 @@ final class ImapSession {
   static final _word = RegExp(r'^\* (?:\d+ )?([A-Za-z]+)');
   static final _search = RegExp(
     r'^\* SEARCH(?: \d{1,10})*(?: \(MODSEQ \d{1,19}\))? ?\r\n$',
+  );
+  static final _status = RegExp(
+    r'[( ]UNSEEN (\d{1,10})(?: [^()]*)?\) ?\r\n$',
+    caseSensitive: false,
   );
   static final _range = RegExp(r'(\d{1,18}):(\d{1,18})');
   static final _newPlace = RegExp(
@@ -336,6 +346,12 @@ final class ImapSession {
     if (word == 'SEARCH') {
       if (!_search.hasMatch(line)) return wrong();
       _searched = true;
+    }
+    if (word == 'STATUS') {
+      // enough_mail prints what it does not know, and that has the name of the
+      // folder in it.
+      _unseen = int.tryParse(_status.firstMatch(answer.flat)?[1] ?? '');
+      return true;
     }
     if (word == 'LIST' &&
         answer.literals.length == 1 &&
@@ -702,8 +718,29 @@ final class ImapSession {
     );
     _forgetTold();
     _selected = (path: path, uidValidity: validity);
+    _keeps = {for (final name in box.permanentMessageFlags) name.toLowerCase()};
     return opened;
   }
+
+  /// Whether the open folder keeps marks of [flags]. One that has not said so
+  /// has to be tried.
+  bool keeps(MailFlags flags) =>
+      _keeps.isEmpty ||
+      _keeps.contains(r'\*') ||
+      _namesOf(flags).every((name) => _keeps.contains(name.toLowerCase()));
+
+  /// How many mails in the folder [path] nobody has read, by the count of the
+  /// server. Null if it does not say so. The open folder stays open.
+  Future<int?> unseenIn(String path) async {
+    _unseen = null;
+    await _run(
+      (client) => client.statusMailbox(_boxOf(path), [StatusFlags.unseen]),
+    );
+    return _unseen;
+  }
+
+  /// The name of a folder in the letters that people read.
+  static String readablePath(String path) => _boxOf(path).path;
 
   MailFault _unreadable() {
     _socket.break_(MailProblem.unreadable);

@@ -449,9 +449,10 @@ final class MailItem {
     this.sendingProblem,
     this.sendsAt,
     this.subscription,
+    this.isSpam = false,
   });
 
-  /// Within its account. Never given again.
+  /// Within its account. Never given again. A later one has a larger number.
   final String id;
 
   /// Mails that answer each other have the same one. A new subject begins
@@ -516,6 +517,10 @@ final class MailItem {
 
   /// Null unless it names a way to get no more of its kind.
   final MailSubscription? subscription;
+
+  /// It lies in the folder for spam. Nothing of it is loaded from the web then,
+  /// not even after a press.
+  final bool isSpam;
 }
 
 /// A file that goes out with a mail.
@@ -571,14 +576,79 @@ final class MailGroup {
 }
 
 /// Where mails can be put. Nothing is ever deleted for good.
-enum MailShelf { archive, trash }
+enum MailShelf {
+  archive,
+  trash,
 
-/// A conversation that is on the screen. Reading a mail shows nothing to its
-/// sender.
-abstract interface class OpenMailTalk {
-  /// Null once it has no mails any more.
-  MailTalk? get talk;
+  /// Also tells the server that it is spam, where that takes such a mark.
+  spam,
 
+  /// Where it belongs: the inbox, or for an own mail the folder for those.
+  back,
+}
+
+/// What a folder is for.
+enum MailFolderKind {
+  spam,
+  trash,
+  archive,
+  sent,
+  drafts,
+
+  /// Every mail of the account, at some providers in place of an archive.
+  all,
+
+  /// Mails with a star, wherever they are.
+  flagged,
+
+  /// One that the user has made.
+  own,
+}
+
+/// A folder on the server, without the inbox: that is what the conversations
+/// are.
+final class MailFolderInfo {
+  const MailFolderInfo({
+    required this.id,
+    required this.accountId,
+    required this.kind,
+    required this.name,
+    this.above = const [],
+    this.unread = 0,
+  });
+
+  /// Only on this device.
+  final String id;
+  final String accountId;
+  final MailFolderKind kind;
+
+  /// As the server calls it, in letters that people read. Anybody who can write
+  /// into the account can choose it.
+  final String name;
+
+  /// The names of the folders in which it lies, the outermost first.
+  final List<String> above;
+
+  /// Only of spam and of [MailFolderKind.own], otherwise 0.
+  final int unread;
+}
+
+/// A mail in spam that says it is from somebody whom the user knows. That is a
+/// claim and no more.
+final class KnownInSpam {
+  const KnownInSpam({
+    required this.accountId,
+    required this.folderId,
+    required this.mail,
+  });
+
+  final String accountId;
+  final String folderId;
+  final MailItem mail;
+}
+
+/// Mails on the screen. Reading one shows nothing to its sender.
+abstract interface class OpenMails {
   /// The newest first. Each [updates] has a new list.
   List<MailItem> get mails;
   bool get hasOlder;
@@ -597,6 +667,38 @@ abstract interface class OpenMailTalk {
 
   /// Asks for the key of the sender, after a press.
   Future<void> checkSender(String mailId);
+
+  Future<void> close();
+}
+
+/// A folder that is on the screen. It shows at once what is on this device, and
+/// asks the server for the rest.
+abstract interface class OpenMailFolder implements OpenMails {
+  /// Null once the server has it no more.
+  MailFolderInfo? get folder;
+
+  /// The server is asked now, so what is here may not be all.
+  bool get isReading;
+
+  /// Why the server could not be asked. What is here stays.
+  MailFailure? get problem;
+
+  /// Asks the server again.
+  Future<void> read();
+
+  Future<void> mark(String mailId, {required bool isRead});
+
+  /// Where [mailId] can go from here.
+  List<MailShelf> shelvesFor(String mailId);
+
+  /// Fails with [MailFailure.noFolder] if the account has none for it.
+  Future<MailStep> move(String mailId, MailShelf shelf);
+}
+
+/// A conversation that is on the screen.
+abstract interface class OpenMailTalk implements OpenMails {
+  /// Null once it has no mails any more.
+  MailTalk? get talk;
 
   /// Answers in the lane of [mailId]: the subject, the quote and the headers
   /// come from it. Goes to [MailItem.answersTo], [toAll] also to
@@ -622,7 +724,7 @@ abstract interface class OpenMailTalk {
   /// has got.
   Future<void> markUnread({String? mailId});
 
-  /// Of one mail, or of the whole conversation.
+  /// Of one mail, or of the whole conversation. Own mails are never spam.
   Future<MailStep> putAway(MailShelf shelf, {String? mailId});
 
   /// How to unsubscribe by [mailId]. Only after a press: if nobody has looked at
@@ -635,8 +737,6 @@ abstract interface class OpenMailTalk {
   /// [MailFailure.noConnection] if it did not answer. Returns what takes back a
   /// mail that waits. For a page there is nothing to do here.
   Future<MailStep?> unsubscribe(String mailId, UnsubscribeWay way);
-
-  Future<void> close();
 }
 
 /// The mail accounts of the user, with their conversations. Everything is in the
@@ -732,6 +832,23 @@ abstract interface class MailDesk {
   Future<MailTalk?> talkWith(String accountId, String address);
 
   Future<OpenMailTalk> openTalk(String talkId);
+
+  /// The folders of all accounts as far as they are known here. In the order of
+  /// the accounts: first those with a purpose, then the user's own by their
+  /// names.
+  Future<List<MailFolderInfo>> folders();
+
+  /// Asks the servers which folders there are and how much is unread in them.
+  /// [updates] says when something is known.
+  Future<void> lookForFolders();
+
+  Future<OpenMailFolder> openFolder(String folderId);
+
+  /// Mails in spam that nobody has read and that came in the last two weeks,
+  /// from an address to which the user has written, or that is one of [people].
+  /// Without those of which the provider says that the sender is false. The
+  /// newest first.
+  Future<List<KnownInSpam>> knownInSpam({Set<String> people = const {}});
 
   /// The list shows [talk], so its [MailTalk.logo] is of use. If none is here or
   /// it is old, the website of the domain is asked for it in the background, at
