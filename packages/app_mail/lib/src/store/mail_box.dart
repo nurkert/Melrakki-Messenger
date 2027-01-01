@@ -506,7 +506,9 @@ final class MailBox {
     final changed = <int>[];
     for (final row in rows) {
       final id = row['id']! as int;
-      final hides = _hiding.contains(roles[id]) ? 1 : 0;
+      // An inbox is one, whether or not anybody has said so.
+      final isInbox = (row['path']! as String).toUpperCase() == 'INBOX';
+      final hides = !isInbox && _hiding.contains(roles[id]) ? 1 : 0;
       final isSent = roles[id] == FolderRole.sent ? 1 : 0;
       if (row['hides'] == hides && row['is_sent'] == isSent) continue;
       await t.rawUpdate(

@@ -489,6 +489,7 @@ The server is the truth; the vault holds a mirror and a queue of local changes.
 - Connections end at once at a lock. Only a mail that still waits so that it can be taken back gets up to two seconds to go out, as messages do.
 - After a sleep, or in another network, Melrakki asks the servers anew: a dead connection says nothing by itself.
 - What others have marked as deleted is hidden, as other programs do, and comes back if the mark goes.
+- A mail that leaves a folder in another program can be on its way to another one. The sent mails, the archive, spam and the trash are looked through at once then. If it is in none of them it leaves its conversation, and the vault a day later. What the user has written stays, because that can be the only copy.
 - A mail whose sending result is unknown is marked and never resent silently.
 
 Tests: Dovecot, a server without CONDSTORE, a UIDVALIDITY change, connection loss while sending.

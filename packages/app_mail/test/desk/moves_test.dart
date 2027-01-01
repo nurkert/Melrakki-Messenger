@@ -159,7 +159,7 @@ void main() {
   });
 
   test('without a folder for spam nothing moves', () async {
-    await arrive(work, const Letter());
+    await arrive(inbox, const Letter());
     await box.chooseRole(junk, FolderRole.flagged);
     await desk.readNow();
     final talk = await desk.openTalk(desk.talks.single.id);

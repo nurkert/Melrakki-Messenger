@@ -667,7 +667,7 @@ void main() {
 
   group('what is shown', () {
     test('nothing out of spam, trash and drafts', () async {
-      final junk = await box.folder('Junk');
+      final junk = await box.folder('Junk', role: FolderRole.archive);
       await arrive(const Letter(subject: '1'), folder: junk);
       await arrive(
         const Letter(subject: '2'),
