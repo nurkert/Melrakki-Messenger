@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:app_ui/app_ui.dart';
+import 'package:app_ui/src/timeline/app_bubble_shape.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -493,15 +494,17 @@ void main() {
               ),
             ),
           );
-          final box = tester.widget<Container>(
-            find
-                .descendant(
+          final ground = tester
+              .widgetList<CustomPaint>(
+                find.descendant(
                   of: find.byType(AppBubbleLook),
-                  matching: find.byType(Container),
-                )
-                .first,
-          );
-          final ground = (box.decoration! as BoxDecoration).color!;
+                  matching: find.byType(CustomPaint),
+                ),
+              )
+              .map((paint) => paint.painter)
+              .whereType<AppShapePainter>()
+              .single
+              .color!;
           expect(
             contrast(Color.alphaBlend(said(), ground), ground),
             greaterThanOrEqualTo(4.5),

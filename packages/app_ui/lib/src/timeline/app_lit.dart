@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -78,13 +80,15 @@ class _Light extends InheritedWidget {
   bool updateShouldNotify(_Light old) => light != old.light;
 }
 
-/// The thing itself that somebody went to: it lifts a little and gets a ring of
-/// light in its own shape, which fades. Without motion only the ring.
+/// The thing itself that somebody went to: it lifts a little, and northern
+/// lights run around it once in its own shape, drift on and fade. Without
+/// motion they are there at once and only fade.
 class AppLit extends StatelessWidget {
   const AppLit({super.key, required this.corners, required this.child});
 
-  /// The shape of [child]. Null follows what is drawn in it, as with a sticker.
-  final BorderRadiusGeometry? corners;
+  /// The shape of [child] when it is painted. Null follows what is drawn in it,
+  /// as with a sticker.
+  final ValueListenable<BorderRadius>? corners;
   final Widget child;
 
   /// The highest it lifts, as a share and in pixels at its longer side.
@@ -95,7 +99,10 @@ class AppLit extends StatelessWidget {
   // from then on the ring fades.
   static const _up = 0.18;
   static const _down = 0.45;
-  static const _fades = 0.6;
+  static const _fades = 0.62;
+
+  /// Until then the light has run around it.
+  static const _round = 0.5;
 
   static double _liftAt(double t) => t <= _up
       ? Curves.easeOutCubic.transform(t / _up)
@@ -103,11 +110,13 @@ class AppLit extends StatelessWidget {
       ? 1 - Curves.easeInOutCubic.transform((t - _up) / (_down - _up))
       : 0;
 
-  static double _ringAt(double t, {required bool isStill}) => t > _fades
+  static double _ringAt(double t) => t > _fades
       ? 1 - Curves.easeOut.transform((t - _fades) / (1 - _fades))
-      : t < _up && !isStill
-      ? Curves.easeOut.transform(t / _up)
       : 1;
+
+  /// How much of the way around it the light has gone.
+  static double _wayAt(double t) =>
+      t < _round ? Curves.easeInOutSine.transform(t / _round) : 1;
 
   /// Whether it is lit now. The one who asks is built again when that changes.
   static Listenable? lightOf(BuildContext context) =>
@@ -123,8 +132,10 @@ class AppLit extends StatelessWidget {
     final theme = AppTheme.of(context);
     return _Lit(
       light: context.dependOnInheritedWidgetOfExactType<_Light>()?.light,
-      corners: corners?.resolve(Directionality.of(context)),
-      color: theme.colors.news,
+      corners: corners,
+      colors: theme.isDark
+          ? AppAuroraColors.darkRing
+          : AppAuroraColors.lightRing,
       isStill: theme.reduceMotion,
       child: child,
     );
@@ -135,26 +146,26 @@ class _Lit extends SingleChildRenderObjectWidget {
   const _Lit({
     required this.light,
     required this.corners,
-    required this.color,
+    required this.colors,
     required this.isStill,
     required super.child,
   });
 
   final Animation<double>? light;
-  final BorderRadius? corners;
-  final Color color;
+  final ValueListenable<BorderRadius>? corners;
+  final List<Color> colors;
   final bool isStill;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderLit(light, corners, color, isStill: isStill);
+      _RenderLit(light, corners, colors, isStill: isStill);
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) =>
       (renderObject as _RenderLit)
         ..light = light
         ..corners = corners
-        ..color = color
+        ..colors = colors
         ..isStill = isStill;
 }
 
@@ -170,7 +181,12 @@ abstract interface class LitPlane implements RenderObject {
 /// Only paints: neither the place nor the size of anything changes, and nothing
 /// is built while it runs.
 class _RenderLit extends RenderProxyBox {
-  _RenderLit(this._light, this._corners, this._color, {required this._isStill});
+  _RenderLit(
+    this._light,
+    this._corners,
+    this._colors, {
+    required this._isStill,
+  });
 
   Animation<double>? _light;
   set light(Animation<double>? value) {
@@ -198,17 +214,18 @@ class _RenderLit extends RenderProxyBox {
     }
   }
 
-  BorderRadius? _corners;
-  set corners(BorderRadius? value) {
+  /// Asked at each step of the light, so nobody has to listen.
+  ValueListenable<BorderRadius>? _corners;
+  set corners(ValueListenable<BorderRadius>? value) {
     if (value == _corners) return;
     _corners = value;
     markNeedsPaint();
   }
 
-  Color _color;
-  set color(Color value) {
-    if (value == _color) return;
-    _color = value;
+  List<Color> _colors;
+  set colors(List<Color> value) {
+    if (value == _colors) return;
+    _colors = value;
     markNeedsPaint();
   }
 
@@ -233,13 +250,22 @@ class _RenderLit extends RenderProxyBox {
     _isLit = false;
   }
 
-  static const _gap = 2.0;
-  static const _width = 2.0;
+  /// The line around it, from here to there, and how far it is soft.
+  static const _line = 2.0, _lineEnd = 3.6, _soft = 1.0;
 
-  /// Around what has no edge of its own. There is no gap to it.
-  static const _outlineWidth = 3.0;
-  static const _glow = 13.0;
-  static const _glowStrength = 0.48;
+  /// The same around what has no edge of its own.
+  static const _outlineWidth = 3.0, _outlineGlow = 11.0;
+
+  /// The curtains outside the line: how much of their light is left on their way
+  /// to the end, in place of a blur, which costs a phone far more.
+  static const _falls = [(0.0, 1.0), (0.22, 0.6), (0.5, 0.25), (1.0, 0.0)];
+
+  /// Points across the light, and at each corner.
+  static const _across = 6, _bends = 8;
+
+  /// The way around it as it was last painted. It stays while the light runs.
+  RRect? _shape;
+  late _Way _way;
 
   @override
   void paint(PaintingContext context, Offset offset) {
@@ -252,7 +278,12 @@ class _RenderLit extends RenderProxyBox {
         ? 0.0
         : AppLit._liftAt(t) *
               math.min(AppLit._lift, AppLit._mostLift / size.longestSide);
-    final strength = AppLit._ringAt(t, isStill: _isStill);
+    final glow = _Glow(
+      _colors,
+      strength: AppLit._ringAt(t),
+      way: _isStill ? 1 : AppLit._wayAt(t),
+      drift: _isStill ? 0 : t,
+    );
     final middle = size.center(Offset.zero);
     layer = context.pushTransform(
       needsCompositing,
@@ -263,49 +294,57 @@ class _RenderLit extends RenderProxyBox {
         ..translateByDouble(-middle.dx, -middle.dy, 0, 1),
       (context, offset) {
         final corners = _corners;
-        if (corners == null) _outline(context, offset, strength);
+        if (corners == null) _outline(context, offset, glow);
         super.paint(context, offset);
         if (corners != null) {
-          _ring(
-            context.canvas,
-            corners.toRRect(offset & size).scaleRadii(),
-            strength,
-          );
+          final shape = corners.value.toRRect(Offset.zero & size).scaleRadii();
+          if (shape != _shape) _way = _Way(_shape = shape);
+          _ring(context.canvas, offset, glow);
         }
       },
       oldLayer: layer as TransformLayer?,
     );
   }
 
-  /// Around [shape], and never on it: the words stay as they are.
-  void _ring(Canvas canvas, RRect shape, double strength) {
-    canvas
-      ..save()
-      ..clipPath(
-        Path()
-          ..fillType = PathFillType.evenOdd
-          ..addRect(shape.outerRect.inflate(4 * _glow))
-          ..addRRect(shape),
-      )
-      ..drawRRect(
-        shape.inflate(_gap + _width),
-        Paint()
-          ..color = _color.withValues(alpha: _glowStrength * strength)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, _glow),
-      )
-      ..drawRRect(
-        shape.inflate(_gap + _width / 2),
-        Paint()
-          ..color = _color.withValues(alpha: strength)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = _width,
-      )
-      ..restore();
+  /// Around the shape and never on it: the words stay as they are. All of it is
+  /// one mesh with a colour at each point.
+  void _ring(Canvas canvas, Offset offset, _Glow glow) {
+    final _Way(:points, :length, :edges) = _way;
+    final places = Float32List(points.length * _across * 2);
+    final colors = Int32List(points.length * _across);
+    var i = 0;
+    for (final point in points) {
+      final share = point.at / length;
+      final (:light, :head, :height, :strength) = glow.at(share, length);
+      final color = glow.colorAt(share, head);
+      void put(double distance, double alpha) {
+        places[2 * i] = offset.dx + point.place.dx + point.out.dx * distance;
+        places[2 * i + 1] =
+            offset.dy + point.place.dy + point.out.dy * distance;
+        colors[i++] = color | (alpha * light * 255).round() << 24;
+      }
+
+      final end = _lineEnd + 1.5 * head;
+      put(_line - _soft, 0);
+      put(_line, 1);
+      put(end, 1);
+      for (final (way, left) in _falls.skip(1)) {
+        put(end + _soft + height * way, strength * left);
+      }
+    }
+    final mesh = ui.Vertices.raw(
+      VertexMode.triangles,
+      places,
+      colors: colors,
+      indices: edges,
+    );
+    canvas.drawVertices(mesh, BlendMode.dst, Paint());
+    mesh.dispose();
   }
 
-  /// The child itself, wider and in one colour, below the child. It can move, so
+  /// The child itself, wider and in the lights, below the child. It can move, so
   /// this is a picture of now.
-  void _outline(PaintingContext context, Offset offset, double strength) {
+  void _outline(PaintingContext context, Offset offset, _Glow glow) {
     final place = Offset.zero & size;
     final layer = OffsetLayer();
     final inner = PaintingContext(layer, place);
@@ -315,8 +354,32 @@ class _RenderLit extends RenderProxyBox {
     final image = layer.toImageSync(place, pixelRatio: _sharp);
     layer.dispose();
     final canvas = context.canvas;
+    final area = offset & size;
+    const steps = 32;
+    final length = 2 * (size.width + size.height);
+    final lights = ui.Gradient.sweep(
+      area.center,
+      [
+        for (var i = 0; i <= steps; i++)
+          switch (glow.at(i / steps, length)) {
+            final at => Color(
+              glow.colorAt(i / steps, at.head) | (at.light * 255).round() << 24,
+            ),
+          },
+      ],
+      [for (var i = 0; i <= steps; i++) i / steps],
+      TileMode.clamp,
+      0,
+      2 * math.pi,
+      // It begins at the top.
+      (Matrix4.identity()
+            ..translateByDouble(area.center.dx, area.center.dy, 0, 1)
+            ..rotateZ(-math.pi / 2)
+            ..translateByDouble(-area.center.dx, -area.center.dy, 0, 1))
+          .storage,
+    );
     for (final (filter, alpha) in [
-      (ui.ImageFilter.blur(sigmaX: _glow, sigmaY: _glow), _glowStrength),
+      (ui.ImageFilter.blur(sigmaX: _outlineGlow, sigmaY: _outlineGlow), 0.6),
       (
         ui.ImageFilter.dilate(radiusX: _outlineWidth, radiusY: _outlineWidth),
         1.0,
@@ -324,19 +387,24 @@ class _RenderLit extends RenderProxyBox {
     ]) {
       canvas
         ..saveLayer(
-          (offset & size).inflate(4 * _glow),
+          area.inflate(3 * _outlineGlow),
           Paint()
             ..imageFilter = filter
-            ..colorFilter = ColorFilter.mode(
-              _color.withValues(alpha: alpha * strength),
-              BlendMode.srcIn,
-            ),
+            ..color = Color.fromRGBO(0, 0, 0, alpha),
         )
         ..drawImageRect(
           image,
           Offset.zero & Size(image.width + 0.0, image.height + 0.0),
-          offset & size,
+          area,
           Paint(),
+        )
+        ..drawRect(
+          // Lifted, its edge can lie within a pixel, which must not keep any of
+          // the colours of the child.
+          area.inflate(1),
+          Paint()
+            ..shader = lights
+            ..blendMode = BlendMode.srcIn,
         )
         ..restore();
     }
@@ -345,4 +413,182 @@ class _RenderLit extends RenderProxyBox {
 
   /// Pixels of that picture for each of the screen's points.
   static const _sharp = 2.0;
+}
+
+typedef _Point = ({Offset place, Offset out, double at});
+
+/// The way around a shape, clockwise from the middle of its top and back there.
+class _Way {
+  _Way(RRect shape) {
+    final straight = math.max(
+      8.0,
+      (shape.width + shape.height) * 2 / _mostPoints,
+    );
+    var at = 0.0;
+    Offset? last;
+    void go(Offset to, Offset out) {
+      if (last case final from?) at += (to - from).distance;
+      last = to;
+      points.add((place: to, out: out, at: at));
+    }
+
+    void line(Offset from, Offset to, Offset out) {
+      final steps = ((to - from).distance / straight).ceil();
+      for (var i = 1; i < steps; i++) {
+        go(Offset.lerp(from, to, i / steps)!, out);
+      }
+    }
+
+    void corner(Offset middle, double radius, double start) {
+      for (var i = 0; i <= _RenderLit._bends; i++) {
+        final out = Offset.fromDirection(
+          start + math.pi / 2 * i / _RenderLit._bends,
+        );
+        // Counted at the light, so that a sharp corner has a length as well.
+        at += i == 0 ? 0 : math.pi / 2 * _RenderLit._line / _RenderLit._bends;
+        go(middle + out * radius, out);
+      }
+    }
+
+    final RRect(:left, :top, :right, :bottom) = shape;
+    final topLeft = shape.tlRadiusX, topRight = shape.trRadiusX;
+    final bottomLeft = shape.blRadiusX, bottomRight = shape.brRadiusX;
+    const up = Offset(0, -1), down = Offset(0, 1);
+    final begin = Offset((left + topLeft + right - topRight) / 2, top);
+    go(begin, up);
+    line(begin, Offset(right - topRight, top), up);
+    corner(Offset(right - topRight, top + topRight), topRight, -math.pi / 2);
+    line(
+      Offset(right, top + topRight),
+      Offset(right, bottom - bottomRight),
+      const Offset(1, 0),
+    );
+    corner(Offset(right - bottomRight, bottom - bottomRight), bottomRight, 0);
+    line(
+      Offset(right - bottomRight, bottom),
+      Offset(left + bottomLeft, bottom),
+      down,
+    );
+    corner(
+      Offset(left + bottomLeft, bottom - bottomLeft),
+      bottomLeft,
+      math.pi / 2,
+    );
+    line(
+      Offset(left, bottom - bottomLeft),
+      Offset(left, top + topLeft),
+      const Offset(-1, 0),
+    );
+    corner(Offset(left + topLeft, top + topLeft), topLeft, math.pi);
+    line(Offset(left + topLeft, top), begin, up);
+    go(begin, up);
+    length = at;
+
+    const across = _RenderLit._across;
+    edges = Uint16List((points.length - 1) * (across - 1) * 6);
+    var n = 0;
+    for (var i = 0; i < points.length - 1; i++) {
+      for (var j = 0; j < across - 1; j++) {
+        final a = i * across + j, b = a + across;
+        for (final corner in [a, b, a + 1, b, b + 1, a + 1]) {
+          edges[n++] = corner;
+        }
+      }
+    }
+  }
+
+  /// A message can be higher than the screen.
+  static const _mostPoints = 600;
+
+  final points = <_Point>[];
+  late final double length;
+
+  /// The triangles between them.
+  late final Uint16List edges;
+}
+
+/// The northern lights at one moment. Shares are those of the way around, and
+/// everything is the same at 0 and at 1, so nobody sees where it closes.
+class _Glow {
+  _Glow(
+    this._colors, {
+    required this._strength,
+    required this._way,
+    required this._drift,
+  });
+
+  final List<Color> _colors;
+  final double _strength;
+
+  /// How far the light has run, and how much of the whole time is over.
+  final double _way, _drift;
+
+  /// How far the head of the light reaches back, and how soft its front and
+  /// the place where it began are.
+  static const _head = 90.0, _front = 22.0, _began = 70.0;
+
+  /// The lowest curtain, and how much higher the highest is.
+  static const _low = 9.0, _more = 17.0;
+
+  static double _step(double x) {
+    final at = x.clamp(0.0, 1.0);
+    return at * at * (3 - 2 * at);
+  }
+
+  static double _wave(double at) => 0.5 + 0.5 * math.sin(at);
+
+  /// The colours go there and back, so that each one meets one like itself.
+  int colorAt(double share, double head) {
+    final at = (share + _drift * 0.18) % 1;
+    final place = (1 - (2 * at - 1).abs()) * (_colors.length - 1);
+    final i = math.min(place.floor(), _colors.length - 2);
+    final color = Color.lerp(_colors[i], _colors[i + 1], place - i)!;
+    int part(double value) =>
+        ((value + (1 - value) * head * _bright) * 255).round();
+    return part(color.r) << 16 | part(color.g) << 8 | part(color.b);
+  }
+
+  /// How far the head goes towards white.
+  static const _bright = 0.4;
+
+  ({double light, double head, double height, double strength}) at(
+    double share,
+    double length,
+  ) {
+    final x = share * 2 * math.pi;
+    final turn = _drift * math.pi;
+    // Whole waves only. A longer way has more of them.
+    final wide = _wave(math.max(2, (length / 260).round()) * x + 0.6 + turn);
+    final other = _wave(math.max(3, (length / 150).round()) * x + 4 - turn);
+    final rays = _wave(math.max(7, (length / 38).round()) * x + 2 * turn);
+    final curtain = wide * (0.45 + 0.55 * other);
+
+    var light = _strength;
+    var head = 0.0, curtains = 1.0;
+    if (_way < 1) {
+      // It runs on a little past the place where it began, which was soft until
+      // then.
+      final behind = _way * (length + _front + _began) - share * length;
+      double lit(double soft) => math.max(
+        _step(behind / soft) * _step(share * length / _began),
+        _step((behind - length) / soft),
+      );
+      light *= lit(_front);
+      // The curtains rise behind the front.
+      curtains = lit(_began);
+      head =
+          math.exp(-math.pow(math.max(0, behind - _front) / _head, 2)) *
+          _step(_way / 0.08) *
+          (1 - _step((_way - 0.8) / 0.2));
+    }
+    return (
+      light: light,
+      head: head,
+      height:
+          curtains *
+          (_low + _more * curtain * (0.75 + 0.25 * rays) + 13 * head),
+      strength:
+          curtains * (0.34 + 0.34 * curtain * (0.6 + 0.4 * rays) + 0.25 * head),
+    );
+  }
 }
