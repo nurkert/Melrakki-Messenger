@@ -19,6 +19,8 @@ void main() {
       ([], 'isabella.news@example.net', 'isabella.news@example.net'),
       // The number of a case is no office.
       ([], 'reply+8f3a2c@example.net', 'reply+8f3a2c@example.net'),
+      // Nobody reads what comes there.
+      ([], 'no-reply-8f3a2cabcdef@example.net', 'example.net'),
       // At a provider or a host an office is whoever has taken the name.
       ([], 'info@gmail.com', 'info@gmail.com'),
       ([], 'info@co.uk', 'info@co.uk'),
@@ -122,6 +124,8 @@ void main() {
           bond('noreply@example.net', ''),
           bond('hey@example.net', 'Example', isMade: true),
           bond('example@example.net', 'Example'),
+          bond('no-reply-7f3a9cabcdef@mail.example.net', 'Example'),
+          bond('noreply+7f3a9c_at_example_net_$_relay', ''),
           bond('noreply_at_account_example_net_$_relay', 'Example'),
           bond('news_at_service_example_net_$_relay', ''),
         ],
@@ -172,6 +176,7 @@ void main() {
         bond('u8f3a@example.net', 'Lea Berg', isMade: true),
       ),
       ('a case', bond('reply+8f3a@example.net', 'Example')),
+      ('a user that nobody answers', bond('no-reply-8f3a@example.net', 'Lea')),
       ('an office at a provider', bond('info@gmail.com', 'Info')),
       ('one behind a relay', bond('info_at_gmail_com_$_relay', 'Info')),
       ('a part of a public suffix', bond('info@co.uk', 'Info')),

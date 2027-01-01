@@ -51,6 +51,16 @@ bool isOffice(String local, String house) {
   return isOne;
 }
 
+/// Whether nobody at [local] reads an answer, by its own words: `no-reply`, also
+/// with something behind it. Some services give each mail an address of its own,
+/// such as `no-reply-7f3a9c`.
+bool isNobody(String local) {
+  final words = local.toLowerCase().split(_between);
+  return _noNames.contains(words.first) ||
+      words.length > 1 && _noNames.contains(words.take(2).join()) ||
+      words.length > 2 && _noNames.contains(words.take(3).join());
+}
+
 String _localOf(String address) =>
     hiddenSender(address)?.local ??
     address.substring(0, address.lastIndexOf('@').clamp(0, address.length));
@@ -135,8 +145,8 @@ String? callerOf(String name, String address) {
 ///
 /// Several people of one company never share one. So an address joins only if all
 /// its mails have one name, and if it is none of a person: either an office such
-/// as `no-reply`, or one of which every mail was sent by a program. In the second
-/// case the name has to be that of the house or to hold it, because a platform
+/// as `no-reply`, or one of which every mail was sent by a program or that nobody
+/// reads, such as `no-reply-7f3a9c`. In the second case the name has to be that of the house or to hold it, because a platform
 /// can write for each of its users from an address of his own.
 ///
 /// [address] is the identity, [first] and [last] are the first and the last of
@@ -159,7 +169,12 @@ String? bondOf(
   final holdsHouse =
       first == houseCaller ||
       first != null && label.length > 2 && _lettersOf(first).contains(label);
-  if (!isByOffice && !(isAllMachineMade && holdsHouse)) return null;
+  final isByNobody = isNobody(local);
+  if (!isByOffice &&
+      !(holdsHouse && (isAllMachineMade || isByNobody)) &&
+      !(first == null && isByNobody)) {
+    return null;
+  }
   return '$house\n${first == houseCaller ? '' : first ?? ''}';
 }
 
@@ -181,7 +196,10 @@ String talkName({
     if (realName(name) case final real?) return real;
   }
   final house = houseOf(address);
-  if (house != null && isOffice(_localOf(address), house)) return house;
+  final local = _localOf(address);
+  if (house != null && (isOffice(local, house) || isNobody(local))) {
+    return house;
+  }
   final hidden = hiddenSender(address);
   return hidden == null ? address : '${hidden.local}@${hidden.domain}';
 }

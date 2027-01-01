@@ -38,6 +38,70 @@ void main() {
         name: 'Bert Tal',
       );
 
+  test(
+    'a service is one line, called by its name, until it is separated',
+    () async {
+      const relay = '24abcdefgh1998_1dc45c31@icloud.com';
+      final long = 'no-reply-${'x' * 20}_at_mail_example_com_$relay';
+      await deliver(user, [
+        for (final (from, subject) in [
+          ('Example <noreply@example.com>', 'News'),
+          ('Example <login_at_account_example_com_$relay>', 'Code'),
+          ('<info@example.net>', 'No name'),
+          ('<isabella_at_example_net_$relay>', 'Relay'),
+          ('Example: Alerts <$long>', 'Long'),
+          ('Lea Lindner <lea@example.net>', 'Lea'),
+        ])
+          inventedMail(from: from, to: user, subject: subject),
+      ]);
+      await add();
+      MailTalk of(String subject) =>
+          desk.talks.firstWhere((talk) => talk.newest.subject == subject);
+      await comes(
+        'all of them',
+        () => desk.talks.fold(0, (all, talk) => all + talk.count) == 6,
+      );
+      expect(desk.talks.map((talk) => (talk.name, talk.count)).toSet(), {
+        ('Example', 2),
+        ('example.net', 1),
+        // The address says it, and the app reads that behind the relay.
+        (null, 1),
+        ('Example: Alerts', 1),
+        ('Lea Lindner', 1),
+      });
+      expect(of('Long').kind, ConversationKind.person);
+      expect(of('Long').address, long);
+      final service = desk.talks.firstWhere((talk) => talk.count == 2);
+      expect(service.addresses, hasLength(2));
+
+      final (:likely, :others) = await desk.candidatesFor(service.id);
+      expect(likely.map((talk) => talk.id), [of('Long').id]);
+      expect(others, hasLength(3));
+      final found = await desk.candidatesFor(service.id, query: 'lea');
+      expect(found.others.single.name, 'Lea Lindner');
+
+      final open = await desk.openTalk(of('Long').id);
+      final unjoin = await desk.joinTalks(of('Long').id, service.id);
+      expect(desk.talks, hasLength(4));
+      await comes('all in the open one', () => open.mails.length == 3);
+      await unjoin();
+      expect(desk.talks, hasLength(5));
+      final rejoin = await desk.separateTalk(service.id);
+      expect(desk.talks, hasLength(6));
+      await rejoin();
+      expect(desk.talks, hasLength(5));
+      // An answer goes to the address of the mail that is answered.
+      final talk = await desk.openTalk(service.id);
+      for (final mail in talk.mails) {
+        expect(mail.answersTo!.address, mail.from!.address);
+      }
+      await expectLater(
+        desk.joinTalks(service.id, service.id),
+        throwsA(isA<MailException>()),
+      );
+    },
+  );
+
   for (final old in [false, true]) {
     final at = old ? 'OLD_IMAPS' : 'IMAPS';
     final name = old ? 'old' : 'dovecot';

@@ -223,7 +223,7 @@ void main() {
   test('how somebody is called in a notice', () {
     for (final (name, address, said) in [
       ('Hut', 'noreply@mail.example.org', 'Hut noreply@mail.example.org'),
-      ('', 'noreply@mail.example.org', 'example.org noreply@mail.example.org'),
+      ('', 'noreply@mail.example.org', 'noreply@mail.example.org'),
       ('0', 'lea@example.org', 'lea@example.org'),
       (
         'lea@example.org',
