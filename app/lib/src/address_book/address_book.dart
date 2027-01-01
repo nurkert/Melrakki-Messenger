@@ -2,10 +2,10 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:app_bridges/app_bridges.dart' show numberToCompare;
+import 'package:app_bridges/app_bridges.dart'
+    show countryAmong, numberToCompare;
 import 'package:app_core/app_core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../chats/session_providers.dart';
@@ -237,12 +237,17 @@ final class AddressBookKeeper extends Notifier<BookState?> {
   }
 
   List<BookEntry> _entriesOf(List<SystemEntry> read) {
-    final region =
-        WidgetsBinding.instance.platformDispatcher.locale.countryCode;
+    final country = countryAmong(
+      [for (final one in read) ...one.numbers],
+      own: {
+        for (final chat in ref.read(serviceChatsProvider))
+          ?chat.bridge?.ownNumber,
+      },
+    );
     final before = state!.book;
     return [
       for (final one in read.take(_most))
-        _entryOf(one, region, before[one.id]?.picture),
+        _entryOf(one, country, before[one.id]?.picture),
     ];
   }
 
@@ -334,14 +339,14 @@ final class AddressBookKeeper extends Notifier<BookState?> {
 
   static BookEntry _entryOf(
     SystemEntry entry,
-    String? region,
+    String? country,
     String? picture,
   ) => BookEntry(
     id: entry.id,
     name: cleanName(entry.name),
     numbers: [
       for (final number in entry.numbers)
-        ?numberToCompare(number, region: region),
+        ?numberToCompare(number, country: country),
     ],
     addresses: entry.addresses,
     picture: picture,

@@ -142,15 +142,17 @@ final class BookedPeople {
 
   final AddressBook book;
 
-  /// What the user has said, by [Chat.contactId]: the ID of an entry, or an
+  /// What the user has said, by [Chat.personId]: the ID of an entry, or an
   /// empty text for nobody.
   final Map<String, String> chosen;
   final JoinedPeople joined;
 
   /// The entry of the person of [chat], whom the user reaches in this way.
   BookEntry? ownOf(Chat chat) {
-    final contact = chat.contactId;
-    if (!chat.isDirect || chat.isWithBot || contact == null) return null;
+    // Also while the chat only looks like one with one person: nobody may be
+    // called otherwise a moment later.
+    final contact = chat.personId;
+    if (!chat.looksDirect || chat.isWithBot || contact == null) return null;
     return switch (chosen[contact]) {
       null => book.withNumber(chat.number),
       '' => null,
@@ -192,7 +194,9 @@ final class BookedPeople {
   List<({BookEntry entry, List<Chat> ways})> proposalsIn(List<Chat> chats) {
     final byEntry = <String, Map<String, Chat>>{};
     for (final chat in chats) {
-      if (chat.goesOnIn != null) continue;
+      // To join somebody it has to be sure that the chat is with one person.
+      if (chat.goesOnIn != null || !chat.isDirect) continue;
+      if (chat.contactId == null) continue;
       if (ownOf(chat) case final entry?) {
         (byEntry[entry.id] ??= {}).putIfAbsent(chat.contactId!, () => chat);
       }
@@ -211,13 +215,13 @@ final class BookedPeople {
     if (book.isEmpty) return chats;
     final own = <String, BookEntry>{};
     for (final chat in chats) {
-      if (ownOf(chat) case final entry?) own[chat.contactId!] = entry;
+      if (ownOf(chat) case final entry?) own[chat.personId!] = entry;
     }
     if (own.isEmpty) return chats;
     BookEntry? entryOf(Chat chat) {
-      final person = joined.of(chat.contactId);
-      if (person == null) return own[chat.contactId];
-      if (chosen[chat.contactId] == '') return null;
+      final person = joined.of(chat.personId);
+      if (person == null) return own[chat.personId];
+      if (chosen[chat.personId] == '') return null;
       final known = person.contacts.where(own.containsKey);
       final said = known.where(
         (contact) => book[chosen[contact] ?? ''] != null,
@@ -227,7 +231,7 @@ final class BookedPeople {
 
     return [
       for (final chat in chats)
-        switch (chat.isDirect && !chat.isWithBot ? entryOf(chat) : null) {
+        switch (chat.looksDirect && !chat.isWithBot ? entryOf(chat) : null) {
           null => chat,
           final entry => chat.inBook(entry),
         },

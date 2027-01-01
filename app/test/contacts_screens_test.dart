@@ -33,6 +33,7 @@ Chat _chat(
     service: service.toLowerCase(),
     name: service,
     bot: Person('@${service.toLowerCase()}bot:example.org', 'Bot'),
+    ownNumber: service == 'WhatsApp' ? '+4915550100900' : null,
   ),
   last: message('See you on Saturday', sender: '@$id:example.org'),
 );

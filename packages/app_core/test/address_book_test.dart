@@ -105,6 +105,31 @@ void main() {
     }
   });
 
+  test('a chat that only looks like one with one person is called so too', () {
+    final sure = _chat('wa', number: _number);
+    final likely = Chat(
+      id: 'wa',
+      name: null,
+      people: const ['Len 🌊'],
+      isDirect: false,
+      likelyId: sure.contactId,
+      number: _number,
+      isEncrypted: true,
+      unread: 0,
+      lastMessage: null,
+    );
+    final people = _people([_lena]);
+    final named = people.nameIn([likely]).single;
+    expect(named.entry, _lena);
+    expect(named.pictureId, people.nameIn([sure]).single.pictureId);
+    expect((named.isDirect, named.likelyId), (false, sure.contactId));
+    final chosen = _people([_lena], chosen: {sure.contactId!: 'E/1'});
+    expect(chosen.ownOf(likely), _lena);
+    // To join somebody it has to be sure.
+    final other = _chat('signal', number: _other);
+    expect(people.proposalsIn([likely, other]), isEmpty);
+  });
+
   test('a number in two entries is nobody', () {
     final family = BookEntry(id: '2', name: 'Ben', numbers: const [_number]);
     final people = _people([_lena, family]);

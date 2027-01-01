@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Contacts of a system that does not exist, behind the channels of the real
-/// package. The device is in Germany.
+/// package. The language of the device is that of the United States.
 final class FakeContacts {
   FakeContacts() {
     final binding = TestWidgetsFlutterBinding.instance;
@@ -17,7 +17,7 @@ final class FakeContacts {
         _changes,
         MockStreamHandler.inline(onListen: (_, _) {}),
       );
-    binding.platformDispatcher.localeTestValue = const Locale('de', 'DE');
+    binding.platformDispatcher.localeTestValue = const Locale('en', 'US');
     addTearDown(() {
       messenger
         ..setMockMethodCallHandler(_channel, null)
@@ -65,6 +65,9 @@ final class FakeContacts {
   var access = 'notDetermined';
   var answer = 'granted';
 
+  /// The system takes until then to read all.
+  Future<void>? holds;
+
   /// Whether a no for good looks later as if nobody was asked.
   var forgetsNo = false;
   final calls = <String>[];
@@ -103,6 +106,7 @@ final class FakeContacts {
         ];
       case 'crud.getAll':
         calls.add('read');
+        await holds;
         return entries;
       default:
         calls.add(call.method);

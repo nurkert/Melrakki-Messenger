@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:app/l10n/generated/app_localizations_en.dart';
@@ -30,11 +31,15 @@ void main() {
   const whatsApp = '@whatsapp_4915550100200:example.test';
   const signalId = '@signal_lena:example.test';
   const instagram = '@instagram_1:example.test';
-  ChatBridge at(String service, String name) => ChatBridge(
+  ChatBridge at(String service, String name, {String? ownNumber}) => ChatBridge(
+    ownNumber: ownNumber,
     service: service,
     name: name,
     bot: Person('@${service}bot:example.test', 'Bot'),
   );
+
+  /// The number of the user at WhatsApp, if the bridge says it.
+  String? ownNumber;
 
   List<Chat> chats() => [
     chat(
@@ -42,7 +47,7 @@ void main() {
       people: ['Len 🌊'],
       contactId: whatsApp,
       number: '+4915550100200',
-      bridge: at('whatsapp', 'WhatsApp'),
+      bridge: at('whatsapp', 'WhatsApp', ownNumber: ownNumber),
       last: message('from WhatsApp', sender: whatsApp),
     ),
     chat(
@@ -90,6 +95,7 @@ void main() {
   }
 
   setUp(() {
+    ownNumber = '+4915550100900';
     contacts = FakeContacts()
       ..picture = base64Decode(_onePixel)
       ..entries = [
@@ -273,6 +279,41 @@ void main() {
       whatsApp,
       signalId,
     });
+  }, variant: onIPhone);
+
+  testWidgets('on a phone in English numbers without a country fit by the '
+      'country of the others, and never by the language', (tester) async {
+    ownNumber = null;
+    final app = await open(tester);
+    // Two numbers with a country are too few to tell.
+    expect(named(app, 'wa').entry, isNull);
+    expect(named(app, 'signal').entry!.id, 'lena');
+    contacts.entries = [
+      ...contacts.entries,
+      for (var i = 0; i < 3; i++)
+        FakeContacts.entry('$i', 'Nr $i', numbers: ['+49 1555 010050$i']),
+      FakeContacts.entry('us', 'Avery Cole', numbers: ['+1 212 555 0100']),
+    ];
+    await inside(tester).read(addressBookProvider.notifier).refresh();
+    await app.settle();
+    expect(named(app, 'wa').entry!.id, 'lena');
+  }, variant: onIPhone);
+
+  testWidgets('who stands there is called so from the first frame on', (
+    tester,
+  ) async {
+    final app = await open(tester);
+    await app.lock();
+    // The system does not answer at all.
+    contacts.holds = Completer<void>().future;
+    await app.unlock();
+    // The list itself was never drawn with another name.
+    final names = tester
+        .widgetList<AppConversationTile>(find.byType(AppConversationTile))
+        .map((tile) => tile.name);
+    expect(names, containsAll(['Lena Brandt']));
+    expect(names, isNot(contains('Len 🌊')));
+    expect(inside(tester).read(addressBookProvider)!.isReading, isTrue);
   }, variant: onIPhone);
 
   testWidgets('a mail has the name, and a forged one does not', (tester) async {
