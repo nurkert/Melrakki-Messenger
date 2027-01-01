@@ -1091,7 +1091,9 @@ final class _Drawing {
           field._rows._levels[id] = level;
         }
       }
-      _curve(
+      final share = _shareOf(line.lane);
+      if (share == 0) continue;
+      void way([Paint? ink]) => _curve(
         canvas,
         line.lane,
         x,
@@ -1103,7 +1105,12 @@ final class _Drawing {
         end: front == null
             ? 1
             : ((front - top) / (size.height - top)).clamp(0, 1),
+        ink: ink,
       );
+      // It begins on the line that is there already. One that is half there
+      // would be darker where both are.
+      if (share < 1) way(_penFor(line.lane)..color = ground);
+      way();
       if (_motion?.hasDrops ?? false) {
         _drops(
           canvas,

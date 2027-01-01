@@ -10,6 +10,7 @@ import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_ui/src/lanes/app_lane_field.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -202,6 +203,41 @@ void main() {
     await app.settle();
     expect(rowsMove(tester), isFalse);
   }, variant: _both);
+
+  testWidgets('a lane that fades has one colour down into its tab', (
+    tester,
+  ) async {
+    await start(tester, talk(2));
+    await open(tester, 'Hut in January');
+    lanes().showOnly(view().tabs[1]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    final field = find.byType(AppLaneField).first;
+    final AppLaneField(lanes: lines, :bottomPadding) = tester.widget(field);
+    final place = tester.getRect(field);
+    final x = place.left + lines.start;
+    final begin = place.bottom - bottomPadding;
+    final screen = tester.binding.renderViews.single;
+    final colors = (await tester.runAsync(() async {
+      final image = await (screen.debugLayer! as OffsetLayer).toImage(
+        Offset.zero & screen.size * tester.view.devicePixelRatio,
+      );
+      final data = (await image.toByteData())!;
+      final ratio = tester.view.devicePixelRatio;
+      final width = image.width;
+      image.dispose();
+      return [
+        for (var y = begin - 6; y < begin + AppLaneLines.fade + 2; y += 2)
+          data.getUint32(
+            ((y * ratio).floor() * width + (x * ratio).floor()) * 4,
+          ),
+      ];
+    }))!;
+    final ground = AppColors.light.window.toARGB32();
+    expect(colors.first, isNot((ground << 8 | 0xFF) & 0xFFFFFFFF));
+    expect(colors.toSet(), hasLength(1));
+    await app.settle();
+  }, variant: _phone);
 
   testWidgets('whatever happens on the way, it ends at rest', (tester) async {
     final random = math.Random(11);
