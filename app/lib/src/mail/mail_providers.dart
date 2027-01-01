@@ -59,6 +59,26 @@ final mailTalksProvider = Provider<List<MailTalk>>(
   (ref) => ref.watch(mailNowProvider.select((now) => now.talks)),
 );
 
+/// The conversations by mail whose name, address or newest subject fits to the
+/// search above the list. Only those that the list has loaded.
+final shownMailProvider = Provider<List<MailTalk>>((ref) {
+  final text = ref.watch(chatSearchProvider);
+  final query = SearchQuery(text);
+  final words = SearchText.fold(text)
+      .split(RegExp(r'\s+'))
+      .where((word) => word.isNotEmpty)
+      .toList();
+  if (words.isEmpty) return const [];
+  return [
+    for (final talk in ref.watch(mailTalksProvider))
+      if ('${talk.name ?? ''} ${talk.address} ${talk.newest.subject}'
+          case final said
+          when words.every(SearchText.fold(said).contains) ||
+              query.matches(said))
+        talk,
+  ];
+});
+
 /// [rows] of the list with [talks] between them, by when something happened
 /// last. One of which no time is known stays behind the one before it.
 List<Object> mixMail(

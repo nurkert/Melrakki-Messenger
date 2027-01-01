@@ -336,6 +336,30 @@ void main() {
       expect(seen, hasLength(content.read(chatsProvider).length + 1));
     });
 
+    testWidgets('finds a conversation by name, address and subject', (
+      tester,
+    ) async {
+      final app = await _start(tester, _desk());
+      final field = find.descendant(
+        of: find.byType(AppSearchField),
+        matching: find.byType(EditableText),
+      );
+      for (final (typed, isThere) in [
+        ('lindner', true),
+        ('example.net', true),
+        ('hut', true),
+        ('nobody', false),
+      ]) {
+        await tester.enterText(field, typed);
+        await app.settle();
+        expect(
+          find.byType(MailTile).hitTestable(),
+          isThere ? findsOneWidget : findsNothing,
+          reason: typed,
+        );
+      }
+    });
+
     testWidgets('loads more at its end', (tester) async {
       final desk = _desk()..hasMoreTalks = true;
       await _start(tester, desk);
@@ -737,6 +761,28 @@ void main() {
       expect(desk.said.first, 'write ben@example.org "Cheese" "Hello Ben"');
       expect(find.byType(AppDialog), findsNothing);
       await app.until(() => _said('Hello Ben').evaluate().isNotEmpty);
+    });
+
+    testWidgets('is kept when everything closes', (tester) async {
+      final app = await _start(tester, _desk());
+      Future<void> begin() async {
+        await app.run(AppAction.newConversation);
+        await app.settle();
+        await tester.tap(find.text('Write a mail'));
+        await app.settle();
+      }
+
+      await begin();
+      await tester.enterText(_field('To'), 'ben@example.org');
+      await tester.enterText(_field('Text'), 'One\n\nTwo');
+      await app.settle();
+      await app.lock();
+      app.mail = _desk();
+      await app.unlock();
+      await app.settle();
+      await begin();
+      expect(find.text('ben@example.org'), findsOneWidget);
+      expect(find.text('One\n\nTwo'), findsOneWidget);
     });
 
     testWidgets('without an account leads to one', (tester) async {

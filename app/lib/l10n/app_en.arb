@@ -5736,7 +5736,7 @@
     }
   },
   "mailToAll": "To all",
-  "mailAnswerOther": "The sender wants answers at this address, not at the one the mail came from.",
+  "mailAnswerOther": "Not the address that the mail came from",
   "mailWrite": "Write a mail",
   "mailWriteTo": "Write a mail to {address}",
   "@mailWriteTo": {
@@ -5905,6 +5905,14 @@
     "placeholders": {
       "name": {
         "type": "String"
+      }
+    }
+  },
+  "mailSearchAll": "Show all {count} by mail",
+  "@mailSearchAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   }
