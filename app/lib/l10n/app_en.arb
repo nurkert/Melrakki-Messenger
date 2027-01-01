@@ -5949,6 +5949,97 @@
       }
     }
   },
+  "actionUnsubscribe": "Unsubscribe from mails like this",
+  "mailUnsubscribe": "Unsubscribe",
+  "mailUnsubscribed": "Unsubscribed on {date}",
+  "@mailUnsubscribed": {
+    "placeholders": {
+      "date": {
+        "type": "DateTime",
+        "format": "yMMMd"
+      }
+    }
+  },
+  "mailUnsubscribeTitle": "Unsubscribe from {name}?",
+  "@mailUnsubscribeTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mailUnsubscribeNow": "Unsubscribe",
+  "mailUnsubscribeAgain": "Unsubscribe again",
+  "mailUnsubscribeLooks": "Checking who sent this mail",
+  "mailUnsubscribeClick": "One request asks {host} to take you off the list, and it learns your internet address and that you read this mail.",
+  "@mailUnsubscribeClick": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailUnsubscribeMail": "A mail from {own} asks {address} to take you off the list, and the sender learns that you read this mail.",
+  "@mailUnsubscribeMail": {
+    "placeholders": {
+      "own": {
+        "type": "String"
+      },
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailUnsubscribeRelay": "A mail through “Hide My Email” asks {address} to take you off the list, and the sender learns that you read this mail.",
+  "@mailUnsubscribeRelay": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailUnsubscribeWords": "The mail says",
+  "mailUnsubscribePage": "This sender takes you off the list only on its own page, and learns your internet address when it opens in your browser.",
+  "mailUnsubscribeRefused": "{host} did not say yes, so you are still on the list.",
+  "@mailUnsubscribeRefused": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailUnsubscribeSilent": "{host} did not answer, so nobody knows whether it worked.",
+  "@mailUnsubscribeSilent": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailUnsubscribeEnded": "You unsubscribed on {date}. Some senders need a few days until no more mails come.",
+  "@mailUnsubscribeEnded": {
+    "placeholders": {
+      "date": {
+        "type": "DateTime",
+        "format": "yMMMd"
+      }
+    }
+  },
+  "mailUnsubscribeSpam": "This mail is in the spam folder. Unsubscribing would tell strangers that your address is real and that you read their mails.",
+  "mailUnsubscribeFalse": "The sender of this mail is false. Unsubscribing would tell strangers that your address is real and that you read their mails.",
+  "mailUnsubscribeDoubt": "Nobody can confirm who sent this mail. Unsubscribing could tell strangers that your address is real and that you read their mails.",
+  "mailUnsubscribeLater": "The sender could not be checked right now. Until then unsubscribing could tell strangers that your address is real.",
+  "mailUnsubscribeHidden": "The only way that this mail names would show the sender the address that you hide.",
+  "mailUnsubscribeDone": "Unsubscribed from {name}",
+  "@mailUnsubscribeDone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mailUnsubscribeGoes": "The mail to unsubscribe goes out in a moment",
+  "mailTrashAll": "Move all to the trash",
   "mailActions": "What can be done with these mails",
   "mailTalkGone": "There are no mails here any more.",
   "mailFrom": "Mail from {name}",

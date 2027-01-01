@@ -13,6 +13,7 @@ import 'package:app_mail/src/server/smtp.dart';
 import 'package:app_mail/src/server/wire.dart';
 import 'package:app_mail/src/sync/account_line.dart';
 import 'package:app_mail/src/sync/mail_lines.dart';
+import 'package:app_mail/src/unsubscribe/one_click.dart';
 import 'package:app_mail_native/app_mail_native.dart' show noTxtAnswer;
 
 export 'package:app_mail/src/server/imap.dart';
@@ -200,10 +201,13 @@ Future<VaultMailDesk> openDesk(
   SyncTimes times = quickTimes,
   Duration undo = Duration.zero,
   ServerLimits limits = const ServerLimits(),
+  KeyRecords? keys,
+  Future<OneClickEnd> Function(Uri address)? oneClick,
 }) => VaultMailDesk.open(
   databases: storage,
   profile: const PersonalProfile(),
-  keys: silentKeys(),
+  keys: keys ?? silentKeys(),
+  oneClick: oneClick,
   lines: MailLines(trusted: trusted, limits: limits),
   times: times,
   undo: undo,

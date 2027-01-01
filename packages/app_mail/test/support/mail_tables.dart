@@ -169,6 +169,17 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'domain_look': 'the same as it looks',
       },
     ),
+    'unsubscribed': (
+      why: 'from which lists the user has unsubscribed, to say so in the menu',
+      goes: 'when the mail for it is taken back, or with the account',
+      goesAtWork: 'after the days, by when it was done',
+      columns: {
+        'sender': 'the address, as it is compared',
+        'list': 'its ID, or empty',
+        'ended_at': 'when it was done',
+        'mail_id': 'the mail that asked for it, if one did',
+      },
+    ),
     'conversations': (
       why: 'with whom there are mails',
       goes: 'with the last mail, unless the user has named it',

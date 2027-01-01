@@ -95,6 +95,13 @@ Mails as a conversation: it always says that an answer goes out as a mail, and t
 <a href="mail-conversation-computer-dark.webp"><img src="small/mail-conversation-computer-dark.webp" width="520" alt="Mails as a conversation: it always says that an answer goes out as a mail, and to whom. (computer, dark)"></a>
 </p>
 
+One press unsubscribes from a newsletter, and says before who learns what.
+
+<p>
+<a href="mail-unsubscribe-phone.webp"><img src="small/mail-unsubscribe-phone.webp" width="250" alt="One press unsubscribes from a newsletter, and says before who learns what. (phone)"></a>
+<a href="mail-unsubscribe-computer-dark.webp"><img src="small/mail-unsubscribe-computer-dark.webp" width="520" alt="One press unsubscribes from a newsletter, and says before who learns what. (computer, dark)"></a>
+</p>
+
 A picture grows out of its place in the conversation and fills the screen.
 
 <p>

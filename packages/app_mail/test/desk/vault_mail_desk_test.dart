@@ -155,6 +155,11 @@ void main() {
     await comes('sent', () => talk.mails.single.sending == MailSendState.sent);
     final inbox = await imap(other);
     addTearDown(inbox.close);
+    // The server for sending takes a mail before it is in the inbox.
+    await comes(
+      'the mail there',
+      () async => (await stateOf(other, 'INBOX')).isNotEmpty,
+    );
     final opened = await inbox.select('INBOX');
     expect(opened.count, 1);
     final raw = await inbox.bytes(1);

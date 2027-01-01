@@ -23,6 +23,7 @@ import '../lanes/lanes_controller.dart';
 import '../mail/mail_files.dart';
 import '../mail/mail_providers.dart';
 import '../mail/mail_talk_view.dart';
+import '../mail/mail_unsubscribe.dart';
 import '../mail/mail_write_dialog.dart';
 import '../media/playing.dart';
 import '../media/sound_views.dart';
@@ -323,6 +324,7 @@ class _ChatsState extends ConsumerState<_Chats> {
       hiddenLanesProvider.select((h) => h != null && h.chatId == openId),
     );
     final target = _target();
+    final leaves = ref.watch(unsubscribeTargetProvider);
     final actions = ref.read(chatToastProvider.notifier);
     VoidCallback? about(void Function(Chat chat) action) =>
         target == null ? null : unlessDialog(() => action(target));
@@ -377,6 +379,9 @@ class _ChatsState extends ConsumerState<_Chats> {
             : about(
                 (c) => unawaited(ref.read(partingsProvider.notifier).leave(c)),
               ),
+        AppAction.unsubscribe: leaves == null
+            ? null
+            : unlessDialog(() => openUnsubscribe(ref, leaves)),
         AppAction.pinChat: about((c) => unawaited(actions.togglePin(c.id))),
         for (final (action, by) in const [
           (AppAction.pinnedChatForward, -1),

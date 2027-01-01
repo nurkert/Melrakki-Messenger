@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
+import 'package:meta/meta.dart';
 
 import '../content/head_reader.dart' show personOf;
 import '../content/mail_content.dart';
@@ -26,6 +27,7 @@ import '../store/mail_values.dart';
 import '../sync/account_line.dart';
 import '../sync/mail_lines.dart';
 import '../talks/conversation_values.dart';
+import '../unsubscribe/one_click.dart';
 import 'failures.dart';
 import 'in_turn.dart';
 import 'open_talk.dart';
@@ -62,6 +64,7 @@ final class VaultMailDesk implements MailDesk {
     this.undo,
     this._now,
     this._oldest,
+    this.oneClick,
   );
 
   /// Opens the accounts in [databases] and begins to look for new mail. Nothing
@@ -79,6 +82,7 @@ final class VaultMailDesk implements MailDesk {
     FetchSettings fetch = fetchSettings,
     Duration undo = const Duration(seconds: 6),
     DateTime Function() now = DateTime.now,
+    Future<OneClickEnd> Function(Uri address)? oneClick,
   }) => asMailFailure(() async {
     final passwords = await MailPasswords.open(databases);
     final store = await MailStore.open(
@@ -98,6 +102,7 @@ final class VaultMailDesk implements MailDesk {
       undo,
       now,
       oldest,
+      oneClick ?? OneClick().send,
     );
     for (final account in await store.accounts()) {
       await desk._hold(account);
@@ -121,9 +126,15 @@ final class VaultMailDesk implements MailDesk {
   final Duration undo;
   final DateTime Function() _now;
   final DateTime? _oldest;
+
+  /// Leaves a list with one request, after a press.
+  final Future<OneClickEnd> Function(Uri address) oneClick;
   late final StreamSubscription<MailChange> _listening;
 
   final _held = <String, HeldAccount>{};
+
+  @visibleForTesting
+  Iterable<HeldAccount> get held => _held.values;
 
   /// Accounts whose files cannot be opened. They can only be removed.
   final _broken = <MailAccount>[];

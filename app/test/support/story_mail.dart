@@ -8,6 +8,28 @@ import 'story.dart';
 /// The conversation with the people who let the hut.
 const hutsTalk = 'mail:one:1';
 
+/// Anna has had enough of these.
+const lanternTalk = 'mail:one:3';
+
+FakeMailTalk storyNewsletter(Story story) => FakeMailTalk(
+  lanternTalk,
+  'news@lantern.example.com',
+  name: story.t('Lantern Shop', 'Laternenladen'),
+  mails: [
+    FakeMailItem(
+      story.t(
+        'Ten lanterns for the dark days, and a candle on top.',
+        'Zehn Laternen für die dunklen Tage, und eine Kerze dazu.',
+      ),
+      subject: story.t('Light for January', 'Licht für den Januar'),
+      time: storyNow.subtract(const Duration(hours: 3)),
+      ways: [
+        UnsubscribeByClick(Uri.https('news.lantern.example.com', '/leave')),
+      ],
+    ),
+  ],
+);
+
 /// The mails of Anna, as part of the one story.
 FakeMailDesk storyMail(Story story) {
   final t = story.t;

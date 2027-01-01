@@ -46,6 +46,8 @@ final class MarkedAccount {
       ('conversations.domain', 'mails.from_address'),
       ('knots.ref', 'links.refs'),
       ('written_to.person', 'mails.to_people'),
+      ('unsubscribed.sender', 'mails.from_address'),
+      ('unsubscribed.list', 'links.list_id'),
     ])
       place: Mark('$word $place', text(_wordOf(source))),
   };
@@ -154,6 +156,13 @@ final class MarkedAccount {
         domain: '${_of('mails.verdict_domain')}.example.net',
         checked: start,
       ),
+    );
+    await box.unsubscribed.note(
+      1,
+      Unsubscribed.keyOf(
+        mail.from!.address,
+        '${_of('links.list_id')}.example',
+      )!,
     );
     for (var i = 1; i < 40; i++) {
       await box.saveRaw(i, Stream.value(_bytes(i == 1 ? mail : _mail(i))));

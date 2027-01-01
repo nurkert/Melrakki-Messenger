@@ -14,6 +14,7 @@ import '../shared/action_button.dart';
 import '../shared/chat_texts.dart';
 import 'mail_providers.dart';
 import 'mail_texts.dart';
+import 'mail_unsubscribe.dart';
 
 /// The letters of whoever a conversation by mail is with, and the sign for mail.
 class MailAvatar extends StatelessWidget {
@@ -59,6 +60,7 @@ List<AppContextMenuEntry> mailTalkEntries(
         AppIcons.unread,
         () => unawaited(toasts.markUnread(talk)),
       ),
+    ?unsubscribeEntry(texts, ref, talk, talk.subscription),
     AppContextMenuEntry(
       texts.mailArchive,
       AppIcons.archive,
@@ -240,6 +242,9 @@ class ListToast extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final toast = ref.watch(mailToastProvider);
     if (toast == null) return const ChatToastView();
+    if (toast.unsubscribed case final talk?) {
+      return UnsubscribedToast(talk, toast.step, key: ValueKey(toast));
+    }
     final texts = AppLocalizations.of(context);
     final toasts = ref.read(mailToastProvider.notifier);
     final step = toast.step;

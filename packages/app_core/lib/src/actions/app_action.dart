@@ -62,6 +62,13 @@ enum AppAction {
     'alt+shift+C',
     apple: 'primary+alt+shift+C',
   ),
+
+  /// Only for mail whose sender names a way.
+  unsubscribe(
+    ActionGroup.conversation,
+    'alt+shift+N',
+    apple: 'primary+alt+shift+N',
+  ),
   pinChat(
     ActionGroup.conversation,
     'alt+shift+U',

@@ -463,6 +463,7 @@ void main() {
       ];
       desk.tell();
       await app.settle();
+      await app.until(() => _said('Something else').evaluate().isNotEmpty);
       expect(tester.widget<AppMailBar>(find.byType(AppMailBar)).subject, 'Hut');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await app.settle();

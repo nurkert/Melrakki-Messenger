@@ -14,6 +14,7 @@ abstract final class MailSteps {
     _createConversations,
     _createChecks,
     _createHeadRules,
+    _createUnsubscribed,
   ];
 
   /// The bytes of its mails, in a file of their own.
@@ -337,6 +338,14 @@ abstract final class MailSteps {
   /// By which rules each header block was read, see `headRules`.
   static Future<void> _createHeadRules(Transaction t) => t.execute(
     'ALTER TABLE links ADD COLUMN read_with INTEGER NOT NULL DEFAULT 0',
+  );
+
+  /// From which lists the user has unsubscribed, and by which mail, if by one.
+  /// That mail can be gone by now, and its number is never given again.
+  static Future<void> _createUnsubscribed(Transaction t) => t.execute(
+    'CREATE TABLE unsubscribed (sender TEXT NOT NULL, list TEXT NOT NULL, '
+    'ended_at INTEGER NOT NULL, mail_id INTEGER, '
+    'PRIMARY KEY (sender, list)) WITHOUT ROWID',
   );
 
   static Future<void> _createRaw(Transaction t) async {

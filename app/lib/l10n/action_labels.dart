@@ -27,6 +27,7 @@ extension ActionLabels on AppLocalizations {
     AppAction.muteChat => actionMuteChat,
     AppAction.quietChat => actionQuietChat,
     AppAction.leaveChat => actionLeaveChat,
+    AppAction.unsubscribe => actionUnsubscribe,
     AppAction.pinChat => actionPinChat,
     AppAction.pinnedChatForward => actionPinnedChatForward,
     AppAction.pinnedChatBack => actionPinnedChatBack,

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import '../notices/news.dart';
 import 'mail_words.dart';
+import 'unsubscribe.dart';
 
 /// What can go wrong with mail. Each has a sentence of its own on the screen.
 enum MailFailure {
@@ -183,6 +184,7 @@ final class MailTalk {
     required this.count,
     required this.unread,
     required this.newest,
+    this.subscription,
   });
 
   /// Stays the same on this device for as long as the conversation has a mail,
@@ -204,6 +206,9 @@ final class MailTalk {
   final int count;
   final int unread;
   final MailItem newest;
+
+  /// Of the newest mail that the user has got. Null if it names no way out.
+  final MailSubscription? subscription;
 }
 
 /// What became of a mail of the user.
@@ -249,6 +254,7 @@ final class MailItem {
     this.sending = MailSendState.sent,
     this.sendingProblem,
     this.sendsAt,
+    this.subscription,
   });
 
   /// Within its account. Never given again.
@@ -308,6 +314,9 @@ final class MailItem {
   /// Until then it can be taken back without a trace, with
   /// [MailSendState.waiting].
   final DateTime? sendsAt;
+
+  /// Null unless it names a way to get no more of its kind.
+  final MailSubscription? subscription;
 }
 
 /// A file that goes out with a mail.
@@ -389,6 +398,17 @@ abstract interface class OpenMailTalk {
 
   /// Of one mail, or of the whole conversation.
   Future<MailStep> putAway(MailShelf shelf, {String? mailId});
+
+  /// How to unsubscribe by [mailId]. Only after a press: if nobody has looked at
+  /// the sender yet, this does, and may ask its name server. Nothing else
+  /// leaves the device.
+  Future<UnsubscribeOffer> unsubscribeWays(String mailId);
+
+  /// Goes [way], which has to be one that [unsubscribeWays] offers now. Fails
+  /// with [MailFailure.refused] if the server did not say yes, and with
+  /// [MailFailure.noConnection] if it did not answer. Returns what takes back a
+  /// mail that waits. For a page there is nothing to do here.
+  Future<MailStep?> unsubscribe(String mailId, UnsubscribeWay way);
 
   Future<void> close();
 }

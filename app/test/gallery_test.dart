@@ -251,6 +251,26 @@ void main() {
   );
 
   picture(
+    'mail-unsubscribe',
+    Topic.conversation,
+    'One press unsubscribes from a newsletter, and says before who learns '
+        'what.',
+    places: [onPhone, onComputer.dark],
+    prepare: (app, story) =>
+        app.mail = storyMail(story)..stored.add(storyNewsletter(story)),
+    act: (at) async {
+      await at.open(lanternTalk);
+      await at.app.run(AppAction.unsubscribe);
+      await at.app.until(
+        () => find
+            .textContaining('news.lantern.example.com')
+            .evaluate()
+            .isNotEmpty,
+      );
+    },
+  );
+
+  picture(
     'mail-account',
     Topic.settings,
     'A mail account needs an address and a password. Nobody else is asked.',

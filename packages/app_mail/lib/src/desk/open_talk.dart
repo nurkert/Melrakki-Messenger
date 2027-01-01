@@ -14,6 +14,7 @@ import '../talks/conversation_values.dart';
 import '../view/mail_view.dart';
 import 'failures.dart';
 import 'in_turn.dart';
+import 'unsubscriber.dart';
 import 'vault_mail_desk.dart';
 
 /// A conversation on the screen. It reads itself again with every change.
@@ -155,6 +156,30 @@ final class OpenTalk implements OpenMailTalk {
   @override
   Future<void> checkSender(String mailId) =>
       _guard(() => _check(_mail(mailId).mail.id, CheckOccasion.request));
+
+  late final _unsubscriber = Unsubscriber(
+    _desk,
+    _held,
+    (mailId) => _check(mailId, CheckOccasion.request),
+  );
+
+  @override
+  Future<UnsubscribeOffer> unsubscribeWays(String mailId) =>
+      _guard(() async => _unsubscriber.offer(await _one(mailId), asks: true));
+
+  @override
+  Future<MailStep?> unsubscribe(String mailId, UnsubscribeWay way) =>
+      _guard(() async => _unsubscriber.go(await _one(mailId), way));
+
+  /// A mail of this conversation, also one that is not in [mails].
+  Future<int> _one(String mailId) async {
+    final id = int.tryParse(mailId);
+    final filed = id == null ? null : await _held.box.conversations.mail(id);
+    if (filed?.conversationId != _id) {
+      throw const MailException(MailFailure.gone);
+    }
+    return id!;
+  }
 
   @override
   Future<void> answer(

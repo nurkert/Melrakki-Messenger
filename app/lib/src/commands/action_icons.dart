@@ -41,6 +41,7 @@ AppIconData iconOf(AppAction action) => switch (action) {
   AppAction.muteChat => AppIcons.bellOff,
   AppAction.quietChat => AppIcons.archive,
   AppAction.leaveChat => AppIcons.trash,
+  AppAction.unsubscribe => AppIcons.leave,
   AppAction.chatDetails || AppAction.messageDetails => AppIcons.info,
   AppAction.attachFiles => AppIcons.clip,
   AppAction.openAttachment => AppIcons.open,
