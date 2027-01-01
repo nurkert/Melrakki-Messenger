@@ -486,6 +486,18 @@ final class FakeOpenTalk implements OpenMailTalk {
   }
 
   @override
+  Future<void> markUnread({String? mailId}) async {
+    _talk.mails
+            .firstWhere(
+              (mail) =>
+                  mailId == null ? !mail.isOwn : _desk._idOf(mail) == mailId,
+            )
+            .isUnread =
+        true;
+    _desk.tell();
+  }
+
+  @override
   Future<MailStep> putAway(MailShelf shelf, {String? mailId}) async {
     final before = _talk.mails;
     _talk.mails = [

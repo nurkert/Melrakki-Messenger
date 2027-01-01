@@ -248,6 +248,22 @@ final class OpenTalk implements OpenMailTalk {
   });
 
   @override
+  Future<void> markUnread({String? mailId}) => _guard(() async {
+    final one = mailId == null
+        ? _filed.where((one) => !one.isOwn).firstOrNull
+        : _mail(mailId);
+    if (one == null || !one.flags.has(MailFlag.seen)) return;
+    final work = <(int, EntryWork)>[
+      for (final mail in [one.mail.id, ...one.copies])
+        if ((await _held.box.placesOf(mail)).isNotEmpty)
+          (mail, const FlagWork(remove: MailFlags.seen)),
+    ];
+    if (work.isEmpty) return;
+    await _held.box.enqueue(work);
+    _held.line.hurry();
+  });
+
+  @override
   Future<MailStep> putAway(MailShelf shelf, {String? mailId}) =>
       _guard(() async {
         final folders = await _held.box.folders();

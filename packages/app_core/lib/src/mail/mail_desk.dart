@@ -383,6 +383,10 @@ abstract interface class OpenMailTalk {
   /// Every mail of the conversation has been seen up to the newest of [mails].
   Future<void> markRead();
 
+  /// Marks the mail [mailId] as unread again, or the newest one that the user
+  /// has got.
+  Future<void> markUnread({String? mailId});
+
   /// Of one mail, or of the whole conversation.
   Future<MailStep> putAway(MailShelf shelf, {String? mailId});
 

@@ -156,11 +156,26 @@ final class MailToasts extends Notifier<MailToast?> {
     }
   }
 
-  Future<void> markRead(MailTalk talk) async {
+  Future<void> markRead(MailTalk talk) =>
+      _mark(talk, (open) => open.markRead());
+
+  /// The newest mail, so that the conversation is found again.
+  Future<void> markUnread(MailTalk talk) async {
+    await _mark(talk, (open) => open.markUnread());
+    // An open one would be read again at once.
+    if (ref.mounted && ref.read(openChatProvider) == talk.id) {
+      ref.read(openChatProvider.notifier).open(null);
+    }
+  }
+
+  Future<void> _mark(
+    MailTalk talk,
+    Future<void> Function(OpenMailTalk open) mark,
+  ) async {
     OpenMailTalk? open;
     try {
       open = await ref.read(mailDeskProvider)?.openTalk(talk.id);
-      await open?.markRead();
+      if (open != null) await mark(open);
     } on MailException catch (e) {
       if (ref.mounted) failed(e.failure);
     } finally {

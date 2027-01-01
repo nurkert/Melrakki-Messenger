@@ -70,6 +70,9 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
   ReadMailNow? _now;
   MailPictureSource? _source;
   MailFailure? _failure;
+
+  /// Of [_failure], see [MailException.code].
+  String? _code;
   bool _isOpening = false;
   bool _isWhole = false;
 
@@ -105,16 +108,19 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     _failure = null;
     ReadMailNow? now;
     MailFailure? failure;
+    String? code;
     try {
       now = await widget.read.of(widget.mail.id);
     } on MailException catch (e) {
       failure = e.failure;
+      code = e.code;
     }
     if (!mounted) return;
     setState(() {
       _isOpening = false;
       _now = now;
       _failure = failure;
+      _code = code;
       if (now != null) {
         _source = MailPictureSource(
           now.viewed.mail,
@@ -130,7 +136,8 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     unawaited(_load());
   }
 
-  void _openPage() => openMailPage(context, widget.mail, widget.read);
+  void _openPage() =>
+      openMailPage(context, widget.mail, widget.read, widget.onCheck);
 
   static bool _isRemote(ShownPiece piece) => switch (piece.block) {
     ShownPicture(:final remote) => remote != null,
@@ -261,60 +268,7 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     ),
   );
 
-  void _explain() {
-    final texts = AppLocalizations.of(context);
-    final MailItem(:mark, :reasons, :domain, :from, :mayCheck) = widget.mail;
-    unawaited(
-      showAppDialog<void>(
-        context,
-        closeLabel: texts.close,
-        builder: (context) {
-          final theme = AppTheme.of(context);
-          Widget said(String text) => Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-            child: Text(text, style: theme.text(AppTextSizes.body)),
-          );
-          return AppDialog(
-            title: texts.mailMark(mark) ?? texts.mailWhy,
-            closeLabel: texts.close,
-            actions: [
-              if (mayCheck)
-                AppButton(
-                  label: texts.mailCheckNow,
-                  kind: AppButtonKind.primary,
-                  onPressed: () {
-                    Navigator.pop(context);
-                    widget.onCheck();
-                  },
-                ),
-            ],
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (from != null) ...[
-                  AppFact(
-                    label: texts.mailFromField,
-                    value: texts.mailSender(from),
-                  ),
-                  const SizedBox(height: 14),
-                ],
-                for (final text in {
-                  for (final reason in reasons)
-                    texts.mailReason(reason, domain),
-                })
-                  said(text),
-                said(
-                  mark == SenderMark.notChecked
-                      ? texts.mailCheckText
-                      : texts.mailWhyText,
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
+  void _explain() => _explainSender(context, widget.mail, widget.onCheck);
 
   List<Widget> _notes(AppLocalizations texts) {
     final mail = widget.mail;
@@ -357,13 +311,14 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     ];
     final rest = mail.others.length - shown.length;
     return [
-      if (texts.mailMark(mail.mark) case final said?)
+      // That nobody has looked yet is no news of this mail, and would stand below
+      // nearly each. The opened mail says it, and checks.
+      if (texts.mailMark(mail.mark) case final said?
+          when mail.mark != SenderMark.notChecked)
         note(
           said,
-          icon: mail.mark == SenderMark.notChecked
-              ? AppIcons.info
-              : AppIcons.warning,
-          warns: mail.mark != SenderMark.notChecked,
+          icon: AppIcons.warning,
+          warns: true,
           ways: [(texts.mailWhy, _explain)],
         ),
       if (viewed != null && viewed.mayHideText && !viewed.hidesOnlyPreview)
@@ -476,7 +431,9 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     final failure = _failure;
     final (String?, (String, VoidCallback)?) inPlace = switch (now) {
       null when failure != null => (
-        words.isEmpty ? texts.mailNotHere(texts.mailFailure(failure)) : words,
+        words.isEmpty
+            ? texts.mailNotHere(texts.mailFailureWith(failure, _code))
+            : words,
         (texts.tryAgain, _askAgain),
       ),
       null when !_isOpening => (
@@ -559,24 +516,92 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
   );
 }
 
+/// Why the sender of [mail] has its mark, and how to have a look taken.
+void _explainSender(BuildContext context, MailItem mail, VoidCallback onCheck) {
+  final texts = AppLocalizations.of(context);
+  final MailItem(:mark, :reasons, :domain, :from, :mayCheck) = mail;
+  unawaited(
+    showAppDialog<void>(
+      context,
+      closeLabel: texts.close,
+      builder: (context) {
+        final theme = AppTheme.of(context);
+        Widget said(String text) => Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+          child: Text(text, style: theme.text(AppTextSizes.body)),
+        );
+        return AppDialog(
+          title: texts.mailMark(mark) ?? texts.mailWhy,
+          closeLabel: texts.close,
+          actions: [
+            if (mayCheck)
+              AppButton(
+                label: texts.mailCheckNow,
+                kind: AppButtonKind.primary,
+                onPressed: () {
+                  Navigator.pop(context);
+                  onCheck();
+                },
+              ),
+          ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (from != null) ...[
+                AppFact(
+                  label: texts.mailFromField,
+                  value: texts.mailSender(from),
+                ),
+                const SizedBox(height: 14),
+              ],
+              for (final text in {
+                for (final reason in reasons) texts.mailReason(reason, domain),
+              })
+                said(text),
+              said(
+                mark == SenderMark.notChecked
+                    ? texts.mailCheckText
+                    : texts.mailWhyText,
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+}
+
 /// Opens the whole mail in the reading view, with its original.
-void openMailPage(BuildContext context, MailItem mail, MailsRead read) {
+void openMailPage(
+  BuildContext context,
+  MailItem mail,
+  MailsRead read,
+  VoidCallback onCheck,
+) {
   final texts = AppLocalizations.of(context);
   unawaited(
     showAppDialog<void>(
       context,
       closeLabel: texts.close,
-      builder: (_) => MailPage(mail: mail, read: read),
+      builder: (_) => MailPage(mail: mail, read: read, onCheck: onCheck),
     ),
   );
 }
 
 /// The whole mail: who, to whom and when, then the reading view.
 class MailPage extends ConsumerStatefulWidget {
-  const MailPage({super.key, required this.mail, required this.read});
+  const MailPage({
+    super.key,
+    required this.mail,
+    required this.read,
+    required this.onCheck,
+  });
 
   final MailItem mail;
   final MailsRead read;
+
+  /// Has a look taken at who sent it.
+  final VoidCallback onCheck;
 
   @override
   ConsumerState<MailPage> createState() => _MailPageState();
@@ -585,6 +610,9 @@ class MailPage extends ConsumerStatefulWidget {
 class _MailPageState extends ConsumerState<MailPage> {
   ReadMailNow? _now;
   MailFailure? _failure;
+
+  /// Of [_failure], see [MailException.code].
+  String? _code;
 
   @override
   void initState() {
@@ -595,15 +623,18 @@ class _MailPageState extends ConsumerState<MailPage> {
   Future<void> _load() async {
     ReadMailNow? now;
     MailFailure? failure;
+    String? code;
     try {
       now = await widget.read.of(widget.mail.id);
     } on MailException catch (e) {
       failure = e.failure;
+      code = e.code;
     }
     if (!mounted) return;
     setState(() {
       _now = now;
       _failure = failure;
+      _code = code;
     });
   }
 
@@ -631,7 +662,7 @@ class _MailPageState extends ConsumerState<MailPage> {
                           padding: const EdgeInsets.all(20),
                           child: AppNotice(
                             icon: AppIcon(AppIcons.warning),
-                            text: texts.mailFailure(_failure!),
+                            text: texts.mailFailureWith(_failure!, _code),
                             actions: [
                               AppButton(
                                 label: texts.tryAgain,
@@ -666,9 +697,22 @@ class _MailPageState extends ConsumerState<MailPage> {
                     ),
                     if (texts.mailMark(mail.mark) case final said?)
                       AppNotice(
-                        icon: AppIcon(AppIcons.warning),
-                        tone: AppNoticeTone.warning,
+                        icon: AppIcon(
+                          mail.mark == SenderMark.notChecked
+                              ? AppIcons.info
+                              : AppIcons.warning,
+                        ),
+                        tone: mail.mark == SenderMark.notChecked
+                            ? AppNoticeTone.info
+                            : AppNoticeTone.warning,
                         text: said,
+                        actions: [
+                          AppButton(
+                            label: texts.mailWhy,
+                            onPressed: () =>
+                                _explainSender(context, mail, widget.onCheck),
+                          ),
+                        ],
                       ),
                   ],
                 ),

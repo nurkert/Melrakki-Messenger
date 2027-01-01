@@ -496,6 +496,10 @@ void main() {
       final app = await _start(tester, desk);
       await _open(app, shows: 'Who comes?');
       expect(find.textContaining('and 1 more'), findsOneWidget);
+      // Nobody has answered here yet, so there is no field.
+      expect(find.byType(AppMailBar), findsNothing);
+      await tester.tap(find.text('Answer'));
+      await app.settle();
       await tester.tap(find.text('To all'));
       await app.settle();
       expect(
@@ -559,9 +563,54 @@ void main() {
       );
       final app = await _start(tester, desk);
       await _open(app, shows: 'Write to my colleague');
+      await tester.tap(find.text('Answer'));
+      await app.settle();
       final bar = tester.widget<AppMailBar>(find.byType(AppMailBar));
       expect(bar.to, contains('other@example.com'));
       expect(bar.warning, isNotNull);
+    });
+
+    testWidgets('a mail is unread again, and stays so', (tester) async {
+      final desk = _desk(mails: [FakeMailItem('Later', time: _ago(3))]);
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'Later');
+      expect(desk.talks.single.unread, 0);
+      await tester.tap(_said('Later').last, buttons: kSecondaryButton);
+      await app.settle();
+      await tester.tap(find.text('Mark as unread'));
+      await app.settle();
+      expect(desk.talks.single.unread, 1);
+      // Although it is still in sight.
+      desk.tell();
+      await app.settle();
+      expect(desk.talks.single.unread, 1);
+    });
+
+    testWidgets('an address that takes no answers does not ask for one', (
+      tester,
+    ) async {
+      final desk = FakeMailDesk(
+        talks: [
+          FakeMailTalk(
+            _lea,
+            'no-reply@example.net',
+            mails: [FakeMailItem('Your parcel', time: _ago(3))],
+          ),
+        ],
+      );
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'Your parcel');
+      expect(find.byType(AppComposer), findsNothing);
+      expect(find.text('Answer'), findsNothing);
+      // It can be done all the same.
+      await tester.tap(_said('Your parcel').last, buttons: kSecondaryButton);
+      await app.settle();
+      await tester.tap(find.text('Answer this mail'));
+      await app.settle();
+      await tester.enterText(_composer, 'Hello?');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await app.settle();
+      expect(desk.said.join(), contains('"Hello?"'));
     });
 
     testWidgets('nobody can be answered where the sender is unclear', (
@@ -606,11 +655,19 @@ void main() {
       );
       final app = await _start(tester, desk);
       await _open(app, shows: 'Hello');
+      // No news of this mail, so it stands only in the opened one.
+      expect(find.text('Sender not checked'), findsNothing);
+      await tester.tap(_said('Hello').last, buttons: kSecondaryButton);
+      await app.settle();
+      await tester.tap(find.text('Open mail'));
+      await app.until(
+        () => find.text('Sender not checked').evaluate().isNotEmpty,
+      );
       await tester.tap(find.text('Why?'));
       await app.settle();
       await tester.tap(find.text('Check now'));
       await app.settle();
-      expect(find.text('Sender not checked'), findsNothing);
+      expect(desk.stored.single.mails.single.mark, SenderMark.none);
     });
 
     testWidgets('a long mail is folded, and a quote with it', (tester) async {

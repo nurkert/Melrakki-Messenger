@@ -5822,7 +5822,23 @@
   "mailToMissing": "Who should get this mail? Enter an address.",
   "mailTextMissing": "There is no text yet.",
   "mailSubjectMissing": "There is no subject. Press again to send it like this.",
-  "mailNoAnswer": "Nobody can be answered here, because the sender is unclear.",
+  "mailAnswer": "Answer",
+  "mailFailCode": "({code})",
+  "@mailFailCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsArrived": "{count, plural, =1{1 new mail} other{{count} new mails}}",
+  "@mailsArrived": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "mailAnswerThis": "Answer this mail",
   "mailAnswerNewest": "Answer the newest mail instead",
   "mailShowAll": "Show all",
@@ -5930,7 +5946,7 @@
   "mailCopy": "Copy text",
   "mailFileMissing": "This file could not be opened.",
   "mailNews": "New mails",
-  "mailNotHere": "The text of this mail could not be loaded. {reason}",
+  "mailNotHere": "Not loaded. {reason}",
   "@mailNotHere": {
     "placeholders": {
       "reason": {
