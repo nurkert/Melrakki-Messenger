@@ -2,6 +2,8 @@
 //
 // A company that writes from several addresses, as lanes of one conversation.
 
+import 'dart:math';
+
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/mail/mail_item_view.dart';
 import 'package:app/src/mail/mail_talk_view.dart';
@@ -811,6 +813,64 @@ void main() {
     await tester.pump();
     expect(_shown(tester), hasLength(3));
     expect(_lines(tester)!.motion!.isActive, isFalse);
+  });
+
+  testWidgets('it stays one page with its lanes, whatever comes', (
+    tester,
+  ) async {
+    final talk = _talk(_mails('nonos' * 3, from: 500));
+    final app = await _open(tester, talk, size: phone);
+    final all = [...talk.addresses];
+    final page = tester.state(find.byType(MailTalkView));
+    final list = tester.state(find.byType(AppTimelineView));
+    var (older, newer) = (400, 600);
+    talk.endless = () => [
+      for (var i = 0; i < older % 5; i++) _mail('nosb'[older % 4], older--),
+      _mail('n', older--),
+    ];
+    final random = Random(7);
+    var tabs = <Object>{};
+    for (var step = 0; step < 150; step++) {
+      switch (random.nextInt(6)) {
+        case 0:
+          // Some addresses, or all but one, are not known for a moment.
+          talk.addresses = all.take(random.nextInt(4)).toList();
+          app.mail!.tell();
+        case 1:
+          talk.addresses = [...all]..shuffle(random);
+          app.mail!.tell();
+        case 2:
+          app.mail!.arrive(talk, _mail('NOS'[random.nextInt(3)], newer++));
+        case 3:
+          talk.mails[random.nextInt(talk.mails.length)].mark =
+              SenderMark.notConfirmed;
+          app.mail!.tell();
+        default:
+          await tester.drag(
+            find.byType(AppTimelineView),
+            // Less than that would be a press, and opens a mail.
+            Offset(0, random.nextInt(3) == 0 ? -200 : 300),
+          );
+      }
+      for (final ms in const [0, 16, 16, 60, 200, 300]) {
+        await tester.pump(Duration(milliseconds: ms));
+        final reason = 'step $step';
+        expect(tester.takeException(), isNull, reason: reason);
+        expect(tester.state(find.byType(MailTalkView)), same(page));
+        expect(
+          tester.state(find.byType(AppTimelineView)),
+          same(list),
+          reason: reason,
+        );
+        final now = {for (final tab in _tabs(tester).tabs) tab.id};
+        expect(now, containsAll(tabs), reason: reason);
+        expect(_lines(tester)!.columns.length, greaterThan(1), reason: reason);
+        tabs = now;
+      }
+    }
+    expect(tabs, hasLength(greaterThan(2)));
+    expect(find.byType(AppDialog), findsNothing);
+    expect(older, lessThan(380));
   });
 
   testWidgets('nothing is drawn at rest', (tester) async {

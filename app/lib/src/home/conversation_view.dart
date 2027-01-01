@@ -100,6 +100,17 @@ final class ConversationStays {
 
   /// The keyboard was in the field that goes.
   bool hadFocus = false;
+
+  /// The first message that was new in any way when the conversation was opened.
+  /// Choosing another way changes nothing about that.
+  String? firstNew;
+  bool hasBegun = false;
+
+  /// What was shown last of each way.
+  final views = <String, TimelineView>{};
+
+  /// See [_ConversationViewState._fruitless].
+  final fruitless = <String, int>{};
 }
 
 /// One open chat.
@@ -222,6 +233,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   /// The first message that came while nobody was looking.
   String? _firstNew;
+
+  /// The same over all ways when they were shown first, and what it was of the
+  /// open one then.
+  String? _firstOfAll, _ownAtFirst;
   bool _hasBegun = false;
   bool _hasSeenAll = false;
 
@@ -505,8 +520,22 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   }
 
   /// The oldest message of somebody else that is not read yet.
-  String? _firstUnread(TimelineView view) {
-    final unread = _chatIn(ref.read(chatsProvider))?.unread ?? 0;
+  String? _firstUnread(TimelineView view) =>
+      _firstOf(view, _chatIn(ref.read(chatsProvider))?.unread ?? 0);
+
+  /// The same over all ways, by the time. [own] is that of the open one.
+  String? _firstUnreadOfAll(TimelineView view, String? own) {
+    final found = <Message>[
+      if (own != null) ?view.find(own),
+      for (final way in _otherWays)
+        if (_shownOf(way.id) case final other)
+          if (_firstOf(other, way.unread) case final key?) ?other.find(key),
+    ];
+    if (found.isEmpty) return own;
+    return found.reduce((a, b) => b.time.isBefore(a.time) ? b : a).key;
+  }
+
+  static String? _firstOf(TimelineView view, int unread) {
     if (unread == 0) return null;
     bool isNew(Message m) => !m.isMine && m.content.isNews;
     // It can also have been read up to something that is no news.
@@ -520,8 +549,14 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
-    final view = ref.watch(timelineProvider(widget.chatId));
+    final view = _shownOf(
+      widget.chatId,
+      ref.watch(timelineProvider(widget.chatId)),
+    );
+    final ways = ref.watch(waysProvider(widget.chatId));
     final chat = _lastChat =
+        // Of somebody with several ways nothing is forgotten for a moment.
+        _chatIn(ways) ??
         ref.watch(chatsProvider.select(_chatIn)) ??
         ref.watch(chatsWithBotsProvider.select(_chatIn)) ??
         _lastChat;
@@ -534,6 +569,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       _onTimeline(next);
       if (last != null) {
         _holdForChanges(last, next);
+        // What is said about a gap has another height then.
+        if (_merged != null &&
+            (last.loadFailure != next.loadFailure ||
+                last.hasOlder != next.hasOlder)) {
+          _holdUnlessAtEnd();
+        }
         _moveSent(last, next);
       }
       if (last?.messages != next.messages || last?.gone != next.gone) {
@@ -627,7 +668,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         : null;
     final pins = view.state.pins.length;
     // Another chat has the same name.
-    final ways = ref.watch(waysProvider(widget.chatId));
     final isAlone =
         ref.watch(aloneWayProvider.select((id) => id == widget.chatId)) &&
         ways.isNotEmpty;
@@ -643,7 +683,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         ..watch(timelineProvider(way.id))
         ..listen(timelineProvider(way.id), (last, next) {
           // Older ones can come between those that somebody reads.
-          if (last?.messages != next.messages) _holdPlace();
+          if (last?.messages != next.messages ||
+              last?.loadFailure != next.loadFailure ||
+              last?.hasOlder != next.hasOlder) {
+            _holdUnlessAtEnd();
+          }
         });
     }
     final wayLanes = _wayLanes = _lanesOfWays(
@@ -1051,8 +1095,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final others = {
       if (merged != null)
         for (final way in ways)
-          if (way.id != widget.chatId)
-            way.id: ref.read(timelineProvider(way.id)),
+          if (way.id != widget.chatId) way.id: _shownOf(way.id),
     };
     final from = [
       texts.localeName,
@@ -1104,8 +1147,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     }
     final others = <WayView>[
       for (final chat in ways)
-        if (chat.id != widget.chatId)
-          (chat: chat, view: ref.read(timelineProvider(chat.id))),
+        if (chat.id != widget.chatId) (chat: chat, view: _shownOf(chat.id)),
     ];
     final from = [
       view.rows,
@@ -1132,6 +1174,16 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       .read(waysProvider(widget.chatId))
       .where((chat) => chat.id != widget.chatId);
 
+  late final _views = widget.stays?.views ?? <String, TimelineView>{};
+
+  /// The messages of a way. One that was open once is never empty again: until
+  /// it is back, what was there stays.
+  TimelineView _shownOf(String chatId, [TimelineView? now]) {
+    final TimelineView view = now ?? ref.read(timelineProvider(chatId));
+    if (view.isOpen) return _views[chatId] = view;
+    return _views[chatId] ?? view;
+  }
+
   static bool _canLoadOlder(TimelineView view) =>
       view.isOpen &&
       view.hasOlder &&
@@ -1140,7 +1192,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   /// How many pages in a row of each way brought nothing. A server can go on
   /// like that for ever, so after a few of them only a press loads more.
-  final _fruitless = <String, int>{};
+  late final _fruitless = widget.stays?.fruitless ?? <String, int>{};
   bool _isFruitful(String chatId) =>
       (_fruitless[chatId] ?? 0) < _mostEmptyPages;
   bool _loadsByItself(String chatId) =>
@@ -1157,6 +1209,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     await Future<void>.delayed(Duration.zero);
     if (!mounted) return;
     final isMore = ref.read(timelineProvider(chatId)).messages.length > count;
+    _holdUnlessAtEnd();
     setState(
       () => isMore
           ? _fruitless.remove(chatId)
@@ -1569,7 +1622,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     required Map<int, Widget> built,
   }) {
     final theme = AppTheme.of(context);
-    if (!view.isOpen || waitsForLanes(lanes, view.state)) {
+    if (!view.isOpen || !_hasGrown && waitsForLanes(lanes, view.state)) {
       // The reason stands at the lower edge.
       if (ending != null) return const SizedBox();
       return Center(
@@ -1591,7 +1644,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final ownId = ref.read(accountProvider).identity?.userId;
     final others = [
       if (merged != null)
-        for (final way in _otherWays) ref.read(timelineProvider(way.id)),
+        for (final way in _otherWays) _shownOf(way.id),
     ];
     final waysHere = [widget.chatId, for (final way in _otherWays) way.id];
     final stuck = [
@@ -1644,12 +1697,30 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         ],
       );
     }
+    final ownNew = _firstNewIn(view, lanes);
+    if (!_hasGrown && merged != null) {
+      // Otherwise a part of the conversation would come a moment later.
+      if (others.any((other) => !other.isOpen && other.loadFailure == null)) {
+        return const Center(child: AppLateSpinner());
+      }
+      final stays = widget.stays;
+      _ownAtFirst = ownNew;
+      _firstOfAll = stays != null && stays.hasBegun
+          ? stays.firstNew
+          : _firstUnreadOfAll(view, ownNew);
+      stays
+        ?..firstNew = _firstOfAll
+        ..hasBegun = true;
+    }
     _growOnce();
     final now = clockTime();
     final said = <int, RowLanes>{};
     RowLanes lanesOf(int i) =>
         said[i] ??= RowLanes.of(rows[i], _lanes.graphOf, _room.columns);
-    final firstNew = _firstNewIn(view, lanes);
+    // What came while nobody looked counts again by itself.
+    final firstNew = merged != null && ownNew == _ownAtFirst
+        ? _firstOfAll
+        : ownNew;
     bool startsNew(int i) => firstNew != null && rows[i].contains(firstNew);
     final single = lanes.single;
     // Only with one other person is there one place where they are.
@@ -1856,7 +1927,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 chatId: way.chat.id,
                 row: row,
                 gone: way.view.gone,
-                startsNew: false,
+                startsNew: startsNew(i),
                 endsBlock: i > 0 && startsNew(i - 1),
                 now: now,
                 chat: way.chat,
@@ -2148,6 +2219,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         AppBubble.boxBelow(row) ?? row.findRenderObject() as RenderBox?,
     first: first,
   );
+
+  /// Whoever looks at the end goes on to see it, also if something comes there.
+  void _holdUnlessAtEnd() {
+    if (!_scroll.isAtNewest) _holdPlace();
+  }
 
   /// The oldest message here of each thread. [messages] begin with the newest.
   static Map<String, String> _firstOfThreads(Iterable<Message> messages) => {

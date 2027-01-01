@@ -565,9 +565,13 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
     return 'new';
   }
 
+  /// Chats that take as long as this to open.
+  final opening = <String, Future<void>>{};
+
   @override
   Future<ChatTimeline> openTimeline(String chatId) async {
     await call('openTimeline $chatId');
+    await opening[chatId];
     return timelines.putIfAbsent(chatId, () => FakeTimeline([]))
       ..ignored = ignoredPeople
       ..closes = 0;
