@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
+import 'package:meta/meta.dart';
 
 import '../content/head_reader.dart' show personOf;
 import '../content/mail_content.dart';
@@ -131,6 +132,9 @@ final class VaultMailDesk implements MailDesk {
   late final StreamSubscription<MailChange> _listening;
 
   final _held = <String, HeldAccount>{};
+
+  @visibleForTesting
+  Iterable<HeldAccount> get held => _held.values;
 
   /// Accounts whose files cannot be opened. They can only be removed.
   final _broken = <MailAccount>[];
