@@ -421,6 +421,8 @@ final class MatrixDirectory implements ChatDirectory {
     await _created(client, id, isEncrypted: true, name: name);
     if (isDirect && client.getRoomById(id) != null) {
       await client.markDirect(id, userIds.single).onError<Exception>((_, _) {});
+      // It can be in the list already, as a group.
+      _publish();
     }
     return id;
   }

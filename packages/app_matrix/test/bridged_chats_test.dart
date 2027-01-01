@@ -1753,18 +1753,55 @@ void main() {
     await timeline.close();
   });
 
-  test('many rooms at once need one question in all', () async {
-    await start({
+  group('many rooms at once', () {
+    String id(int i) => '!$i:example.test';
+    Map<String, Map<String, Object?>> rooms() => {
       for (var i = 0; i < 300; i++)
-        '!$i:example.test': world.room('!$i:example.test'),
+        // The newest one comes last.
+        id(i): world.room(
+          id(i),
+          timeline: [
+            {
+              ...text('Hi', sender: lena),
+              'origin_server_ts': DateTime(2026)
+                  .add(Duration(minutes: i))
+                  .millisecondsSinceEpoch,
+            },
+          ],
+        ),
+    };
+
+    test('need two questions in all, the newest rooms first', () async {
+      await start(rooms());
+      await until(
+        account.chatUpdates,
+        () => account.chats,
+        (chats) => chats.length == 300 && chats.every((chat) => chat.isDirect),
+      );
+      expect(world.questions, hasLength(2));
+      expect(world.questions.map((call) => call.path), ['/sync', '/sync']);
+      expect(world.asked.first.toSet(), {
+        for (var i = 260; i < 300; i++) id(i),
+      });
+      expect(world.asked.last, hasLength(260));
     });
-    await until(
-      account.chatUpdates,
-      () => account.chats,
-      (chats) => chats.length == 300 && chats.every((chat) => chat.isDirect),
-    );
-    expect(world.questions, hasLength(1));
-    expect(world.questions.single.path, '/sync');
+
+    test('do not hold up the one that is opened', () async {
+      final answered = Completer<void>();
+      world.holdsMany = answered.future;
+      await start(rooms());
+      await until(
+        account.chatUpdates.map((_) => world.asked.length),
+        () => world.asked.length,
+        (count) => count == 1,
+      );
+      final timeline = await account.openTimeline(id(3));
+      expectPrivate(await account.looks(id(3), (chat) => chat.isDirect));
+      expect(account.chat(id(299))!.isDirect, isFalse);
+      answered.complete();
+      await account.looks(id(0), (chat) => chat.isDirect);
+      await timeline.close();
+    });
   });
 
   test('all orders of what can happen end in the same look', () async {
