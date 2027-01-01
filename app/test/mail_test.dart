@@ -271,7 +271,8 @@ void main() {
       await tester.tap(find.text('Sign in'));
       await app.settle();
       expect(desk.password, 'better');
-      expect(find.text('Connected'), findsOneWidget);
+      // The dialog behind it says the same of the chats.
+      expect(find.text('Connected'), findsWidgets);
       await tester.tap(find.text('Remove account'));
       await app.settle();
       expect(find.textContaining('2 mails have not gone out'), findsOneWidget);

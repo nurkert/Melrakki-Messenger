@@ -110,7 +110,15 @@ void main() {
         at(server('SMTPS')),
       );
       await tester.tap(find.text('Sign in').last);
-      await app.until(() => find.text('Connected').evaluate().isNotEmpty);
+      await app.until(
+        () => find
+            .descendant(
+              of: find.byType(MailAccountsDialog),
+              matching: find.text('Connected'),
+            )
+            .evaluate()
+            .isNotEmpty,
+      );
       await app.picture('mail-real-account');
       for (var i = 0; find.byType(AppDialog).evaluate().isNotEmpty; i++) {
         if (i > 4) fail('the dialogs do not close');
