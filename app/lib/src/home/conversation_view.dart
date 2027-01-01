@@ -3034,6 +3034,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         context,
         place: place,
         bubble: bubble,
+        corners: AppBubble.cornersBelow(item!),
         about: _aboutMessage(texts, message, isMember: view.state.isMember),
         atEnd: message.isMine,
         reactions: _reactionsTo(message),
