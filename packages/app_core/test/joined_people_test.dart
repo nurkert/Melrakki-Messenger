@@ -188,8 +188,14 @@ void main() {
         (['lena.b_92', 'Lena'], 'Lena'),
         (['+49 1555 0100', 'lena 🌸'], 'lena 🌸'),
         (['𝓛𝓮𝓷𝓪', 'Lena'], 'Lena'),
-        // Both are names: the one that was joined first.
-        (['Lena B.', 'Lena Brandt'], 'Lena B.'),
+        // The whole name before a short one, in whatever order they were joined.
+        (['lena', 'Lena Brandt'], 'Lena Brandt'),
+        (['Lena', 'Lena Brandt'], 'Lena Brandt'),
+        (['Lena B.', 'Lena Brandt'], 'Lena Brandt'),
+        (['LB', 'Lena'], 'Lena'),
+        (['lenab', 'Lena 🌸'], 'Lena 🌸'),
+        (['Lena Brandt 🌸', 'Lena'], 'Lena'),
+        (['Mum', 'lena'], 'Mum'),
         (['李娜 ✨', '李娜'], '李娜'),
         (["Anne-Marie O'Neill 🎈", 'Anne-Marie'], 'Anne-Marie'),
       ]) {
