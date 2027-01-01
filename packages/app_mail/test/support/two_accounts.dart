@@ -35,6 +35,7 @@ final class MarkedAccount {
       'parts.content_id', 'entries.sender', 'entries.recipients',
       'pieces.data', 'links.refs', 'links.list_id', 'links.list_name',
       'links.answers_to', 'conversations.name', 'topics.name',
+      'logos.domain', 'logos.picture',
     ])
       what: Mark('$word $what', text(_wordOf(what))),
     'owner.account_id': Mark('$word id', id),
@@ -48,6 +49,7 @@ final class MarkedAccount {
       ('written_to.person', 'mails.to_people'),
       ('unsubscribed.sender', 'mails.from_address'),
       ('unsubscribed.list', 'links.list_id'),
+      ('logo_talks.domain', 'logos.domain'),
     ])
       place: Mark('$word $place', text(_wordOf(source))),
   };
@@ -171,6 +173,16 @@ final class MarkedAccount {
     await box.conversations.nameConversation(
       talk.conversationId,
       _of('conversations.name'),
+    );
+    await box.logos.keep(
+      _of('logos.domain'),
+      [talk.conversationId],
+      (
+        picture: utf8.encode(_of('logos.picture')),
+        loaded: start,
+        asked: start,
+        due: start.add(const Duration(days: 30)),
+      ),
     );
     // Two lanes, for the user to join.
     final alone = await box.send(

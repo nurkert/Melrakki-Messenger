@@ -82,6 +82,10 @@ final class TalkItems {
       subscription: received == null
           ? item.subscription
           : (await items([received], sends: const {})).single.subscription,
+      logo: switch (await _box.logos.of(conversation.id, conversation.kind)) {
+        null => null,
+        (:final domain, :final loaded) => SenderLogo(domain, loaded),
+      },
     );
   }
 

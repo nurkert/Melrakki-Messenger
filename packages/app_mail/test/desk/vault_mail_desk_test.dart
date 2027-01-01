@@ -11,6 +11,7 @@ import 'package:test/test.dart';
 
 import '../support/mail_servers.dart';
 import '../support/mail_storage.dart';
+import '../support/signed.dart';
 import '../support/waiting.dart';
 
 void main() {
@@ -347,4 +348,66 @@ void main() {
       },
     );
   }
+
+  test('whoever signs has a logo once the list has shown it', () async {
+    await desk.close();
+    final source = _Source();
+    desk = await openDesk(
+      storage,
+      keys: KeyRecords(
+        ask: (name, {required limit}) => (
+          answer: Future.value(honestServer(name)),
+          done: Future<void>.value(),
+        ),
+      ),
+      logos: source,
+    );
+    await deliver(user, [
+      latin1.encode(signedMails['good']!),
+      inventedMail(to: user),
+    ]);
+    // The signed mail is from the domain of the test server, which must not be
+    // that of the user.
+    await desk.addAccount(
+      address: 'bert@example.com',
+      password: password,
+      settings: settingsOf(user),
+    );
+    MailTalk? from(String address) =>
+        desk.talks.where((talk) => talk.address == address).firstOrNull;
+    await comes('confirmed', () => from('anna@example.org')?.logo != null);
+    await comes(
+      'looked at',
+      () =>
+          from('anna@example.net')?.newest.mark == SenderMark.notConfirmed &&
+          desk.accounts.single.state == MailAccountState.online,
+    );
+    expect(from('anna@example.net')!.logo, isNull, reason: 'nobody signed it');
+    expect(source.asked, isEmpty, reason: 'the list has not shown it');
+    desk
+      ..wantLogo(from('anna@example.net')!)
+      ..wantLogo(from('anna@example.org')!);
+    await comes(
+      'the logo',
+      () => from('anna@example.org')!.logo!.loaded != null,
+    );
+    expect(source.asked, ['example.org']);
+    expect(await desk.logo(from('anna@example.org')!), [7]);
+    await desk.close();
+    expect(source.isClosed, isTrue);
+  });
+}
+
+final class _Source implements LogoSource {
+  final asked = <String>[];
+  var isClosed = false;
+
+  @override
+  Future<Uint8List?> find(String domain) async {
+    asked.add(domain);
+    return Uint8List.fromList([7]);
+  }
+
+  @override
+  void close() => isClosed = true;
 }

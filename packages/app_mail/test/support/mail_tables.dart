@@ -192,6 +192,24 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'name': 'chosen by the user',
       },
     ),
+    'logos': (
+      why: 'the logo of who writes, from the website of the domain',
+      goes: 'with the last conversation that could show it',
+      goesAtWork: _afterDays,
+      columns: {
+        'domain': 'the part that belongs to somebody',
+        'picture': 'drawn anew; empty if there was none',
+        'loaded_at': 'when that came',
+        'asked_at': 'when the website was asked',
+        'due_at': 'when it may be asked again',
+      },
+    ),
+    'logo_talks': (
+      why: 'which conversations a logo is for, to let it go with them',
+      goes: 'with the conversation',
+      goesAtWork: _afterDays,
+      columns: {'conversation_id': '', 'domain': 'as in the logo'},
+    ),
     'topics': (
       why: 'the numbers of the lanes, also of those that have joined another',
       goes: 'with the last mail of the lane',

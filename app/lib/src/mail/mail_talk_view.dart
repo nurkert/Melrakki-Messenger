@@ -16,6 +16,7 @@ import '../shared/action_button.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
 import '../start/local_store.dart';
+import 'mail_avatar.dart';
 import 'mail_files.dart';
 import 'mail_item_view.dart';
 import 'mail_providers.dart';

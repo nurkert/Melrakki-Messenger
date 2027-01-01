@@ -16,6 +16,7 @@ import '../talks/mail_conversations.dart';
 import 'mail_checks.dart';
 import 'mail_entries.dart';
 import 'mail_limits.dart';
+import 'mail_logos.dart';
 import 'mail_mirror.dart';
 import 'mail_news.dart';
 import 'mail_ports.dart';
@@ -68,6 +69,9 @@ final class MailBox {
 
   /// From which lists the user has unsubscribed.
   late final unsubscribed = Unsubscribed(_read, _write, _now);
+
+  /// The logos of those who write.
+  late final logos = MailLogos(_read, () => _own, checks);
 
   /// On a workplace device: mails from before are neither stored nor kept.
   DateTime? _oldest;

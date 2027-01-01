@@ -36,13 +36,9 @@ HtmlView readHtml(
   required LinkReader links,
   String? Function(String contentId)? pathOf,
 }) {
-  // The parser puts names together letter by letter, in the square of their
-  // length.
-  if (_endlessName.hasMatch(source)) throw const TooMuchHtml();
-  final parser = _BoundedParser(source.replaceAll(_hugeNumber, '&#xFFFD'));
-  final document = parser.parse();
+  final (:document, :isOld) = parseBounded(source);
   final aside = _checkSize(document);
-  final styles = Styles(document, isOld: parser.compatMode == 'quirks');
+  final styles = Styles(document, isOld: isOld);
   // It can forbid styles, or ask for a dark page.
   for (final meta in document.querySelectorAll('meta')) {
     final attributes = meta.attributes;
@@ -69,6 +65,17 @@ HtmlView readHtml(
         reader.leftOut <= ViewLimits.preview &&
         !reader.leavesOutLater,
   );
+}
+
+/// Parses what a stranger has written, and throws [TooMuchHtml] where it grows
+/// beyond what anybody writes. [isOld] is a page without a modern beginning.
+({Document document, bool isOld}) parseBounded(String source) {
+  // The parser puts names together letter by letter, in the square of their
+  // length.
+  if (_endlessName.hasMatch(source)) throw const TooMuchHtml();
+  final parser = _BoundedParser(source.replaceAll(_hugeNumber, '&#xFFFD'));
+  final document = parser.parse();
+  return (document: document, isOld: parser.compatMode == 'quirks');
 }
 
 final _endlessName = RegExp(

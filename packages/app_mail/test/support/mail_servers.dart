@@ -203,11 +203,13 @@ Future<VaultMailDesk> openDesk(
   ServerLimits limits = const ServerLimits(),
   KeyRecords? keys,
   Future<OneClickEnd> Function(Uri address)? oneClick,
+  LogoSource? logos,
 }) => VaultMailDesk.open(
   databases: storage,
   profile: const PersonalProfile(),
   keys: keys ?? silentKeys(),
   oneClick: oneClick,
+  logos: logos,
   lines: MailLines(trusted: trusted, limits: limits),
   times: times,
   undo: undo,

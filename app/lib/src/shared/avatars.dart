@@ -12,9 +12,10 @@ import '../../l10n/generated/app_localizations.dart';
 import '../media/avatar_store.dart';
 import 'chat_names.dart';
 import 'chat_texts.dart';
+import 'matrix_sign.dart';
 
 /// The picture of a chat in every list and title.
-class ChatAvatar extends StatelessWidget {
+class ChatAvatar extends ConsumerWidget {
   const ChatAvatar({
     super.key,
     required this.chat,
@@ -42,13 +43,14 @@ class ChatAvatar extends StatelessWidget {
       name.replaceAll(RegExp('[\u2068\u2069]'), '');
 
   @override
-  Widget build(BuildContext context) => PictureAvatar(
+  Widget build(BuildContext context, WidgetRef ref) => PictureAvatar(
     // The colour somebody has everywhere else too.
     id: chat?.contactId ?? chat?.id ?? id,
     name: _letters(AppLocalizations.of(context).chatName(chat)),
-    service: switch (hasSign ? chat?.bridge : null) {
-      null => ServiceLook.matrix,
-      final bridge => ServiceLook.named(bridge.service),
+    service: switch (hasSign ? chat : null) {
+      null => null,
+      Chat(:final bridge?) => ServiceLook.named(bridge.service),
+      _ => ref.watch(showsMatrixSignProvider) ? ServiceLook.matrix : null,
     },
     pictureId: chat?.pictureId,
     chatId: chat?.id,
@@ -111,7 +113,7 @@ class PictureAvatar extends ConsumerStatefulWidget {
     required this.pictureId,
     required this.chatId,
     this.icon,
-    this.service = ServiceLook.matrix,
+    this.service,
     this.label,
     this.size = 40,
     this.isEnd = false,
@@ -124,7 +126,7 @@ class PictureAvatar extends ConsumerStatefulWidget {
   final String? pictureId;
   final String? chatId;
   final AppIconData? icon;
-  final ServiceLook service;
+  final ServiceLook? service;
 
   /// Where no name stands beside it.
   final String? label;

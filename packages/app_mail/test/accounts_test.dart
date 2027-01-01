@@ -235,6 +235,8 @@ void main() {
           'topics',
           'knots',
           'unsubscribed',
+          'logos',
+          'logo_talks',
         }.contains(key.split('.').first))
           value,
     ];

@@ -25,10 +25,10 @@ A chat is muted or deleted with one finger, and there is a way back.
 <a href="swiped-chat-phone-dark.webp"><img src="small/swiped-chat-phone-dark.webp" width="250" alt="A chat is muted or deleted with one finger, and there is a way back. (phone, dark)"></a>
 </p>
 
-Mails stand between the chats, with one conversation for each person.
+Mails stand between the chats, companies with the logo of their own website, and each service has its sign.
 
 <p>
-<a href="mail-list-phone.webp"><img src="small/mail-list-phone.webp" width="250" alt="Mails stand between the chats, with one conversation for each person. (phone)"></a>
+<a href="mail-list-phone.webp"><img src="small/mail-list-phone.webp" width="250" alt="Mails stand between the chats, companies with the logo of their own website, and each service has its sign. (phone)"></a>
 </p>
 
 ## A conversation

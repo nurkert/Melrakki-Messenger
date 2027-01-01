@@ -21,6 +21,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../brand.g.dart';
 import '../browser/browser_trips.dart';
+import '../mail/sender_logos.dart' show drawnLogo;
 import '../media/file_drops.dart';
 import '../media/system_files.dart';
 import '../notices/system_notices.dart';
@@ -184,6 +185,7 @@ final class AppEnvironment {
       ? VaultMailDesk.open(
           databases: _MailFiles(session),
           profile: profile,
+          logos: LogoFinder(WebPictures(), drawnLogo),
           now: clockTime,
         )
       : null;

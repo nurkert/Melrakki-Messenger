@@ -1050,7 +1050,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   static AppIconData _iconOf(Chat chat) => switch (chat.bridge) {
     null => AppIcons.chat,
-    final bridge => ServiceLook.named(bridge.service).icon ?? AppIcons.chat,
+    final bridge => ServiceLook.named(bridge.service).icon,
   };
 
   Widget? _wayLabel(AppLocalizations texts, WayView? way, Message message) {

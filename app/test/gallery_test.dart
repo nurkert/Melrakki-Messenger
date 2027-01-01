@@ -7,6 +7,7 @@ import 'package:app/src/lanes/lanes_controller.dart';
 import 'package:app/src/mail/mail_accounts_dialog.dart';
 import 'package:app/src/mail/mail_item_view.dart';
 import 'package:app/src/mail/mail_reading.dart';
+import 'package:app/src/mail/sender_logos.dart' show drawnLogo;
 import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/start/start_record.dart';
 import 'package:app_bridges/app_bridges.dart' show LoginState;
@@ -26,6 +27,7 @@ import 'support/fake_sound.dart';
 import 'support/fake_timeline.dart';
 import 'support/gallery.dart';
 import 'support/media_chat.dart';
+import 'support/sample_logos.dart';
 import 'support/sample_pictures.dart';
 import 'support/story.dart';
 import 'support/story_mail.dart';
@@ -224,12 +226,31 @@ void main() {
     },
   );
 
+  late (Uint8List, Uint8List) logos;
+  setUpAll(() async {
+    Future<Uint8List> logo(Color ink, [Color? ground]) async =>
+        (await drawnLogo(await sampleIcon(ink, ground: ground)))!;
+    logos = (
+      await logo(AppColors.light.onColor, AppColors.light.lane3),
+      await logo(AppColors.light.linkedin),
+    );
+  });
+
   picture(
     'mail-list',
     Topic.chats,
-    'Mails stand between the chats, with one conversation for each person.',
+    'Mails stand between the chats, companies with the logo of their own '
+        'website, and each service has its sign.',
     places: [onPhone],
-    prepare: (app, story) => app.mail = storyMail(story),
+    prepare: (app, story) => app.mail = storyMail(story, logos: logos),
+    act: (at) => at.app.until(
+      () =>
+          find
+              .byWidgetPredicate((w) => w is AppAvatar && w.isLogo)
+              .evaluate()
+              .length ==
+          2,
+    ),
   );
 
   picture(

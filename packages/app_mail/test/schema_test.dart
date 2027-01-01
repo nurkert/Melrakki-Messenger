@@ -185,6 +185,8 @@ void main() {
         await db.execute('DROP INDEX mails_to_check');
         for (final table in [
           'unsubscribed',
+          'logo_talks',
+          'logos',
           'written_to',
           'conversation_counts',
           'lane_counts',

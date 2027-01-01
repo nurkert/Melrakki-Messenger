@@ -53,9 +53,10 @@ class AppAvatar extends StatelessWidget {
     this.picture,
     this.isComing = false,
     this.fadesIn = false,
+    this.isLogo = false,
     this.label,
     this.icon,
-    this.service = ServiceLook.matrix,
+    this.service,
     this.size = 40,
     this.ground,
     this.isEnd = false,
@@ -77,9 +78,15 @@ class AppAvatar extends StatelessWidget {
   /// Whether [picture] fades in over the letters when it comes: where somebody
   /// has seen those for a while.
   final bool fadesIn;
+
+  /// [picture] is the logo of a company. Many are white to the edge, so the
+  /// circle has a thin line of its own.
+  final bool isLogo;
   final String? label;
   final AppIconData? icon;
-  final ServiceLook service;
+
+  /// Whose sign stands on it. Null for none.
+  final ServiceLook? service;
   final double size;
 
   /// The colour behind the avatar, for the ring around the badge.
@@ -135,6 +142,7 @@ class AppAvatar extends StatelessWidget {
       quiet,
     )!;
     final picture = this.picture;
+    final service = this.service;
     final letters = Center(
       child: icon != null
           ? AppIcon(icon!, size: size * 0.5, color: foreground)
@@ -150,7 +158,7 @@ class AppAvatar extends StatelessWidget {
     if (picture == null &&
         !isComing &&
         label == null &&
-        service.icon == null &&
+        service == null &&
         !isEnd &&
         !MediaQuery.highContrastOf(context)) {
       // Letters alone need nothing to lie on each other.
@@ -184,7 +192,6 @@ class AppAvatar extends StatelessWidget {
         ),
       ),
     };
-    final badge = service.icon;
     final result = ExcludeSemantics(
       child: SizedBox.square(
         dimension: size,
@@ -217,6 +224,13 @@ class AppAvatar extends StatelessWidget {
                   border: Border.all(color: colors.text),
                 ),
               ),
+            if (isLogo && !(isEnd && theme.isDark))
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: colors.separator),
+                ),
+              ),
             // In the dark the edge of the pill goes on above the picture, or a
             // black one would have none. In the light its shadow is edge enough,
             // and a white line on a picture would be a flaw.
@@ -230,7 +244,7 @@ class AppAvatar extends StatelessWidget {
                   ),
                 ),
               ),
-            if (badge != null)
+            if (service != null)
               PositionedDirectional(
                 end: isEnd ? -size * 0.145 : -3,
                 bottom: isEnd ? size * 0.07 : -3,
@@ -332,13 +346,11 @@ class AppServiceBadge extends StatelessWidget {
         shape: BoxShape.circle,
         boxShadow: [BoxShadow(color: ground, spreadRadius: 2.5)],
       ),
-      child: service.icon == null
-          ? null
-          : AppIcon(
-              service.icon!,
-              size: size * 0.7,
-              color: service.ink(colors),
-            ),
+      child: AppIcon(
+        service.icon,
+        size: size * 0.7,
+        color: service.ink(colors),
+      ),
     );
   }
 }

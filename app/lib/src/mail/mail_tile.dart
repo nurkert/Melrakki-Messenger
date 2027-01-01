@@ -12,33 +12,10 @@ import '../home/chat_toast.dart';
 import '../media/avatar_store.dart' show listedAvatar;
 import '../shared/action_button.dart';
 import '../shared/chat_texts.dart';
+import 'mail_avatar.dart';
 import 'mail_providers.dart';
 import 'mail_texts.dart';
 import 'mail_unsubscribe.dart';
-
-/// The letters of whoever a conversation by mail is with, and the sign for mail.
-class MailAvatar extends StatelessWidget {
-  const MailAvatar(this.talk, {super.key, this.size = 40, this.isEnd = false});
-
-  final MailTalk talk;
-  final double size;
-  final bool isEnd;
-
-  @override
-  Widget build(BuildContext context) => AppAvatar(
-    id: talk.address.isEmpty ? talk.kind.name : talk.address.toLowerCase(),
-    name: (talk.name ?? '').trim().isEmpty ? talk.address : talk.name!,
-    service: ServiceLook.mail,
-    size: size,
-    isEnd: isEnd,
-    icon: switch (talk.kind) {
-      ConversationKind.person => null,
-      ConversationKind.list => AppIcons.group,
-      ConversationKind.self => AppIcons.edit,
-      ConversationKind.unclear => AppIcons.warning,
-    },
-  );
-}
 
 /// What can be done with a conversation by mail as a whole.
 List<AppContextMenuEntry> mailTalkEntries(
@@ -174,7 +151,11 @@ class _MailTileState extends ConsumerState<MailTile> {
           ),
         ],
         child: AppConversationTile(
-          avatar: MailAvatar(talk, size: listedAvatar(isNarrow: isNarrow)),
+          avatar: MailAvatar(
+            talk,
+            size: listedAvatar(isNarrow: isNarrow),
+            isInList: true,
+          ),
           name: texts.mailTalkName(talk),
           service: texts.mailService,
           preview: draft.isEmpty

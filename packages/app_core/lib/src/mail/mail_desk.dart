@@ -185,6 +185,7 @@ final class MailTalk {
     required this.unread,
     required this.newest,
     this.subscription,
+    this.logo,
   });
 
   /// Stays the same on this device for as long as the conversation has a mail,
@@ -207,8 +208,30 @@ final class MailTalk {
   final int unread;
   final MailItem newest;
 
+  /// Null where a logo would claim too much, see `logoOwner` in `app_mail`.
+  final SenderLogo? logo;
+
   /// Of the newest mail that the user has got. Null if it names no way out.
   final MailSubscription? subscription;
+}
+
+/// Whose logo may stand for a conversation by mail. It speaks for a domain and
+/// never for a person, and says nothing about a single mail.
+final class SenderLogo {
+  const SenderLogo(this.domain, [this.loaded]);
+
+  /// The part of a domain that belongs to somebody.
+  final String domain;
+
+  /// When the one that is on this device came. Null if none is here.
+  final DateTime? loaded;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SenderLogo && other.domain == domain && other.loaded == loaded;
+
+  @override
+  int get hashCode => Object.hash(domain, loaded);
 }
 
 /// What became of a mail of the user.
@@ -471,6 +494,18 @@ abstract interface class MailDesk {
   Future<MailTalk?> talkWith(String accountId, String address);
 
   Future<OpenMailTalk> openTalk(String talkId);
+
+  /// The list shows [talk], so its [MailTalk.logo] is of use. If none is here or
+  /// it is old, the website of the domain is asked for it in the background, at
+  /// most once a month whatever comes of it. [updates] says when it is there.
+  ///
+  /// Never to be called for a conversation that is opened: the website would
+  /// learn when somebody reads.
+  void wantLogo(MailTalk talk);
+
+  /// The logo of [talk] as a small picture that was drawn here. Null if none is
+  /// on this device.
+  Future<Uint8List?> logo(MailTalk talk);
 
   /// A new mail that begins a lane of its own. Returns the ID of its
   /// conversation, where it waits like [OpenMailTalk.answer].
