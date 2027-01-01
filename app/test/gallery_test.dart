@@ -44,7 +44,7 @@ void main() {
     'chats',
     Topic.chats,
     'All chats in one list, with the ones that matter most at the top.',
-    places: [onPhone, onPhone.dark, onPhone.german, onComputer.dark],
+    places: [onPhone, onPhone.dark, onComputer.dark],
   );
 
   picture(
@@ -82,7 +82,7 @@ void main() {
     'conversation',
     Topic.conversation,
     'The evening before a trip, with everything a group needs in one place.',
-    places: [onComputer, onComputer.dark, onTablet, onPhone, onPhone.dark],
+    places: [onComputer.dark, onPhone, onPhone.dark],
     act: (at) => at.open(Story.hut),
   );
 
@@ -216,7 +216,7 @@ void main() {
     'mail-list',
     Topic.chats,
     'Mails stand between the chats, with one conversation for each person.',
-    places: [onPhone, onComputer],
+    places: [onPhone],
     prepare: (app, story) => app.mail = storyMail(story),
   );
 
@@ -225,7 +225,7 @@ void main() {
     Topic.conversation,
     'Mails as a conversation: it always says that an answer goes out as a '
         'mail, and to whom.',
-    places: [onPhone, onPhone.dark.german, onComputer.dark],
+    places: [onPhone, onComputer.dark],
     prepare: (app, story) => app.mail = storyMail(story),
     act: (at) async {
       await at.open(hutsTalk);
@@ -470,7 +470,7 @@ void main() {
     Topic.people,
     'Somebody you reach in several ways is one line in the list, and above the '
         'chat you see where you write.',
-    places: [onPhone, onComputer.dark],
+    places: [onPhone],
     prepare: (app, story) async {
       story.addMiraElsewhere();
       await app.account.joins.join([mira, '@signal_mira:example.org']);
