@@ -467,6 +467,44 @@ void main() {
       });
     }
 
+    testWidgets('and their lanes never jump when it changes on the way', (
+      tester,
+    ) async {
+      screen(tester);
+      final controller = AppTimelineController();
+      var shown = {0, 1};
+      Widget talk() => LaneTalk(
+        rows: turns(40, shown: shown),
+        columns: [...shown]..sort(),
+        controller: controller,
+        hasNode: (_) => false,
+      );
+      await tester.pumpWidget(talk());
+      // Most often while lines come or go, also several times in a row.
+      for (final wait in [
+        1000, 60, 50, 40, 1000, 80, 230, 30, 60, 1000, 1000, 250, 20, 200, //
+      ]) {
+        await tester.pump(Duration(milliseconds: wait));
+        final before = await shoot(tester);
+        shown = shown.length == 2 ? {0} : {0, 1};
+        controller.holdNewest(part: AppBubble.boxBelow, moves: true);
+        await tester.pumpWidget(talk());
+        final after = await shoot(tester);
+        // The second lane alone, far from any message.
+        for (var x = 92; x < 104; x++) {
+          final at = (700 * _size.width.toInt() * 2 + x) * 4;
+          for (var i = 0; i < 3; i++) {
+            expect(
+              after.getUint8(at + i),
+              closeTo(before.getUint8(at + i), 6),
+              reason: 'after $wait ms, now $shown, at $x',
+            );
+          }
+        }
+      }
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('of another lane alone come only when the last ones are gone', (
       tester,
     ) async {

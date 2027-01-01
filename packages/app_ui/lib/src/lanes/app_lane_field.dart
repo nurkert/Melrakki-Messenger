@@ -41,10 +41,12 @@ final class LaneRows extends ChangeNotifier {
 
   /// Other lanes come with the next frame. What is drawn now fades.
   void fade() {
+    final last = _last?..keep();
     _fading = [
       for (final (drawing, share) in _fading)
-        if (share * motion.out > 0.02) (drawing, share * motion.out),
-      if (_last case final last?) (last, 1),
+        if (share * motion.out > 0.02)
+          (drawing..leave(last), share * motion.out),
+      if (last != null) (last, 1),
     ];
   }
 
@@ -527,6 +529,21 @@ final class _Drawing {
     _shares.clear();
   }
 
+  /// How much of each lane was there when it was drawn last, for one that was
+  /// still coming.
+  var _shown = <LaneId?, double>{};
+  double _shownOf(RowLane lane) => _shown[lane.lane] ?? 1;
+
+  void keep() => _shown = {
+    for (final line in plan.lines) line.lane.lane: _shareOf(line.lane),
+  };
+
+  /// Nothing is left here of the lanes that [next] has taken over.
+  void leave(_Drawing? next) => _shown = {
+    for (final line in plan.lines)
+      line.lane.lane: next?._has(line.lane) ?? false ? 0 : _shownOf(line.lane),
+  };
+
   /// How much of each lane there is.
   final _shares = <RowLane, double>{};
 
@@ -535,13 +552,13 @@ final class _Drawing {
   double _findShare(RowLane lane) {
     if (_left case final left?) {
       // Where it goes on, the new one is drawn at once.
-      return _next!._has(lane) ? 0 : left;
+      return _next!._has(lane) ? 0 : left * _shownOf(lane);
     }
     final rows = field._rows;
     if (!rows.motion.isRunning || rows._fading.isEmpty) return 1;
     var share = 0.0;
     for (final (old, left) in rows._fading) {
-      if (old._has(lane)) share = math.max(share, left);
+      if (old._has(lane)) share = math.max(share, left * old._shownOf(lane));
     }
     return share + (1 - share) * rows.motion.come;
   }
