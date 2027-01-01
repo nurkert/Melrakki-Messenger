@@ -301,8 +301,9 @@ final class QuietOpen extends Notifier<bool> {
 }
 
 /// As the list shows them: first those at the top, then the ordinary ones, the
-/// quiet ones if they are unfolded, and last those that are kept at the end. The open one is always there, or it would go in the moment
-/// in which it is read, and the keyboard would start again at the top.
+/// quiet ones if they are unfolded, and last those that are kept at the end. The
+/// open one is always there, or it would go in the moment in which it is read,
+/// and the keyboard would start again at the top.
 final listedChatsProvider = Provider<List<Chat>>(
   (ref) => [
     ...ref.watch(pinnedChatsProvider),
