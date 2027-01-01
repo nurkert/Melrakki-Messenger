@@ -98,7 +98,8 @@ final class FolderReader {
         scan.gone.addAll(opened.gone);
         await _take(session, scan, known, opened.changed);
         // Somebody has taken back that they are deleted. This way of asking
-        // tells marks only.
+        // tells marks only. Older ones come when it is their turn: otherwise
+        // the mails between them and the others would never be asked for.
         final lowest = known.keys.firstOrNull ?? next;
         for (final mail in opened.changed) {
           final uid = mail.uid;
@@ -110,7 +111,6 @@ final class FolderReader {
             scan,
             known,
             await session.mailsBetween(uid, uid),
-            lowest: lowest,
           );
         }
       } else {
@@ -256,20 +256,18 @@ final class FolderReader {
           throw const MailFault(MailProblem.unreadable);
         }
       }
-      await _take(session, scan, known, told, lowest: some.first);
+      await _take(session, scan, known, told);
     }
   }
 
   /// Notes what the server said of some mails, and stores those that are not
-  /// here yet. Those below [lowest] come only when it is their turn: otherwise
-  /// the mails between them and the others would never be asked for.
+  /// here yet.
   Future<void> _take(
     ImapSession session,
     _Scan scan,
     Map<int, MailFlags> known,
-    List<ToldMail> told, {
-    int lowest = 1,
-  }) async {
+    List<ToldMail> told,
+  ) async {
     final missing = <ToldMail>[];
     for (final mail in told) {
       final uid = mail.uid, flags = mail.flags;
@@ -284,7 +282,7 @@ final class FolderReader {
       scan.seen.add(uid);
       if (known[uid] case final before?) {
         if (before != flags) scan.flags[uid] = flags;
-      } else if (mail.size != null && uid >= lowest) {
+      } else if (mail.size != null) {
         missing.add(mail);
       }
     }

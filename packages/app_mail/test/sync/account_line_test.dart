@@ -236,6 +236,71 @@ void main() {
     expect(reader.hasOlder(inbox), isFalse);
   });
 
+  test('a change of an older mail leaves no gap', () async {
+    final user = someone('older');
+    await control('fill', {'user': user, 'count': 700});
+    final (_, box) = await openBox(user);
+    for (final resyncs in [true, false]) {
+      final session = await imap(user), other = await imap(user);
+      final inbox = await inboxOf(box, session);
+      final reader = FolderReader(box);
+      Future<List<int>> known() async {
+        await reader.catchUp(
+          session,
+          inbox,
+          since: DateTime.utc(2026, 11, 30),
+          resyncs: resyncs,
+        );
+        return [...(await box.knownUids(inbox)).keys];
+      }
+
+      final before = await known();
+      expect(before, [for (var uid = 301; uid <= 700; uid++) uid]);
+      await other.select('INBOX');
+      await other.mark([3], add: MailFlags(const [MailFlag.flagged]));
+      await other.mark([3], remove: MailFlags(const [MailFlag.flagged]));
+      expect(await known(), before);
+      session.close();
+      other.close();
+    }
+  });
+
+  test(
+    'a first round that was interrupted further down is not undone',
+    () async {
+      final user = someone('further');
+      await control('fill', {'user': user, 'count': 900});
+      final (_, box) = await openBox(user);
+      final proxy = await Fault.open({'to': 'imaps', 'cutDown': 260000});
+      addTearDown(proxy.shut);
+      final cut = await imap(user, at: serverAt(proxy.port));
+      final inbox = await inboxOf(box, cut);
+      await expectLater(
+        FolderReader(box).catchUp(cut, inbox, since: long),
+        throwsA(isA<MailFault>()),
+      );
+      cut.close();
+      final before = [...(await box.knownUids(inbox)).keys];
+      expect(before.length, inInclusiveRange(250, 850));
+
+      final session = await imap(user), other = await imap(user);
+      addTearDown(session.close);
+      addTearDown(other.close);
+      await other.select('INBOX');
+      final gone = before.first + 5;
+      await other.mark([gone], add: MailFlags(const [MailFlag.deleted]));
+      await other.expunge(gone);
+      // By now only the newest ones would have to come.
+      await FolderReader(box)
+          .catchUp(session, inbox, since: DateTime.utc(2026, 12, 2));
+      final after = [...(await box.knownUids(inbox)).keys];
+      expect(after, containsAll([...before]..remove(gone)));
+      expect(after, isNot(contains(gone)));
+      final present = await other.uidsBetween(after.first, after.last);
+      expect(after, present);
+    },
+  );
+
   test('a mail that others mark as deleted goes, and comes back', () async {
     final user = someone('deleted');
     await deliver(user, [for (var i = 0; i < 3; i++) inventedMail(to: user)]);
