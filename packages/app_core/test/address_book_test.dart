@@ -324,4 +324,24 @@ void main() {
       expect((kept.ownName, kept.claimedName), ('Lenchen', 'L. B. from work'));
     });
   });
+
+  test('what was said holds when the bridge has another user for them', () {
+    final chat = Chat(
+      id: 'wa',
+      name: null,
+      people: const ['Len'],
+      isDirect: true,
+      contactId: '@new:example.org',
+      formerIds: const ['@old:example.org'],
+      isEncrypted: true,
+      unread: 0,
+      lastMessage: null,
+    );
+    BookEntry? entry(Map<String, String> chosen) =>
+        _people([_lena], chosen: chosen).nameIn([chat]).single.entry;
+    expect(entry({'@old:example.org': 'E/1'}), _lena);
+    // What was said later of the new one counts.
+    expect(entry({'@old:example.org': 'E/1', '@new:example.org': ''}), isNull);
+    expect(entry({'@else:example.org': 'E/1'}), isNull);
+  });
 }

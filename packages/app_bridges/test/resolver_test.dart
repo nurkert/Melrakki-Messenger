@@ -666,6 +666,12 @@ void main() {
       }
     });
 
+    test('a private chat without its bot looks like one', () {
+      final marks = [_mark(by: _lena, type: 'dm')];
+      expect(early({_lena}, count: 1, marks: marks)!.likely, _lena);
+      expect(early({_lena, _bot}, marks: marks)!.likely, _lena);
+    });
+
     test('the user at the service is expected by the word of the bot', () {
       final service = ServiceMembers(_bot, [_self, _bot]);
       for (final known in [
@@ -691,6 +697,11 @@ void main() {
         'a second person': early({_lena, _ben}, count: 3),
         'a stranger': early({_lena, _mallory}, count: 3),
         'a stranger alone': early({_mallory}),
+        'a stranger in the place of the bot': early({_lena, _mallory}),
+        'somebody unknown in the place of the bot': early(
+          {_lena},
+          marks: [_mark(by: _lena, type: 'dm')],
+        ),
         'somebody of another server': early({_abroad}),
         'one more is counted': early({_lena}, count: 3),
         'nobody is counted': early({_lena}, count: null),

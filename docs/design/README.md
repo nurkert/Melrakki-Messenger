@@ -7,7 +7,7 @@ Clickable draft of Melrakki with German sample content. `tokens.json` is the sin
 
 ## First start and lock
 
-`start.js`, `start.css` and `scenes.py`: `fluss.html#start` begins with the first page, `fluss.html#sperre` with the lock, `fluss.html#schutz` with protecting a device later. The words `K7QF M2XR 9TBD W4HN C8PJ 3LVA Y6EZ R5GS D1MK T9WQ F2BX N7CH V4RT` are the key. The landscape comes from `brand/scenes`. Which three groups are asked for is chosen anew each time; the whole key is taken as well. What can stop the change, taking the protection away, going back with a finger, the page for a device that somebody else manages, the switch for fingerprint or face, the browser and every trouble are only in the app.
+`start.js`, `start.css` and `scenes.py`: `fluss.html#start` begins with the first page, `fluss.html#sperre` with the lock, `fluss.html#schutz` with protecting a device later. The words `K7QF M2XR 9TBD W4HN C8PJ 3LVA Y6EZ R5GS D1MK T9WQ F2BX N7CH V4RT` are the key. The landscape comes from `brand/scenes`. The lock of the draft still has the one with the sleeping fox; the app shows only its sign there, as `DESIGN.md` says. Which three groups are asked for is chosen anew each time; the whole key is taken as well. What can stop the change, taking the protection away, going back with a finger, the page for a device that somebody else manages, the switch for fingerprint or face, the browser and every trouble are only in the app.
 
 ## Connecting a service
 

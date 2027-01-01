@@ -109,7 +109,7 @@ void main() {
 
     await app.lock();
     await app.settle();
-    expect(scene(tester).isAsleep, isTrue);
+    expect(scene(tester).isPlain, isTrue, reason: 'only the sign');
   });
 
   testWidgets('no question is answered by a press that was meant for the one '

@@ -373,6 +373,7 @@ final class Message {
     this.senderMark,
     this.senderPictureId,
     this.isNameShared = false,
+    this.writer,
     required this.time,
     required this.content,
     required this.protection,
@@ -408,6 +409,11 @@ final class Message {
   /// Whether somebody else in the chat has the same name. Then only
   /// [senderId] tells the two apart.
   final bool isNameShared;
+
+  /// Who has written it, where a bridge had another user for the person of
+  /// [senderId] then. Null if that is the same one. The details name them, and
+  /// whatever is said about encryption goes by them.
+  final Person? writer;
   final DateTime time;
 
   /// Of the newest version.
@@ -473,6 +479,7 @@ final class Message {
           other.senderMark == senderMark &&
           other.senderPictureId == senderPictureId &&
           other.isNameShared == isNameShared &&
+          other.writer == writer &&
           other.time == time &&
           other.content == content &&
           other.protection == protection &&

@@ -29,9 +29,11 @@ final class MatrixJoins implements PeopleJoins {
   @override
   Stream<JoinedPeople> get changes => _changes.stream;
 
+  static const _kinds = {SharedKind.people, SharedKind.names};
+
   void attach() {
     _others = _shared.changes
-        .where((place) => place.kind == SharedKind.people)
+        .where((place) => _kinds.contains(place.kind))
         .listen((_) => _read());
     _read();
   }
@@ -45,27 +47,31 @@ final class MatrixJoins implements PeopleJoins {
   Future<void> close() => _changes.close();
 
   void _read() {
-    now = JoinedPeople({
+    Map<String, Map<String, Object?>> read(SharedKind kind) => {
       for (final MapEntry(:key, value: row)
-          in _shared.of(_account(), SharedKind.people).entries)
+          in _shared.of(_account(), kind).entries)
         key: ?row.record.value,
-    });
+    };
+    now = JoinedPeople(
+      read(SharedKind.people),
+      names: GivenNames(read(SharedKind.names)),
+    );
     if (!_changes.isClosed) _changes.add(now);
   }
 
-  SharedPlace _placeOf(String id) =>
-      (accountId: _account(), kind: SharedKind.people, key: id);
+  SharedPlace _placeOf(_Key key) =>
+      (accountId: _account(), kind: key.$1, key: key.$2);
 
   /// Stores what [next] says by ID, null for nobody, in one step. Returns what
   /// brings back what was there.
   Future<Future<void> Function()> _write(
-    Map<String, Map<String, Object?>?> next,
+    Map<_Key, Map<String, Object?>?> next,
   ) async {
     final before = {
       for (final id in next.keys) id: _shared[_placeOf(id)]?.record.value,
     };
-    for (final MapEntry(key: id, :value) in next.entries) {
-      final place = _placeOf(id);
+    for (final MapEntry(:key, :value) in next.entries) {
+      final place = _placeOf(key);
       final row = _shared[place];
       if (row == null && value == null) continue;
       _shared
@@ -73,7 +79,7 @@ final class MatrixJoins implements PeopleJoins {
             place,
             row?.changed(value, device: _shared.device, now: _now()) ??
                 LocalRecord.first(
-                  id,
+                  key.$2,
                   value!,
                   device: _shared.device,
                   now: _now(),
@@ -88,6 +94,53 @@ final class MatrixJoins implements PeopleJoins {
     };
   }
 
+  /// In the private chats [chats] the bridge has given some people another user.
+  /// Whoever was joined by the former one is so by the new one: the same bridge
+  /// says it in the same chat. Not while another chat still goes by the former
+  /// one, nor where the user has joined the new one with somebody. The name that
+  /// the user gave goes along in the same way.
+  void follow(Iterable<Chat> chats) {
+    if (now.all.isEmpty && now.names.isEmpty) return;
+    final here = {for (final chat in chats) ?chat.contactId};
+    final next = <String, List<String>>{};
+    final named = <_Key, Map<String, Object?>?>{};
+    for (final chat in chats) {
+      final contact = chat.contactId;
+      if (contact == null) continue;
+      if (now.names[contact] == null) {
+        for (final former in chat.formerIds) {
+          if (now.names[former] case final name? when !here.contains(former)) {
+            // It moves. Left with the former one it would come back once the
+            // user has taken it away.
+            named
+              ..addAll(_named({former}, null))
+              ..addAll(_named({contact}, name));
+            break;
+          }
+        }
+      }
+      if (now.of(contact) != null) continue;
+      for (final former in chat.formerIds) {
+        final person = now.of(former);
+        if (person == null || here.contains(former)) continue;
+        final contacts = next[person.id] ?? person.contacts;
+        if (!contacts.contains(former)) continue;
+        next[person.id] = [
+          for (final one in contacts) one == former ? contact : one,
+        ];
+        break;
+      }
+    }
+    if (next.isEmpty && named.isEmpty) return;
+    unawaited(
+      _write({
+        for (final MapEntry(:key, :value) in next.entries)
+          (SharedKind.people, key): JoinedPeople.valueOf(value),
+        ...named,
+      }).then((_) {}).onError((_, _) {}),
+    );
+  }
+
   @override
   Future<Future<void> Function()> join(List<String> contacts) {
     final persons = {for (final contact in contacts) ?now.of(contact)};
@@ -100,9 +153,13 @@ final class MatrixJoins implements PeopleJoins {
     if (all.length < 2) {
       throw const AccountException(AccountFailure.wrongState);
     }
+    final name = nameOfJoined(now, contacts);
     return _write({
-      for (final person in persons.skip(1)) person.id: null,
-      persons.firstOrNull?.id ?? _newId(): JoinedPeople.valueOf(all),
+      for (final person in persons.skip(1))
+        (SharedKind.people, person.id): null,
+      (SharedKind.people, persons.firstOrNull?.id ?? _newId()):
+          JoinedPeople.valueOf(all),
+      if (name != null) ..._named(all, name),
     });
   }
 
@@ -117,7 +174,29 @@ final class MatrixJoins implements PeopleJoins {
         if (other != contact) other,
     ];
     return _write({
-      person.id: rest.length < 2 ? null : JoinedPeople.valueOf(rest),
+      (SharedKind.people, person.id): rest.length < 2
+          ? null
+          : JoinedPeople.valueOf(rest),
     });
   }
+
+  Map<_Key, Map<String, Object?>?> _named(Set<String> ids, String? name) => {
+    for (final MapEntry(:key, :value)
+        in now.names.changed(ids, name, newId: _newId).entries)
+      (SharedKind.names, key): value == null ? null : GivenNames.valueOf(value),
+  };
+
+  @override
+  Future<Future<void> Function()> rename(Set<String> ids, String? name) =>
+      _write(_named(ids, name));
+
+  /// A bridge can replace the chat of a group, which has another ID then.
+  void carryNames(List<Chat> chats) {
+    for (final MapEntry(key: id, value: name) in now.carriedIn(chats).entries) {
+      rename({id}, name).ignore();
+    }
+  }
 }
+
+/// A record of what is shared.
+typedef _Key = (SharedKind, String);

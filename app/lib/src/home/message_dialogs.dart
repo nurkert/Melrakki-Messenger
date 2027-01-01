@@ -59,11 +59,11 @@ class MessageDetailsDialog extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 AppPersonRow(
-                  avatar: avatar(message.sender),
+                  avatar: avatar(message.writer ?? message.sender),
                   title: message.isMine
                       ? texts.you
-                      : texts.personHeading(message.sender),
-                  text: texts.personAddress(message.sender),
+                      : texts.personHeading(message.writer ?? message.sender),
+                  text: texts.personAddress(message.writer ?? message.sender),
                   isWhole: true,
                   note: texts.moment(context, message.time, now),
                   onPressed: message.isMine
@@ -72,8 +72,9 @@ class MessageDetailsDialog extends ConsumerWidget {
                           showAppDialog<void>(
                             context,
                             closeLabel: texts.close,
-                            builder: (_) =>
-                                ContactDialog(person: message.sender),
+                            builder: (_) => ContactDialog(
+                              person: message.writer ?? message.sender,
+                            ),
                           ),
                         ),
                 ),

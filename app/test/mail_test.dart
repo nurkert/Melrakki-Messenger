@@ -1106,6 +1106,32 @@ void main() {
       );
     });
 
+    testWidgets('who stands behind a relay is said, and its address', (
+      tester,
+    ) async {
+      const written =
+          'no-reply_at_hut-example_org_24abcdefgh1998_1dc45c31@icloud.com';
+      final desk = _desk(
+        mails: [
+          FakeMailItem(
+            'Your booking',
+            time: _ago(3),
+            from: const MailContact(written, 'Hut'),
+            mark: SenderMark.notConfirmed,
+            reasons: const [VerdictReason.openContent],
+          ),
+        ],
+      );
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'Your booking');
+      await tester.tap(find.text('Why?'));
+      await app.settle();
+      expect(find.textContaining('no-reply@hut-example.org'), findsWidgets);
+      expect(find.textContaining('24abcdefgh1998'), findsOneWidget);
+      expect(find.textContaining('Hide My Email'), findsOneWidget);
+      expect(find.textContaining('does not cover'), findsOneWidget);
+    });
+
     testWidgets('a sender that nobody has checked is checked by a press', (
       tester,
     ) async {

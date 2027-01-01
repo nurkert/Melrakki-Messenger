@@ -74,8 +74,9 @@ void main() {
       await tester.enterText(_field('Email address'), anna);
       await tester.enterText(_field('Password'), 'wrong');
       await tester.tap(find.text('Sign in'));
-      await app.until(() => find.text('Enter by hand').evaluate().isNotEmpty);
-      await tester.tap(find.text('Enter by hand'));
+      await app.until(
+        () => _field('Server for receiving (IMAP)').evaluate().isNotEmpty,
+      );
       await app.settle();
       String at(MailServer server) => '${server.host}:${server.port}';
       await tester.enterText(
@@ -98,8 +99,9 @@ void main() {
       }
       await tester.enterText(_field('Password'), password);
       await tester.tap(find.text('Sign in'));
-      await app.until(() => find.text('Enter by hand').evaluate().isNotEmpty);
-      await tester.tap(find.text('Enter by hand'));
+      await app.until(
+        () => _field('Server for receiving (IMAP)').evaluate().isNotEmpty,
+      );
       await app.settle();
       await tester.enterText(
         _field('Server for receiving (IMAP)'),

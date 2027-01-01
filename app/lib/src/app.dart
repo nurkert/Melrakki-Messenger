@@ -235,13 +235,8 @@ class _PhasesState extends ConsumerState<_Phases> {
         // word on the sheet end with it.
         child: switch (phase) {
           Starting() || Covered() || ChangingProtection(isCovered: true) =>
-            // A phone goes on from what its system has shown just before.
-            isTouchPlatform
-                ? const Stack(
-                    fit: StackFit.expand,
-                    children: [AppPlaceAlone(), AppCover()],
-                  )
-                : const AppPlaceAlone(),
+            // Also what the system of a phone has shown just before.
+            const AppPlaceAlone(),
           ChangingProtection(:final isAdding) => AppStage(
             key: const ValueKey('changing'),
             child: ChangingProtectionScreen(isAdding: isAdding),

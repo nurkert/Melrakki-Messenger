@@ -55,10 +55,10 @@ void main() {
     return account.confirm();
   }
 
-  void expectPrivate(Chat chat, {String contact = lena}) {
+  void expectPrivate(Chat chat, {String contact = lena, String? named}) {
     expect(chat.isDirect, isTrue);
     expect(chat.contactId, contact);
-    expect(chat.people, [names[contact]]);
+    expect(chat.people, [named ?? names[contact]]);
     expect(chat.bridge!.hidden.map((p) => p.id), contains(bot));
     expect(chat.bridge!.people, {contact});
   }
@@ -341,6 +341,20 @@ void main() {
       }
     }
 
+    test('names are back when somebody writes whom nobody has named', () async {
+      await startUnknown();
+      // The server need not say who that is, and has counted nobody more.
+      world.happens(_dm, events: [says(mallory, r'$odd', 'I am here')]);
+      final chat = await account.looks(
+        _dm,
+        (chat) => chat.lastMessage!.senderId == mallory,
+      );
+      expect(isNamed(chat), isTrue);
+      await settle();
+      expectEverybody(account.chat(_dm)!);
+      expect(account.chat(_dm)!.looksDirect, isFalse);
+    });
+
     test('the user can have everybody shown as Matrix has it', () async {
       await startUnknown();
       account.hidesBots = false;
@@ -398,6 +412,176 @@ void main() {
         }
       });
     }
+  });
+
+  group('a person for whom the bridge had another user before', () {
+    const byNumber = '@whatsapp_4915550100:example.test';
+
+    /// Newest first, as a server gives older ones.
+    List<Map<String, Object?>> talk(String former) => [
+      text('the last one', sender: lena),
+      text('from my phone', sender: self),
+      text('a stranger', sender: mallory),
+      event('m.room.message', {
+        'msgtype': 'm.text',
+        'body': 'an answer',
+        'm.relates_to': {
+          'm.in_reply_to': {'event_id': r'$asked'},
+        },
+      }, sender: former),
+      {...text('a question', sender: former), 'event_id': r'$asked'},
+    ];
+
+    for (final (former, now) in [(byNumber, lena), (lena, byNumber)]) {
+      for (final called in ['Lena', 'Lena Brandt']) {
+        for (final isNamed in [true, false]) {
+          test('$former as $called, '
+              '${isNamed ? 'who has left' : 'of whom nobody tells'}', () async {
+            world.called.addAll({former: called, now: 'Lena'});
+            final mark = markBy(bot, account: '49155509');
+            final room = world.room(
+              _dm,
+              others: [bot, now, self],
+              former: [if (isNamed) former],
+              marks: [
+                mark,
+                serviceBy(bot, [self, bot]),
+              ],
+            );
+            server.overrides['/rooms/'] = (call) =>
+                call.path.endsWith('/messages')
+                ? (
+                    200,
+                    {
+                      'chunk': [
+                        for (final said in talk(former))
+                          said['sender'] == lena && former != lena
+                              ? said
+                              : {
+                                  ...said,
+                                  if (said['content'] case {
+                                    'body': 'the last one',
+                                  })
+                                    'sender': now,
+                                },
+                      ],
+                      'state': [
+                        for (final who in [former, mallory])
+                          {
+                            ...being(
+                              who,
+                              'join',
+                              who == former ? called : null,
+                            ),
+                            'origin_server_ts': 1000,
+                          },
+                      ],
+                      'start': 'before',
+                    },
+                  )
+                : world.membersOf(call);
+            await start({_dm: room});
+            await account.looks(_dm, (chat) => chat.isDirect);
+            await settle();
+            final timeline = await account.openTimeline(_dm);
+            await timeline.loadOlder();
+            await settle();
+            final chat = account.chat(_dm)!;
+            expectPrivate(chat, contact: now, named: 'Lena');
+            expect(chat.formerIds, [if (isNamed) former]);
+            Message of(String body) => timeline.state.messages.firstWhere(
+              (m) => m.content == TextContent(body),
+            );
+            for (final body in ['a question', 'an answer']) {
+              final message = of(body);
+              expect(message.senderId, now);
+              expect(message.senderName, 'Lena');
+              expect(message.isNameShared, isFalse);
+              expect(chat.namesSenderOf(message), isFalse);
+              // The details say who it was.
+              expect(message.writer!.id, former);
+            }
+            expect(of('an answer').replyTo!.message!.sender.id, now);
+            expect(of('the last one').writer, isNull);
+            expect(of('from my phone').senderId, self);
+            expect(of('a stranger').senderId, mallory);
+            expect(chat.namesSenderOf(of('a stranger')), isTrue);
+            await timeline.close();
+          });
+        }
+      }
+    }
+
+    test('is not the one who has the ID of the user', () async {
+      await start({
+        _dm: world.room(
+          _dm,
+          others: [bot, lena],
+          former: [byNumber],
+          marks: [markBy(bot, account: '4915550100')],
+          timeline: [text('mine', sender: byNumber)],
+        ),
+      });
+      final chat = await account.looks(
+        _dm,
+        (chat) => chat.isDirect && chat.lastMessage != null,
+      );
+      await settle();
+      expect(chat.lastMessage!.senderId, byNumber);
+      expect(chat.namesSenderOf(chat.lastMessage!), isTrue);
+      expect(account.chat(_dm)!.formerIds, isEmpty);
+    });
+
+    test('is not somebody else who is there now', () async {
+      await start({
+        _dm: world.room(_dm, others: [bot, lena, ben], marks: [markBy(bot)]),
+      });
+      await settle();
+      world.happens(_dm, events: [text('Hi', sender: ben)]);
+      final chat = await account.looks(
+        _dm,
+        (chat) => chat.lastMessage?.senderId == ben,
+      );
+      expect(chat.looksDirect, isFalse);
+      expect(chat.lastMessage!.writer, isNull);
+    });
+
+    test('stays joined', () async {
+      const other = '!other:example.test';
+      await start({
+        _dm: world.room(_dm, others: [bot, byNumber]),
+        other: world.room(other, others: [bot, ben]),
+      });
+      await account.looks(_dm, (chat) => chat.isDirect);
+      await account.looks(other, (chat) => chat.isDirect);
+      await account.joins.join([byNumber, ben]);
+      world.happens(_dm, changes: {byNumber: 'leave', lena: 'join'});
+      await account.looks(_dm, (chat) => chat.contactId == lena);
+      await settle();
+      expect(account.joins.now.all.single.contacts, [lena, ben]);
+      // Once the user has said no it stays so.
+      await account.joins.separate(lena);
+      await settle();
+      expect(account.joins.now.all, isEmpty);
+    });
+  });
+
+  test('a name by hand goes along to the new user of a person', () async {
+    const byNumber = '@whatsapp_4915550100:example.test';
+    await start({
+      _dm: world.room(_dm, others: [bot, byNumber]),
+    });
+    await account.looks(_dm, (chat) => chat.isDirect);
+    await account.joins.rename({byNumber}, 'Aunt Lena');
+    world.happens(_dm, changes: {byNumber: 'leave', lena: 'join'});
+    await account.looks(_dm, (chat) => chat.contactId == lena);
+    await settle();
+    expect(account.joins.now.names[lena], 'Aunt Lena');
+    // Taken away it does not come back.
+    await account.joins.rename({lena}, null);
+    await settle();
+    expect(account.joins.now.names[lena], isNull);
+    expect(account.joins.now.names[byNumber], isNull);
   });
 
   group('forged', () {

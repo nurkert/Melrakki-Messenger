@@ -26,7 +26,8 @@ final class ServiceName {
 /// Everybody else is called as anywhere in Matrix, whatever their ID or their
 /// name says. In this order:
 ///
-/// 1. The name that the user has given them. Nobody can give one yet.
+/// 1. The name that the user has given them, or the contacts of the device. The
+///    app puts these before, see `Chat.givenName` and `Chat.entry`.
 /// 2. What the bridge calls them, without the ending that it adds itself.
 /// 3. Their telephone number, if their ID is one.
 /// 4. Their user name, if their ID is one.

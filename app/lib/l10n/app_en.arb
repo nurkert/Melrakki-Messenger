@@ -5901,6 +5901,8 @@
   "mailWhy": "Why?",
   "mailCheckNow": "Check now",
   "mailWhyText": "Anybody can write any sender on a mail. Be careful with links, files and requests for money in this one.",
+  "mailAddressWritten": "Address in the mail",
+  "mailThroughRelay": "The address looks like one of “Hide My Email”. Apple then puts an address of its own in place of the sender’s.",
   "mailCheckText": "Nobody has looked yet who really sent this mail. Checking asks the domain of the sender, which can then learn that the mail was read.",
   "mailReasonClear": "It names no sender, several, or one that can be read in different ways.",
   "mailReasonOdd": "It is written so that programs read it differently.",
@@ -5920,7 +5922,7 @@
   "mailReasonChanged": "It was changed after it was signed.",
   "mailReasonExpired": "Its signature has expired.",
   "mailReasonKey": "The key for its signature was not found or is not good enough.",
-  "mailReasonOpen": "Its signature leaves a part of it open.",
+  "mailReasonOpen": "The digital signature of the sender does not cover the whole mail. The rest could have been changed on its way. This happens with real mails too.",
   "mailReasonSilent": "The domain of the sender has not answered yet.",
   "mailReasonMuch": "It is too large to be checked.",
   "mailReasonName": "The name of the sender holds another address than the real one.",
@@ -6655,5 +6657,26 @@
   "contactsAlikeText": "The service gives no number of these people. The name proves nothing, so choose only those whom you know there.",
   "contactsAll": "Choose all",
   "contactsNone": "Choose none",
-  "contactsAssign": "These are my contacts"
+  "contactsAssign": "These are my contacts",
+  "sharedNames": "the names you give people and groups",
+  "renameRow": "Only for you",
+  "renameHint": "Only you see this name. Leave it empty for the one from your contacts or the service.",
+  "renameGroupHint": "Only you see this name. The name of the group stays as it is for everybody else.",
+  "renameTake": "Take a name from",
+  "renameGroupReal": "The group is called {name}",
+  "@renameGroupReal": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "renamedBack": "It is called {name} again.",
+  "@renamedBack": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }

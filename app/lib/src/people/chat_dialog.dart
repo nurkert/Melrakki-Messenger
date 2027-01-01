@@ -34,6 +34,7 @@ import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 import '../shared/people_texts.dart';
 import 'avatar_viewer.dart';
+import 'chat_rename_dialog.dart';
 import 'contact_dialog.dart';
 import 'member_pages.dart';
 import 'people_chooser.dart';
@@ -109,6 +110,25 @@ class ChatDialog extends ConsumerStatefulWidget {
 }
 
 class _ChatDialogState extends ConsumerState<ChatDialog> {
+  /// What the others call it, wherever the user calls it otherwise: each
+  /// service of a person, or the group itself.
+  List<String> _realNames(AppLocalizations texts, Chat chat) {
+    if (!chat.looksDirect) {
+      return [
+        if (chat.givenName != null)
+          texts.renameGroupReal(foreignName(texts.chatName(chat.called(null)))),
+      ];
+    }
+    final ways = ref.watch(waysProvider(chat.id));
+    return ways.isEmpty
+        ? [?texts.nameThere(chat)]
+        : [
+            for (final way in ways)
+              if (texts.nameThere(way) case final name?)
+                '${texts.way(way)}: $name',
+          ];
+  }
+
   late final _pages = <_Page>[
     if (widget.asksToLeave) const _Leave(),
     if (widget.person case final person?) _Member(person.id),
@@ -657,16 +677,19 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                   weight: FontWeight.w700,
                 ),
               ),
-              if (chat.isDirect && chat.bridge != null
-                      ? chat.bridge!.name
-                      : switch ((chat.contact, state.address)) {
-                          (final person?, _) => texts.personAddress(person),
-                          (_, final id?) => foreignId(id),
-                          _ => null,
-                        }
-                  case final about?)
+              if ([
+                    ?chat.isDirect && chat.bridge != null
+                        ? chat.bridge!.name
+                        : switch ((chat.contact, state.address)) {
+                            (final person?, _) => texts.personAddress(person),
+                            (_, final id?) => foreignId(id),
+                            _ => null,
+                          },
+                    ..._realNames(texts, chat),
+                  ]
+                  case final about when about.isNotEmpty)
                 Text(
-                  [about, ?texts.nameThere(chat)].join('\n'),
+                  about.join('\n'),
                   style: theme.text(
                     AppTextSizes.small,
                     color: theme.colors.textMuted,
@@ -770,6 +793,14 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                   );
                   Navigator.pop(context);
                 },
+              ),
+            if (canRename(ref, chat))
+              AppRow(
+                icon: AppIcons.edit,
+                title: texts.mailRename,
+                text: texts.renameRow,
+                value: chat.givenName,
+                onPressed: () => unawaited(openChatRename(context, chat.id)),
               ),
             if (canJoin(ref, chat))
               AppRow(

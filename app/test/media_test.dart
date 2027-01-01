@@ -148,6 +148,42 @@ void main() {
       expect(find.textContaining('could not be reached'), findsNothing);
     });
 
+    for (final isGone in [false, true]) {
+      test('a video plays though its preview is '
+          '${isGone ? 'gone' : 'broken'}', (tester) async {
+        final app = await open(tester, () async {
+          final film = await sample(Scene.snow, 1200, 675);
+          return [
+            (
+              message: message(
+                '',
+                time: at(0),
+                content: described(
+                  film,
+                  kind: AttachmentKind.video,
+                  duration: const Duration(seconds: 30),
+                ),
+              ),
+              files: isGone
+                  ? const {}
+                  : {AttachmentPart.preview: FakeFile(Uint8List(300))},
+              states: const {},
+            ),
+          ];
+        });
+        await app.settle();
+        expect(find.textContaining('cannot be shown here'), findsNothing);
+        expect(find.byType(AppPictureProblem), findsNothing);
+        expect(
+          find.byWidgetPredicate(
+            (one) => one is AppPictureButton && one.label == 'Play',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('0:30'), findsOneWidget);
+      });
+    }
+
     test('that is none is not drawn', (tester) async {
       await open(tester, () async {
         final lake = await sample(Scene.lake, 1200, 800);
