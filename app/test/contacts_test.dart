@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:convert';
+
 import 'package:app/l10n/generated/app_localizations_en.dart';
 import 'package:app/src/address_book/address_book.dart';
 import 'package:app/src/address_book/book_pictures.dart';
@@ -14,6 +16,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/app_tester.dart';
 import 'support/fake_account.dart';
 import 'support/fake_contacts.dart';
+
+/// A picture of one point.
+const _onePixel =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 /// The contacts of the device. Every entry is invented.
 void main() {
@@ -80,6 +86,7 @@ void main() {
 
   setUp(() {
     contacts = FakeContacts()
+      ..picture = base64Decode(_onePixel)
       ..entries = [
         FakeContacts.entry(
           'lena',
@@ -87,15 +94,16 @@ void main() {
           // As people write them.
           numbers: ['01555 0100200', '+49 1555 0100300'],
           addresses: ['lena@example.org'],
-          picture: '4-2',
+          hasPicture: true,
         ),
         FakeContacts.entry('ben', 'Ben Ahrens', numbers: ['+49 1555 0100400']),
       ];
   });
 
-  final onApple = const TargetPlatformVariant({
+  final everywhere = const TargetPlatformVariant({
     TargetPlatform.iOS,
     TargetPlatform.macOS,
+    TargetPlatform.android,
   });
   final onIPhone = TargetPlatformVariant.only(TargetPlatform.iOS);
 
@@ -117,7 +125,16 @@ void main() {
     expect(contacts.calls, containsAllInOrder(['ask', 'access', 'read']));
     expect(named(app, 'wa').entry!.name, 'Lena Brandt');
     expect(find.text('Lena Brandt'), findsWidgets);
-  }, variant: onApple);
+    // No notes, birthdays or places, never a right to write, and no change.
+    expect(contacts.asked, {
+      'phone',
+      'email',
+      'organization',
+      'photoThumbnail',
+    });
+    expect(contacts.rights, {'read'});
+    expect(contacts.calls.toSet(), {'access', 'ask', 'read', 'pictures lena'});
+  }, variant: everywhere);
 
   testWidgets('a number gives the name and the picture in the list', (
     tester,
@@ -127,7 +144,7 @@ void main() {
         .widgetList<AppConversationTile>(find.byType(AppConversationTile))
         .map((tile) => tile.name);
     expect(names, ['Lena Brandt', 'Lena Brandt', 'lena 🌸']);
-    expect(contacts.calls, contains('picture lena'));
+    expect(contacts.calls, contains('pictures lena'));
     final pictures = inside(tester).read(shownPicturesProvider);
     expect(
       pictures.has(named(app, 'wa').pictureId!, ProfileSize.small),
@@ -271,13 +288,14 @@ void main() {
   }, variant: onIPhone);
 
   testWidgets('a no is said once, and not asked again', (tester) async {
-    contacts.answer = 'denied';
+    contacts.answer = 'permanentlyDenied';
     final app = await open(tester, isOn: false);
     await app.run(AppAction.openAccount);
     await app.tap(find.text(en.contacts));
     await app.tap(find.widgetWithText(AppSwitchRow, en.contactsUse));
     expect(find.text(en.contactsDeniedTitle), findsOneWidget);
     expect(contacts.calls, isNot(contains('read')));
+    expect(contacts.asked, isEmpty);
     expect(inside(tester).read(addressBookProvider)!.isOn, isFalse);
     await app.press(en.noticesOpenSettings);
     expect(contacts.calls, contains('settings'));
@@ -289,9 +307,30 @@ void main() {
     expect(find.text(en.contactsUse), findsNothing);
   }, variant: onIPhone);
 
+  testWidgets('after a no on Android nobody is asked again in passing', (
+    tester,
+  ) async {
+    contacts
+      ..answer = 'permanentlyDenied'
+      // It does not tell a no for good from a question nobody has asked.
+      ..forgetsNo = true;
+    final app = await open(tester);
+    expect(inside(tester).read(addressBookProvider)!.isOn, isFalse);
+    await app.lock();
+    await app.unlock();
+    await app.settle();
+    await openPerson(app, 'insta');
+    expect(find.text(en.contactsUse), findsNothing);
+    // The switch still can, after the system was told in its settings.
+    contacts.access = 'granted';
+    await inside(tester).read(addressBookProvider.notifier).turnOn();
+    await app.settle();
+    expect(named(app, 'wa').entry!.name, 'Lena Brandt');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   testWidgets('access that is taken back deletes the copy', (tester) async {
     final app = await open(tester);
-    contacts.access = 'denied';
+    contacts.access = 'permanentlyDenied';
     await tester.runAsync(
       inside(tester).read(addressBookProvider.notifier).refresh,
     );
@@ -321,6 +360,7 @@ void main() {
       FakeContacts.entry('lena', 'Lena Vogt', numbers: ['+4915550100200']),
     ];
     contacts.change();
+    await app.settle();
     await tester.pump(const Duration(seconds: 2));
     await app.settle();
     expect(named(app, 'wa').entry!.name, 'Lena Vogt');

@@ -34,6 +34,16 @@ final class BookEntry {
   /// Changes with the picture. Null without one.
   final String? picture;
 
+  BookEntry withPicture(String? picture) => picture == this.picture
+      ? this
+      : BookEntry(
+          id: id,
+          name: name,
+          numbers: numbers,
+          addresses: addresses,
+          picture: picture,
+        );
+
   /// What stands for the picture where that of a chat does. Only this device
   /// knows it, see [entryOfPicture].
   String? get pictureId =>

@@ -70,6 +70,7 @@ final class LocalStore {
     'sender_logos',
     'contacts',
     'contacts_chosen',
+    'contacts_refused',
     'mail_tidy_closed',
     'link_previews',
     'link_previews_encrypted',

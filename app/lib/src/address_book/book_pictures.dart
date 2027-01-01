@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../chats/session_providers.dart';
 import 'address_book.dart';
-import 'system_contacts.dart';
 
 /// Every picture that the app shows of people and chats. Those of the address
 /// book come from the system of this device each time, are not stored, and no
@@ -15,9 +14,7 @@ import 'system_contacts.dart';
 final shownPicturesProvider = Provider<ProfilePictures>(
   (ref) => _ShownPictures(
     ref.watch(accountProvider).pictures,
-    (id) => ref.read(addressBookProvider)?.book[id] == null
-        ? Future.value()
-        : ref.read(systemContactsProvider).picture(id),
+    (id) => ref.read(addressBookProvider.notifier).pictureOf(id),
   ),
 );
 

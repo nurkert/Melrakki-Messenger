@@ -159,7 +159,7 @@ class Manifest(unittest.TestCase):
         for name in ("debuggable", "testOnly", "usesCleartextTraffic"):
             self.assertEqual(check_manifest.faults(self.manifest(f"        A: {name}(0x0101000f)=true\n"), self.ID), [f"{name} is on"])
         self.assertTrue(check_manifest.faults(self.manifest().replace("allowBackup(0x01010003)=false", "allowBackup(0x01010003)=true"), self.ID))
-        for kind, *about in (("uses-permission", ("name", '"android.permission.READ_CONTACTS"')),
+        for kind, *about in (("uses-permission", ("name", '"android.permission.WRITE_CONTACTS"')),
                              ("receiver", ("name", '"a.Open"'), ("exported", "true")),
                              ("receiver", ("name", '"androidx.profileinstaller.ProfileInstallReceiver"'), ("exported", "true")),
                              ("provider", ("name", '"a.Files"'), ("authorities", '"a.files"')),
@@ -171,7 +171,8 @@ class MacRights(unittest.TestCase):
     def test_no_more_than_needed(self):
         rights = plistlib.loads((ROOT / "app/macos/Runner/Release.entitlements").read_bytes())
         self.assertEqual({name.removeprefix("com.apple.security.") for name in rights}, {
-            "app-sandbox", "cs.disable-library-validation", "device.audio-input", "files.user-selected.read-write", "network.client"})
+            "app-sandbox", "cs.disable-library-validation", "device.audio-input", "files.user-selected.read-write", "network.client",
+            "personal-information.addressbook"})
         config = (ROOT / "app/macos/Runner/Configs/Release.xcconfig").read_text(encoding="utf-8")
         for line in ("CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO", "ENABLE_HARDENED_RUNTIME = YES"):
             self.assertIn(line, config.splitlines())

@@ -49,7 +49,7 @@ void main() {
           'Lena Brandt',
           numbers: ['01555 0100200', '+49 1555 0100300'],
           addresses: ['lena.brandt@example.org'],
-          picture: '1-1',
+          hasPicture: true,
         ),
         FakeContacts.entry('flower', 'Flora Winter', numbers: ['212']),
       ];
@@ -115,7 +115,7 @@ void main() {
       await app.settle();
     }
 
-    contacts.access = 'denied';
+    contacts.access = 'permanentlyDenied';
     contacts.change();
     await tester.pump(const Duration(seconds: 2));
     await app.settle();

@@ -1033,6 +1033,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'mail_tidy_closed': 'the same',
     'contacts': 'never here: a workplace device does not read the contacts',
     'contacts_chosen': 'the same',
+    'contacts_refused': 'the same',
     'notice_level': 'how much a notice shows',
     'notice_asked': 'whether the user was asked',
     'notice_ids': 'numbers of shown notices and their chats',
