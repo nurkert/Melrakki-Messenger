@@ -141,14 +141,36 @@ final class BotTalk {
 
   /// Finds out prefix, version and commands. Starts nothing.
   Future<void> learn() async {
+    bool isHelp;
     try {
-      await _run('help', pick: _readHelp);
+      // With a wrong prefix it is no command. A sign-in that is still open at
+      // the bot, as after a phone was locked, takes it for an entry then, and
+      // the bot says only what is wrong with that.
+      isHelp = await _run(
+        'help',
+        pick: (reply, body) =>
+            _readHelp(reply, body) ??
+            (reply is RetryReply || reply is AskReply ? false : null),
+      );
     } on BridgeFailure catch (failure) {
-      final isPrefixWrong =
-          failure.reason == FailReason.unknownCommand ||
-          failure.reason == FailReason.noAnswer;
-      if (!isPrefixWrong) rethrow;
-      // Without a prefix it works in one chat of each user.
+      if (const {
+        FailReason.deviceNotTrusted,
+        FailReason.notReadable,
+        FailReason.notAllowed,
+        FailReason.unreachable,
+        FailReason.cancelled,
+        FailReason.chatNotSafe,
+        FailReason.notConfirmed,
+        FailReason.notUnderstood,
+        FailReason.notSupported,
+      }.contains(failure.reason)) {
+        rethrow;
+      }
+      isHelp = false;
+    }
+    if (!isHelp) {
+      // Without a prefix it works in one chat of each user, and is a command
+      // there whatever is open.
       _late['help']?.end();
       await _run('help', pick: _readHelp, withPrefix: false);
     }
