@@ -184,7 +184,8 @@ final class AccountLine {
     final isOther = _network != null && _network != network;
     _network = network;
     if (_isClosed) return;
-    if (isOther || now.difference(before) > times.look * 3) unawaited(refresh());
+    if (isOther || now.difference(before) > times.look * 3)
+      unawaited(refresh());
   }
 
   /// What was written just before a lock should not have to wait for the next
