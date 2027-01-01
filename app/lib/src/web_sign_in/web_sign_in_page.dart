@@ -250,11 +250,15 @@ class _WebSignInPageState extends State<WebSignInPage> {
     final theme = AppTheme.of(context);
     final media = MediaQuery.of(context);
     final visit = _signIn.visit;
-    // The page needs the room while somebody types on a phone.
-    final isTyping = media.viewInsets.bottom > 0;
-    // On one that lies across, the keyboard leaves hardly more than a field.
+    // The keyboard lies over the page and does not change its size, as in the
+    // browser of the system, whose engine brings the field into sight itself.
+    // Some pages draw themselves anew with every size: the field that somebody
+    // has just pressed is gone then, and the keyboard with it.
+    //
+    // Only on a phone that lies across the keyboard leaves hardly more than a
+    // field, and the page needs all of the room.
     final isLow =
-        isTyping &&
+        media.viewInsets.bottom > 0 &&
         media.size.height - media.viewInsets.bottom - media.padding.vertical <
             _low;
     // Of another tone than the surface, in the dark below it.
@@ -269,10 +273,9 @@ class _WebSignInPageState extends State<WebSignInPage> {
       child: ColoredBox(
         color: around,
         child: Padding(
-          padding:
-              media.padding +
-              media.viewInsets +
-              (isLow ? EdgeInsets.zero : const EdgeInsets.all(12)),
+          padding: isLow
+              ? media.padding + media.viewInsets
+              : media.viewPadding + const EdgeInsets.all(12),
           child: LayoutBuilder(
             builder: (context, box) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -312,7 +315,7 @@ class _WebSignInPageState extends State<WebSignInPage> {
                         const SizedBox.expand(),
                   ),
                 ),
-                if (!isTyping || _signIn.isMissing)
+                if (!isLow || _signIn.isMissing)
                   ConstrainedBox(
                     // The address and the page come first.
                     constraints: BoxConstraints(
