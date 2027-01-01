@@ -131,6 +131,13 @@ final class MailHands {
       );
   }
 
+  /// A way to one of the servers that the test can cut, such as `imaps`.
+  Future<Line> line(String to) async {
+    final line = await real(() => Line.open(to));
+    addTearDown(() => real(line.close));
+    return line;
+  }
+
   Future<void> _start() async {
     await app.start(size: _size);
     await unlock();
@@ -425,10 +432,14 @@ final class MailHands {
   /// A mail that comes now, behind everything that is there. Servers count in
   /// whole seconds, so it waits for the next one.
   Future<void> arrives(Uint8List mail) async {
+    await nextSecond();
+    await elsewhere((program) => program.put(mail));
+  }
+
+  Future<void> nextSecond() {
     int second() => DateTime.now().millisecondsSinceEpoch ~/ 1000;
     final before = second();
-    await comes('the next second', () => second() > before);
-    await elsewhere((program) => program.put(mail));
+    return comes('the next second', () => second() > before);
   }
 
   /// Brings [mails] into the inbox of [me], the first one as the oldest: each of

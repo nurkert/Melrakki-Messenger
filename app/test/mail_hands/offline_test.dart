@@ -16,9 +16,8 @@ void main() {
     (tester) async {
       final hands = await MailHands.open(tester);
       final ben = someone('ben');
-      final (incoming, outgoing) = await hands.real(
-        () async => (await Line.open('imaps'), await Line.open('smtps')),
-      );
+      final incoming = await hands.line('imaps');
+      final outgoing = await hands.line('smtps');
       await hands.bring([
         letter(from: 'Ben <$ben>', subject: 'The hut', body: 'Who comes?'),
         letter(from: 'Mira <mira@example.net>', subject: 'Tea', body: 'At 5'),
@@ -117,7 +116,7 @@ void main() {
     'a password that no longer works says so once, and the right one goes on',
     (tester) async {
       final hands = await MailHands.open(tester);
-      final line = await hands.real(() => Line.open('imaps'));
+      final line = await hands.line('imaps');
       await hands.bring([
         letter(from: 'Ben <ben@example.net>', subject: 'One', body: 'Hi'),
       ]);
