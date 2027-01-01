@@ -206,6 +206,32 @@ void main() {
     expect(find.text('WhatsApp'), findsNothing);
   });
 
+  testApp('one in which nobody has written gives no mark to its namesake', (
+    tester,
+  ) async {
+    Chat lena(String id, String tail, Message? last) => chat(
+      id,
+      name: 'Lena',
+      contactId: '@whatsapp_$id:example.org',
+      contactMark: PersonMark(tail, service: 'WhatsApp'),
+      bridge: _bridge(),
+      last: last,
+    );
+    final account = FakeAccount(
+      chats: [lena('1', '5249', message('Hi')), lena('2', '7710', null)],
+      messages: {
+        '1': [message('Hi')],
+      },
+    );
+    final app = await open(tester, account);
+    expect(find.bySemanticsLabel(RegExp('^Lena, .*5249')), findsNothing);
+    await app.tap(find.byType(AppConversationTile).first);
+    expect(
+      tester.widget<AppTitlePill>(find.byType(AppTitlePill)).subtitle,
+      'WhatsApp',
+    );
+  });
+
   testApp('a service without a sign of its own is named in the list', (
     tester,
   ) async {

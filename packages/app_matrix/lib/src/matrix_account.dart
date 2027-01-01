@@ -973,6 +973,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       return byTime != 0 ? byTime : a.chat.id.compareTo(b.chat.id);
     });
     chats = List.unmodifiable([for (final (:chat, time: _) in all) chat]);
+    if (client != null && _limits == null) joins.follow(chats);
     _chatUpdates.add(chats);
     directory.refresh(client);
     _lastMessages.onList(chats);
@@ -1208,6 +1209,9 @@ final class MatrixAccount implements ChatAccount, HasConnections {
             final name => name,
           };
     final isWithBot = _isBotRoom(room);
+    final former = contact == null
+        ? const <String>[]
+        : _bridged.formerIn(room.id);
     return Chat(
       id: room.id,
       name: name.isEmpty ? null : name,
@@ -1225,7 +1229,14 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       contactId: contact,
       likelyId: likely,
       pictureId: client.pictureOfChat(room, contactId: person),
-      number: person == null ? null : _bridged.numberIn(room, person),
+      formerIds: former,
+      number: person == null
+          ? null
+          // Also the one that the bridge had for them before.
+          : [
+              person,
+              ...former,
+            ].map((id) => _bridged.numberIn(room, id)).nonNulls.firstOrNull,
       isEncrypted: client.isEncrypted(room),
       unread: isWithBot ? 0 : _overviews!.unread(room),
       mentions: isWithBot ? 0 : _overviews!.mentions(room),

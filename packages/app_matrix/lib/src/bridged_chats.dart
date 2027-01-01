@@ -112,6 +112,10 @@ final class BridgedChats implements ServiceChats {
   /// is known. The server need not have said who that is.
   final _strangers = <String, Set<String>>{};
 
+  /// Whom the bot calls members of the service in a chat: the user, itself, and
+  /// what else writes there and is not the person.
+  final _service = <String, Set<String>>{};
+
   /// Of which rooms the people are to be asked for, and those that were opened.
   final _wanted = <String>{};
   final _opened = <String>{};
@@ -213,6 +217,7 @@ final class BridgedChats implements ServiceChats {
     _opened.clear();
     _beside.clear();
     _strangers.clear();
+    _service.clear();
     _tries.clear();
     _dirty = {};
     _failures = 0;
@@ -543,7 +548,48 @@ final class BridgedChats implements ServiceChats {
   final _numbers = <(String, String, String?, String), String?>{};
 
   /// The names that people of [chatId] chose, as they came.
-  Object? nameIn(String chatId, String user) => _people[chatId]?.present[user];
+  Object? nameIn(String chatId, String user) =>
+      _people[chatId]?.present[user] ?? _people[chatId]?.seen[user];
+
+  /// Whom [user] stands for in [chatId], if that is somebody else: a bridge can
+  /// make a new user for a person and go on with it in the same private chat, as
+  /// the one of WhatsApp did when people got other IDs there. The bridge calls
+  /// the chat one with one person, so all the users that it made there are that
+  /// person, whatever they are called. Null for everybody else: for somebody of
+  /// Matrix, the bot, the user at the service, and whoever is there now.
+  String? standsFor(String chatId, String user) {
+    final look = this[chatId];
+    final person = look?.contact ?? look?.likely;
+    if (look == null || person == null || user == person) return null;
+    return look.hidden.contains(user) ||
+            look.expected.contains(user) ||
+            ownOf(look).contains(user) ||
+            (_service[chatId]?.contains(user) ?? false) ||
+            (_strangers[chatId]?.contains(user) ?? false) ||
+            (_people[chatId]?.present.containsKey(user) ?? false) ||
+            !isGhostIn(chatId, user) ||
+            _isAccount(chatId, user)
+        ? null
+        : person;
+  }
+
+  /// Whether [user] has the ID of the account of the user themself. Nobody may
+  /// take their words for those of the other one.
+  bool _isAccount(String chatId, String user) => switch (_logins[chatId]) {
+    null => false,
+    final login => RegExp(
+      '[^A-Za-z0-9]${RegExp.escape(login)}:',
+    ).hasMatch(user),
+  };
+
+  /// The users that stood for the person of the private chat [chatId] before.
+  /// Empty until everybody is known.
+  List<String> formerIn(String chatId) => this[chatId]?.contact == null
+      ? const []
+      : [
+          for (final user in _people[chatId]?.former ?? const <String>{})
+            if (standsFor(chatId, user) != null) user,
+        ];
 
   /// Notes whether [user] is the user themself, at the service of [chatId].
   Future<void> setOwn(String chatId, String user, {required bool isOwn}) async {
@@ -584,6 +630,7 @@ final class BridgedChats implements ServiceChats {
       _logins.remove(id);
       _opened.remove(id);
       _strangers.remove(id);
+      _service.remove(id);
       _tries.remove(id);
       if (_looks.remove(id) != null) _index();
     }
@@ -600,11 +647,17 @@ final class BridgedChats implements ServiceChats {
       ];
       final hasGap = room.timeline?.limited ?? false;
       // Also by a message alone.
-      if (_looks[id] case final look? when look.likely != null && !isHistory) {
-        final others = _othersIn(room, {look.bridge.account, ...look.expected});
+      if (_looks[id] case final look?
+          when !isHistory && (look.contact ?? look.likely) != null) {
+        final others = _othersIn(room, {
+          look.bridge.account,
+          ?look.contact,
+          ...look.hidden,
+          ...look.expected,
+        });
         if (others.isNotEmpty) {
           (_strangers[id] ??= {}).addAll(others);
-          _looks[id] = look.inFull;
+          if (look.likely != null) _looks[id] = look.inFull;
         }
       }
       if (events.isEmpty && !hasGap && room.summary == null) continue;
@@ -832,12 +885,16 @@ final class BridgedChats implements ServiceChats {
     final count = _countIn(room);
     final fits = count == null || others.length == count;
     final named = others;
+    service != null && bots.contains(service.sender)
+        ? _service[id] = {...service.users}
+        : _service.remove(id);
     RoomFacts facts(Set<String>? others) => RoomFacts(
       marks: marks,
       others: others,
       known: others == null
           ? {
               ...named,
+              if (named.difference(bots).isEmpty) ...?known?.seen.keys,
               ...?_strangers[id],
               // Also after a start.
               if (room.lastEvent?.senderId case final writer?

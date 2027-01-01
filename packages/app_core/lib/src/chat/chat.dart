@@ -26,6 +26,7 @@ final class Chat {
     this.notices = ChatNotices.all,
     this.contactId,
     this.likelyId,
+    this.formerIds = const [],
     this.number,
     this.entry,
     this.pictureId,
@@ -66,6 +67,7 @@ final class Chat {
       contactId: first.contactId,
       // One of them can still wait for its people.
       likelyId: chats.every((chat) => chat.isDirect) ? null : first.personId,
+      formerIds: first.formerIds,
       number: first.number,
       entry: lead.entry ?? chats.map((c) => c.entry).nonNulls.firstOrNull,
       pictureId:
@@ -108,6 +110,7 @@ final class Chat {
     notices: notices,
     contactId: contactId,
     likelyId: likelyId,
+    formerIds: formerIds,
     number: number,
     entry: entry,
     pictureId: entry.pictureId ?? pictureId,
@@ -152,6 +155,11 @@ final class Chat {
   /// encryption and about who can read, and whatever cannot be taken back, goes
   /// by [isDirect] alone.
   final String? likelyId;
+
+  /// Who stood for that person in this chat before, if its bridge has given them
+  /// another user since. Messages by them are those of [contactId], see
+  /// [Message.writer].
+  final List<String> formerIds;
 
   /// Whom the chat is shown to be with. Null where everybody is named.
   String? get personId => contactId ?? likelyId;
