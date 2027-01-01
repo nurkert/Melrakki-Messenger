@@ -22,6 +22,8 @@ import '../media/recording.dart';
 import '../scheduled/scheduled_dialog.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../search/chat_finder.dart';
+import '../services/service_dialog.dart';
+import '../services/service_providers.dart';
 import '../shared/ability_texts.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_names.dart';
@@ -823,6 +825,18 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                 icon: AppIcons.person,
                 title: texts.contactMore,
                 onPressed: () => _go(_Member(contactId)),
+              ),
+            if (ref.watch(chatServiceProvider(chat.id)) case final service?)
+              AppRow(
+                key: const ValueKey('service'),
+                icon: AppIcons.link,
+                title: texts.serviceOfChat(foreignName(service.name)),
+                text: ref.watch(outServiceProvider(chat.id)) != null
+                    ? texts.serviceNotConnectedRow
+                    : texts.serviceOfChatText,
+                onPressed: () => unawaited(
+                  openService(context, service, login: bridge?.account),
+                ),
               ),
             AppRow(
               icon: AppIcons.info,

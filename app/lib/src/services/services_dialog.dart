@@ -14,6 +14,7 @@ import '../shared/failure_text.dart';
 import 'service_dialog.dart';
 import 'services_providers.dart';
 import 'services_texts.dart';
+import 'signed_out_chats.dart';
 
 Future<void> openServicesQuestion(BuildContext context) =>
     _open(context, const ServicesQuestionDialog());
@@ -740,6 +741,9 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
                             : chats.containsKey(one.id)
                             ? texts.serviceOpenRow
                             : texts.serviceNoChatsRow,
+                      if (ref.watch(asideCountProvider(one.id)) case final count
+                          when count > 0)
+                        texts.serviceDeadRow(count),
                       ?apart(one),
                     ].join('\n'),
                     onPressed: () => unawaited(openService(context, one)),

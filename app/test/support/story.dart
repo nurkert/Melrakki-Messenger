@@ -693,6 +693,7 @@ final class Story {
   static ChatBridge _through(String service, String name) {
     final bot = Person('@${service}bot:example.org', '$name bridge bot');
     return ChatBridge(
+      id: service,
       service: service,
       name: name,
       bot: bot,

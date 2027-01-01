@@ -738,6 +738,28 @@ void main() {
   );
 
   picture(
+    'chats-signed-out',
+    Topic.settings,
+    'The chats of a service can go out of the list until you sign in there '
+        'again.',
+    places: [onPhone, onPhone.dark.german, onComputer],
+    prepare: (app, story) => story.account.services
+      ..shown = const [
+        ShownService(
+          id: 'whatsapp',
+          service: 'whatsapp',
+          name: 'WhatsApp',
+          bot: '@whatsappbot:example.org',
+          canSignIn: true,
+        ),
+      ]
+      ..out = {
+        'whatsapp': AccountsOut(const {'17'}, isAll: true),
+      },
+    act: (at) async {},
+  );
+
+  picture(
     'devices',
     Topic.settings,
     'All devices of an account, and which of them are confirmed.',
