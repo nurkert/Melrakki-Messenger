@@ -13,7 +13,6 @@ import '../chats/session_providers.dart';
 import '../shared/action_button.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
-import '../shared/failure_text.dart';
 import '../start/local_store.dart';
 import 'mail_item_view.dart';
 import 'mail_providers.dart';

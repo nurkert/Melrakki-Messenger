@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
-import '../shared/failure_text.dart';
 import 'mail_accounts_dialog.dart';
 import 'mail_providers.dart';
 import 'mail_texts.dart';
