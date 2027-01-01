@@ -135,7 +135,10 @@ void main() {
       server.goOffline();
       await restart();
       expect(
-        await waits((e) => e.invitations.any((i) => i.topic != null)),
+        // The topic is there at once, and who has sent it a moment later.
+        await waits(
+          (e) => e.invitations.any((i) => i.inviter == shown.inviter),
+        ),
         Entries(invitations: [shown]),
       );
     });
