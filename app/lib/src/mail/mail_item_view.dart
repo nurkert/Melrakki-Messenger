@@ -35,7 +35,12 @@ class MailItemView extends ConsumerStatefulWidget {
     required this.onCheck,
     required this.onTakeBack,
     required this.onSendAgain,
+    this.isShort = false,
   });
+
+  /// Only the beginning, and a press opens the mail: most of what nobody answers
+  /// is long and was written for many.
+  final bool isShort;
 
   final MailTalk talk;
   final MailItem mail;
@@ -76,14 +81,15 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
   bool _isOpening = false;
   bool _isWhole = false;
 
-  /// What became of a file, by its path.
-  (String, String)? _said;
-
   @override
   void initState() {
     super.initState();
-    if (widget.mail.size <= _byItself) unawaited(_load());
+    if (!_isShort && widget.mail.size <= _byItself) unawaited(_load());
   }
+
+  /// Only its beginning is shown, which is stored, so nothing has to be read.
+  bool get _isShort =>
+      widget.isShort && (widget.mail.preview ?? '').trim().isNotEmpty;
 
   @override
   void didUpdateWidget(MailItemView old) {
@@ -181,93 +187,6 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     );
   }
 
-  Future<void> _openFile(MailFile file, BuildContext row) async {
-    final texts = AppLocalizations.of(context);
-    String? said;
-    try {
-      final bytes = await readFile(_now!.raw, file);
-      if (!mounted || !row.mounted) return;
-      final export = mailExport(texts, file, bytes);
-      final isDanger = isProgram(
-        export.name,
-        Uint8List.sublistView(
-          bytes,
-          0,
-          bytes.length < 512 ? bytes.length : 512,
-        ),
-      );
-      if (isDanger && !await _mayKeepProgram(export.name)) return;
-      if (!mounted || !row.mounted) return;
-      said = await handOutMailFile(
-        context,
-        ref,
-        export,
-        // Where the menu of the system comes from.
-        (row.findRenderObject()! as RenderBox).localToGlobal(Offset.zero) &
-            (row.findRenderObject()! as RenderBox).size,
-      );
-    } on Exception {
-      said = texts.mailFileMissing;
-    }
-    if (mounted) {
-      setState(() => _said = said == null ? null : (file.path, said));
-    }
-  }
-
-  Future<bool> _mayKeepProgram(String name) async {
-    final texts = AppLocalizations.of(context);
-    final answer = await showAppDialog<bool>(
-      context,
-      closeLabel: texts.close,
-      builder: (context) => AppDialog(
-        title: foreignName(name),
-        closeLabel: texts.close,
-        actions: [
-          AppButton(
-            label: texts.cancel,
-            autofocus: true,
-            onPressed: () => Navigator.pop(context, false),
-          ),
-          AppButton(
-            label: texts.mailFileSave,
-            kind: AppButtonKind.danger,
-            onPressed: () => Navigator.pop(context, true),
-          ),
-        ],
-        child: AppNotice(
-          icon: AppIcon(AppIcons.warning),
-          tone: AppNoticeTone.warning,
-          text: texts.mailFileProgram,
-        ),
-      ),
-    );
-    return answer ?? false;
-  }
-
-  Widget _fileRow(AppLocalizations texts, MailFile file) => Builder(
-    builder: (row) => AppPressable(
-      onPressed: () => unawaited(_openFile(file, row)),
-      label: texts.mailFileRow(
-        file.name.isEmpty ? texts.attachmentNameless : file.name,
-        texts.fileSize(file.decodedSize),
-      ),
-      radius: AppRadii.m,
-      shrinks: false,
-      builder: (context, state) => AppFileRow(
-        icon: switch (file.kind) {
-          FileKind.picture => AppIcons.picture,
-          FileKind.mail => AppIcons.mail,
-          _ => AppIcons.file,
-        },
-        name: file.name.isEmpty ? texts.attachmentNameless : file.name,
-        text: _said?.$1 == file.path
-            ? _said!.$2
-            : texts.fileSize(file.decodedSize),
-        warning: file.hasOddName ? texts.mailFileOddName : null,
-      ),
-    ),
-  );
-
   void _explain() => _explainSender(context, widget.mail, widget.onCheck);
 
   List<Widget> _notes(AppLocalizations texts) {
@@ -314,11 +233,16 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
       // That nobody has looked yet is no news of this mail, and would stand below
       // nearly each. The opened mail says it, and checks.
       if (texts.mailMark(mail.mark) case final said?
-          when mail.mark != SenderMark.notChecked)
+          when mail.mark == SenderMark.isFalse ||
+              // A short card has nothing to press but the way to the mail, and
+              // there it stands above everything.
+              mail.mark == SenderMark.notConfirmed && !_isShort)
         note(
           said,
-          icon: AppIcons.warning,
-          warns: true,
+          icon: mail.mark == SenderMark.isFalse
+              ? AppIcons.warning
+              : AppIcons.info,
+          warns: mail.mark == SenderMark.isFalse,
           ways: [(texts.mailWhy, _explain)],
         ),
       if (viewed != null && viewed.mayHideText && !viewed.hidesOnlyPreview)
@@ -452,13 +376,8 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
       ),
       _ => (null, null),
     };
-    final files = switch (now?.viewed.mail) {
-      MailContent(:final files) => [
-        for (final file in files)
-          if (file.place == FilePlace.attached) file,
-      ],
-      _ => const <MailFile>[],
-    };
+    final isShort = _isShort;
+    final files = isShort ? const <MailFile>[] : _filesOf(now);
     return AppMailCard(
       isMine: mail.isOwn,
       subject: widget.showsSubject ? texts.mailSubject(mail.subject) : null,
@@ -469,24 +388,33 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
           : mail.from == null
           ? texts.mailUnclear
           : texts.mailSender(mail.from!),
-      pieces: cut?.pieces ?? const [],
-      preview: inPlace.$1,
+      pieces: isShort ? const [] : cut?.pieces ?? const [],
+      preview: isShort ? words.replaceAll(RegExp(r'\s+'), ' ') : inPlace.$1,
+      onOpen: isShort ? _openPage : null,
       texts: mailTextsOf(texts),
       pictures: source?.pictures ?? _noPictures,
       onLink: (link) => openMailLink(context, ref, link),
-      more:
-          inPlace.$2 ??
-          (_isWhole
-              ? (texts.mailShowLess, () => setState(() => _isWhole = false))
-              : cut?.hasMore ?? false
-              ? (
-                  texts.mailShowAll,
-                  cut!.isLong
-                      ? _openPage
-                      : () => setState(() => _isWhole = true),
-                )
-              : null),
-      files: [for (final file in files) _fileRow(texts, file)],
+      more: isShort
+          ? null
+          : inPlace.$2 ??
+                (_isWhole
+                    ? (
+                        texts.mailShowLess,
+                        () => setState(() => _isWhole = false),
+                      )
+                    : cut?.hasMore ?? false
+                    ? (
+                        texts.mailShowAll,
+                        cut!.isLong
+                            ? _openPage
+                            : () => setState(() => _isWhole = true),
+                      )
+                    : null),
+      files: [
+        for (final file in files) MailFileRow(file, raw: now!.raw),
+        if (isShort && (mail.fileCount ?? 0) > 0)
+          _FileCount(texts.mailFileCount(mail.fileCount!)),
+      ],
       corner: AppBubbleCorner(
         time: texts.clock(context, mail.time),
         sign: !mail.isOwn
@@ -569,6 +497,145 @@ void _explainSender(BuildContext context, MailItem mail, VoidCallback onCheck) {
       },
     ),
   );
+}
+
+/// What the sender has attached. Pictures within the words stand there.
+List<MailFile> _filesOf(ReadMailNow? now) => switch (now?.viewed.mail) {
+  MailContent(:final files) => [
+    for (final file in files)
+      if (file.place == FilePlace.attached) file,
+  ],
+  _ => const [],
+};
+
+/// A file of the mail with the bytes [raw]. A press hands it out.
+class MailFileRow extends ConsumerStatefulWidget {
+  const MailFileRow(this.file, {super.key, required this.raw});
+
+  final MailFile file;
+  final Uint8List raw;
+
+  @override
+  ConsumerState<MailFileRow> createState() => _MailFileRowState();
+}
+
+class _MailFileRowState extends ConsumerState<MailFileRow> {
+  /// What became of it.
+  String? _said;
+
+  Future<void> _open(BuildContext row) async {
+    final MailFileRow(:file, :raw) = widget;
+    final texts = AppLocalizations.of(context);
+    String? said;
+    try {
+      final bytes = await readFile(raw, file);
+      if (!mounted || !row.mounted) return;
+      final export = mailExport(texts, file, bytes);
+      final isDanger = isProgram(
+        export.name,
+        Uint8List.sublistView(
+          bytes,
+          0,
+          bytes.length < 512 ? bytes.length : 512,
+        ),
+      );
+      if (isDanger && !await _mayKeepProgram(export.name)) return;
+      if (!mounted || !row.mounted) return;
+      said = await handOutMailFile(
+        context,
+        ref,
+        export,
+        // Where the menu of the system comes from.
+        (row.findRenderObject()! as RenderBox).localToGlobal(Offset.zero) &
+            (row.findRenderObject()! as RenderBox).size,
+      );
+    } on Exception {
+      said = texts.mailFileMissing;
+    }
+    if (mounted) {
+      setState(() => _said = said);
+    }
+  }
+
+  Future<bool> _mayKeepProgram(String name) async {
+    final texts = AppLocalizations.of(context);
+    final answer = await showAppDialog<bool>(
+      context,
+      closeLabel: texts.close,
+      builder: (context) => AppDialog(
+        title: foreignName(name),
+        closeLabel: texts.close,
+        actions: [
+          AppButton(
+            label: texts.cancel,
+            autofocus: true,
+            onPressed: () => Navigator.pop(context, false),
+          ),
+          AppButton(
+            label: texts.mailFileSave,
+            kind: AppButtonKind.danger,
+            onPressed: () => Navigator.pop(context, true),
+          ),
+        ],
+        child: AppNotice(
+          icon: AppIcon(AppIcons.warning),
+          tone: AppNoticeTone.warning,
+          text: texts.mailFileProgram,
+        ),
+      ),
+    );
+    return answer ?? false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = AppLocalizations.of(context);
+    final file = widget.file;
+    final name = file.name.isEmpty ? texts.attachmentNameless : file.name;
+    return Builder(
+      builder: (row) => AppPressable(
+        onPressed: () => unawaited(_open(row)),
+        label: texts.mailFileRow(name, texts.fileSize(file.decodedSize)),
+        radius: AppRadii.m,
+        shrinks: false,
+        builder: (context, state) => AppFileRow(
+          icon: switch (file.kind) {
+            FileKind.picture => AppIcons.picture,
+            FileKind.mail => AppIcons.mail,
+            _ => AppIcons.file,
+          },
+          name: name,
+          text: _said ?? texts.fileSize(file.decodedSize),
+          warning: file.hasOddName ? texts.mailFileOddName : null,
+        ),
+      ),
+    );
+  }
+}
+
+class _FileCount extends StatelessWidget {
+  const _FileCount(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
+    final color = theme.colors.textMuted;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppIcon(AppIcons.clip, size: AppTextSizes.body, color: color),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            text,
+            style: theme.text(AppTextSizes.small, color: color),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// Opens the whole mail in the reading view, with its original.
@@ -680,6 +747,13 @@ class _MailPageState extends ConsumerState<MailPage> {
                   raw: now.raw,
                   loadPicture: ref.read(loadMailPictureProvider),
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                  below: [
+                    for (final file in _filesOf(now))
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: MailFileRow(file, raw: now.raw),
+                      ),
+                  ],
                   above: [
                     if (mail.from case final from?)
                       AppFact(

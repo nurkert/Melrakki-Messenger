@@ -659,6 +659,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
       return (year, month, day);
     }
 
+    final isOnlyRead = !mails.any((mail) => mail.isOwn);
     bool startsDay(int i) =>
         i == mails.length - 1 || dayOf(mails[i]) != dayOf(mails[i + 1]);
     return FocusTraversalGroup(
@@ -748,6 +749,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
                       older.laneId != mail.laneId ||
                       older.subject != mail.subject &&
                           !_isAnswerTo(mail.subject, older.subject),
+                  isShort: isOnlyRead,
                   isFocused: _focused == mail.id,
                   label: _labelOf(texts, mail),
                   ways: _waysOf(texts, talk, mail),

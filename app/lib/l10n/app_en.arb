@@ -5839,6 +5839,14 @@
       }
     }
   },
+  "mailFileCount": "{count, plural, =1{1 file} other{{count} files}}",
+  "@mailFileCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "mailAnswerThis": "Answer this mail",
   "mailAnswerNewest": "Answer the newest mail instead",
   "mailShowAll": "Show all",

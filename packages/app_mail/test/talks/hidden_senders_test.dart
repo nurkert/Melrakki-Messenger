@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app_mail/app_mail.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:test/test.dart';
 
 void main() {
   const random = '24abcdefgh1998', hex = '1dc45c31';
@@ -52,7 +52,7 @@ void main() {
     // Without what Apple adds.
     'support_at_example_org@icloud.com',
     'support_at_example_org_$hex@icloud.com',
-    'support_at_example_org_${random}_1dc45c3g@icloud.com',
+    'support_at_example_org_${random}_1dc45c3@icloud.com',
     'support_at_example_org@privaterelay.appleid.com',
     'abc123def@privaterelay.appleid.com',
     // Short enough for an alias that somebody has chosen.

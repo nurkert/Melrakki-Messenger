@@ -2278,6 +2278,7 @@
   "mailAnswer": "Antworten",
   "mailFailCode": "({code})",
   "mailsArrived": "{count, plural, =1{1 neue Mail} other{{count} neue Mails}}",
+  "mailFileCount": "{count, plural, =1{1 Datei} other{{count} Dateien}}",
   "mailAnswerThis": "Auf diese Mail antworten",
   "mailAnswerNewest": "Stattdessen auf die neueste antworten",
   "mailShowAll": "Alles anzeigen",
