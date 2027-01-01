@@ -159,6 +159,16 @@ final class MailLanes {
     return tab.lane == (tabOf(lane) == null ? const LaneId.main() : lane);
   }
 
+  /// The one address of a lane, as the store has it, or null if it stands for
+  /// several: with and without a relay, or made for each mail.
+  String? addressOf(MailTalk talk, SenderTab tab) {
+    final all = [
+      for (final address in talk.addresses)
+        if (_laneOf(address) == tab.sender) address,
+    ];
+    return all.length == 1 ? all.single : null;
+  }
+
   /// The newest mail in the lane that names a way to get no more of them.
   MailSubscription? subscriptionOf(SenderTab tab) => _mails
       .where((mail) => !mail.isOwn && isFrom(tab, mail.from))

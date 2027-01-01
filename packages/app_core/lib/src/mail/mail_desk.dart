@@ -185,6 +185,8 @@ final class MailTalk {
     required this.address,
     this.addresses = const [],
     this.name,
+    this.ownName,
+    this.claimedName,
     required this.count,
     required this.unread,
     required this.newest,
@@ -216,6 +218,13 @@ final class MailTalk {
   /// so [address] always stands somewhere beside it. Null if [address] says it
   /// best.
   final String? name;
+
+  /// What the user calls it, if he does. It is [name] then, so whoever shows it
+  /// says [claimedName] and [address] somewhere beside it.
+  final String? ownName;
+
+  /// The name as the mails have it, in full. Null without one.
+  final String? claimedName;
   final int count;
   final int unread;
   final MailItem newest;
@@ -426,6 +435,24 @@ abstract interface class MailStep {
 /// of the same owner, which proves nothing.
 typedef MailCandidates = ({List<MailTalk> likely, List<MailTalk> others});
 
+/// Conversations of one account that probably belong together, such as those of
+/// one company with two domains. Only the user can know.
+final class MailGroup {
+  const MailGroup({
+    required this.accountId,
+    required this.likeness,
+    required this.talks,
+  });
+
+  final String accountId;
+
+  /// By what they are alike, for [MailDesk.keepApart].
+  final Set<String> likeness;
+
+  /// Two or more, the one with the newest mail first.
+  final List<MailTalk> talks;
+}
+
 /// Where mails can be put. Nothing is ever deleted for good.
 enum MailShelf { archive, trash }
 
@@ -580,13 +607,33 @@ abstract interface class MailDesk {
   /// an address. Not all if there are many: then the search finds the rest.
   Future<MailCandidates> candidatesFor(String talkId, {String query = ''});
 
-  /// Makes one of two conversations. Returns the way back. It stays so, and
-  /// whoever belongs to one of them by name and domain comes along.
-  Future<Future<void> Function()> joinTalks(String talkId, String otherId);
+  /// Makes one of several conversations of an account. Returns the way back. It
+  /// stays so, and whoever belongs to one of them by name and domain comes along.
+  /// With [name] the user calls it so.
+  Future<Future<void> Function()> joinTalks(
+    List<String> talkIds, {
+    String? name,
+  });
+
+  /// What the user calls a conversation, only here and for nobody else. With null
+  /// it has the name from the mails again. Returns the way back.
+  Future<Future<void> Function()> renameTalk(String talkId, String? name);
+
+  /// Conversations that probably belong together, the largest groups first.
+  Future<List<MailGroup>> groupsToTidy();
+
+  /// Never proposes [group] again. Returns the way back.
+  Future<Future<void> Function()> keepApart(MailGroup group);
 
   /// Takes back what the user has joined, or else what the app has. Returns the
   /// way back. It never joins them by itself again.
-  Future<Future<void> Function()> separateTalk(String talkId);
+  ///
+  /// With [address], one of [MailTalk.addresses], only this one leaves the
+  /// others.
+  Future<Future<void> Function()> separateTalk(
+    String talkId, {
+    String? address,
+  });
 
   /// A new mail that begins a lane of its own. Returns the ID of its
   /// conversation, where it waits like [OpenMailTalk.answer].

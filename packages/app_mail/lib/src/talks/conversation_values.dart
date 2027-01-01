@@ -41,8 +41,8 @@ final class MailConversation {
   final String? name;
 
   /// What the senders of the newest mails call themselves or their list, in the
-  /// order in which they count: the newest first, and behind them those of mails
-  /// whose sender is not confirmed. Only real names, see `realName`. They are
+  /// order in which they count: a short one that is used often, then the newest
+  /// first, and behind them those of mails whose sender is not confirmed. Only real names, see `realName`. They are
   /// chosen freely, so none stands without [address] or [key].
   final List<String> claimedNames;
 

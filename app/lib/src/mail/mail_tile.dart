@@ -176,80 +176,94 @@ class _MailTileState extends ConsumerState<MailTile> {
     final keptSize = AppPinnedGrid.avatarSize(touch: isNarrow);
     void open() => ref.read(openChatProvider.notifier).open(talk.id);
     void openMenu(Rect place) => openMailTalkMenu(context, ref, talk, place);
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onFocusChange: _onFocus,
-      child: !widget.isRow
-          ? AppPinnedTile(
-              avatar: MailAvatar(talk, size: keptSize, isInList: true),
-              avatarSize: keptSize,
-              name: name,
-              unread: talk.unread,
-              hasDraft: draft.isNotEmpty,
-              spoken: [
-                texts.mailService,
-                if (talk.unread > 0) texts.unread(talk.unread),
-                preview,
-                ?timeLabel,
-              ],
-              selected: !isNarrow && isOpen,
-              focusNode: _node,
-              onPressed: open,
-              onMenu: openMenu,
-              menuHint: texts.messageMenu,
-              spokenActions: spokenActions,
-            )
-          : AppSwipeActions(
-              towardsEnd: talk.unread == 0
-                  ? AppSwipeAction(
-                      texts.swipeUnread,
-                      AppIcons.unread,
-                      () => unawaited(toasts.markUnread(talk)),
-                    )
-                  : AppSwipeAction(
-                      texts.swipeRead,
-                      AppIcons.check,
-                      () => unawaited(toasts.markRead(talk)),
-                    ),
-              furtherTowardsEnd: topSwipe(texts, ref, talk.id, now: talk.kept),
-              towardsStart: [
-                AppSwipeAction(
-                  texts.mailArchive,
-                  AppIcons.archive,
-                  () => unawaited(toasts.putAway(talk, MailShelf.archive)),
-                  ground: colors.swipeMute,
-                ),
-                AppSwipeAction(
-                  texts.mailTrashShort,
-                  AppIcons.trash,
-                  () => unawaited(toasts.putAway(talk, MailShelf.trash)),
-                  ground: colors.swipeAway,
-                  takesAway: true,
-                ),
-              ],
-              child: AppConversationTile(
-                avatar: MailAvatar(
-                  talk,
-                  size: listedAvatar(isNarrow: isNarrow),
-                  isInList: true,
-                ),
+    final found = ref.watch(
+      foundMailProvider.select((one) => one?.id == talk.id ? one : null),
+    );
+    final service = talk.addresses.length > 1
+        ? '${texts.mailService}, ${texts.mailAddresses(talk.addresses.length)}'
+        : texts.mailService;
+    return AppLightUp(
+      shows: found?.times,
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: _onFocus,
+        child: !widget.isRow
+            ? AppPinnedTile(
+                avatar: MailAvatar(talk, size: keptSize, isInList: true),
+                avatarSize: keptSize,
                 name: name,
-                address: isNamesake ? readableAddress(talk.address) : null,
-                service: texts.mailService,
-                preview: preview,
-                time: texts.listTime(context, talk.newest.time, now),
-                timeLabel: timeLabel,
                 unread: talk.unread,
-                unreadLabel: texts.unread(talk.unread),
+                hasDraft: draft.isNotEmpty,
+                spoken: [
+                  service,
+                  if (talk.unread > 0) texts.unread(talk.unread),
+                  preview,
+                  ?timeLabel,
+                ],
                 selected: !isNarrow && isOpen,
                 focusNode: _node,
                 onPressed: open,
+                onMenu: openMenu,
                 menuHint: texts.messageMenu,
                 spokenActions: spokenActions,
-                onMenu: openMenu,
+              )
+            : AppSwipeActions(
+                towardsEnd: talk.unread == 0
+                    ? AppSwipeAction(
+                        texts.swipeUnread,
+                        AppIcons.unread,
+                        () => unawaited(toasts.markUnread(talk)),
+                      )
+                    : AppSwipeAction(
+                        texts.swipeRead,
+                        AppIcons.check,
+                        () => unawaited(toasts.markRead(talk)),
+                      ),
+                furtherTowardsEnd: topSwipe(
+                  texts,
+                  ref,
+                  talk.id,
+                  now: talk.kept,
+                ),
+                towardsStart: [
+                  AppSwipeAction(
+                    texts.mailArchive,
+                    AppIcons.archive,
+                    () => unawaited(toasts.putAway(talk, MailShelf.archive)),
+                    ground: colors.swipeMute,
+                  ),
+                  AppSwipeAction(
+                    texts.mailTrashShort,
+                    AppIcons.trash,
+                    () => unawaited(toasts.putAway(talk, MailShelf.trash)),
+                    ground: colors.swipeAway,
+                    takesAway: true,
+                  ),
+                ],
+                child: AppConversationTile(
+                  avatar: MailAvatar(
+                    talk,
+                    size: listedAvatar(isNarrow: isNarrow),
+                    isInList: true,
+                  ),
+                  name: name,
+                  address: isNamesake ? readableAddress(talk.address) : null,
+                  service: service,
+                  preview: preview,
+                  time: texts.listTime(context, talk.newest.time, now),
+                  timeLabel: timeLabel,
+                  unread: talk.unread,
+                  unreadLabel: texts.unread(talk.unread),
+                  selected: !isNarrow && isOpen,
+                  focusNode: _node,
+                  onPressed: open,
+                  menuHint: texts.messageMenu,
+                  spokenActions: spokenActions,
+                  onMenu: openMenu,
+                ),
               ),
-            ),
+      ),
     );
   }
 }

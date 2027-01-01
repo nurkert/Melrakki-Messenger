@@ -341,6 +341,16 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
               () => unawaited(_markLaneRead(tab)),
             ),
           ?unsubscribeEntry(texts, ref, talk, _lanes.subscriptionOf(tab)),
+          if (_lanes.addressOf(talk, tab) case final address?)
+            AppContextMenuEntry(
+              texts.mailLaneSeparate,
+              AppIcons.leave,
+              () => unawaited(
+                ref
+                    .read(mailToastProvider.notifier)
+                    .separate(talk, address: address),
+              ),
+            ),
           AppContextMenuEntry(
             texts.mailLaneCopy(address),
             AppIcons.copy,

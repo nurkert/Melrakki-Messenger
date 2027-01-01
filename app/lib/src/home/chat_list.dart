@@ -807,6 +807,11 @@ class _ChatsState extends ConsumerState<_Chats> {
       })
       ..listen(openChatProvider, (_, open) {
         if (open == null) unawaited(_seek());
+      })
+      // What was joined stands at the place of its newest mail, which can be
+      // somewhere else.
+      ..listen(foundMailProvider, (_, next) {
+        if (next != null) unawaited(_reveal(next.id));
       });
     // A request that was accepted is still that row for a moment.
     ref.listen(joiningProvider, (last, next) {

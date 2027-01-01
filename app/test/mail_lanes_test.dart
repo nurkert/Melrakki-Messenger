@@ -489,6 +489,62 @@ void main() {
     expect(talk.mails[1].isUnread, isFalse);
   });
 
+  testWidgets('scrolling through one lane reads nothing of the others', (
+    tester,
+  ) async {
+    final talk = _talk(_mails('NO' * 20));
+    final app = await _open(tester, talk);
+    Map<String, int> unread() => {
+      for (final local in ['news', 'orders'])
+        local: talk.mails
+            .where((m) => m.isUnread && m.from!.address.startsWith(local))
+            .length,
+    };
+    // It begins at the first of them, and not all were seen.
+    await _press(app, 'orders');
+    final before = unread();
+    expect(before['news'], greaterThan(5));
+    for (var i = 0; i < 12; i++) {
+      await tester.drag(find.byType(AppTimelineView), const Offset(0, -150));
+      await tester.pump(const Duration(milliseconds: 500));
+      // Read on the way, and only what is in this lane.
+      expect(unread()['news'], before['news']);
+    }
+    await app.settle();
+    expect(unread(), {'news': before['news'], 'orders': 0});
+    // And back among the others nothing is read by what was seen here.
+    for (final mail in talk.mails.take(3)) {
+      mail.isUnread = true;
+    }
+    app.mail!.tell();
+    await app.settle();
+    expect(unread()['news'], greaterThanOrEqualTo(before['news']!));
+  });
+
+  testWidgets('the tabs have their room at the bottom, and nothing else has', (
+    tester,
+  ) async {
+    // Nobody reads answers there, so nothing floats beside the tabs.
+    await _open(tester, _talk(_mails('dddd')));
+    expect(
+      tester
+          .widget<AppTimelineView>(find.byType(AppTimelineView))
+          .bottomPadding,
+      14,
+    );
+  });
+
+  testWidgets('with tabs the mails end above the bends into them', (
+    tester,
+  ) async {
+    await _open(tester, _talk(_mails('dndddn')));
+    final view = tester.widget<AppTimelineView>(find.byType(AppTimelineView));
+    final list = tester.getRect(find.byType(AppTimelineView));
+    final tabs = tester.getRect(find.byType(AppLaneTabs));
+    expect(list.bottom - view.bottomPadding, lessThan(tabs.top));
+    expect(list.bottom - view.bottomPadding, greaterThan(tabs.top - 60));
+  });
+
   testWidgets('the first lane stays, whoever writes now', (tester) async {
     final talk = _talk(_mails('nnoo'));
     final app = await _open(tester, talk);
@@ -635,6 +691,9 @@ void main() {
     await app.settle();
     expect(find.text('Show all'), findsNWidgets(2));
     expect(find.text('Unsubscribe'), findsOneWidget);
+    await tester.tap(find.text('Separate this address'));
+    await app.settle();
+    expect(app.mail!.said.last, 'separate $_hut news@hut.example.org');
   });
 
   testWidgets('more than four share a place', (tester) async {

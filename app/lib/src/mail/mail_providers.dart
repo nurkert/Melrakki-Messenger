@@ -246,15 +246,22 @@ final class MailToasts extends Notifier<MailToast?> {
     }
   }
 
-  /// Makes one of two conversations. Says whether it went well.
-  Future<bool> join(MailTalk talk, MailTalk other) =>
-      _decide((desk) => desk.joinTalks(talk.id, other.id), (back, desk) {
-        final ids = [talk.id, other.id];
-        final now =
-            desk.talks.where((one) => ids.contains(one.id)).firstOrNull ?? talk;
-        _follow(ids, now.id);
-        return MailToast.joined(now, back);
-      });
+  /// Makes [others] one with [talk], under the name that stands there now. Says
+  /// whether it went well. The list shows then where it is.
+  Future<bool> join(MailTalk talk, List<MailTalk> others) {
+    final ids = [talk.id, for (final other in others) other.id];
+    // Otherwise the newest mail of any of them would name it.
+    final name =
+        talk.ownName ??
+        (others.every((other) => other.name == talk.name) ? null : talk.name);
+    return _decide((desk) => desk.joinTalks(ids, name: name), (back, desk) {
+      final now =
+          desk.talks.where((one) => ids.contains(one.id)).firstOrNull ?? talk;
+      _follow(ids, now.id);
+      ref.read(foundMailProvider.notifier).show(now.id);
+      return MailToast.joined(now, back);
+    });
+  }
 
   /// The number of one of them is that of both now. What was written there and
   /// not sent yet goes along, and so does who reads it.
@@ -273,9 +280,10 @@ final class MailToasts extends Notifier<MailToast?> {
     }
   }
 
-  /// Takes back what was joined. Says whether it went well.
-  Future<bool> separate(MailTalk talk) => _decide(
-    (desk) => desk.separateTalk(talk.id),
+  /// Takes back what was joined, or takes one [address] out of it. Says whether
+  /// it went well.
+  Future<bool> separate(MailTalk talk, {String? address}) => _decide(
+    (desk) => desk.separateTalk(talk.id, address: address),
     (back, _) => MailToast.separated(talk, back),
   );
 
@@ -307,6 +315,18 @@ final class MailToasts extends Notifier<MailToast?> {
       if (ref.mounted) failed(e.failure);
     }
   }
+}
+
+/// The conversation that the list has to bring into sight and light up once,
+/// and how often that was asked for.
+final foundMailProvider =
+    NotifierProvider<FoundMail, ({String id, int times})?>(FoundMail.new);
+
+final class FoundMail extends Notifier<({String id, int times})?> {
+  @override
+  ({String id, int times})? build() => null;
+
+  void show(String id) => state = (id: id, times: (state?.times ?? 0) + 1);
 }
 
 /// Under which name the vault keeps the text that is not sent yet.

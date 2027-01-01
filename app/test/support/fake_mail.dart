@@ -110,6 +110,7 @@ final class FakeMailTalk {
   final String id;
   final String address;
   final String? name;
+  String? ownName;
   final ConversationKind kind;
   final String accountId;
 
@@ -262,7 +263,9 @@ final class FakeMailDesk implements MailDesk {
           kind: talk.kind,
           address: talk.address,
           addresses: talk.addresses,
-          name: talk.name,
+          name: talk.ownName ?? talk.name,
+          ownName: talk.ownName,
+          claimedName: talk.name,
           count: talk.mails.length,
           unread: talk.mails.where((mail) => mail.isUnread).length,
           newest: itemOf(talk, talk.mails.first),
@@ -452,43 +455,103 @@ final class FakeMailDesk implements MailDesk {
 
   @override
   Future<Future<void> Function()> joinTalks(
-    String talkId,
-    String otherId,
-  ) async {
+    List<String> talkIds, {
+    String? name,
+  }) async {
     if (joinFailure case final failure?) throw MailException(failure);
-    said.add('join $talkId $otherId');
-    final [one, other] = [_stored(talkId), _stored(otherId)]
+    said.add('join ${talkIds.join(' ')}${name == null ? '' : ' as $name'}');
+    final [one, ...others] = [for (final id in talkIds) _stored(id)]
       ..sort((a, b) => a.id.compareTo(b.id));
-    final before = (stored, one.mails, one.addresses);
+    final before = (stored, one.mails, one.addresses, one.ownName);
     one
-      ..mails = ([...one.mails, ...other.mails]
+      ..ownName = name ?? one.ownName
+      ..mails = ([...one.mails, for (final other in others) ...other.mails]
         ..sort((a, b) => b.time.compareTo(a.time)))
-      ..addresses = [...one.addresses, ...other.addresses];
+      ..addresses = [
+        ...one.addresses,
+        for (final other in others) ...other.addresses,
+      ];
     stored = [
       for (final talk in stored)
-        if (talk != other) talk,
+        if (!others.contains(talk)) talk,
     ];
     tell();
     return () async {
       stored = before.$1;
       one
         ..mails = before.$2
-        ..addresses = before.$3;
+        ..addresses = before.$3
+        ..ownName = before.$4;
       tell();
     };
   }
 
   /// Without the mails of the others, which the test does not ask for.
   @override
-  Future<Future<void> Function()> separateTalk(String talkId) async {
+  Future<Future<void> Function()> separateTalk(
+    String talkId, {
+    String? address,
+  }) async {
     if (joinFailure case final failure?) throw MailException(failure);
-    said.add('separate $talkId');
+    said.add('separate $talkId${address == null ? '' : ' $address'}');
     final talk = _stored(talkId);
     final before = talk.addresses;
-    talk.addresses = [talk.address];
+    talk.addresses = address == null
+        ? [talk.address]
+        : [
+            for (final one in before)
+              if (one != address) one,
+          ];
     tell();
     return () async {
       talk.addresses = before;
+      tell();
+    };
+  }
+
+  @override
+  Future<Future<void> Function()> renameTalk(
+    String talkId,
+    String? name,
+  ) async {
+    if (joinFailure case final failure?) throw MailException(failure);
+    said.add('rename $talkId $name');
+    final talk = _stored(talkId);
+    final before = talk.ownName;
+    talk.ownName = name;
+    tell();
+    return () async {
+      talk.ownName = before;
+      tell();
+    };
+  }
+
+  /// By name. Those that the user keeps apart are in [apart].
+  final apart = <String>{};
+
+  @override
+  Future<List<MailGroup>> groupsToTidy() async {
+    final byName = <(String, String), List<MailTalk>>{};
+    for (final talk in talks) {
+      if (talk.claimedName case final name? when !apart.contains(name)) {
+        (byName[(talk.accountId, name)] ??= []).add(talk);
+      }
+    }
+    return [
+      for (final MapEntry(key: (account, name), value: some) in byName.entries)
+        if (some.length > 1)
+          MailGroup(accountId: account, likeness: {name}, talks: some),
+    ];
+  }
+
+  @override
+  Future<Future<void> Function()> keepApart(MailGroup group) async {
+    said.add('apart ${group.likeness.join(' ')}');
+    final fresh = group.likeness.difference(apart);
+    apart.addAll(fresh);
+    tell();
+    return () async {
+      apart.removeAll(fresh);
       tell();
     };
   }

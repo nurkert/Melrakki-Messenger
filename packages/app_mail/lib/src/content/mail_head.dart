@@ -155,7 +155,8 @@ final class MailHead {
   final MailList? list;
   final Unsubscribe? unsubscribe;
 
-  /// It says that a program has sent it to many, or by itself. Not of an answer
+  /// It says that a program has sent it to many, or by itself, or has headers
+  /// that only such programs write. Not of an answer
   /// that comes by itself while somebody is away: that is from a person.
   final bool isMachineMade;
   final Set<MailWarning> warnings;
