@@ -171,12 +171,16 @@ Future<GuardedSocket> openGuarded(
     throw const MailFault(MailProblem.silent);
   } on TlsException catch (error) {
     socket?.destroy();
-    // What answers there does not speak TLS at all.
-    throw MailFault(
-      (error.osError?.message ?? '').contains('WRONG_VERSION_NUMBER')
-          ? MailProblem.noEncryption
-          : MailProblem.untrusted,
-    );
+    final reason = error.osError?.message ?? '';
+    throw MailFault(switch (error) {
+      // What answers there does not speak TLS at all.
+      _ when reason.contains('WRONG_VERSION_NUMBER') =>
+        MailProblem.noEncryption,
+      // Somebody has hung up, which says nothing about the certificate.
+      _ when error.osError == null && error.message.contains('terminated') =>
+        MailProblem.lost,
+      _ => MailProblem.untrusted,
+    });
   } on SocketException catch (error) {
     socket?.destroy();
     throw MailFault(

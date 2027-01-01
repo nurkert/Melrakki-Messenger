@@ -38,16 +38,22 @@ Future<MailServer> serve(Talk talk) async {
     ..usePrivateKey('$folder/good.key');
   final listener = await SecureServerSocket.bind('127.0.0.1', 0, context);
   addTearDown(listener.close);
-  listener.listen((socket) {
-    unawaited(socket.done.then((_) {}, onError: (_) {}));
-    final lines = _lines(socket);
-    unawaited(
-      talk(
-        lines,
-        socket.add,
-      ).then((_) => socket.close(), onError: (_) => socket.destroy()),
-    );
-  });
+  listener.listen(
+    (socket) {
+      unawaited(socket.done.then((_) {}, onError: (_) {}));
+      final lines = _lines(socket);
+      unawaited(
+        talk(
+          lines,
+          socket.add,
+        ).then((_) => socket.close(), onError: (_) => socket.destroy()),
+      );
+    },
+    // Whoever hangs up while the encryption begins is an error of this listener
+    // and not of a connection, and without this it would end the test. Our own
+    // side says itself what became of each of its calls.
+    onError: (_) {},
+  );
   return serverAt(listener.port);
 }
 

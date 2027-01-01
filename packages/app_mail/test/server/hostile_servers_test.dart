@@ -6,6 +6,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:app_mail/app_mail.dart';
 import 'package:test/test.dart';
@@ -80,7 +81,13 @@ void main() {
   }
 
   group('encryption cannot be weakened:', () {
-    for (final kind in ['wrongName', 'expired', 'stranger', 'old']) {
+    for (final (kind, expected) in [
+      ('wrongName', 'untrusted'),
+      ('expired', 'untrusted'),
+      ('stranger', 'untrusted'),
+      // A server that knows only old versions hangs up, and says no more.
+      ('old', 'lost'),
+    ]) {
       test('certificate or protocol $kind', () async {
         final made = await open({
           'greeting': '',
@@ -90,11 +97,11 @@ void main() {
         final at = serverAt(made.port);
         expect(
           await outcome(() => imap(marker, at: at, word: marker)),
-          'untrusted',
+          expected,
         );
         expect(
           await outcome(() => smtp(marker, at: at, word: marker)),
-          'untrusted',
+          expected,
         );
         expect([
           for (final one in await made.records()) one['received'],
@@ -118,7 +125,7 @@ void main() {
         final at = serverAt(made.port, security: TransportSecurity.startTls);
         expect(
           await outcome(() => imap(marker, at: at, word: marker)),
-          'untrusted',
+          expected,
         );
         expect((await made.records()).single['heard'], 's STARTTLS\r\n');
       });
@@ -210,6 +217,63 @@ void main() {
         'noEncryption',
       );
     });
+
+    for (final security in TransportSecurity.values) {
+      test(
+        'a server that hangs up in the middle of it, ${security.name}',
+        () async {
+          // Errors that reach nobody end a test, but only on the way out of it.
+          final unheard = <Object>[];
+          final ends = <String>{};
+          await runZonedGuarded(() async {
+            final listener = await ServerSocket.bind('127.0.0.1', 0);
+            var rounds = 0;
+            listener.listen((socket) {
+              final how = rounds++ % 4;
+              unawaited(socket.done.then((_) {}, onError: (_) {}));
+              if (security == TransportSecurity.startTls) {
+                socket.write('* OK hello\r\n');
+              }
+              socket.listen((bytes) async {
+                if (latin1.decode(bytes).contains('STARTTLS')) {
+                  return socket.write('s OK begin\r\n');
+                }
+                // The beginning of an answer that never ends.
+                if (how == 1) socket.add([22, 3, 3, 0, 100, 2, 0]);
+                if (how == 2) await socket.close();
+                if (how == 3) {
+                  await Future<void>.delayed(const Duration(milliseconds: 3));
+                }
+                socket.destroy();
+              }, onError: (_) {});
+            });
+            for (var i = 0; i < 60; i++) {
+              final ending = Ending();
+              // Some give up themselves at the same time.
+              if (i % 5 == 0) Timer(Duration(milliseconds: i % 7), ending.ask);
+              ends.add(
+                await outcome(
+                  () => imap(
+                    marker,
+                    at: serverAt(listener.port, security: security),
+                    ending: ending,
+                  ),
+                ),
+              );
+            }
+            await listener.close();
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+          }, (error, _) => unheard.add(error.runtimeType));
+          expect(unheard, isEmpty);
+          // It is no bad certificate. Nobody has seen one.
+          expect(
+            ends.difference({'lost', 'unreachable', 'cancelled'}),
+            isEmpty,
+          );
+          expect(ends, contains('lost'));
+        },
+      );
+    }
 
     test('both servers work with STARTTLS', () async {
       (await imap(
