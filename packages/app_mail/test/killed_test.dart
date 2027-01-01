@@ -219,7 +219,7 @@ void main() {
       'entries', 'readyEntries', 'accounts', 'box', 'close', 'read',
       'conversation', 'withPerson', 'lanes', 'lane', 'mails', 'thread',
       'suggestions', 'due', 'toCheck', 'hasWrittenTo', 'oddNames',
-      'newestHeads', 'unreadContents', 'knownDomains',
+      'newestHeads', 'unreadContents', 'knownDomains', 'storedAfter',
       // Only a part of what saveIdentity does.
       'setOwnAddresses',
     };
