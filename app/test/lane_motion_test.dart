@@ -284,6 +284,33 @@ void main() {
     expect(rowsMove(tester), isFalse);
   }, variant: _both);
 
+  testWidgets('the lock and another chat end what is on its way', (
+    tester,
+  ) async {
+    await start(tester, talk(3));
+    for (final end in [
+      () => app.lock(),
+      () => open(tester, 'Somewhere else'),
+    ]) {
+      await open(tester, 'Hut in January');
+      lanes().showOnly(view().tabs[1]);
+      await tester.pump();
+      final moving = tester
+          .renderObject<RenderLaneField>(find.byType(AppLaneField).first)
+          .rowMotion;
+      await tester.pump(const Duration(milliseconds: 60));
+      // And something in the lines as well.
+      lanes().finish(view().tabs.last);
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(moving.isRunning && moving.hasLeaving, isTrue);
+      await end();
+      expect(tester.takeException(), isNull);
+      await app.settle();
+      expect(moving.isRunning || moving.hasLeaving, isFalse);
+      if (app.phase is! Unlocked) await app.unlock();
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   testWidgets('at rest no frame is drawn', (tester) async {
     await start(tester, talk(3));
     await open(tester, 'Hut in January');
