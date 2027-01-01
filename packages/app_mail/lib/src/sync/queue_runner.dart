@@ -1,0 +1,452 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:app_core/app_core.dart';
+
+import '../server/imap.dart';
+import '../server/smtp.dart';
+import '../server/wire.dart';
+import '../store/mail_box.dart';
+import '../store/mail_entries.dart';
+import '../store/mail_news.dart';
+import '../store/mail_values.dart';
+
+/// Tells the server what the user has done: marks, moves, mails to be sent and
+/// their copies. Each is written down before it begins, so none happens twice,
+/// wherever the app or the connection ends.
+final class QueueRunner {
+  QueueRunner(this._box, this._account, {DateTime Function()? now})
+    : _now = now ?? DateTime.now;
+
+  final MailBox _box;
+  final Future<MailAccount> Function() _account;
+  final DateTime Function() _now;
+
+  /// How often something is tried that a server refuses for now.
+  static const _tries = 10;
+
+  /// How long a server has to put a copy of what it has sent into the folder for
+  /// it, before the app does.
+  static const copyTime = Duration(minutes: 2);
+
+  DateTime _later(MailEntry entry) =>
+      _now().add(Duration(seconds: 5 << entry.tries.clamp(0, 9)));
+
+  static bool _isSending(MailEntry entry) => entry.work is SendWork;
+
+  /// When the next entry is due that is a mail to be sent, or that is none.
+  Future<DateTime?> nextDue({required bool ofSending}) async {
+    DateTime? next;
+    for (final entry in await _box.entries()) {
+      if (entry.state != EntryState.waiting ||
+          _isSending(entry) != ofSending ||
+          next != null && !entry.due.isBefore(next)) {
+        continue;
+      }
+      next = entry.due;
+    }
+    return next;
+  }
+
+  /// Does what is due first, with all that can go in one step with it. Returns
+  /// the folders that are different now, or null if nothing was due.
+  Future<Set<int>?> doNext(ImapSession session) async {
+    final ready = [
+      for (final entry in await _box.readyEntries(limit: 200))
+        if (!_isSending(entry)) entry,
+    ];
+    if (ready.isEmpty) return null;
+    final first = ready.first;
+    switch (first.work) {
+      case FlagWork(:final add, :final remove):
+        final mails = <int>{};
+        return _mark(session, add, remove, [
+          for (final entry in ready)
+            if (entry.work case FlagWork(add: final a, remove: final r)
+                when a == add && r == remove && mails.add(entry.mailId))
+              entry.id,
+        ]);
+      case MoveWork():
+        return _move(session, first.id);
+      case UploadWork():
+        return _upload(session, first.id);
+      case SendWork():
+        return null;
+    }
+  }
+
+  Future<Map<int, MailFolder>> _folders() async => {
+    for (final folder in await _box.folders()) folder.id: folder,
+  };
+
+  /// Opens [folder] unless it is open. False if the UIDs of [uidValidity] mean
+  /// nothing there any more.
+  static Future<bool> open(
+    ImapSession session,
+    MailFolder folder,
+    int uidValidity,
+  ) async {
+    if (session.selected?.path != folder.path) {
+      await session.select(folder.path);
+    }
+    return session.selected?.uidValidity == uidValidity;
+  }
+
+  Future<Set<int>> _mark(
+    ImapSession session,
+    MailFlags add,
+    MailFlags remove,
+    List<int> ids,
+  ) async {
+    final begun = await _box.begin(ids);
+    final folders = await _folders();
+    final places = <int, Map<int, MailPlace>>{};
+    for (final entry in begun) {
+      for (final place in entry.places) {
+        (places[place.folderId] ??= {})[place.uid] = place;
+      }
+    }
+    final news = <FolderNews>[];
+    MailFault? fault;
+    try {
+      for (final MapEntry(key: id, value: byUid) in places.entries) {
+        final folder = folders[id];
+        final validity = byUid.values.first.uidValidity;
+        if (folder == null || !await open(session, folder, validity)) continue;
+        final told = await session.mark(
+          [...byUid.keys],
+          add: add,
+          remove: remove,
+        );
+        news.add(
+          FolderNews(
+            folderId: id,
+            uidValidity: validity,
+            flags: {
+              for (final MapEntry(key: uid, value: place) in byUid.entries)
+                uid: place.flags + add - remove,
+              // What the server says counts, and the last word most.
+              for (final mail in told)
+                if (byUid.containsKey(mail.uid)) ?mail.uid: ?mail.flags,
+            },
+          ),
+        );
+      }
+    } on MailFault catch (error) {
+      fault = error;
+    }
+    for (final (i, entry) in begun.indexed) {
+      // To mark twice does no harm, so nothing of this is ever unknown.
+      await _box.settle(entry.id, switch (fault?.problem) {
+        null => EntryDone(news: i == 0 ? news : const []),
+        MailProblem.refused => const EntryFailed(EntryProblem.refused),
+        _ => EntryPostponed(_later(entry), EntryProblem.noConnection),
+      });
+    }
+    if (fault != null && !session.isOpen) throw fault;
+    return places.keys.toSet();
+  }
+
+  Future<Set<int>> _move(ImapSession session, int id) async {
+    final [entry] = await _box.begin([id]);
+    final MoveWork(:from, :to) = entry.work as MoveWork;
+    final folders = await _folders();
+    final source = folders[from], target = folders[to];
+    final places = [
+      for (final place in entry.places)
+        if (place.folderId == from) place,
+    ];
+    if (source == null || target == null) {
+      await _box.settle(id, const EntryFailed(EntryProblem.folderGone));
+      return const {};
+    }
+    final news = <FolderNews>[];
+    var isBegun = false;
+    try {
+      for (final place in places) {
+        if (!await open(session, source, place.uidValidity)) continue;
+        isBegun = true;
+        news.addAll(
+          await _moveOne(session, entry.mailId, source, target, place),
+        );
+        isBegun = false;
+      }
+    } on MailFault catch (fault) {
+      // Whether the server has done it, the next connection finds out.
+      await _box.settle(id, switch (fault.problem) {
+        MailProblem.refused => EntryFailed(EntryProblem.refused, news: news),
+        _ when isBegun => EntryUnknown(EntryProblem.noConnection, news: news),
+        _ => EntryPostponed(
+          _later(entry),
+          EntryProblem.noConnection,
+          news: news,
+        ),
+      });
+      if (!session.isOpen) rethrow;
+      return {source.id};
+    }
+    // Without a place somebody else has moved it already.
+    await _box.settle(id, EntryDone(news: news));
+    return {source.id, target.id};
+  }
+
+  Future<List<FolderNews>> _moveOne(
+    ImapSession session,
+    int mailId,
+    MailFolder source,
+    MailFolder target,
+    MailPlace place,
+  ) async {
+    final CopiedMail? copied;
+    if (session.canMove) {
+      copied = await session.move(place.uid, target.path);
+    } else {
+      copied = await session.copy(place.uid, target.path);
+      await _remove(session, place.uid);
+    }
+    return [
+      FolderNews(
+        folderId: source.id,
+        uidValidity: place.uidValidity,
+        gone: [(place.uid, place.uid)],
+      ),
+      if (copied != null) ?await _arrived(target, mailId, copied, place.flags),
+    ];
+  }
+
+  /// Without UIDPLUS it stays marked as deleted: to empty the folder would also
+  /// take what others have marked.
+  static Future<void> _remove(ImapSession session, int uid) async {
+    await session.mark([uid], add: MailFlags(const [MailFlag.deleted]));
+    if (session.canExpungeOne) await session.expunge(uid);
+  }
+
+  /// That a mail is in [folder] now, by the word of the server.
+  Future<FolderNews?> _arrived(
+    MailFolder folder,
+    int mailId,
+    CopiedMail copied,
+    MailFlags flags,
+  ) async {
+    final isFollowed = const {
+      FolderRole.inbox, FolderRole.sent, FolderRole.archive, //
+    }.contains(folder.role);
+    // One of these that was not read yet finds the mail when it is.
+    if (isFollowed && folder.uidNext == null) return null;
+    await _box.openFolder(folder.id, copied.uidValidity);
+    return FolderNews(
+      folderId: folder.id,
+      uidValidity: copied.uidValidity,
+      arrived: [ArrivedCopy(copied.uid, flags, mailId)],
+      // Of another folder only what comes from here on is known.
+      uidNext: folder.uidNext == null ? copied.uid : null,
+    );
+  }
+
+  Future<Uint8List?> _bytesOf(int mailId) async {
+    final raw = await _box.raw(mailId);
+    return raw == null ? null : await raw.read(0, raw.length);
+  }
+
+  Future<Set<int>> _upload(ImapSession session, int id) async {
+    final [entry] = await _box.begin([id]);
+    final UploadWork(:to, :flags) = entry.work as UploadWork;
+    final folder = (await _folders())[to];
+    final mail = await _box.mail(entry.mailId);
+    final bytes = await _bytesOf(entry.mailId);
+    if (folder == null || mail == null || bytes == null) {
+      await _box.settle(id, const EntryFailed(EntryProblem.folderGone));
+      return const {};
+    }
+    var isBegun = false;
+    try {
+      await session.select(folder.path);
+      // Many servers keep a copy by themselves, whatever anybody has set.
+      final isThere =
+          mail.messageId != null &&
+          (await session.uidsWithId(mail.messageId!)).isNotEmpty;
+      if (isThere) {
+        await _box.settle(id, const EntryDone());
+        return {folder.id};
+      }
+      final until = mail.received.add(copyTime);
+      if ((await _account()).sentCopy == SentCopy.server &&
+          _now().isBefore(until)) {
+        await _box.settle(
+          id,
+          EntryPostponed(
+            _now().add(const Duration(seconds: 20)),
+            EntryProblem.noConnection,
+          ),
+        );
+        return const {};
+      }
+      isBegun = true;
+      final copied = await session.append(bytes, folder.path, flags: flags);
+      await _box.settle(
+        id,
+        EntryDone(
+          news: [
+            if (copied != null)
+              ?await _arrived(folder, entry.mailId, copied, flags),
+          ],
+        ),
+      );
+    } on MailFault catch (fault) {
+      await _box.settle(id, switch (fault.problem) {
+        MailProblem.refused when entry.tries >= _tries => const EntryFailed(
+          EntryProblem.refused,
+        ),
+        _ when isBegun && fault.problem != MailProblem.refused =>
+          const EntryUnknown(EntryProblem.noConnection),
+        _ => EntryPostponed(_later(entry), EntryProblem.noConnection),
+      });
+      if (!session.isOpen) rethrow;
+    }
+    return {folder.id};
+  }
+
+  /// Finds out what became of everything that nobody knows about, by looking
+  /// what is there. A mail whose sending is unknown is never sent again here: it
+  /// only counts as sent if it is found.
+  Future<Set<int>> resolve(ImapSession session) async {
+    final changed = <int>{};
+    final folders = await _folders();
+    final sent = folders.values
+        .where((folder) => folder.role == FolderRole.sent)
+        .firstOrNull;
+    for (final entry in await _box.entries()) {
+      if (entry.state != EntryState.unknown) continue;
+      switch (entry.work) {
+        case FlagWork() || UploadWork():
+          await _box.settle(
+            entry.id,
+            EntryPostponed(_now(), EntryProblem.noConnection),
+          );
+        case MoveWork(:final from, :final to):
+          final source = folders[from], target = folders[to];
+          if (source == null || target == null) {
+            await _box.settle(
+              entry.id,
+              const EntryFailed(EntryProblem.folderGone),
+            );
+            continue;
+          }
+          changed.addAll({source.id, target.id});
+          await _box.settle(
+            entry.id,
+            await _resolveMove(session, entry, source, target),
+          );
+        case SendWork():
+          final id = (await _box.mail(entry.mailId))?.messageId;
+          if (sent == null || id == null) continue;
+          await session.select(sent.path);
+          if ((await session.uidsWithId(id)).isEmpty) continue;
+          changed.add(sent.id);
+          await _box.settle(entry.id, const EntryDone());
+      }
+    }
+    return changed;
+  }
+
+  Future<EntryEnd> _resolveMove(
+    ImapSession session,
+    MailEntry entry,
+    MailFolder source,
+    MailFolder target,
+  ) async {
+    final news = <FolderNews>[];
+    for (final place in entry.places) {
+      if (place.folderId != source.id ||
+          !await open(session, source, place.uidValidity)) {
+        continue;
+      }
+      final told = await session.mailsBetween(place.uid, place.uid);
+      final here = told.where((mail) => mail.uid == place.uid).firstOrNull;
+      if (here != null && !(here.flags?.has(MailFlag.deleted) ?? false)) {
+        // A server that moves in one step has not done it. With the others the
+        // copy may be there already, and a second one is not wanted.
+        final id = (await _box.mail(entry.mailId))?.messageId;
+        if (session.canMove) {
+          return EntryPostponed(_now(), EntryProblem.noConnection, news: news);
+        }
+        if (id == null) {
+          return EntryFailed(EntryProblem.interrupted, news: news);
+        }
+        await session.select(target.path);
+        final isCopied = (await session.uidsWithId(id)).isNotEmpty;
+        if (!isCopied) {
+          return EntryPostponed(_now(), EntryProblem.noConnection, news: news);
+        }
+        await session.select(source.path);
+        await _remove(session, place.uid);
+      }
+      news.add(
+        FolderNews(
+          folderId: source.id,
+          uidValidity: place.uidValidity,
+          gone: [(place.uid, place.uid)],
+        ),
+      );
+    }
+    return EntryDone(news: news);
+  }
+
+  /// The mails that are to be sent now.
+  Future<List<MailEntry>> toSend() async => [
+    for (final entry in await _box.readyEntries(limit: 200))
+      if (_isSending(entry)) entry,
+  ];
+
+  /// Sends one mail. Only after [session] has signed in, so that as little as
+  /// possible can become unknown.
+  Future<void> send(SmtpSession session, int id) async {
+    final List<MailEntry> begun;
+    try {
+      begun = await _box.begin([id]);
+    } on AccountException catch (error) {
+      // The user has just taken it back.
+      if (error.reason == RefusalReason.notFound) return;
+      rethrow;
+    }
+    final entry = begun.single;
+    final SendWork(:sender, :recipients) = entry.work as SendWork;
+    final bytes = await _bytesOf(entry.mailId);
+    if (bytes == null) {
+      await _box.settle(id, const EntryFailed(EntryProblem.interrupted));
+      return;
+    }
+    final (sending, fault) = await session.send(
+      latin1.decode(bytes),
+      from: sender,
+      to: recipients,
+    );
+    final sent = (await _folders()).values
+        .where((folder) => folder.role == FolderRole.sent)
+        .firstOrNull;
+    await _box.settle(id, switch (sending) {
+      // Also where the server keeps a copy: this looks for it first, and the one
+      // here would else be the only one.
+      Sending.sent => EntryDone(next: [UploadWork(to: sent?.id)]),
+      Sending.unknown => const EntryUnknown(EntryProblem.noConnection),
+      Sending.notSent => _notSent(entry, fault),
+    });
+  }
+
+  EntryEnd _notSent(MailEntry entry, MailFault? fault) {
+    final code = fault?.code ?? '';
+    final problem = switch (fault?.problem) {
+      _ when code == '552' || code == '523' => EntryProblem.tooLarge,
+      MailProblem.recipientRefused => EntryProblem.recipientRefused,
+      MailProblem.refused => EntryProblem.refused,
+      _ => EntryProblem.noConnection,
+    };
+    final isForNow =
+        problem == EntryProblem.noConnection ||
+        code.startsWith('4') && entry.tries < _tries;
+    return isForNow
+        ? EntryPostponed(_later(entry), problem)
+        : EntryFailed(problem);
+  }
+}

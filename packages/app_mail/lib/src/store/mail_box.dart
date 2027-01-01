@@ -557,6 +557,25 @@ final class MailBox {
     ],
   );
 
+  /// The newest mails that nobody has read yet, see [saveContent], without those
+  /// that are larger than [most] bytes or only in spam, trash or drafts.
+  Future<List<StoredMail>> unreadContents({
+    required int most,
+    int limit = 20,
+    Iterable<int> except = const [],
+  }) => _read(
+    (db) async => [
+      for (final row in await db.rawQuery(
+        'SELECT * FROM mails WHERE attachments IS NULL AND is_hidden = 0 '
+        'AND size <= ? AND id NOT IN (SELECT value FROM json_each(?)) '
+        'AND EXISTS (SELECT 1 FROM places WHERE mail_id = mails.id) '
+        'ORDER BY received_at DESC, id DESC LIMIT ?',
+        [most, idList(except), limit.clamp(1, MailLimits.page)],
+      ))
+        mailIn(row),
+    ],
+  );
+
   /// Null if it is gone.
   Future<StoredMail?> mail(int id) => _read((db) async {
     final rows = await db.query('mails', where: 'id = ?', whereArgs: [id]);

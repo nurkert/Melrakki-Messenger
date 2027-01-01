@@ -52,6 +52,9 @@ final class ServerLimits {
 /// so it can be logged.
 enum MailProblem {
   unreachable,
+
+  /// Nobody knows a server with this name.
+  notFound,
   untrusted,
   noEncryption,
   signInRefused,
@@ -166,9 +169,21 @@ Future<GuardedSocket> openGuarded(
   } on TimeoutException {
     socket?.destroy();
     throw const MailFault(MailProblem.silent);
-  } on TlsException {
+  } on TlsException catch (error) {
     socket?.destroy();
-    throw const MailFault(MailProblem.untrusted);
+    // What answers there does not speak TLS at all.
+    throw MailFault(
+      (error.osError?.message ?? '').contains('WRONG_VERSION_NUMBER')
+          ? MailProblem.noEncryption
+          : MailProblem.untrusted,
+    );
+  } on SocketException catch (error) {
+    socket?.destroy();
+    throw MailFault(
+      error.message.startsWith('Failed host lookup')
+          ? MailProblem.notFound
+          : MailProblem.unreachable,
+    );
   } on Object {
     socket?.destroy();
     throw const MailFault(MailProblem.unreachable);

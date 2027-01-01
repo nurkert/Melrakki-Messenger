@@ -147,6 +147,10 @@ final class ImapSession {
   final ServerLimits limits;
   late final GuardedSocket _socket;
   late final _Client _client;
+
+  /// The folder that is open, as it was then. Null as long as none is.
+  ({String path, int uidValidity})? get selected => _selected;
+  ({String path, int uidValidity})? _selected;
   final _greeted = Completer<void>();
   final _news = StreamController<void>.broadcast();
   final _told = <ToldMail>[];
@@ -598,6 +602,7 @@ final class ImapSession {
     ({int uidValidity, int modSeq})? since,
   }) async {
     _forgetTold();
+    _selected = null;
     final box = await _run(
       (client) => client.selectMailbox(
         _boxOf(path),
@@ -629,6 +634,7 @@ final class ImapSession {
       gone: List.of(_gone),
     );
     _forgetTold();
+    _selected = (path: path, uidValidity: validity);
     return opened;
   }
 
