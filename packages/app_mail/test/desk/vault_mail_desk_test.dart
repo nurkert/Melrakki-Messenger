@@ -511,9 +511,6 @@ void main() {
       final count = told.length;
 
       await desk.close();
-      // As a lock does. A step that still runs holds the file otherwise, and the
-      // next desk waits for it on the same thread, five seconds each time.
-      await storage.closeAll();
       desk = await openDesk(storage);
       final again = <MailNews>[];
       final listeningAgain = desk.news.listen(again.add);
