@@ -138,6 +138,8 @@ Future<void> main(List<String> args) async {
         () => open.putAway(shelf),
         list: list,
       );
+      final left = step.until.difference(DateTime.now()).inMilliseconds;
+      stdout.writeln('$left ms are left to take it back');
       await _measure('undo', step.takeBack, list: list);
       await _measure('until all show it', () => box.allShown, list: list);
     }
