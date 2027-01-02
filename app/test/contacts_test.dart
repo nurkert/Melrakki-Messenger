@@ -531,16 +531,22 @@ void main() {
     ];
     expect(proposed(), hasLength(1));
     final mail = mailContact('lena@example.org');
-    for (final one in [whatsApp, signalId]) {
-      await app.account.joins.join([one, mail]);
-      await app.account.joins.separate(mail);
+    Future<void> part(String one, String other) async {
+      await app.account.joins.join([one, other]);
+      await app.account.joins.separate(other);
       await app.settle();
-      if (one != whatsApp) continue;
-      // It can still be with the other chat of the entry, and there only.
-      await openPerson(app, 'wa');
-      expect(find.byType(MailToChoose), findsNothing);
-      expect(find.byType(WayToChoose), findsOneWidget);
     }
+
+    await part(whatsApp, mail);
+    await part(whatsApp, signalId);
+    // It can still be with the other chat of the entry, and there only.
+    final left = inside(tester).read(bookProposalsProvider).single;
+    expect(left.ways.map((way) => way.id), ['signal']);
+    expect(left.talks, hasLength(1));
+    await openPerson(app, 'wa');
+    expect(find.byType(MailToChoose), findsNothing);
+    expect(find.byType(WayToChoose), findsNothing);
+    await part(signalId, mail);
     expect(proposed(), isEmpty);
   }, variant: onIPhone);
 

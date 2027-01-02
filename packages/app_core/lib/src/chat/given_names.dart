@@ -34,6 +34,12 @@ final class GivenNames {
   }
 
   static const none = GivenNames._({}, {});
+
+  /// As [name] is stored. Null if that is no name.
+  static String? cleaned(String? name) => switch (cleanName(name ?? '')) {
+    '' => null,
+    final clean => clean,
+  };
   static const _nameField = 'name';
   static const _ofField = 'of';
 
@@ -64,7 +70,7 @@ final class GivenNames {
     String? name, {
     required String Function() newId,
   }) {
-    final clean = cleanName(name ?? '');
+    final clean = cleaned(name) ?? '';
     final touched = {
       for (final MapEntry(:key, :value) in _records.entries)
         if (value.of.any(ids.contains)) key: value,

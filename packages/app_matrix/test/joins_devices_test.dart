@@ -239,6 +239,18 @@ void main() {
     expect(phone.joins.now.names['lena'], 'Lenchen');
   });
 
+  test('undo of a name takes it back where it still holds', () async {
+    // IDs decide between two names of somebody, so several are tried.
+    for (var i = 0; i < 12; i++) {
+      await phone.joins.rename({'a$i', 'b$i'}, 'First');
+      final second = await phone.joins.rename({'a$i', 'b$i'}, 'Second');
+      await phone.joins.rename({'a$i'}, 'Third');
+      await second();
+      expect(phone.joins.now.names['a$i'], 'Third');
+      expect(phone.joins.now.names['b$i'], 'First');
+    }
+  });
+
   test('undo never writes into another account', () async {
     final undo = await phone.joins.join(['lena', 'ben']);
     phone.account = '@ben:example.org';

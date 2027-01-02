@@ -91,13 +91,18 @@ final class MatrixJoins implements PeopleJoins {
     await _shared.flush();
   }
 
-  /// Stores [step], and what people are called from then on. Returns what takes
-  /// both back.
+  /// Stores [step], and that all of [ids] are called [name] from then on.
+  /// Returns what takes both back.
   Future<Future<void> Function()> _say(
-    PeopleStep? step, [
-    Map<_Key, Map<String, Object?>?> names = const {},
-  ]) async {
+    PeopleStep? step, {
+    Set<String> ids = const {},
+    String? name,
+  }) async {
     final account = _account();
+    final called = now.names;
+    final names = ids.isEmpty
+        ? const <_Key, Map<String, Object?>?>{}
+        : _named(ids, name);
     Map<String, Object?>? stored(_Key key) =>
         _shared[_placeOf(key)]?.record.value;
     final before = {for (final key in names.keys) key: stored(key)};
@@ -106,14 +111,24 @@ final class MatrixJoins implements PeopleJoins {
       if (_account() != account) {
         throw const AccountException(AccountFailure.wrongState);
       }
+      final isSame = names.keys.every(
+        (key) => jsonEncode(stored(key)) == jsonEncode(names[key]),
+      );
       await _write({
         if (step != null)
           ...?_people(now.words.undo(step, now: _time, newId: _newId)),
-        // Not what was called otherwise since then.
-        for (final key in names.keys)
-          if (jsonEncode(stored(key)) == jsonEncode(names[key]))
-            key: before[key],
+        if (isSame) ...before,
       });
+      if (isSame) return;
+      // Whoever was called otherwise since then keeps that name.
+      final given = GivenNames.cleaned(name);
+      final back = <String?, Set<String>>{};
+      for (final id in ids) {
+        if (now.names[id] == given) (back[called[id]] ??= {}).add(id);
+      }
+      for (final MapEntry(key: name, value: some) in back.entries) {
+        await _write(_named(some, name));
+      }
     };
   }
 
@@ -169,12 +184,12 @@ final class MatrixJoins implements PeopleJoins {
     final name = nameOfJoined(now, contacts);
     return _say(
       now.words.join(contacts, now: _time, newId: _newId),
-      name == null
-          ? const {}
-          : _named({
-              for (final contact in all)
-                if (!isMailContact(contact)) contact,
-            }, name),
+      ids: {
+        if (name != null)
+          for (final contact in all)
+            if (!isMailContact(contact)) contact,
+      },
+      name: name,
     );
   }
 
@@ -201,7 +216,7 @@ final class MatrixJoins implements PeopleJoins {
 
   @override
   Future<Future<void> Function()> rename(Set<String> ids, String? name) =>
-      _say(null, _named(ids, name));
+      _say(null, ids: ids, name: name);
 
   /// A bridge can replace the chat of a group, which has another ID then.
   void carryNames(List<Chat> chats) {

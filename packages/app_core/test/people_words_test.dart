@@ -168,6 +168,41 @@ void main() {
     expect(phone.people.of('c'), isNull);
   });
 
+  test('joining a third leaves the separation under a join of the others', () {
+    phone
+      ..join(['a', 'b'])
+      ..separate('a');
+    mac.now = 2000;
+    final undo = mac.join(['a', 'b']);
+    _meet(phone, mac);
+    expect(phone.all, hasLength(1));
+    // That says nothing of Ada and Ben, so the separation is still there.
+    phone
+      ..now = 3000
+      ..join(['a', 'c']);
+    undo();
+    both([
+      ['a', 'c'],
+    ]);
+    expect(phone.people.areApart('a', 'b'), isTrue);
+  });
+
+  test('what is left of a separation keeps its time', () {
+    // As a version before this one writes it: without a time.
+    phone._store({
+      'x': JoinedPeople.apartOf('a', ['b', 'c']),
+    });
+    _meet(phone, mac);
+    mac.now = 2000;
+    mac.join(['a', 'c']);
+    phone
+      ..now = 3000
+      ..join(['a', 'b']);
+    _meet(phone, mac);
+    expect(mac.people.areApart('a', 'c'), isFalse);
+    expect(phone.people.areApart('a', 'c'), isFalse);
+  });
+
   test('whom the user has named stay together, not who came along', () {
     phone.join(['a', 'b']);
     _meet(phone, mac);
