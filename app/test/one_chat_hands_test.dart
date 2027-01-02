@@ -266,20 +266,17 @@ void main() {
     await app.settle();
     await app.choose('Lost on the way', _en.retry);
     expect(app.asked('whatsapp'), ['retry ${failed.id}']);
-    app
-        .way('whatsapp')
-        .receive(
-          message(
-            'And this',
-            sender: anna,
-            name: 'Anna',
-            time: at(63),
-            delivery: Delivery.failed,
-          ),
-        );
+    final second = message(
+      'And this',
+      sender: anna,
+      name: 'Anna',
+      time: at(63),
+      delivery: Delivery.failed,
+    );
+    app.way('whatsapp').receive(second);
     await app.settle();
     await app.run(AppAction.retryFailed);
-    expect(app.asked('whatsapp').last, startsWith('retry'));
+    expect(app.asked('whatsapp'), contains('retry ${second.id}'));
     expect(app.asked('signal'), isEmpty);
     // What the server says about it is said here.
     app.way('whatsapp').failure = AccountFailure.offline;
@@ -337,8 +334,8 @@ void main() {
     await app.settle();
     expect(_entry(_en.actionReply), findsOneWidget);
     expect(app.open, 'signal');
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await app.settle();
+    await app.tap(_entry(_en.menuUnpin));
+    expect(app.asked('whatsapp').last, 'unpin $theirs');
     await app.run(AppAction.reply);
     expect(app.open, 'whatsapp');
     expect(app.asked('signal'), isEmpty);
