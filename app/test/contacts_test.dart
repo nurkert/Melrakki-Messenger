@@ -789,6 +789,38 @@ void main() {
       expect(store['contacts'], isNot(contains('secret')));
       // The package is never asked there: it does not know these systems.
       expect(contacts.calls, isEmpty);
+
+      // What the user has said of an entry holds in the next file, where it has
+      // one number more. Of two who could be meant it is neither.
+      String card(String name, List<String> lines) =>
+          'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:$name\r\n'
+          '${lines.join('\r\n')}\r\nEND:VCARD\r\n';
+      final keeper = inside(tester).read(addressBookProvider.notifier);
+      BookEntry entry(String name) =>
+          inside(tester)
+              .read(addressBookProvider)!
+              .book
+              .entries
+              .singleWhere((entry) => entry.name == name);
+      await choose(
+        card('Lena Brandt', ['TEL:+4915550100200']) +
+            card('Mira', ['TEL:+4915550100700']),
+      );
+      keeper
+        ..choose(named(app, 'insta'), entry('Lena Brandt'))
+        ..choose(named(app, 'signal'), entry('Mira'));
+      await app.settle();
+      await choose(
+        card('Lena Brandt', ['TEL:+4915550100200', 'TEL:+4915550100600']) +
+            card('Mira', ['TEL:+4915550100701']) +
+            card('Mira', ['TEL:+4915550100702']),
+      );
+      expect(named(app, 'insta').entry?.name, 'Lena Brandt');
+      expect(named(app, 'signal').entry, isNull);
+      // With the file from before they are back.
+      await choose(card('Mira', ['TEL:+4915550100700']));
+      expect(named(app, 'signal').entry?.name, 'Mira');
+
       await app.tap(find.widgetWithText(AppSwitchRow, en.contactsUse));
       expect(named(app, 'wa').entry, isNull);
       expect(store['contacts'], isNull);

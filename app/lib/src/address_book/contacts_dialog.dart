@@ -172,7 +172,7 @@ class _ContactsDialogState extends ConsumerState<ContactsDialog> {
                 ? await mail.joinAll(talks.first, talks)
                 : await joins.join([
                     for (final way in ways) way.contactId!,
-                    for (final talk in talks) ...contactsOfMail(talk),
+                    for (final talk in talks) ...contactsToJoin(talk),
                   ]),
           );
         }

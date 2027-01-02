@@ -150,7 +150,7 @@ class _PersonEntryState extends ConsumerState<PersonEntry> {
       for (final way in others)
         if (!_left.contains(way.contactId)) way.contactId!,
       for (final talk in mails)
-        if (!_left.contains(talk.id)) ...contactsOfMail(talk),
+        if (!_left.contains(talk.id)) ...contactsToJoin(talk),
     ];
     return [
       for (final way in others)
