@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -63,6 +64,19 @@ class Channels(unittest.TestCase):
     def test_a_preview_promises_no_bridges_and_no_mail(self):
         brand, _ = generate_brand.settings("preview")
         self.assertNotRegex(f"{brand['description']} {build_deb.ABOUT['preview']}".lower(), r"mail|bridge|service")
+
+    def test_the_entry_for_software_centres_says_whose_it_is(self):
+        for channel, version, kind in (("stable", "0.1.0", "stable"), ("stable", "0.1.0~beta.1", "development"),
+                                       ("preview", "0.0.1", "development")):
+            brand, ids = generate_brand.settings(channel)
+            about = build_deb.ABOUT[channel]
+            entry = ElementTree.fromstring(build_deb.metainfo(brand, ids, about, version, "0").encode())
+            self.assertEqual(entry.findtext("id"), ids["app_id"])
+            self.assertEqual(entry.findtext("launchable"), f"{ids['app_id']}.desktop")
+            release = entry.find("releases/release")
+            self.assertEqual((release.get("version"), release.get("type"), release.get("date")), (version, kind, "1970-01-01"))
+            # Longer ones are cut in lists of packages.
+            self.assertLessEqual(len(about["short"]), 80)
 
     def test_the_real_app_is_refused_while_its_ids_are_provisional(self):
         done = subprocess.run([sys.executable, ROOT / "tool/generate_brand.py", "--release", "--check"], capture_output=True, text=True)
@@ -205,6 +219,9 @@ class Workflow(unittest.TestCase):
         for word in ("checkout", "*", "./", "python", "tool/"):
             self.assertNotIn(word, re.sub(r"release/files/\*|#.*", "", draft))
         self.assertEqual(re.findall(r"gh release .*", draft), [line for line in re.findall(r"gh release .*", draft) if "--draft " in line])
+        # The real app is no pre-release, or GitHub would not show it as the latest one.
+        self.assertIn('[ "$CHANNEL" = stable ] || kind=(--prerelease)\n', draft)
+        self.assertEqual(draft.count("--prerelease"), 1)
         self.assertNotRegex(draft, r"draft=false|--method (PATCH|PUT)|release edit")
         self.assertIn('commits/tags/$TAG" --jq .sha)" = "$GITHUB_SHA"', draft)
 
