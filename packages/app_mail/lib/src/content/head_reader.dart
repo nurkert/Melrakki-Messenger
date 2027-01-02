@@ -189,7 +189,10 @@ final class _HeadReader {
     final value = field.valueIn(_raw);
     if (value.length > ContentLimits.peopleField) return null;
     final written = utf8.decode(value, allowMalformed: true);
-    final bare = _withoutQuotes(written) ?? written.replaceAll('"', '');
+    // One blank says as much as many, and the patterns below would try each
+    // way to share them out.
+    final bare = (_withoutQuotes(written) ?? written.replaceAll('"', ''))
+        .replaceAll(_blanks, ' ');
     if (bare.contains('<') || bare.contains('>')) {
       final match = _lastInBrackets.firstMatch(bare);
       if (match == null) return null;
@@ -345,6 +348,7 @@ final class _HeadReader {
 }
 
 final _notLetter = RegExp('[^a-z]');
+final _blanks = RegExp(r'\s+');
 final _atSign = RegExp('[@\uFF20\uFE6B]');
 final _separator = RegExp('[,;:]');
 
