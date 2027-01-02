@@ -386,6 +386,7 @@ class _OrderRulesDialogState extends ConsumerState<OrderRulesDialog> {
                 icon: AppIcons.box,
                 title: foreignName(one.domain),
                 text: texts.orderAllow,
+                leads: false,
                 onPressed: _isBusy
                     ? null
                     : () => unawaited(

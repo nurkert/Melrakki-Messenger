@@ -408,7 +408,7 @@ void main() {
     final name =
         '${size.width.round()}-${brightness.name}${scale == 1 ? '' : '-large'}';
     testWidgets('all of it at $name', (tester) async {
-      final (app, _) = await _open(
+      final (app, desk) = await _open(
         tester,
         size: size,
         textScale: scale,
@@ -450,6 +450,21 @@ void main() {
           : _words('3 Mails');
       await press(app, tester, mails);
       await app.picture('cards-$name-open');
+      expect(tester.takeException(), isNull);
+      // What the user does not want has its place beside the rules.
+      desk.orders.refused = [
+        for (final domain in ['lamps.example.com', 'tents.example.net'])
+          OrderSuggestion(
+            rule: OrderRule(accountId: 'a', domain: domain),
+            mailCount: 3,
+            newestMailId: '',
+          ),
+      ];
+      unawaited(
+        openOrderRules(tester.element(find.byType(AppOrderCard).first)),
+      );
+      await app.settle();
+      await app.picture('rules-$name');
       expect(tester.takeException(), isNull);
     });
   }
