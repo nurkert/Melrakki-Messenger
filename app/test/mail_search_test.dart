@@ -9,6 +9,7 @@ import 'package:app/src/mail/mail_folders_dialog.dart';
 import 'package:app/src/mail/mail_hit.dart';
 import 'package:app/src/mail/mail_item_view.dart';
 import 'package:app/src/search/chat_finder.dart';
+import 'package:app/src/search/search_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/services.dart';
@@ -223,7 +224,11 @@ void main() {
       ],
     );
     await search(app, 'ladder');
-    expect(find.text('the oldest ladder'), findsNothing);
+    // Also not further down, where the list has not built it yet.
+    expect(
+      app.content.read(searchResultsProvider).hits,
+      everyElement(isA<MailResult>()),
+    );
     for (var i = 0; i < 12; i++) {
       await tester.drag(find.byType(AppCoveredList), const Offset(0, -900));
       await app.settle();

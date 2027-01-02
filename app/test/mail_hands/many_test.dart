@@ -112,13 +112,16 @@ void main() {
         ('"last winter 7"', 'Ben Brandt'),
       ]) {
         await tester.enterText(search, typed);
+        // What was found before stays until the answer is here.
+        final hits = find.byType(MailHitTile);
         await hands.comes(
-          'the mail with $typed',
-          () => find.byType(MailHitTile).evaluate().length == 1,
-        );
-        expect(
-          find.descendant(of: find.byType(MailHitTile), matching: words(name)),
-          findsOneWidget,
+          'the mail of $name with $typed',
+          () =>
+              hits.evaluate().length == 1 &&
+              find
+                  .descendant(of: hits, matching: words(name))
+                  .evaluate()
+                  .isNotEmpty,
         );
       }
       await hands.press(find.byType(MailHitTile));

@@ -224,9 +224,16 @@ final class FoundAtServers implements MailsAtServer {
   }
 
   void _show() {
-    final all = [for (final one in _mails.values) one.item]
-      ..sort((a, b) => b.time.compareTo(a.time));
-    mails = List.unmodifiable(all);
+    // Many can come in one second. Within a folder the later one has the larger
+    // number.
+    final all = [..._mails.values]
+      ..sort((a, b) {
+        final times = b.item.time.compareTo(a.item.time);
+        if (times != 0) return times;
+        final folders = a.at.folder.id.compareTo(b.at.folder.id);
+        return folders != 0 ? folders : b.uid.compareTo(a.uid);
+      });
+    mails = List.unmodifiable([for (final one in all) one.item]);
     _tell();
   }
 
