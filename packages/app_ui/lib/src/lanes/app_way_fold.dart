@@ -180,7 +180,7 @@ class AppWayFoldButton extends StatelessWidget {
                           top: -4,
                           child: AppUnreadMark(count, muted: false),
                         )
-                      else if (!isOpen && isPartial)
+                      else if (!isOpen && isPartial && only == null)
                         PositionedDirectional(
                           end: size * 0.14,
                           top: size * 0.14,
