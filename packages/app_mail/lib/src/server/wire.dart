@@ -67,6 +67,9 @@ enum MailProblem {
 
   /// The server does not take somebody to whom a mail goes.
   recipientRefused,
+
+  /// The server does not let this account write from that address.
+  senderRefused,
   refused,
   silent,
   tooMuch,
@@ -83,6 +86,20 @@ final _appPassword = RegExp(
 /// Whether a server refuses a password because it is not one for programs. Its
 /// words go no further.
 bool asksForAppPassword(String words) => _appPassword.hasMatch(words);
+
+final _sender = RegExp(
+  r'sender (?:address |address was )?(?:rejected|refused|denied|not allowed|'
+  r'not permitted|not owned|unauthori[sz]ed)|not owned by (?:the )?user|'
+  r'not (?:allowed|permitted|authori[sz]ed) to (?:send|use)[^.]{0,40}'
+  r'(?:\bas\b|\bfrom\b|sender|address|alias)|send ?as ?denied|'
+  r'^5\d\d[ -]5\.1\.[78]\b|^5\d\d[ -]5\.7\.60\b|sender_not_allowed|'
+  r'from[ -]address[^.]{0,40}(?:not|does ?n.t)',
+  caseSensitive: false,
+);
+
+/// Whether a server for sending refuses because of who writes, not because of
+/// who gets it. Many say so only after the recipients, or after the whole mail.
+bool refusesSender(String words) => _sender.hasMatch(words);
 
 final _imapOff = RegExp(
   r'(?:not (?:been )?enabled|disabled|turned off|switched off|deactivated)'

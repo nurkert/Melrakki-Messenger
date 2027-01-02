@@ -23,9 +23,15 @@ class AppMailBar extends StatelessWidget {
     this.closeLabel,
     this.onClose,
     this.files = const [],
+    this.from,
+    this.onFrom,
+    this.copies,
+    this.onCopies,
     this.onOpen,
   }) : assert((onToAll == null) == (toAllLabel == null)),
-       assert((onClose == null) == (closeLabel == null));
+       assert((onClose == null) == (closeLabel == null)),
+       assert(onFrom == null || from != null),
+       assert(onCopies == null || copies != null);
 
   /// Such as "Mail to anna@example.org". The address is never cut.
   final String to;
@@ -42,6 +48,15 @@ class AppMailBar extends StatelessWidget {
   /// Lets go of a mail that was chosen to be answered.
   final String? closeLabel;
   final VoidCallback? onClose;
+
+  /// From which address it goes out, if the user has several, and the way to
+  /// another one. It gets the place of the words on the screen.
+  final String? from;
+  final ValueChanged<Rect>? onFrom;
+
+  /// Who gets a copy, or that somebody can, and the way to change it.
+  final String? copies;
+  final VoidCallback? onCopies;
 
   /// Set while nobody writes: then it is one quiet line, and a press shows all.
   final VoidCallback? onOpen;
@@ -128,6 +143,18 @@ class AppMailBar extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: quiet,
                       ),
+                    Wrap(
+                      spacing: 16,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (from case final from?) _Way(from, onFrom),
+                        if (copies case final copies?)
+                          _Way(
+                            copies,
+                            onCopies == null ? null : (_) => onCopies!(),
+                          ),
+                      ],
+                    ),
                     if (warning case final warning?)
                       Semantics(
                         liveRegion: true,
@@ -169,5 +196,40 @@ class AppMailBar extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+/// Words in the head of the field that lead to what they say.
+class _Way extends StatelessWidget {
+  const _Way(this.text, this.onPressed);
+
+  final String text;
+
+  /// Gets the place of the words on the screen.
+  final ValueChanged<Rect>? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
+    final colors = theme.colors;
+    final style = theme.text(AppTextSizes.caption, color: colors.textMuted);
+    return switch (onPressed) {
+      null => Text(text, style: style),
+      final onPressed => AppPressable(
+        onPressed: () {
+          final box = context.findRenderObject()! as RenderBox;
+          onPressed(box.localToGlobal(Offset.zero) & box.size);
+        },
+        minSize: isTouchPlatform ? AppControlSizes.touch : 22,
+        builder: (context, state) => Text(
+          text,
+          style: style.copyWith(
+            color: state.hovered ? colors.text : null,
+            decoration: TextDecoration.underline,
+            decorationColor: state.hovered ? colors.text : colors.textMuted,
+          ),
+        ),
+      ),
+    };
   }
 }

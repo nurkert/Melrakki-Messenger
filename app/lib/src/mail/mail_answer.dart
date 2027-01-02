@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_mail/app_mail.dart' show isSameHouse;
@@ -11,6 +12,8 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../media/chosen_files.dart';
 import '../start/local_store.dart';
+import 'mail_copies.dart';
+import 'mail_draft.dart';
 import 'mail_files.dart';
 import 'mail_providers.dart';
 import 'mail_texts.dart';
@@ -23,9 +26,26 @@ final class MailAnswer {
   String? target;
   bool isToAll = false;
 
+  /// From which address of the user it goes out, if he has chosen another one
+  /// than [MailItem.answersFrom].
+  String? from;
+
+  /// Who gets a copy besides those of the mail that is answered.
+  MailCopies copies = noCopies;
+
   /// What was sent from here: which mail it answered, whether to all, and its
   /// files. For whoever takes it back.
-  final sent = <String, ({String to, bool toAll, ChosenFiles? files})>{};
+  final sent =
+      <
+        String,
+        ({
+          String to,
+          bool toAll,
+          String? from,
+          MailCopies copies,
+          ChosenFiles? files,
+        })
+      >{};
 }
 
 /// The field for answers in a conversation by mail, in its own view and beside
@@ -74,6 +94,7 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
   void initState() {
     super.initState();
     answerText.addListener(_onText);
+    _readBesides();
   }
 
   @override
@@ -113,8 +134,64 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
   void answerMail(MailItem mail) => setState(() {
     answer
       ..target = mail.id
+      ..from = null
       ..isToAll = false;
   });
+
+  String get _besides => 'mail_answer:$filesFor';
+
+  /// A phone closes everything when somebody looks something up elsewhere. Then
+  /// nobody may be left out without a word.
+  void _keepBesides() =>
+      _store[_besides] = answer.from == null && answer.copies == noCopies
+      ? null
+      : jsonEncode({
+          'from': answer.from,
+          'cc': answer.copies.cc,
+          'bcc': answer.copies.bcc,
+        });
+
+  void _readBesides() {
+    final kept = _store[_besides];
+    if (kept == null || answer.from != null || answer.copies != noCopies) {
+      return;
+    }
+    if (jsonDecode(kept) case final Map<String, Object?> all) {
+      List<String> of(String name) => switch (all[name]) {
+        final List<Object?> some => [...some.whereType<String>()],
+        _ => const [],
+      };
+      answer
+        ..from = all['from'] as String?
+        ..copies = (cc: of('cc'), bcc: of('bcc'));
+    }
+  }
+
+  Future<void> _askForCopies() async {
+    final copies = await askForCopies(context, answer.copies);
+    if (copies == null || !mounted) return;
+    setState(() => answer.copies = copies);
+    _keepBesides();
+    answerFocus.requestFocus();
+  }
+
+  /// From which the user can write in this account.
+  List<String> get ownAddresses =>
+      ref
+          .read(mailNowProvider)
+          .accounts
+          .where((one) => one.id == answeredTalk?.accountId)
+          .firstOrNull
+          ?.addresses ??
+      const [];
+
+  /// Lets the user choose from which of his [addresses] it goes out.
+  void _chooseFrom(List<String> addresses, Rect place) => unawaited(
+    chooseMailFrom(context, place, addresses, (i) {
+      setState(() => answer.from = addresses[i]);
+      _keepBesides();
+    }),
+  );
 
   Future<void> sendAnswer() => _sending = _send();
 
@@ -136,7 +213,18 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
       // Making them ready takes a while.
       if (!mounted || !maySendMail) return;
       final toAll = answer.isToAll && answered!.others.isNotEmpty;
-      await open.answer(answered!.id, text, toAll: toAll, files: going);
+      final copies = answer.copies;
+      // It can have been removed since it was chosen.
+      final from = ownAddresses.contains(answer.from) ? answer.from : null;
+      await open.answer(
+        answered!.id,
+        text,
+        toAll: toAll,
+        from: from,
+        cc: copies.cc,
+        bcc: copies.bcc,
+        files: going,
+      );
       if (!mounted) return;
       if (files != null) waiting.clear();
       // What was typed while it was made ready stays.
@@ -144,10 +232,19 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
       setState(() {
         answer
           ..target = null
+          ..from = null
+          ..copies = noCopies
           ..isToAll = false;
       });
+      _keepBesides();
       if (open.mails.firstOrNull case final sent? when sent.isOwn) {
-        answer.sent[sent.id] = (to: answered.id, toAll: toAll, files: files);
+        answer.sent[sent.id] = (
+          to: answered.id,
+          toAll: toAll,
+          from: from,
+          copies: copies,
+          files: files,
+        );
         onMailStored(sent);
       }
     } on MailException catch (e) {
@@ -166,22 +263,39 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
     if (!mounted || talk == null || open == null) return;
     // Its conversation goes with it, and the field here too.
     final isOnly = open.mails.length == 1 && !open.hasOlder;
+    // It began something new and was no answer.
+    final isNew = mail.answeredId == null && mail.to.isNotEmpty;
     try {
       final text = await ref
           .read(mailDeskProvider)!
           .takeBackMail(talk.accountId, mail.id);
       final sent = answer.sent.remove(mail.id);
-      if (isOnly && mail.to.isNotEmpty) {
-        final input = NewMailInput(_store);
-        final before = input.typed.$3;
+      if (isOnly && mail.to.isNotEmpty || sent == null && isNew) {
+        final before = ref.read(sentNewMailsProvider).remove((
+          talk.accountId,
+          mail.id,
+        ));
+        final input = NewMailInput(_store, before?.slot ?? newMailSlot);
+        final typed = input.typed.text;
         input.keep(
-          mail.to.first.address,
-          mail.subject,
-          before.trim().isEmpty ? text : '$text\n\n$before',
+          TypedMail(
+            accountId: talk.accountId,
+            from: mail.from?.address ?? '',
+            to: addressesText(mail.to),
+            cc: addressesText(mail.cc),
+            bcc: addressesText(mail.bcc),
+            subject: mail.subject,
+            text: typed.trim().isEmpty ? text : '$text\n\n$typed',
+          ),
         );
         if (!mounted) return;
-        unawaited(writeMail(context, ref));
-        return onLastTakenBack();
+        if (before?.files case final files?
+            when waiting.value == null || waiting.value!.chatId == input.slot) {
+          waiting.change(files);
+        }
+        unawaited(writeMail(context, ref, slot: input.slot));
+        if (isOnly) onLastTakenBack();
+        return;
       }
       if (!mounted) return;
       final now = answerText.text.trim();
@@ -190,8 +304,11 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
         setState(() {
           answer
             ..target = sent.to
+            ..from = sent.from
+            ..copies = sent.copies
             ..isToAll = sent.toAll;
         });
+        _keepBesides();
       }
       answerText.text = now.isEmpty ? text : '$text\n\n$now';
       // Its files too, unless others have been chosen since.
@@ -225,6 +342,11 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
                 mailContact(from.address) != mailContact(to.address));
     final isToAll = answer.isToAll && others > 0;
     final address = readableAddress(to?.address ?? talk?.address ?? '');
+    ref.watch(mailNowProvider.select((now) => now.accounts));
+    final addresses = ownAddresses;
+    final writesFrom = addresses.contains(answer.from)
+        ? answer.from
+        : answered?.answersFrom;
     final newest = _newest?.id;
     final isNewest = answered?.id == newest;
     return ConstrainedBox(
@@ -250,6 +372,7 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
               answerFocus.hasFocus ||
                   answerText.text.isNotEmpty ||
                   isToAll ||
+                  answer.copies != noCopies ||
                   !isNewest ||
                   chosen != null
               ? null
@@ -262,6 +385,18 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
                   ? texts.mailAnswerOther
                   : null),
           files: fileRows(texts),
+          from: addresses.length < 2 || writesFrom == null
+              ? null
+              : texts.mailFromAddress(shownAddress(writesFrom)),
+          onFrom: addresses.length < 2 || writesFrom == null || _isSending
+              ? null
+              : (place) => _chooseFrom(addresses, place),
+          copies: to == null
+              ? null
+              : copiesSaid(texts, answer.copies) ?? texts.mailCopiesAdd,
+          onCopies: to == null || _isSending
+              ? null
+              : () => unawaited(_askForCopies()),
           toAllLabel: others > 0 ? texts.mailToAll : null,
           isToAll: isToAll,
           onToAll: others > 0
@@ -270,7 +405,11 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
           closeLabel: isNewest ? null : texts.mailAnswerNewest,
           onClose: isNewest
               ? null
-              : () => setState(() => answer.target = newest),
+              : () => setState(() {
+                  answer
+                    ..target = newest
+                    ..from = null;
+                }),
         ),
       ),
     );

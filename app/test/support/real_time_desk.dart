@@ -95,6 +95,18 @@ final class RealTimeDesk implements MailDesk {
       _time.run(() => _desk.sign(accountId, signature));
 
   @override
+  Future<void> saveAlias(String accountId, OwnMailAddress alias) =>
+      _time.run(() => _desk.saveAlias(accountId, alias));
+
+  @override
+  Future<void> removeAlias(String accountId, String aliasId) =>
+      _time.run(() => _desk.removeAlias(accountId, aliasId));
+
+  @override
+  Future<List<String>> proposedAliases(String accountId) =>
+      _time.run(() => _desk.proposedAliases(accountId));
+
+  @override
   Future<void> askForKeys(String accountId, {required bool isOn}) =>
       _time.run(() => _desk.askForKeys(accountId, isOn: isOn));
 
@@ -198,16 +210,24 @@ final class RealTimeDesk implements MailDesk {
   @override
   Future<String> write({
     required String accountId,
-    required String to,
+    required List<String> to,
+    List<String> cc = const [],
+    List<String> bcc = const [],
     required String subject,
     required String text,
+    String? from,
+    String? forwards,
     List<MailFileToSend> files = const [],
   }) => _time.run(
     () => _desk.write(
       accountId: accountId,
       to: to,
+      cc: cc,
+      bcc: bcc,
       subject: subject,
       text: text,
+      from: from,
+      forwards: forwards,
       files: files,
     ),
   );
@@ -265,8 +285,21 @@ final class _RealTimeTalk implements OpenMailTalk {
     String mailId,
     String text, {
     bool toAll = false,
+    String? from,
+    List<String> cc = const [],
+    List<String> bcc = const [],
     List<MailFileToSend> files = const [],
-  }) => _time.run(() => _talk.answer(mailId, text, toAll: toAll, files: files));
+  }) => _time.run(
+    () => _talk.answer(
+      mailId,
+      text,
+      toAll: toAll,
+      from: from,
+      cc: cc,
+      bcc: bcc,
+      files: files,
+    ),
+  );
 
   @override
   Future<void> markRead({

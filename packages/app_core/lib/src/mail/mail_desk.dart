@@ -67,6 +67,9 @@ enum MailFailure {
 
   /// The server does not take somebody to whom a mail goes.
   recipientRefused,
+
+  /// The server does not let this account write from that address.
+  senderRefused,
   tooLarge,
 
   /// It is not there any more.
@@ -256,6 +259,7 @@ final class OwnMailAccount {
     this.isFirstSync = false,
     this.settings,
     this.signature = '',
+    this.aliases = const [],
     this.asksForKeys = true,
     this.checker,
   });
@@ -280,6 +284,16 @@ final class OwnMailAccount {
   /// What stands below each mail that is written from here. Empty without one.
   final String signature;
 
+  /// The other addresses that the user writes from with this account, in the
+  /// order in which they were added. [address] is none of them.
+  final List<OwnMailAddress> aliases;
+
+  /// From which mails can go out, [address] first.
+  List<String> get addresses => [
+    address,
+    for (final alias in aliases) alias.address,
+  ];
+
   /// When a mail arrives, the name server of its sender is asked for the key of
   /// its signature. It can learn from that when the mail came.
   final bool asksForKeys;
@@ -287,6 +301,28 @@ final class OwnMailAccount {
   /// The one server whose notes about senders count, or could. Null if none
   /// marks the mails of this account in a way that can be relied on.
   final MailChecker? checker;
+}
+
+/// Another address of an account that the user writes from, such as
+/// `shop@example.org` beside `anna@example.org`. Nobody knows whether the server
+/// takes mails from it before one was sent.
+final class OwnMailAddress {
+  const OwnMailAddress({
+    this.id = '',
+    required this.address,
+    this.name = '',
+    this.signature = '',
+  });
+
+  /// Random. Empty before it is stored.
+  final String id;
+  final String address;
+
+  /// What others see beside [address].
+  final String name;
+
+  /// What stands below each mail from here. Empty without one.
+  final String signature;
 }
 
 /// A server that looks who sent the mails of an account, and writes into each
@@ -532,6 +568,7 @@ final class MailItem {
     this.from,
     this.to = const [],
     this.cc = const [],
+    this.bcc = const [],
     this.peopleCount = 0,
     required this.isOwn,
     this.isUnread = false,
@@ -541,6 +578,7 @@ final class MailItem {
     this.passedBy,
     this.mayCheck = false,
     this.answersTo,
+    this.answersFrom = '',
     this.others = const [],
     this.fileCount,
     this.sending = MailSendState.sent,
@@ -548,6 +586,7 @@ final class MailItem {
     this.sendsAt,
     this.subscription,
     this.isSpam = false,
+    this.isForwarded = false,
     this.messageId,
     this.answeredId,
   });
@@ -580,6 +619,11 @@ final class MailItem {
   /// The first ones; [peopleCount] are all of both.
   final List<MailContact> to;
   final List<MailContact> cc;
+
+  /// Who got a blind copy of an own mail that was written here. They stand
+  /// nowhere in the mail, so no other program and nobody else knows of them, and
+  /// [peopleCount] is without them.
+  final List<MailContact> bcc;
   final int peopleCount;
 
   /// From the user, and not only by its own words unless [mark] says so.
@@ -606,6 +650,10 @@ final class MailItem {
   /// whoever got it. Null if nobody can be answered.
   final MailContact? answersTo;
 
+  /// The address of the user from which an answer goes out: the one that the mail
+  /// was written to. That of the account if it was none of them.
+  final String answersFrom;
+
   /// Who else gets an answer to all, without the user.
   final List<MailContact> others;
 
@@ -631,6 +679,9 @@ final class MailItem {
   /// It lies in the folder for spam. Nothing of it is loaded from the web then,
   /// not even after a press.
   final bool isSpam;
+
+  /// The user has passed it on, here or in another program.
+  final bool isForwarded;
 }
 
 /// A file that goes out with a mail.
@@ -820,13 +871,17 @@ abstract interface class OpenMailTalk implements OpenMails {
 
   /// Answers in the lane of [mailId]: the subject, the quote and the headers
   /// come from it. Goes to [MailItem.answersTo], [toAll] also to
-  /// [MailItem.others]. Completes once the mail is safe in the vault; it is in
+  /// [MailItem.others] and [cc], without a word of it also to [bcc], and out from
+  /// [MailItem.answersFrom], or from another one of [OwnMailAccount.addresses]. Completes once the mail is safe in the vault; it is in
   /// [mails] then, and waits until [MailItem.sendsAt]. Fails with
   /// [MailFailure.tooLarge] if [files] are more than [MailFileToSend.most].
   Future<void> answer(
     String mailId,
     String text, {
     bool toAll = false,
+    String? from,
+    List<String> cc = const [],
+    List<String> bcc = const [],
     List<MailFileToSend> files = const [],
   });
 
@@ -931,6 +986,20 @@ abstract interface class MailDesk {
   /// See [OwnMailAccount.signature]. From the next mail on. Fails with
   /// [MailFailure.tooLarge] if it is no signature any more but a letter.
   Future<void> sign(String accountId, String signature);
+
+  /// Adds [alias] without an ID to an account, otherwise changes the one with
+  /// it. Fails with [MailFailure.invalidAddress], and with
+  /// [MailFailure.alreadyAdded] if the account has this address. Mails from it
+  /// are the user's own from then on.
+  Future<void> saveAlias(String accountId, OwnMailAddress alias);
+
+  /// Nothing goes out from it any more. What was sent stays.
+  Future<void> removeAlias(String accountId, String aliasId);
+
+  /// Addresses of "Hide My Email" to which mails of an account came, and that
+  /// are none of its own yet. Only to be shown: anybody can write to an address
+  /// that looks like one, so the user has to know it.
+  Future<List<String>> proposedAliases(String accountId);
 
   /// See [OwnMailAccount.asksForKeys]. Opening a mail from somebody to whom the
   /// user has written, and a press for it, ask in any case.
@@ -1045,13 +1114,24 @@ abstract interface class MailDesk {
     String? address,
   });
 
-  /// A new mail that begins a lane of its own. Returns the ID of its
-  /// conversation, where it waits like [OpenMailTalk.answer].
+  /// A new mail to [to], one address at least, that begins a lane of its own.
+  /// Everybody sees who gets a copy by [cc], and nobody who gets one by [bcc].
+  /// Who stands there twice gets it once, and in sight if one of them is. Returns the ID of its
+  /// conversation, where it waits like [OpenMailTalk.answer]. Goes out from
+  /// [OwnMailAccount.address], or from [from], one of its addresses.
+  ///
+  /// [forwards] is the mail of [accountId] that it passes on, which is marked
+  /// once this one has gone out. What goes along stands in [text] and [files];
+  /// nothing is added.
   Future<String> write({
     required String accountId,
-    required String to,
+    required List<String> to,
+    List<String> cc = const [],
+    List<String> bcc = const [],
     required String subject,
     required String text,
+    String? from,
+    String? forwards,
     List<MailFileToSend> files = const [],
   });
 

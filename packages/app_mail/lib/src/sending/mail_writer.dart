@@ -8,7 +8,7 @@ import 'package:app_core/app_core.dart';
 import '../content/head_reader.dart' show personOf;
 import '../store/mail_limits.dart';
 
-/// A mail of plain text that is about to be written. Who gets a blind copy is
+/// A mail that is about to be written. Who gets a blind copy is
 /// not in it, and has no place here: see `SendWork.recipients`.
 final class MailDraft {
   const MailDraft({
@@ -67,7 +67,13 @@ String newMessageId(String address, {Random? random}) {
 /// ASCII, no line has more than 998 characters, and every line ends with CRLF,
 /// so no server has a reason to change them on the way. Fails with
 /// [MailFailure.invalidAddress] for somebody to whom no mail can go.
-Uint8List writeMail(MailDraft draft, {required String messageId}) {
+///
+/// [html] is the text once more with its format, see `formattedMail`.
+Uint8List writeMail(
+  MailDraft draft, {
+  required String messageId,
+  String? html,
+}) {
   final head = StringBuffer();
   void header(String name, String value) => head.write('$name: $value\r\n');
   header('Date', _dateOf(draft.written));
@@ -88,14 +94,17 @@ Uint8List writeMail(MailDraft draft, {required String messageId}) {
     header('References', references.map((id) => '<$id>').join('\r\n '));
   }
   header('MIME-Version', '1.0');
-  final text =
-      'Content-Type: text/plain; charset=utf-8\r\n'
-      'Content-Transfer-Encoding: quoted-printable\r\n\r\n'
-      '${quotedPrintable(draft.text)}';
-  if (draft.files.isEmpty) return ascii.encode('$head$text');
   // An equals sign followed by an underscore is in no text in quoted-printable
   // and in no base64, so no part can hold it.
   final border = '=_${messageId.substring(0, messageId.lastIndexOf('@'))}';
+  final plain = _textPart('plain', draft.text);
+  // The last one is the best, for whoever can show it.
+  final text = html == null
+      ? plain
+      : 'Content-Type: multipart/alternative; boundary="$border.a"\r\n\r\n'
+            '--$border.a\r\n$plain\r\n--$border.a\r\n'
+            '${_textPart('html', html)}\r\n--$border.a--\r\n';
+  if (draft.files.isEmpty) return ascii.encode('$head$text');
   header('Content-Type', 'multipart/mixed; boundary="$border"');
   head.write('\r\n--$border\r\n$text');
   for (final file in draft.files) {
@@ -108,6 +117,11 @@ Uint8List writeMail(MailDraft draft, {required String messageId}) {
   head.write('\r\n--$border--\r\n');
   return ascii.encode('$head');
 }
+
+String _textPart(String kind, String text) =>
+    'Content-Type: text/$kind; charset=utf-8\r\n'
+    'Content-Transfer-Encoding: quoted-printable\r\n\r\n'
+    '${quotedPrintable(text)}';
 
 final _type = RegExp(r'^[a-z0-9][a-z0-9+.-]{0,60}/[a-z0-9][a-z0-9+.-]{0,60}$');
 
@@ -250,17 +264,34 @@ bool _beginsFrom(List<int> bytes, int at) =>
 /// What programs know as the beginning of a signature (RFC 3676, section 4.3).
 String _below(String signature) => '\n\n-- \n$signature';
 
-/// [text] with [signature] below it, if there is one.
-String withSignature(String text, String signature) =>
-    signature.isEmpty ? text : '${text.trimRight()}${_below(signature)}';
+/// The line above a mail that is passed on. Whatever stands from there on has
+/// somebody else written.
+final _passesOn = RegExp(r'^-{10} .+ -{10}$', multiLine: true);
+
+/// The words of the user in [text], and the mail that they pass on, if any.
+(String own, String passedOn) partPassedOn(String text) =>
+    switch (_passesOn.firstMatch(text)?.start) {
+      null => (text, ''),
+      final at => (text.substring(0, at), text.substring(at)),
+    };
+
+/// [text] with [signature] below the words of the user, if there is one.
+String withSignature(String text, String signature) {
+  if (signature.isEmpty) return text;
+  final (own, passedOn) = partPassedOn(text);
+  return '${own.trimRight()}${_below(signature)}'
+      '${passedOn.isEmpty ? '' : '\n\n$passedOn'}';
+}
 
 /// What was given to [withSignature] as its text. One that is not [signature]
 /// stays: it may be words of the user.
 String withoutSignature(String text, String signature) {
   final end = _below(signature);
-  return signature.isNotEmpty && text.endsWith(end)
-      ? text.substring(0, text.length - end.length)
-      : text;
+  final (all, passedOn) = partPassedOn(text);
+  final own = passedOn.isEmpty ? all : all.trimRight();
+  if (signature.isEmpty || !own.endsWith(end)) return text;
+  final words = own.substring(0, own.length - end.length);
+  return passedOn.isEmpty ? words : '$words\n\n$passedOn';
 }
 
 /// `Re: ` in front of [subject], unless one is there, in any of the ways that
@@ -270,6 +301,15 @@ String answerSubject(String subject) =>
 
 final _isAnswer = RegExp(
   r'^(re|aw|antw|sv|vs|ref|rif|res|odp)(\[\d+\])?:',
+  caseSensitive: false,
+);
+
+/// `Fwd: ` in front of [subject], unless one is there.
+String forwardSubject(String subject) =>
+    _isForward.hasMatch(subject) ? subject : 'Fwd: $subject'.trimRight();
+
+final _isForward = RegExp(
+  r'^(fwd?|wg|tr|rv|enc|doorst)(\[\d+\])?:',
   caseSensitive: false,
 );
 

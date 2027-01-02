@@ -123,7 +123,7 @@ void main() {
     ]);
     expect(names(EntryProblem.values), [
       'noConnection', 'signIn', 'refused', 'recipientRefused', 'tooLarge', //
-      'folderGone', 'interrupted',
+      'folderGone', 'interrupted', 'senderRefused',
     ]);
     expect(names(FolderRole.values), [
       'inbox', 'drafts', 'sent', 'archive', 'junk', 'trash', 'all', //

@@ -317,7 +317,7 @@ void main() {
     final account = await add();
     final id = await desk.write(
       accountId: account.id,
-      to: other,
+      to: [other],
       subject: 'Grüße aus dem Garten',
       text: 'Hallo Clara,\n.\nFrom here: ${'lang ' * 300}\n= ü',
     );
@@ -361,7 +361,7 @@ void main() {
     ]);
     final id = await desk.write(
       accountId: account.id,
-      to: other,
+      to: [other],
       subject: 'Pictures',
       text: 'Look',
       files: [
@@ -393,7 +393,7 @@ void main() {
     await expectLater(
       desk.write(
         accountId: account.id,
-        to: other,
+        to: [other],
         subject: 'x',
         text: 'x',
         files: [

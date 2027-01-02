@@ -8,14 +8,15 @@ import 'package:app_core/app_core.dart';
 import 'package:app_mail_native/app_mail_native.dart' show askForServers;
 import 'package:meta/meta.dart';
 
-import '../content/head_reader.dart' show personOf;
 import '../content/mail_content.dart';
 import '../content/mail_reader.dart';
 import '../content/stored_content.dart';
 import '../sender/key_records.dart';
 import '../sender/sender_check.dart';
 import '../sender/server_proposals.dart';
+import '../sending/formatted.dart';
 import '../sending/mail_writer.dart';
+import '../sending/recipients.dart';
 import '../server/wire.dart';
 import '../setup/known_providers.dart';
 import '../setup/published_settings.dart';
@@ -24,6 +25,7 @@ import '../setup/server_search.dart';
 import '../store/known_servers.dart';
 import '../store/mail_box.dart';
 import '../store/mail_entries.dart';
+import '../store/mail_limits.dart';
 import '../store/mail_news.dart';
 import '../store/mail_passwords.dart';
 import '../store/mail_ports.dart';
@@ -32,6 +34,7 @@ import '../store/mail_values.dart';
 import '../sync/account_line.dart';
 import '../sync/mail_lines.dart';
 import '../talks/conversation_values.dart';
+import '../talks/filing_rules.dart' show Identities;
 import '../talks/kept_talks.dart';
 import '../talks/together.dart' show HandsBefore;
 import '../unsubscribe/one_click.dart';
@@ -121,9 +124,86 @@ final class HeldAccount {
   String get signature => _identity?.signature ?? '';
   MailIdentity? _identity;
 
-  Future<void> readIdentity() async => _identity = (await box.identities())
-      .where((one) => one.isDefault)
-      .firstOrNull;
+  /// The others, which the user has added.
+  List<MailIdentity> aliases = const [];
+
+  Future<void> readIdentities() async {
+    final all = await box.identities();
+    _identity = all.where((one) => one.isDefault).firstOrNull;
+    aliases = [
+      for (final one in all)
+        if (!one.isDefault) one,
+    ];
+    items.addresses = [account.address, for (final one in aliases) one.address];
+  }
+
+  /// Who writes from [address], and what stands below it. Without one it is the
+  /// account itself. Fails with [MailFailure.gone] if it has no such address.
+  ({MailContact contact, String signature}) writer(String? address) {
+    final wanted = Identities().of(address ?? account.address);
+    if (wanted == Identities().of(account.address)) {
+      return (
+        contact: MailContact(account.address, account.name),
+        signature: signature,
+      );
+    }
+    for (final one in aliases) {
+      if (Identities().of(one.address) == wanted) {
+        return (
+          contact: MailContact(one.address, one.name),
+          signature: one.signature,
+        );
+      }
+    }
+    throw const MailException(MailFailure.gone);
+  }
+
+  /// Empty also if [address] is not one of the account any more.
+  String signatureOf(String? address) {
+    try {
+      return writer(address).signature;
+    } on MailException {
+      return '';
+    }
+  }
+
+  /// Adds [alias], or changes the one with its ID.
+  Future<void> saveAlias(OwnMailAddress alias) async {
+    final wanted = Identities().of(alias.address);
+    final isThere =
+        wanted == Identities().of(account.address) ||
+        aliases.any(
+          (one) => one.id != alias.id && Identities().of(one.address) == wanted,
+        );
+    if (isThere) throw const MailException(MailFailure.alreadyAdded);
+    if (alias.id.isNotEmpty && aliases.every((one) => one.id != alias.id)) {
+      throw const MailException(MailFailure.gone);
+    }
+    // The first one that is stored stands for the account.
+    if (_identity == null) await sign('');
+    await box.saveIdentity(
+      MailIdentity(
+        id: alias.id,
+        address: alias.address,
+        name: alias.name,
+        answersTo: aliases
+            .where((one) => one.id == alias.id)
+            .firstOrNull
+            ?.answersTo,
+        signature: alias.signature,
+      ),
+    );
+    await readIdentities();
+  }
+
+  Future<void> removeAlias(String id) async {
+    // Never the one of the account.
+    if (aliases.every((one) => one.id != id)) {
+      throw const MailException(MailFailure.gone);
+    }
+    await box.removeIdentity(id);
+    await readIdentities();
+  }
 
   Future<void> sign(String signature) async {
     final known = _identity;
@@ -137,7 +217,7 @@ final class HeldAccount {
         isDefault: true,
       ),
     );
-    await readIdentity();
+    await readIdentities();
   }
 
   Future<void> _saving = Future.value();
@@ -351,6 +431,15 @@ final class VaultMailDesk implements MailDesk {
         isFirstSync: held.line.isFirstSync,
         settings: _settingsOf(held.account),
         signature: held.signature,
+        aliases: [
+          for (final one in held.aliases)
+            OwnMailAddress(
+              id: one.id,
+              address: one.address,
+              name: one.name,
+              signature: one.signature,
+            ),
+        ],
         asksForKeys: held.account.checksSenders,
         checker: held.checkerAt(_now()),
       ),
@@ -404,7 +493,7 @@ final class VaultMailDesk implements MailDesk {
       check,
       _store,
     );
-    await held.readIdentity();
+    await held.readIdentities();
     unawaited(held.forgetOld());
     return _held[account.id] = held;
   }
@@ -1069,6 +1158,39 @@ final class VaultMailDesk implements MailDesk {
   });
 
   @override
+  Future<void> saveAlias(String accountId, OwnMailAddress alias) =>
+      _guard(() async {
+        await _account(accountId).saveAlias(
+          OwnMailAddress(
+            id: alias.id,
+            address: _onWire(alias.address.trim()),
+            name: alias.name.trim(),
+            signature: alias.signature.replaceAll('\r\n', '\n').trim(),
+          ),
+        );
+        _tell();
+      });
+
+  @override
+  Future<void> removeAlias(String accountId, String aliasId) =>
+      _guard(() async {
+        await _account(accountId).removeAlias(aliasId);
+        _tell();
+      });
+
+  @override
+  Future<List<String>> proposedAliases(String accountId) => _guard(() async {
+    final held = _account(accountId);
+    // Elsewhere nobody can write from such an address, and some servers put
+    // another one in its place without a word.
+    if (KnownProvider.ofServer(held.account.incoming.host)?.hidesAddresses !=
+        true) {
+      return const [];
+    }
+    return held.box.checks.hiddenRecipients();
+  });
+
+  @override
   Future<void> askForKeys(String accountId, {required bool isOn}) =>
       _guard(() async {
         final held = _account(accountId);
@@ -1444,41 +1566,58 @@ final class VaultMailDesk implements MailDesk {
   // Writing
 
   /// Here, so that nothing of this object goes to the other isolate.
-  static Future<Uint8List> _writeApart(MailDraft draft, String id) =>
-      Isolate.run(() => writeMail(draft, messageId: id));
+  static Future<Uint8List> _writeApart(
+    MailDraft draft,
+    String id,
+    String? html,
+  ) => Isolate.run(() => writeMail(draft, messageId: id, html: html));
 
-  /// Stores a mail and has it sent once its time has come.
-  Future<int> compose(HeldAccount held, MailDraft draft, String own) async {
+  /// Stores a mail and has it sent once its time has come. [blind] get a copy and
+  /// stand nowhere in it.
+  Future<int> compose(
+    HeldAccount held,
+    MailDraft draft,
+    String own, {
+    List<MailContact> blind = const [],
+    ({int mailId, MailFlags flags})? about,
+  }) async {
     final sender = addressOnWire(draft.from.address);
     final recipients = <String>{
-      for (final one in [...draft.to, ...draft.cc]) ?addressOnWire(one.address),
+      for (final one in [...draft.to, ...draft.cc, ...blind])
+        addressOnWire(one.address) ??
+            (throw const MailException(MailFailure.invalidAddress)),
     };
-    if (sender == null ||
-        recipients.length !=
-            {
-              for (final one in [...draft.to, ...draft.cc]) one.address,
-            }.length) {
+    if (sender == null || recipients.isEmpty) {
       throw const MailException(MailFailure.invalidAddress);
+    }
+    if (recipients.length > MailLimits.recipients) {
+      throw const MailException(MailFailure.tooLarge);
     }
     final size = draft.files.fold(0, (all, file) => all + file.bytes.length);
     if (size > MailFileToSend.most) {
       throw const MailException(MailFailure.tooLarge);
     }
     final id = newMessageId(sender);
+    // What stands below the words of the user is not looked at for signs.
+    final words = partPassedOn(own).$1.trimRight();
+    final html = draft.text.startsWith(words)
+        ? formattedMail(words, below: draft.text.substring(words.length))
+        : null;
     final bytes = size == 0 && draft.files.isEmpty
-        ? writeMail(draft, messageId: id)
+        ? writeMail(draft, messageId: id, html: html)
         // Large ones would hold up the screen.
-        : await _writeApart(draft, id);
+        : await _writeApart(draft, id, html);
     final head = headBlockOf(bytes);
     final [read] = await readHeads([head]);
     if (read == null) throw const MailException(MailFailure.unexpected);
     final sent = await held.box.send(
       read.toNewMail(head: head, size: bytes.length, received: draft.written),
       Stream.value(bytes),
-      SendWork(sender: sender, recipients: [...recipients]),
+      SendWork(sender: sender, recipients: [...recipients], about: about),
+      blind: [for (final one in blind) ?MailAddress.of(one.address, one.name)],
       due: _now().add(undo),
     );
-    if (draft.files.isEmpty) {
+    if (draft.files.isEmpty && html == null) {
       await held.box.saveContent(sent.mailId, preview: own);
     } else {
       await AccountLine.readContent(held.box, sent.mailId, bytes);
@@ -1490,25 +1629,39 @@ final class VaultMailDesk implements MailDesk {
   @override
   Future<String> write({
     required String accountId,
-    required String to,
+    required List<String> to,
+    List<String> cc = const [],
+    List<String> bcc = const [],
     required String subject,
     required String text,
+    String? from,
+    String? forwards,
     List<MailFileToSend> files = const [],
   }) => _guard(() async {
     final held = _account(accountId);
-    final person = personOf('', to);
-    if (!person.isValid) throw const MailException(MailFailure.invalidAddress);
+    final writer = held.writer(from);
+    final people = Recipients.of(
+      to: to.map(MailContact.new),
+      cc: cc.map(MailContact.new),
+      bcc: bcc,
+    );
     final mailId = await compose(
       held,
       MailDraft(
-        from: MailContact(held.account.address, held.account.name),
-        to: [MailContact(person.address)],
+        from: writer.contact,
+        to: people.to,
+        cc: people.cc,
         subject: subject,
-        text: withSignature(text, held.signature),
+        text: withSignature(text, writer.signature),
         written: _now(),
         files: files,
       ),
       text,
+      blind: people.bcc,
+      about: switch (int.tryParse(forwards ?? '')) {
+        null => null,
+        final id => (mailId: id, flags: MailFlags(const [MailFlag.forwarded])),
+      },
     );
     final filed = await held.box.conversations.mail(mailId);
     if (filed == null) throw const MailException(MailFailure.unexpected);
@@ -1550,7 +1703,8 @@ final class VaultMailDesk implements MailDesk {
           MailContent(:final plain?) => plain,
           _ => '',
         });
-        return withoutSignature(words, held.signature);
+        final from = (await held.box.mail(id))?.from?.address;
+        return withoutSignature(words, held.signatureOf(from));
       });
 
   @override

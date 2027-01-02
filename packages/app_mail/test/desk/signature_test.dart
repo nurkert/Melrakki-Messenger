@@ -43,7 +43,7 @@ void main() {
 
       final id = await desk.write(
         accountId: account,
-        to: 'ben@example.net',
+        to: ['ben@example.net'],
         subject: 'Plans',
         text: 'Hello',
       );

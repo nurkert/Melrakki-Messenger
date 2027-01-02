@@ -2634,6 +2634,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           ? () => _answerMail(talkId, mail)
           : null,
       AppAction.copyMessage: doings == null ? null : () => doings.copy(mail),
+      AppAction.forward: doings == null || !isOut
+          ? null
+          : () => doings.forward(mail),
       AppAction.openAttachment: doings == null
           ? null
           : () => doings.openPage(mail),
@@ -2650,7 +2653,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         AppAction.editLastMessage,
         AppAction.pinMessage,
         AppAction.messageDetails,
-        AppAction.forward,
       ])
         action: null,
     };

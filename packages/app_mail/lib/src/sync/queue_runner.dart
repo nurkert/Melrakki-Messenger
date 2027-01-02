@@ -121,6 +121,8 @@ final class QueueRunner {
             !await open(session, folder, validity, byUid.keys)) {
           continue;
         }
+        // Some servers keep no marks but their own, and nothing is lost by it.
+        if (add.has(MailFlag.forwarded) && !session.keeps(add)) continue;
         final told = await session.mark(
           [...byUid.keys],
           add: add,
@@ -506,6 +508,7 @@ final class QueueRunner {
     final problem = switch (fault?.problem) {
       _ when code == '552' || code == '523' => EntryProblem.tooLarge,
       MailProblem.recipientRefused => EntryProblem.recipientRefused,
+      MailProblem.senderRefused => EntryProblem.senderRefused,
       MailProblem.refused => EntryProblem.refused,
       _ => EntryProblem.noConnection,
     };

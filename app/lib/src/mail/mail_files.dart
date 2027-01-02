@@ -17,9 +17,6 @@ import '../media/system_files.dart';
 import '../shared/failure_text.dart';
 import 'mail_providers.dart';
 
-/// Under which name the files of a new mail wait.
-const newMailFiles = 'mail:new';
-
 /// A file could not be read or cleaned, so nothing was sent.
 final class FileUnready implements Exception {
   const FileUnready(this.name);

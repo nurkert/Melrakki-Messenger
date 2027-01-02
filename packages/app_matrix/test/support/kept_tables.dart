@@ -1065,6 +1065,7 @@ const Map<String, Map<String, String>> keptKinds = {
         'goes after the days as well',
     'pollChange:': 'the same for an own poll that is being changed',
     'mail_draft:': 'never there: a workplace device has no mail',
+    'mail_answer:': 'the same, for who gets a copy of an answer',
     'draft:': 'of an earlier version, never here',
     'draftFor:': 'the same',
     'draftBehind:': 'the same',

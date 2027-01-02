@@ -36,11 +36,14 @@ final class MoveWork extends EntryWork {
 }
 
 final class SendWork extends EntryWork {
-  SendWork({required String sender, required List<String> recipients})
-    : sender = nameOrRefuse(sender, MailLimits.address),
-      recipients = List.unmodifiable([
-        for (final one in recipients) nameOrRefuse(one, MailLimits.address),
-      ]) {
+  SendWork({
+    required String sender,
+    required List<String> recipients,
+    this.about,
+  }) : sender = nameOrRefuse(sender, MailLimits.address),
+       recipients = List.unmodifiable([
+         for (final one in recipients) nameOrRefuse(one, MailLimits.address),
+       ]) {
     if (recipients.isEmpty || recipients.length > MailLimits.recipients) {
       refuse();
     }
@@ -50,6 +53,10 @@ final class SendWork extends EntryWork {
 
   /// Everybody who gets it, also those of Bcc, who stand nowhere in the mail.
   final List<String> recipients;
+
+  /// Another mail of the account, and the marks that it gets once this one is
+  /// out: that it was passed on.
+  final ({int mailId, MailFlags flags})? about;
 }
 
 /// Puts a mail into a folder of the server, usually the one for sent mails.
@@ -88,6 +95,9 @@ enum EntryProblem {
 
   /// The app ended in the middle.
   interrupted,
+
+  /// The server does not let this account write from that address.
+  senderRefused,
 }
 
 final class MailEntry {
