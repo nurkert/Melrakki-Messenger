@@ -46,6 +46,7 @@ void main() {
     final text = await _forwarded(
       '<p>Hello</p><img src="https://track.example.net/p?who=anna" width=1>'
       '<img src="https://img.example.net/hut.jpg" alt="The hut">'
+      '<img src="https://img.example.net/wide.jpg" width=300 height=200>'
       '<div style="background:url(https://track.example.net/b)">Bye</div>',
     );
     expect(text, contains('[The hut]'));
