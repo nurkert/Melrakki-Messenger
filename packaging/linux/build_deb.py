@@ -88,7 +88,8 @@ def metainfo(brand, ids, about, version, epoch):
     day = datetime.datetime.fromtimestamp(int(epoch), datetime.timezone.utc).date()
     english, german = about["comment"]
     words = escape(" ".join(line.strip() for line in about["text"]))
-    kind = "development" if "~" in version or version.startswith("0.0.") else "stable"
+    # By the channel and not by the number: 0.0.1 is a release like any other.
+    kind = "development" if "~" in version or ids["status"] == "preview" else "stable"
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
   <id>{ids["app_id"]}</id>

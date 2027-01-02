@@ -1,11 +1,11 @@
 name: Release
-# A tag such as v0.0.1 builds and tries all packages and puts them into a DRAFT
+# A tag such as v0.0.1, or preview-v0.0.1, builds and tries all packages and puts them into a DRAFT
 # that only the maintainer sees. By hand, and for a pull request that changes how
 # packages are made, everything happens but the draft: the files are attached here.
 # docs/RELEASE.md says what a person does before and after.
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*", "preview-v*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -45,6 +45,9 @@ jobs:
       version: ${{ steps.release.outputs.version }}
       name: ${{ steps.release.outputs.name }}
       package: ${{ steps.release.outputs.package }}
+      notes: ${{ steps.release.outputs.notes }}
+      # For which systems the release has files. A pull request builds all of them.
+      systems: ${{ github.event_name == 'pull_request' && 'linux macos android' || steps.release.outputs.systems }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,10 +63,10 @@ jobs:
         env:
           TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
         run: |
-          # A pull request builds the newest release that has notes.
-          [ -n "$TAG" ] || TAG="v$(find docs/releases -name '*.md' -exec basename {} .md \; | sort -V | tail -n 1)"
+          # A pull request builds the newest release that has notes and is not refused.
+          [ -n "$TAG" ] || TAG=$(python3 tool/prepare_release.py --newest)
           # Before it is written anywhere: a line break in it would become an output of its own.
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "this is not a tag such as v0.0.1" >&2; exit 1; }
+          [[ "$TAG" =~ ^(preview-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "this is not a tag such as v0.0.1" >&2; exit 1; }
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
       # Refuses the real app as long as its permanent IDs are provisional.
       - id: release
@@ -72,9 +75,9 @@ jobs:
         run: |
           python3 tool/prepare_release.py "$TAG" > release.txt
           tee -a "$GITHUB_OUTPUT" < release.txt
-      - run: test -f "docs/releases/$VERSION.md"
+      - run: test -f "$NOTES"
         env:
-          VERSION: ${{ steps.release.outputs.version }}
+          NOTES: ${{ steps.release.outputs.notes }}
 
   # The same checks as for every change. A pull request has them already.
   checks:
@@ -91,6 +94,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     env: &release
+      NOTES: ${{ needs.prepare.outputs.notes }}
       TAG: ${{ needs.prepare.outputs.tag }}
       CHANNEL: ${{ needs.prepare.outputs.channel }}
       VERSION: ${{ needs.prepare.outputs.version }}
@@ -148,6 +152,7 @@ jobs:
 
   macos:
     needs: prepare
+    if: contains(needs.prepare.outputs.systems, 'macos')
     runs-on: macos-26
     timeout-minutes: 40
     env: *release
@@ -193,6 +198,7 @@ jobs:
 
   android:
     needs: prepare
+    if: contains(needs.prepare.outputs.systems, 'android')
     runs-on: ubuntu-24.04
     # Compiles the encryption library for several processors.
     timeout-minutes: 40
@@ -253,6 +259,8 @@ jobs:
   collect:
     # Everything that a release consists of, in one place, whether it is published or not.
     needs: [prepare, linux, macos, macos-try, android, android-try]
+    # Also if a system was left out, but never if something failed.
+    if: "!cancelled() && !failure()"
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env: *release
@@ -268,10 +276,11 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: package-*
-          path: release/files
+          path: packages
           merge-multiple: true
-      - run: python3 tool/release_files.py release/files "$CHANNEL" "$VERSION"
-      - run: cp "docs/releases/$VERSION.md" release/notes.md
+      # Only what docs/releases/systems.yaml names.
+      - run: python3 tool/release_files.py release/files "$CHANNEL" "$VERSION" packages
+      - run: cp "$NOTES" release/notes.md
       - run: |
           { echo "### $PACKAGE $VERSION"; echo '```'; (cd release/files && ls -l && cat SHA256SUMS); echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -285,7 +294,8 @@ jobs:
     # The only job that may write. It runs no code of the repository, only what is
     # written here, and never publishes: that is a button for the maintainer.
     needs: [prepare, checks, collect]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    # A system that was left out counts as skipped, and would skip this one as well.
+    if: "!cancelled() && !failure() && needs.checks.result == 'success' && needs.collect.result == 'success' && github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/preview-v'))"
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

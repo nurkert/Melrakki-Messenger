@@ -66,7 +66,7 @@ class Channels(unittest.TestCase):
         self.assertNotRegex(f"{brand['description']} {build_deb.ABOUT['preview']}".lower(), r"mail|bridge|service")
 
     def test_the_entry_for_software_centres_says_whose_it_is(self):
-        for channel, version, kind in (("stable", "0.1.0", "stable"), ("stable", "0.1.0~beta.1", "development"),
+        for channel, version, kind in (("stable", "0.1.0", "stable"), ("stable", "0.0.1", "stable"), ("stable", "0.1.0~beta.1", "development"),
                                        ("preview", "0.0.1", "development")):
             brand, ids = generate_brand.settings(channel)
             about = build_deb.ABOUT[channel]
@@ -254,7 +254,10 @@ class Workflow(unittest.TestCase):
         self.assertNotIn("pull_request_target", self.head)
         for name, job in self.jobs.items():
             self.assertEqual(bool(re.search(r"permissions:|: write|write-all|github\.token|secrets\.", job)), name == "draft", name)
-        self.assertIn("    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')\n", self.jobs["draft"])
+        condition = re.search(r'    if: "(.*)"\n', self.jobs["draft"])[1]
+        for part in ("!failure()", "!cancelled()", "needs.checks.result == 'success'", "needs.collect.result == 'success'", "github.event_name == 'push'",
+                     "(startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/preview-v'))"):
+            self.assertIn(part, condition.split(" && "))
         self.assertIn("    needs: [prepare, checks, collect]\n", self.jobs["draft"])
 
     def test_the_draft_runs_nothing_of_the_repository_and_stays_a_draft(self):
@@ -358,10 +361,18 @@ exit {status}
 
 class Tags(unittest.TestCase):
     def test_the_channel_follows_from_the_tag(self):
-        self.assertEqual(prepare_release.release_of("v0.0.1"), ("preview", "0.0.1", 1))
-        self.assertEqual(prepare_release.release_of("v0.0.12"), ("preview", "0.0.12", 12))
+        # By its first word, never by the number.
+        self.assertEqual(prepare_release.release_of("v0.0.1"), ("stable", "0.0.1", 1))
+        self.assertEqual(prepare_release.release_of("preview-v0.0.12"), ("preview", "0.0.12", 12))
+        self.assertEqual(prepare_release.release_of("preview-v1.2.3")[0], "preview")
         self.assertEqual(prepare_release.release_of("v0.1.0"), ("stable", "0.1.0", 1000))
         self.assertEqual(prepare_release.release_of("v1.0.0")[0], "stable")
+
+    def test_a_pull_request_takes_the_newest_one_that_can_be_built(self):
+        names = ["0.0.1", "0.0.9", "0.0.10", "preview-0.0.1", "preview-0.3.0"]
+        self.assertEqual(prepare_release.newest(names, True), "v0.0.10")
+        self.assertEqual(prepare_release.newest(names, False), "preview-v0.3.0")
+        self.assertTrue(refused(prepare_release.newest, ["0.0.1"], False))
 
     def test_numbers_grow_with_versions(self):
         tags = ["v0.0.1", "v0.0.2", "v0.0.10", "v0.1.0", "v0.1.1", "v0.2.0", "v1.0.0", "v1.0.1", "v2.0.0"]
@@ -369,7 +380,7 @@ class Tags(unittest.TestCase):
         self.assertEqual(numbers, sorted(set(numbers)))
 
     def test_other_tags_are_refused(self):
-        for tag in ("0.0.1", "v0.0.0", "v0.0.01", "v0.0", "v0.0.1.2", "v0.0.1-beta", "v0.0.1\n", "v0.0.1; ls", "main", ""):
+        for tag in ("0.0.1", "v0.0.0", "v0.0.01", "v0.0", "v0.0.1.2", "v0.0.1-beta", "v0.0.1\n", "v0.0.1; ls", "main", "", "preview-0.0.1", "preview-v0.0.0", "a-v0.0.1", "preview-preview-v0.0.1"):
             self.assertTrue(refused(prepare_release.release_of, tag), repr(tag))
 
 
@@ -468,12 +479,39 @@ class Notes(unittest.TestCase):
         notes = sorted((ROOT / "docs/releases").glob("*.md"))
         self.assertTrue(notes)
         for path in notes:
-            channel, version, _ = prepare_release.release_of(f"v{path.stem}")
+            is_preview = path.stem.startswith(generate_brand.PREVIEW_NOTES)
+            channel, version = "preview" if is_preview else "stable", path.stem.removeprefix(generate_brand.PREVIEW_NOTES)
+            systems = release_files.systems_of(channel, version)
             package = generate_brand.settings(channel)[0]["package"]
             named = set(re.findall(rf"\b{re.escape(package)}_[\w.]*\w", path.read_text(encoding="utf-8")))
-            self.assertLessEqual(named, set(release_files.names(package, version)), path.name)
-            for kind in ("_amd64.deb", "_arm64.deb", "_macos.dmg", "_android.apk"):
-                self.assertIn(f"{package}_{version}{kind}", named)
+            self.assertLessEqual(named, set(release_files.names(package, version, systems)), path.name)
+            self.assertLessEqual(set(release_files.packages(package, version, systems)), named, path.name)
+
+    def test_a_release_has_files_for_the_systems_that_its_line_names(self):
+        def systems(line, channel="stable"):
+            return release_files.systems_of(channel, "0.0.1", f"# 0.0.1: macos\n{line}\n")
+        self.assertEqual(release_files.names("a", "0.0.1", systems("0.0.1: linux")),
+                         ["a_0.0.1_amd64.deb", "a_0.0.1_arm64.deb", "a_0.0.1_source.tar.gz", "a_0.0.1_sbom.cdx.json"])
+        self.assertEqual(systems("preview-0.0.1: linux android", "preview"), ["linux", "android"])
+        for line in ("", "0.0.10: linux", "0.0.1: windows", "0.0.1: linux linux", "preview-0.0.1: linux", "0.0.1: linux\n0.0.1: macos",
+                     # Without a lasting key nobody could ever update it.
+                     "0.0.1: linux android"):
+            self.assertTrue(refused(systems, line), line)
+
+    def test_what_does_not_belong_to_the_release_stays_out(self):
+        package, version = generate_brand.settings("stable")[0]["package"], "0.0.1"
+        with tempfile.TemporaryDirectory() as work:
+            built, release = Path(work) / "built", Path(work) / "release"
+            built.mkdir(), release.mkdir()
+            for end in ("source.tar.gz", "sbom.cdx.json"):
+                (release / f"{package}_{version}_{end}").write_text("x")
+            for end in ("amd64.deb", "arm64.deb", "macos.dmg", "android.apk"):
+                (built / f"{package}_{version}_{end}").write_text("x")
+            command = [sys.executable, str(ROOT / "tool/release_files.py"), str(release), "stable", version, str(built)]
+            self.assertEqual(subprocess.run(command, capture_output=True).returncode, 0)
+            there = {path.name for path in release.iterdir()}
+            self.assertEqual(there, {*release_files.names(package, version, ["linux"]), release_files.SUMS})
+            self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
 
 
 if __name__ == "__main__":

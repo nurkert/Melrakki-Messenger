@@ -39,8 +39,12 @@ final class NewerVersion {
 
   /// The page with the files of [version], or the one with all of them.
   static Uri page([String? version]) => Uri.parse(
-    '${Brand.repository}/releases${version == null ? '' : '/tag/v$version'}',
+    '${Brand.repository}/releases${version == null ? '' : '/tag/$_line$version'}',
   );
+
+  /// How the tags of this app begin. An early preview is an app of its own, so
+  /// it hears of newer previews only, and the real app of none.
+  static const _line = Brand.isPreview ? 'preview-v' : 'v';
 
   static Uri? get _question => questionFor(Brand.repository);
 
@@ -105,7 +109,7 @@ final class NewerVersion {
   /// The highest version in what GitHub says. One without files was taken back,
   /// see docs/RELEASE.md, and an older one never stands in for it.
   @visibleForTesting
-  static String? newestIn(Object? answer) {
+  static String? newestIn(Object? answer, {String line = _line}) {
     (String, bool)? found;
     for (final release in answer as List) {
       final {
@@ -113,8 +117,9 @@ final class NewerVersion {
         'draft': bool isDraft,
         'assets': List<Object?> files,
       } = release as Map;
-      if (isDraft || !_tag.hasMatch(tag)) continue;
-      final version = tag.substring(1);
+      if (isDraft || !tag.startsWith(line)) continue;
+      final version = tag.substring(line.length);
+      if (!_version.hasMatch(version)) continue;
       if (found == null || isNewer(version, than: found.$1)) {
         found = (version, files.isNotEmpty);
       }
@@ -127,8 +132,8 @@ final class NewerVersion {
 
   /// As `tool/prepare_release.py` takes them. So nothing else that stands there
   /// is ever shown or opened.
-  static final _tag = RegExp(
-    r'^v(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})$',
+  static final _version = RegExp(
+    r'^(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})$',
   );
 
   static bool isNewer(String version, {required String than}) {
@@ -142,8 +147,4 @@ final class NewerVersion {
   static List<int> _numbers(String version) => [
     for (final part in version.split('.')) int.parse(part),
   ];
-
-  /// Whether [version] is an early preview, which is an app of its own beside
-  /// the real one.
-  static bool isPreview(String version) => version.startsWith('0.0.');
 }

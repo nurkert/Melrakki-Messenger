@@ -58,10 +58,6 @@ class _NewerDialogState extends ConsumerState<NewerDialog> {
     final host = NewerVersion.host ?? '';
     final newer = _newer;
     final hasAnswer = _step == _Step.answered;
-    final isApart =
-        newer != null &&
-        NewerVersion.isPreview(Brand.version) &&
-        !NewerVersion.isPreview(newer);
     return AppDialog(
       title: texts.newerLook,
       closeLabel: texts.close,
@@ -124,9 +120,7 @@ class _NewerDialogState extends ConsumerState<NewerDialog> {
               icon: AppIcon(AppIcons.info),
               isNews: true,
               title: texts.newerFound(newer),
-              text: (isApart ? texts.newerApart : texts.newerFoundText)(
-                Brand.version,
-              ),
+              text: texts.newerFoundText(Brand.version),
             ),
         ],
       ),
