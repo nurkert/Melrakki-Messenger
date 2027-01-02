@@ -165,6 +165,11 @@ void main() {
         await begin(through: serverAt(proxy.port));
         await proxy.change({'to': proxied, 'cutDown': 1});
         await proxy.cut();
+        // Otherwise the last one could still try, and wait after that.
+        await comes(
+          'the end of the line',
+          () => desk.accounts.single.state != MailAccountState.online,
+        );
         final talk = await open();
         await talk.markRead();
         // Nobody has read that it went away.
