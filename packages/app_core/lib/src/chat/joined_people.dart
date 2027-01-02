@@ -4,6 +4,7 @@ import '../mail/mail_words.dart';
 import 'chat.dart';
 import 'given_names.dart';
 import 'names.dart';
+import 'people_words.dart';
 
 /// One person whom the user reaches in several ways.
 final class JoinedPerson {
@@ -58,76 +59,41 @@ const _mostAddresses = 8;
 ///
 /// It names people and no chats, so it holds when a bridge replaces a chat.
 final class JoinedPeople {
-  const JoinedPeople._(this.all, this._byContact, this.names, this._apart);
+  JoinedPeople._(this.words, this.names);
 
-  /// From what is stored for each of them, by their ID. Two devices that were
-  /// apart can have joined somebody in two ways. Then the first ID counts on
-  /// every device, and nothing is joined that the user has not.
+  /// From what is stored for each of them, by their ID. [PeopleWords] says what
+  /// counts where devices that were apart have said different things, and what
+  /// [savedAt] is for.
   factory JoinedPeople(
     Map<String, Map<String, Object?>> values, {
     GivenNames names = GivenNames.none,
-  }) {
-    final all = <JoinedPerson>[];
-    final byContact = <String, JoinedPerson>{};
-    for (final id in [...values.keys]..sort()) {
-      final contacts = [
-        if (values[id]![_field] case final List<Object?> list)
-          for (final contact in list)
-            if (contact is String && !byContact.containsKey(contact)) contact,
-      ];
-      final person = JoinedPerson(id, contacts);
-      if (person.contacts.length < 2) continue;
-      all.add(person);
-      for (final contact in person.contacts) {
-        byContact[contact] = person;
-      }
-    }
-    return JoinedPeople._(List.unmodifiable(all), byContact, names, {
-      for (final value in values.values)
-        if (value case {
-          _apartField: final String contact,
-          _fromField: final List<Object?> others,
-        })
-          for (final other in others)
-            if (other is String) ...{(contact, other), (other, contact)},
-    });
-  }
+    Map<String, int> savedAt = const {},
+  }) => JoinedPeople._(PeopleWords(values, savedAt: savedAt), names);
 
-  static const none = JoinedPeople._([], {}, GivenNames.none, {});
-  static const _field = 'contacts';
-  static const _apartField = 'apart';
-  static const _fromField = 'from';
+  static final none = JoinedPeople(const {});
+
+  /// What the user has said, by which somebody is joined or not.
+  final PeopleWords words;
+
+  /// That [contacts] are one person, said [at] a time.
+  static Map<String, Object?> valueOf(
+    Iterable<String> contacts, {
+    int at = 0,
+  }) => PeopleWords.joinOf(contacts, (_, _) => at);
 
   /// That the user has taken [contact] apart from [others]. Who reads it joins
-  /// nobody: it only keeps them from being proposed again.
+  /// nobody: it only keeps them from being joined, or proposed again.
   static Map<String, Object?> apartOf(
     String contact,
-    Iterable<String> others,
-  ) => {
-    _apartField: contact,
-    _fromField: [...others],
-  };
+    Iterable<String> others, {
+    int? at,
+  }) => PeopleWords.apartOf(contact, others, at: at);
 
-  /// Whether [value] says that two of [contacts] are apart, who are one person
-  /// now.
-  static bool isOver(Map<String, Object?> value, Set<String> contacts) =>
-      contacts.contains(value[_apartField]) &&
-      ((value[_fromField] as List?)?.any(contacts.contains) ?? false);
+  /// Whether the newest that the user has said of two is that they are not one
+  /// person.
+  bool areApart(String a, String b) => words.areApart(a, b);
 
-  final Set<(String, String)> _apart;
-
-  /// Whether the user has said of two that they are not one person, by taking
-  /// them apart.
-  bool areApart(String a, String b) => _apart.contains((a, b));
-
-  static Map<String, Object?> valueOf(Iterable<String> contacts) => {
-    _field: [
-      ...{...contacts},
-    ],
-  };
-
-  final List<JoinedPerson> all;
-  final Map<String, JoinedPerson> _byContact;
+  late final List<JoinedPerson> all = List.unmodifiable(words.persons);
 
   /// What the user calls people and groups.
   final GivenNames names;
@@ -177,7 +143,7 @@ final class JoinedPeople {
   };
 
   /// Null for somebody who is joined with nobody.
-  JoinedPerson? of(String? contactId) => _byContact[contactId];
+  JoinedPerson? of(String? contactId) => words.of(contactId);
 
   /// Who somebody is that is reached by the mails of [talk].
   JoinedPerson? ofMail(MailTalk talk) =>

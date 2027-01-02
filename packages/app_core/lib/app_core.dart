@@ -30,6 +30,7 @@ export 'src/chat/message.dart';
 export 'src/chat/message_change.dart';
 export 'src/chat/names.dart';
 export 'src/chat/own_identity.dart';
+export 'src/chat/people_words.dart';
 export 'src/chat/picture_choice.dart';
 export 'src/chat/pins.dart';
 export 'src/chat/profile_pictures.dart';

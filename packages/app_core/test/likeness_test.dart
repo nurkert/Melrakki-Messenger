@@ -50,11 +50,11 @@ Chat _chat(
 List<Candidate> _ranked(
   Chat chat,
   List<Chat> others, {
-  JoinedPeople people = JoinedPeople.none,
+  JoinedPeople? people,
   bool withApart = false,
 }) => LikelyPeople(
   [chat, ...others],
-  people,
+  people ?? JoinedPeople.none,
   now: _now,
 ).forPersonOf(chat, withApart: withApart);
 
