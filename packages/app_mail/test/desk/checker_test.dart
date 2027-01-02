@@ -216,6 +216,43 @@ void main() {
     expect(checker()!.isTrusted, isTrue);
   });
 
+  test(
+    'only what the server got last counts, and nothing of the user',
+    () async {
+      final inbox = (await box().folders()).single;
+      Future<void> come(
+        int count,
+        DateTime received,
+        String Function(int i) mail,
+      ) => box().arrive(inbox.id, {
+        for (var i = 0; i < count; i++)
+          ++uid: () {
+            final text = mail(i);
+            final head = latin1.encode(
+              text.substring(0, text.indexOf('\r\n\r\n') + 4),
+            );
+            return readHeadOnly(head)!
+                .toNewMail(head: head, size: text.length, received: received);
+          }(),
+      });
+      await come(180, start, _shop);
+      // From elsewhere, and only here later than the others.
+      await come(
+        100,
+        start.subtract(const Duration(days: 60)),
+        (i) => 'From: a@old$i.org\r\nSubject: $i\r\n\r\n',
+      );
+      await come(
+        60,
+        start.add(const Duration(minutes: 1)),
+        (i) => 'From: bert@example.com\r\nSubject: $i\r\n\r\n',
+      );
+      // The line may have looked in between.
+      await held().seekChecker(now, isNew: true);
+      expect(checker()?.server, 'mx.example.com');
+    },
+  );
+
   test('"later" asks again after a week', () async {
     await shops();
     await look();
