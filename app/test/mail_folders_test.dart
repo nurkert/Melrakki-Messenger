@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:app/src/home/link_dialog.dart';
 import 'package:app/src/mail/mail_folders_dialog.dart';
+import 'package:app/src/mail/mail_item_view.dart';
 import 'package:app/src/mail/mail_reading.dart';
 import 'package:app/src/mail/mail_spam_note.dart';
 import 'package:app/src/mail/mail_tile.dart';
@@ -201,6 +202,22 @@ void main() {
     await app.run(AppAction.undo);
     await app.settle();
     expect(desk.talks, hasLength(1));
+
+    // One mail of it, and never an own one.
+    await app.tap(
+      find.byWidgetPredicate((w) => w is MailTile && w.talk.id == _lea),
+    );
+    await app.settle();
+    List<String> waysOf(bool isOwn) => [
+      for (final view in tester.widgetList<MailItemView>(
+        find.byType(MailItemView),
+      ))
+        if (view.mail.isOwn == isOwn)
+          for (final (label, _, _) in view.ways) label,
+    ];
+    expect(waysOf(false), contains('Spam'));
+    expect(waysOf(true), contains('Move to trash'));
+    expect(waysOf(true), isNot(contains('Spam')));
   });
 
   testWidgets('a quiet line names the address, and stays away once closed', (

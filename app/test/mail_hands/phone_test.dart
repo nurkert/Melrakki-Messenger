@@ -190,7 +190,11 @@ void main() {
       await hands.pressText('Trash');
       await hands.comes('Lea is gone', () => hands.row('Lea') == null);
       // Below it can still stand what was said about Ada.
-      expect(said('1 mail moved to the trash'), findsOneWidget);
+      // The row goes a moment before the desk has answered.
+      await hands.comes(
+        'it is said',
+        () => said('1 mail moved to the trash').evaluate().length == 1,
+      );
       await hands.pressText('Undo');
       await hands.comes('Lea is back', () => hands.row('Lea') != null);
       await hands.comes(

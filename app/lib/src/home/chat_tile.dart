@@ -11,6 +11,8 @@ import '../chats/chat_actions.dart';
 import '../chats/partings.dart';
 import '../chats/session_providers.dart';
 import '../chats/used_ways.dart';
+import '../mail/mail_providers.dart';
+import '../mail/mail_texts.dart';
 import '../media/attachment_texts.dart';
 import '../media/avatar_store.dart';
 import '../media/recording.dart';
@@ -63,6 +65,12 @@ List<AppContextMenuEntry> _entriesFor(
         () => unawaited(openChatRename(context, chat.id)),
       ),
     if (canJoin(ref, chat)) _same(context, texts, chat),
+    for (final talk in chat.mails)
+      AppContextMenuEntry(
+        texts.mailWith(readableAddress(talk.address)),
+        AppIcons.mail,
+        () => ref.read(openChatProvider.notifier).open(talk.id),
+      ),
     AppContextMenuEntry(
       texts.actionChatDetails,
       AppIcons.info,
@@ -187,7 +195,7 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     final texts = AppLocalizations.of(context);
     final chat = widget.chat;
     final isNarrow = widget.isNarrow;
-    final last = chat.lastMessage;
+    final last = chat.lastTime;
     final watched = ref.watch(
       watchedChatProvider.select(
         (now) => chat.all.any((one) => one.id == now?.id) ? now : null,
@@ -195,7 +203,14 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     );
     final isOpen = ref.watch(openChatProvider.select(chat.holds));
     // What is recorded and not sent is said before what is typed.
-    final typed = ref.watch(draftPreviewProvider(chat.id));
+    final typed = [
+      ref.watch(draftPreviewProvider(chat.id)),
+      if (!isOpen)
+        for (final talk in chat.mails)
+          (ref.read(localStoreProvider)[mailDraftName(talk.id)] ?? '')
+              .replaceAll(RegExp(r'\s+'), ' ')
+              .trim(),
+    ].firstWhere((text) => text.isNotEmpty, orElse: () => '');
     final voice = ref.watch(
       recordingProvider.select((view) => view.kept[chat.id]?.duration),
     );
@@ -212,7 +227,7 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     // name apart.
     final shownAddress = chat.all.any(signSaysService) ? null : address;
     final actions = ref.read(chatToastProvider.notifier);
-    final unread = WatchedChat.unreadIn(chat, watched);
+    final unread = WatchedChat.unreadIn(chat, watched) + chat.unreadMails;
     final isUnread = actions.isUnread(chat);
     final isMarked = chat.isMarkedUnread && watched == null;
     final isMuted = chat.notices == ChatNotices.none;
@@ -223,6 +238,7 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     // Of somebody who is reached in several ways.
     final services = {
       for (final way in chat.joined) way.bridge?.name ?? texts.wayMatrix,
+      if (chat.mails.isNotEmpty) texts.mailService,
     };
     final isOut = switch (chat.bridge) {
       null => false,
@@ -233,12 +249,14 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     final preview = draft.isEmpty
         ? [
             if (isOut) texts.serviceNotConnectedRow,
-            texts.preview(chat),
+            chat.isNewestMail
+                ? texts.mailPreview(chat.newestMail!)
+                : texts.preview(chat),
           ].join(' · ')
         : texts.previewDraft(draft);
     final timeLabel = last == null
         ? null
-        : texts.listTimeSpoken(last.time, widget.now);
+        : texts.listTimeSpoken(last, widget.now);
     final pinnedSize = AppPinnedGrid.avatarSize(touch: isNarrow);
     final colors = AppTheme.of(context).colors;
     // The words on the button say what will happen.
@@ -333,7 +351,7 @@ class _ChatTileState extends ConsumerState<ChatTile> {
                 preview: preview,
                 time: last == null
                     ? ''
-                    : texts.listTime(context, last.time, widget.now),
+                    : texts.listTime(context, last, widget.now),
                 timeLabel: timeLabel,
                 unread: unread,
                 unreadLabel: texts.unread(unread),

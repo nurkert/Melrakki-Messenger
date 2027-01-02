@@ -14,6 +14,7 @@ import '../mail/mail_avatar.dart';
 import '../mail/mail_providers.dart';
 import '../mail/mail_texts.dart';
 import '../media/system_files.dart';
+import '../people/person_mail.dart';
 import '../people/same_person_dialog.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_names.dart';
@@ -23,8 +24,8 @@ import 'address_book.dart';
 import 'book_texts.dart';
 import 'system_contacts.dart';
 
-/// An entry that stands for several chats that are not one yet, or for several
-/// conversations by mail. Chats and mail cannot be one.
+/// An entry that stands for several chats and conversations by mail that are not
+/// one yet.
 typedef BookProposal = ({
   BookEntry entry,
   List<Chat> ways,
@@ -32,18 +33,46 @@ typedef BookProposal = ({
 });
 
 final bookProposalsProvider = Provider<List<BookProposal>>((ref) {
+  final people = ref.watch(bookedPeopleProvider);
+  final joined = ref.watch(joinedPeopleProvider);
+  final chats = ref.watch(chatsProvider);
   final byMail = <(String, String), List<MailTalk>>{};
+  // Mails that can be one with a chat of the same entry.
+  final besides = <String, List<MailTalk>>{};
   for (final talk in ref.watch(mailTalksProvider)) {
     if (talk.entry case final entry?) {
-      (byMail[(entry.id, talk.accountId)] ??= []).add(talk);
+      canJoinWithChat(talk) && joined.ofMail(talk) == null
+          ? (besides[entry.id] ??= []).add(talk)
+          : (byMail[(entry.id, talk.accountId)] ??= []).add(talk);
+    }
+  }
+  final several = {
+    for (final one in people.proposalsIn(chats)) one.entry.id: one,
+  };
+  final result = <BookProposal>[];
+  for (final MapEntry(key: id, value: talks) in besides.entries) {
+    final ways =
+        several.remove(id)?.ways ??
+        [
+          for (final chat in chats)
+            if (chat.isDirect &&
+                chat.contactId != null &&
+                chat.goesOnIn == null &&
+                people.ownOf(chat)?.id == id)
+              chat,
+        ].take(1).toList();
+    if (ways.isNotEmpty) {
+      result.add((entry: talks.first.entry!, ways: ways, talks: talks));
+      continue;
+    }
+    for (final talk in talks) {
+      (byMail[(id, talk.accountId)] ??= []).add(talk);
     }
   }
   return [
-    for (final (:entry, :ways)
-        in ref
-            .watch(bookedPeopleProvider)
-            .proposalsIn(ref.watch(chatsProvider)))
+    for (final (:entry, :ways) in several.values)
       (entry: entry, ways: ways, talks: const []),
+    ...result,
     for (final talks in byMail.values)
       if (talks.length > 1)
         (entry: talks.first.entry!, ways: const [], talks: talks),
@@ -119,7 +148,7 @@ class _ContactsDialogState extends ConsumerState<ContactsDialog> {
                 if (!_left.contains(talk.id)) talk,
             ],
           )
-          case final one when one.ways.length > 1 || one.talks.length > 1)
+          case final one when one.ways.length + one.talks.length > 1)
         one,
   ];
 
@@ -136,9 +165,12 @@ class _ContactsDialogState extends ConsumerState<ContactsDialog> {
       try {
         for (final (entry: _, :ways, :talks) in chosen) {
           undo.add(
-            talks.isNotEmpty
+            ways.isEmpty
                 ? await mail.joinAll(talks.first, talks)
-                : await joins.join([for (final way in ways) way.contactId!]),
+                : await joins.join([
+                    for (final way in ways) way.contactId!,
+                    for (final talk in talks) ...contactsOfMail(talk),
+                  ]),
           );
         }
       } on MailException catch (e) {
@@ -372,12 +404,9 @@ class _ContactsDialogState extends ConsumerState<ContactsDialog> {
       for (final talk in talks)
         Padding(
           padding: const EdgeInsetsDirectional.only(start: 20),
-          child: AppPersonRow(
+          child: MailToChoose(
             key: ValueKey(talk.id),
-            avatar: MailAvatar(talk, size: 32),
-            title: texts.mailClaimedName(talk),
-            text: readableAddress(talk.address),
-            isWhole: true,
+            talk: talk,
             isChosen: !_left.contains(talk.id),
             onPressed: _isBusy
                 ? null
@@ -463,6 +492,30 @@ class _ContactsDialogState extends ConsumerState<ContactsDialog> {
       ),
     ];
   }
+}
+
+/// The same as [WayToChoose] for a conversation by mail.
+class MailToChoose extends StatelessWidget {
+  const MailToChoose({
+    super.key,
+    required this.talk,
+    required this.isChosen,
+    required this.onPressed,
+  });
+
+  final MailTalk talk;
+  final bool isChosen;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => AppPersonRow(
+    avatar: MailAvatar(talk, size: 32),
+    title: AppLocalizations.of(context).mailClaimedName(talk),
+    text: readableAddress(talk.address),
+    isWhole: true,
+    isChosen: isChosen,
+    onPressed: onPressed,
+  );
 }
 
 /// A chat that can be put together with others, with what tells its person from

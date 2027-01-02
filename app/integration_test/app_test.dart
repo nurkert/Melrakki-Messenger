@@ -1460,6 +1460,14 @@ final class _App {
     if (find.byType(ChatList).evaluate().isEmpty) {
       await tap(find.byType(BackCorner));
     }
+    // What was searched for before stands there still, and no mail has it.
+    final search = find.descendant(
+      of: find.byType(AppSearchField),
+      matching: find.byType(EditableText),
+    );
+    if (tester.widget<EditableText>(search).controller.text.isNotEmpty) {
+      await tester.enterText(search, '');
+    }
     await tap(find.byType(MailTile).hitTestable());
     await look();
     open.open(before);
@@ -1503,11 +1511,12 @@ final class _App {
         matching: find.text('Connected'),
       ),
     );
-    await waitForValue(() {
-      if (find.byType(AppDialog).evaluate().isEmpty) return true;
-      unawaited(tester.sendKeyEvent(LogicalKeyboardKey.escape));
-      return null;
-    });
+    // One page lies behind the other.
+    for (var i = 0; find.byType(AppDialog).evaluate().isNotEmpty; i++) {
+      if (i == 200) fail('the dialog stays open');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     await _inMail(() async {
       await waitFor(_onCard('$marker by mail'));
       await press('Answer');

@@ -357,7 +357,18 @@ final class MailBox {
     return work(_db);
   });
 
-  Future<T> _write<T>(
+  /// Steps that are being written.
+  final _writing = <Future<void>>{};
+
+  Future<T> _write<T>(Future<T> Function(Transaction t, Changes changes) work) {
+    final step = _writeNow(work);
+    final end = step.then<void>((_) {}, onError: (_) {});
+    _writing.add(end);
+    unawaited(end.whenComplete(() => _writing.remove(end)));
+    return step;
+  }
+
+  Future<T> _writeNow<T>(
     Future<T> Function(Transaction t, Changes changes) work,
   ) => _read((db) async {
     final changes = Changes();
@@ -1452,11 +1463,13 @@ final class MailBox {
     if (!changes.isEmpty) _tell(changes.of(accountId));
   });
 
-  /// Nothing more is read or written. The databases are closed by their owner.
+  /// Nothing more is read or written. Ends after what is being written: until
+  /// then the file belongs to that step, and whoever opens it again is refused.
+  /// The databases are closed by their owner, who need not wait for this.
   @internal
-  Future<void> close() {
+  Future<void> close() async {
     _isClosed = true;
-    return _raw.close();
+    await Future.wait([_raw.close(), ..._writing]);
   }
 
   @visibleForTesting

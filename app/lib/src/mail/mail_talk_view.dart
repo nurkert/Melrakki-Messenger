@@ -21,6 +21,7 @@ import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
 import '../start/local_store.dart';
 import 'mail_avatar.dart';
+import 'mail_doings.dart';
 import 'mail_files.dart';
 import 'mail_item_view.dart';
 import 'mail_lanes.dart';
@@ -619,15 +620,8 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
     }
   }
 
-  Future<void> _sendAgain(MailItem mail, {bool mayRepeat = false}) async {
-    try {
-      await ref
-          .read(mailDeskProvider)!
-          .sendAgain(_talk!.accountId, mail.id, mayRepeat: mayRepeat);
-    } on MailException catch (e) {
-      if (mounted) ref.read(mailToastProvider.notifier).failed(e.failure);
-    }
-  }
+  MailDoings get _doings =>
+      MailDoings(context, ref, talk: _talk!, open: _open!, read: _read!);
 
   void _openTitleMenu(BuildContext pill) {
     final talk = _talk;
@@ -641,125 +635,30 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
     );
   }
 
-  void _openMenu(MailItem mail, Rect place) {
-    final texts = AppLocalizations.of(context);
-    final talk = _talk!;
-    unawaited(
-      showAppContextMenu(
-        context,
-        place: place,
-        label: _labelOf(texts, mail),
-        closeLabel: texts.close,
-        entries: [
-          for (final (label, icon, go) in _waysOf(texts, talk, mail))
-            AppContextMenuEntry(label, icon, go),
-        ],
-      ),
-    );
-  }
-
-  List<(String, AppIconData, VoidCallback)> _waysOf(
-    AppLocalizations texts,
-    MailTalk talk,
-    MailItem mail,
-  ) {
-    final toasts = ref.read(mailToastProvider.notifier);
-    final isOut = mail.sending == MailSendState.sent;
-    return [
-      if (isOut && mail.answersTo != null)
-        (texts.mailAnswerThis, AppIcons.reply, () => _choose(mail)),
-      (
-        texts.mailOpen,
-        AppIcons.open,
-        () => openMailPage(context, mail, _read!, () => _check(mail)),
-      ),
-      (texts.mailCopy, AppIcons.copy, () => unawaited(_copy(mail))),
-      if (!mail.isOwn && !mail.isUnread)
-        (
-          texts.menuMarkUnread,
-          AppIcons.unread,
-          () => unawaited(_markUnread(mail)),
-        ),
-      if (unsubscribeEntry(texts, ref, talk, mail.subscription)
-          case final entry?)
-        (entry.label, entry.icon, entry.onPressed),
-      if (isOut) ...[
-        (
-          texts.mailArchive,
-          AppIcons.archive,
-          () => unawaited(
-            toasts.putAway(talk, MailShelf.archive, mailId: mail.id),
-          ),
-        ),
-        (
-          texts.mailTrash,
-          AppIcons.trash,
-          () =>
-              unawaited(toasts.putAway(talk, MailShelf.trash, mailId: mail.id)),
-        ),
-        if (!mail.isOwn)
-          (
-            texts.mailSpam,
-            AppIcons.spam,
-            () => unawaited(
-              toasts.putAway(talk, MailShelf.spam, mailId: mail.id),
-            ),
-          ),
-      ],
-    ];
-  }
-
-  void _check(MailItem mail) => unawaited(
-    (_open?.checkSender(mail.id) ?? Future.value()).then(
-      (_) {},
-      onError: (Object e) {
-        if (mounted && e is MailException) {
-          ref.read(mailToastProvider.notifier).failed(e.failure);
-        }
-      },
-    ),
+  void _openMenu(MailItem mail, Rect place) => _doings.openMenu(
+    _labelOf(mail),
+    _waysOf(AppLocalizations.of(context), mail),
+    place,
   );
 
-  Future<void> _markUnread(MailItem mail) async {
-    _staysUnread = true;
-    try {
-      await _open!.markUnread(mailId: mail.id);
-    } on MailException catch (e) {
-      if (mounted) ref.read(mailToastProvider.notifier).failed(e.failure);
-    }
-  }
-
-  Future<void> _copy(MailItem mail) async {
-    try {
-      final read = await _read!.of(mail.id);
-      await Clipboard.setData(
-        ClipboardData(text: read.viewed.view?.text ?? mail.subject),
+  List<MailWayOut> _waysOf(AppLocalizations texts, MailItem mail) =>
+      _doings.waysOf(
+        texts,
+        mail,
+        onAnswer: () => _choose(mail),
+        onUnread: () => _staysUnread = true,
       );
-    } on MailException catch (e) {
-      if (mounted) ref.read(mailToastProvider.notifier).failed(e.failure);
-    }
-  }
 
-  String _labelOf(
-    AppLocalizations texts,
-    MailItem mail, {
-    Map<String, String> names = const {},
-  }) => [
-    if (mail.isOwn)
-      texts.mailOwn
-    else if (mail.from case final from?)
-      texts.mailFrom(texts.mailPerson(from))
-    else
-      texts.mailUnclear,
-    if (_lanes.tabOf(_lanes.now.laneOf(mail.id)) case final tab?)
-      if (_lanes.columnOf(mail) != null && names[tab.sender] != null)
-        '\u2068${names[tab.sender]}\u2069',
-    if (_lanes.hasSeveral)
-      if (MailOrigin.of(mail) case final origin?) texts.mailOrigin(origin),
-    texts.mailSubject(mail.subject),
-    texts.moment(context, mail.time, clockTime()),
-    ?texts.mailMark(mail.mark),
-  ].join(', ');
+  String _labelOf(MailItem mail, {Map<String, String> names = const {}}) {
+    final tab = _lanes.tabOf(_lanes.now.laneOf(mail.id));
+    final name = _lanes.columnOf(mail) == null ? null : names[tab?.sender];
+    return mailSpoken(
+      context,
+      mail,
+      lane: name == null ? null : '\u2068$name\u2069',
+      namesOrigin: _lanes.hasSeveral,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -852,17 +751,11 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
         AppAction.unsubscribe: isCovered || leaves == null
             ? null
             : () => openUnsubscribe(ref, leaves),
-        AppAction.copyMessage: about((mail) => unawaited(_copy(mail))),
-        AppAction.openAttachment: about(
-          (mail) => openMailPage(context, mail, _read!, () => _check(mail)),
-        ),
+        AppAction.copyMessage: about((mail) => _doings.copy(mail)),
+        AppAction.openAttachment: about((mail) => _doings.openPage(mail)),
         AppAction.deleteMessage: about(
           (mail) => mail.sending == MailSendState.sent
-              ? unawaited(
-                  ref
-                      .read(mailToastProvider.notifier)
-                      .putAway(_talk!, MailShelf.trash, mailId: mail.id),
-                )
+              ? _doings.putAway(mail, MailShelf.trash)
               : null,
         ),
       },
@@ -1332,7 +1225,16 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
                     alignment: AlignmentDirectional.centerStart,
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: 3),
-                      child: _originLine(texts, theme, mail, origin),
+                      child: mailOriginLine(
+                        context,
+                        mail,
+                        origin,
+                        color: theme.laneText(
+                          theme.laneColor(_lanes.columnOf(mail)),
+                        ),
+                        isBrief: mail.mark == SenderMark.notChecked,
+                        onDoubt: () => _doings.explain(mail),
+                      ),
                     ),
                   ),
                 MailItemView(
@@ -1340,11 +1242,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
                   talk: talk,
                   mail: mail,
                   read: _read!,
-                  showsSubject:
-                      older == null ||
-                      older.laneId != mail.laneId ||
-                      older.subject != mail.subject &&
-                          !_isAnswerTo(mail.subject, older.subject),
+                  showsSubject: startsSubject(mail, older),
                   isShort: isOnlyRead,
                   answered: answered,
                   onAnswered: answered == null
@@ -1353,9 +1251,9 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
                   saysMark:
                       !startsOrigin || texts.mailMark(origin.mark) == null,
                   isFocused: _focused == mail.id,
-                  label: _labelOf(texts, mail, names: names),
+                  label: _labelOf(mail, names: names),
                   ways: [
-                    ..._waysOf(texts, talk, mail),
+                    ..._waysOf(texts, mail),
                     // The lines beside the mails say nothing to a screen reader.
                     if (_lanes.now.tabs.isNotEmpty) ...[
                       (
@@ -1371,10 +1269,10 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
                     ],
                   ],
                   onMenu: (place) => _openMenu(mail, place),
-                  onCheck: () => _check(mail),
+                  onCheck: () => _doings.check(mail),
                   onTakeBack: () => unawaited(_takeBack(mail)),
                   onSendAgain: ({mayRepeat = false}) =>
-                      unawaited(_sendAgain(mail, mayRepeat: mayRepeat)),
+                      _doings.sendAgain(mail, mayRepeat: mayRepeat),
                 ),
               ],
             ),
@@ -1383,40 +1281,4 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
       ),
     );
   }
-
-  Widget _originLine(
-    AppLocalizations texts,
-    AppThemeData theme,
-    MailItem mail,
-    MailOrigin origin,
-  ) {
-    final doubt = texts.mailMark(origin.mark);
-    final isFalse = origin.mark == SenderMark.isFalse;
-    return AppMailOrigin(
-      local: origin.local,
-      domain: origin.domain,
-      color: theme.laneText(theme.laneColor(_lanes.columnOf(mail))),
-      way: switch (origin.via) {
-        null => null,
-        final via => texts.mailVia(via),
-      },
-      doubt: doubt,
-      icon: isFalse ? AppIcons.warning : AppIcons.info,
-      warns: isFalse,
-      isBrief: mail.mark == SenderMark.notChecked,
-      onDoubt: doubt == null
-          ? null
-          : () => explainSender(context, mail, () => _check(mail)),
-    );
-  }
-
-  static final _answer = RegExp(
-    r'^((re|aw|fwd?|wg)\s*:\s*)+',
-    caseSensitive: false,
-  );
-
-  /// "Re: Hut" below "Hut" is no news.
-  static bool _isAnswerTo(String one, String other) =>
-      one.trim().replaceFirst(_answer, '') ==
-      other.trim().replaceFirst(_answer, '');
 }

@@ -173,6 +173,17 @@ extension MailWords on AppLocalizations {
     ].join(' · ');
   }
 
+  /// How somebody is reached by mail, as [wayInFull] says it of a chat. With
+  /// several [accounts] also to which of them they write.
+  String mailInFull(MailTalk talk, List<OwnMailAccount> accounts) => [
+    mailWith(readableAddress(talk.address)),
+    if (talk.addresses.length > 1) mailAddresses(talk.addresses.length),
+    if (accounts.length > 1)
+      for (final account in accounts)
+        if (account.id == talk.accountId)
+          mailToOwn(shownAddress(account.address)),
+  ].join('\n');
+
   String mailPerson(MailContact person) => switch (realName(person.name)) {
     null => readableAddress(person.address),
     final name => foreignName(name),
