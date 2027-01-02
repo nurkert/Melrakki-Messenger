@@ -245,6 +245,7 @@ void main() {
           'unsubscribed',
           'logos',
           'logo_talks',
+          'words',
         }.contains(key.split('.').first))
           value,
     ];
@@ -264,7 +265,11 @@ void main() {
     for (final MapEntry(:key, :value) in (await dumpOf(
       storage.opened['mail_1']!,
     )).entries) {
-      if (const {'owner', 'identities', 'folders'}.contains(key) ||
+      if (const {
+            'owner', 'identities', 'folders', 'search_index', //
+            // Numbers of mails that the index still has to let go of.
+            'search_due',
+          }.contains(key) ||
           key.startsWith('sqlite_')) {
         continue;
       }

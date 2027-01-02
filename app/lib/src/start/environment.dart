@@ -215,6 +215,9 @@ final class _MailFiles implements MailDatabases {
   Future<Database> open(String name) => _session.openDatabase(name);
 
   @override
+  Future<SearchIndex> openIndex(String name) => _session.openSearchIndex(name);
+
+  @override
   Future<void> delete(String name) => _session.deleteDatabase(name);
 }
 

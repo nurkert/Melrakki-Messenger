@@ -41,7 +41,7 @@ final class MarkedAccount {
       'parts.content_id', 'entries.sender', 'entries.recipients',
       'pieces.data', 'links.refs', 'links.list_id', 'links.list_name',
       'links.answers_to', 'conversations.name', 'topics.name',
-      'logos.domain', 'logos.picture',
+      'logos.domain', 'logos.picture', 'words.text', 'search_index.id',
     ])
       what: Mark('$word $what', text(_wordOf(what))),
     'owner.account_id': Mark('$word id', id),
@@ -166,6 +166,7 @@ final class MarkedAccount {
     await box.saveContent(
       1,
       preview: _of('mails.preview'),
+      words: _of('words.text'),
       parts: [
         MailPart(
           path: '2',
@@ -210,6 +211,7 @@ final class MarkedAccount {
         due: start.add(const Duration(days: 30)),
       ),
     );
+    await box.words.startOver(_of('search_index.id'));
     await box.kept.keep(KeptPlace.top, {talk.conversationId: 1});
     // Two lanes, for the user to join.
     final alone = await box.send(

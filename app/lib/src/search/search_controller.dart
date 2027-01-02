@@ -7,50 +7,123 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../chats/session_providers.dart';
+import '../mail/mail_providers.dart';
 
-/// What the search above the list found in messages.
+/// A message or a mail that was found.
+sealed class SearchResult {
+  const SearchResult();
+
+  /// In all that was found.
+  Object get key;
+  DateTime get time;
+}
+
+final class MessageResult extends SearchResult {
+  const MessageResult(this.hit);
+
+  final SearchHit hit;
+
+  @override
+  Object get key => (hit.chatId, hit.messageId);
+  @override
+  DateTime get time => hit.time;
+}
+
+final class MailResult extends SearchResult {
+  const MailResult(this.hit);
+
+  final MailHit hit;
+
+  @override
+  Object get key => (hit.talk.accountId, hit.mail.id);
+  @override
+  DateTime get time => hit.mail.time;
+}
+
+/// What the search above the list found in messages and mails.
 @immutable
 final class SearchView {
-  const SearchView({
+  SearchView({
     this.query,
-    this.hits = const [],
+    this.messages = const [],
     this.next,
+    this.mails = const [],
+    this.nextMails,
     this.isWaiting = false,
     this.hasFailed = false,
+    this.hasFailedForMail = false,
     this.readiness = SearchReadiness.ready,
-    this.openId,
+    this.mailReadiness = SearchReadiness.ready,
+    this.openKey,
   });
 
   /// What [hits] belong to. While somebody types they are of the text before,
   /// so that nothing flickers. Null without a text that can be looked for.
   final SearchQuery? query;
-  final List<SearchHit> hits;
+  final List<SearchHit> messages;
   final SearchCursor? next;
+  final List<MailHit> mails;
+  final MailSearchCursor? nextMails;
 
   /// The answer to what is typed now is not here yet.
   final bool isWaiting;
-  final bool hasFailed;
-  final SearchReadiness readiness;
+  final bool hasFailed, hasFailedForMail;
+  final SearchReadiness readiness, mailReadiness;
 
-  /// The message that was opened last from here.
-  final String? openId;
+  /// What was opened last from here, see [SearchResult.key].
+  final Object? openKey;
+
+  /// Messages and mails by their time, the newest first. What is older than the
+  /// last one of a kind that has more waits until those are here: otherwise
+  /// they would come in above it, under somebody's finger.
+  late final List<SearchResult> hits = () {
+    final ends = [
+      if (next != null) messages.lastOrNull?.time,
+      if (nextMails != null) mails.lastOrNull?.mail.time,
+    ];
+    if (ends.contains(null)) return const <SearchResult>[];
+    bool isKnown(DateTime time) => ends.every((end) => !time.isBefore(end!));
+    return List<SearchResult>.unmodifiable(
+      <SearchResult>[
+        for (final hit in messages)
+          if (isKnown(hit.time)) MessageResult(hit),
+        for (final hit in mails)
+          if (isKnown(hit.mail.time)) MailResult(hit),
+      ]..sort((a, b) => b.time.compareTo(a.time)),
+    );
+  }();
+
+  bool get hasMore => next != null || nextMails != null;
 
   bool get isUnavailable =>
       hasFailed || readiness == SearchReadiness.unavailable;
+  bool get isMailUnavailable =>
+      hasFailedForMail || mailReadiness == SearchReadiness.unavailable;
+
+  /// Everything that there is can be found.
+  bool get isReady =>
+      !isUnavailable &&
+      !isMailUnavailable &&
+      readiness == SearchReadiness.ready &&
+      mailReadiness == SearchReadiness.ready;
 
   SearchView copyWith({
     bool? isWaiting,
-    bool? hasFailed,
     SearchReadiness? readiness,
-    String? openId,
+    SearchReadiness? mailReadiness,
+    Object? openKey,
   }) => SearchView(
     query: query,
-    hits: hits,
+    messages: messages,
     next: next,
+    mails: mails,
+    nextMails: nextMails,
     isWaiting: isWaiting ?? this.isWaiting,
-    hasFailed: hasFailed ?? this.hasFailed,
+    hasFailed: hasFailed,
+    hasFailedForMail: hasFailedForMail,
     readiness: readiness ?? this.readiness,
-    openId: openId ?? this.openId,
+    mailReadiness: mailReadiness ?? this.mailReadiness,
+    openKey: openKey ?? this.openKey,
   );
 }
 
@@ -67,44 +140,67 @@ final class SearchResults extends Notifier<SearchView> {
   int _asked = 0;
 
   MessageSearch get _search => ref.read(accountProvider).search;
+  MailSearch? get _mailSearch => ref.read(mailDeskProvider)?.search;
 
   @override
   SearchView build() {
     final search = ref.watch(accountProvider).search;
+    final mailSearch = ref.watch(mailDeskProvider)?.search;
     ref.watch(userIdProvider);
-    final updates = search.statuses.listen((next) {
+    void onStatus(SearchReadiness last, SearchReadiness next, SearchView now) {
       final isReady =
-          next.readiness == SearchReadiness.ready &&
-          state.readiness != SearchReadiness.ready;
+          next == SearchReadiness.ready && last != SearchReadiness.ready;
       final isTooShort = SearchQuery(ref.read(chatSearchProvider)).isTooShort;
       // More can be found now, so what is there is not the answer yet.
-      state = state.copyWith(
-        readiness: next.readiness,
-        isWaiting: isReady && !isTooShort ? true : null,
-      );
+      state = now.copyWith(isWaiting: isReady && !isTooShort ? true : null);
       if (isReady) _askAgain(Duration.zero);
-    });
+    }
+
+    final updates = [
+      search.statuses.listen(
+        (next) => onStatus(
+          state.readiness,
+          next.readiness,
+          state.copyWith(readiness: next.readiness),
+        ),
+      ),
+      ?mailSearch?.statuses.listen(
+        (next) => onStatus(
+          state.mailReadiness,
+          next.readiness,
+          state.copyWith(mailReadiness: next.readiness),
+        ),
+      ),
+    ];
     ref
       ..onDispose(() {
         _asked++;
         _timer?.cancel();
-        unawaited(updates.cancel());
+        for (final one in updates) {
+          unawaited(one.cancel());
+        }
       })
       ..listen(chatSearchProvider, (_, next) => _onText(next))
       // Something was written, changed or deleted. The index follows a moment
       // later.
-      ..listen(chatsProvider, (_, _) => _askAgain(AppDurations.hint));
+      ..listen(chatsProvider, (_, _) => _askAgain(AppDurations.hint))
+      ..listen(mailNowProvider, (_, _) => _askAgain(AppDurations.hint));
     final text = ref.read(chatSearchProvider);
     if (text.isNotEmpty) scheduleMicrotask(() => _onText(text));
-    return SearchView(readiness: search.status.readiness);
+    return _empty();
   }
+
+  SearchView _empty() => SearchView(
+    readiness: _search.status.readiness,
+    mailReadiness: _mailSearch?.status.readiness ?? SearchReadiness.ready,
+  );
 
   void _onText(String text) {
     if (!ref.mounted) return;
     _asked++;
     _timer?.cancel();
     if (SearchQuery(text).isTooShort) {
-      state = SearchView(readiness: state.readiness);
+      state = _empty();
       return;
     }
     state = state.copyWith(isWaiting: true);
@@ -119,28 +215,63 @@ final class SearchResults extends Notifier<SearchView> {
   }
 
   /// At least [limit] hits, if there are so many: a page can be empty although
-  /// there are more behind it.
-  Future<SearchPage> _find(
+  /// there are more behind it. Null if it failed.
+  Future<(List<H>, C?)?> _find<H, C extends Object>(
+    Future<(List<H>, C?)> Function(C? after, int limit) find, {
+    C? after,
+    required int limit,
+    required int asked,
+  }) async {
+    final hits = <H>[];
+    var next = after;
+    try {
+      do {
+        final (some, more) = await find(next, limit - hits.length);
+        hits.addAll(some);
+        next = more;
+      } while (next != null &&
+          hits.length < limit &&
+          ref.mounted &&
+          asked == _asked);
+      return (hits, next);
+    } on Object {
+      // Said below the chats, which are not affected.
+      return null;
+    }
+  }
+
+  Future<(List<SearchHit>, SearchCursor?)?> _findMessages(
     SearchQuery query, {
     SearchCursor? after,
     required int limit,
     required int asked,
+  }) => _find(
+    (after, limit) async {
+      final page = await _search.find(query, after: after, limit: limit);
+      return (page.hits, page.next);
+    },
+    after: after,
+    limit: limit,
+    asked: asked,
+  );
+
+  Future<(List<MailHit>, MailSearchCursor?)?> _findMails(
+    SearchQuery query, {
+    MailSearchCursor? after,
+    required int limit,
+    required int asked,
   }) async {
-    final hits = <SearchHit>[];
-    var next = after;
-    do {
-      final page = await _search.find(
-        query,
-        after: next,
-        limit: limit - hits.length,
-      );
-      hits.addAll(page.hits);
-      next = page.next;
-    } while (next != null &&
-        hits.length < limit &&
-        ref.mounted &&
-        asked == _asked);
-    return SearchPage(hits, next: next);
+    final search = _mailSearch;
+    if (search == null) return (const <MailHit>[], null);
+    return _find(
+      (after, limit) async {
+        final page = await search.find(query, after: after, limit: limit);
+        return (page.hits, page.next);
+      },
+      after: after,
+      limit: limit,
+      asked: asked,
+    );
   }
 
   Future<void> _ask() async {
@@ -148,60 +279,90 @@ final class SearchResults extends Notifier<SearchView> {
     final query = SearchQuery(ref.read(chatSearchProvider));
     // As it is now: what the index learns meanwhile is not in the answer.
     final readiness = _search.status.readiness;
+    final mailReadiness = _mailSearch?.status.readiness;
     // Whoever has scrolled keeps what is there.
-    final count = state.query == query ? state.hits.length : 0;
-    SearchPage? page;
-    try {
-      page = await _find(
-        query,
-        limit: count < _page ? _page : count,
-        asked: asked,
-      );
-    } on Object {
-      // Said below the chats, which are not affected.
-    }
+    final isSame = state.query == query;
+    int atLeast(int count) => !isSame || count < _page ? _page : count;
+    final (messages, mails) = await (
+      _findMessages(query, limit: atLeast(state.messages.length), asked: asked),
+      _findMails(query, limit: atLeast(state.mails.length), asked: asked),
+    ).wait;
     if (!ref.mounted || asked != _asked) return;
     state = SearchView(
       query: query,
-      hits: page?.hits ?? const [],
-      next: page?.next,
-      hasFailed: page == null,
+      messages: messages?.$1 ?? const [],
+      next: messages?.$2,
+      mails: mails?.$1 ?? const [],
+      nextMails: mails?.$2,
+      hasFailed: messages == null,
+      hasFailedForMail: mails == null,
       readiness: readiness,
-      openId: state.openId,
+      mailReadiness: mailReadiness ?? SearchReadiness.ready,
+      openKey: state.openKey,
     );
   }
 
   Future<void> loadMore() async {
-    final SearchView(:query, :next, :isWaiting) = state;
-    if (query == null || next == null || isWaiting) return;
+    final now = state;
+    final query = now.query;
+    if (query == null || !now.hasMore || now.isWaiting) return;
     final asked = ++_asked;
-    state = state.copyWith(isWaiting: true);
-    SearchPage? page;
-    try {
-      page = await _find(query, after: next, limit: _page, asked: asked);
-    } on Object {
-      // What is there stays.
-    }
+    state = now.copyWith(isWaiting: true);
+    // Only the kind that ends first keeps the other one waiting.
+    final end = now.messages.lastOrNull?.time;
+    final mailEnd = now.mails.lastOrNull?.mail.time;
+    final next = now.next, nextMails = now.nextMails;
+    final asksMessages =
+        next != null &&
+        (nextMails == null ||
+            end == null ||
+            mailEnd != null && !end.isBefore(mailEnd));
+    final asksMails =
+        nextMails != null &&
+        (next == null ||
+            mailEnd == null ||
+            end != null && !mailEnd.isBefore(end));
+    final (messages, mails) = await (
+      asksMessages
+          ? _findMessages(query, after: next, limit: _page, asked: asked)
+          : Future.value((const <SearchHit>[], next)),
+      asksMails
+          ? _findMails(query, after: nextMails, limit: _page, asked: asked)
+          : Future.value((const <MailHit>[], nextMails)),
+    ).wait;
     if (!ref.mounted || asked != _asked) return;
-    final known = {for (final hit in state.hits) (hit.chatId, hit.messageId)};
+    // What is there stays, also if it failed.
+    final known = {for (final hit in now.messages) MessageResult(hit).key};
+    final knownMails = {for (final hit in now.mails) MailResult(hit).key};
     state = SearchView(
       query: query,
-      hits: [
-        ...state.hits,
-        for (final hit in page?.hits ?? const <SearchHit>[])
-          if (known.add((hit.chatId, hit.messageId))) hit,
+      messages: [
+        ...now.messages,
+        for (final hit in messages?.$1 ?? const <SearchHit>[])
+          if (known.add(MessageResult(hit).key)) hit,
       ],
-      next: page?.next,
+      next: messages?.$2,
+      mails: [
+        ...now.mails,
+        for (final hit in mails?.$1 ?? const <MailHit>[])
+          if (knownMails.add(MailResult(hit).key)) hit,
+      ],
+      nextMails: mails?.$2,
       readiness: state.readiness,
-      openId: state.openId,
+      mailReadiness: state.mailReadiness,
+      openKey: state.openKey,
     );
   }
 
   /// Goes to a hit. The search stays, so that the next one is a step away.
-  void open(SearchHit hit) {
+  void open(SearchResult item) {
+    final (chatId, messageId) = switch (item) {
+      MessageResult(:final hit) => (hit.chatId, hit.messageId),
+      MailResult(:final hit) => (hit.talk.id, hit.mail.id),
+    };
     ref
         .read(jumpProvider.notifier)
-        .open(hit.chatId, messageId: hit.messageId, keepsSearch: true);
-    state = state.copyWith(openId: hit.messageId);
+        .open(chatId, messageId: messageId, keepsSearch: true);
+    state = state.copyWith(openKey: item.key);
   }
 }

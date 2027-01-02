@@ -162,9 +162,25 @@ final class OpenFolder implements OpenMailFolder {
     final now = folders.where((folder) => folder.id == _id).firstOrNull;
     final info = now == null ? null : FolderItems.infoOf(_held, now);
     final found = <({StoredMail mail, MailFlags flags})>[];
+    final lines = <int, MailFound>{};
     MailCursor? after;
     var hasMore = info != null;
-    while (hasMore && found.length < _shown) {
+    final query = _query;
+    if (query != null) {
+      final hits = await _desk.search.findInFolder(
+        _held,
+        _id,
+        query,
+        limit: _shown,
+      );
+      for (final MapEntry(key: mail, value: (flags, line))
+          in hits.mails.entries) {
+        found.add((mail: mail, flags: flags));
+        lines[mail.id] = line;
+      }
+      hasMore = hits.hasMore;
+    }
+    while (query == null && hasMore && found.length < _shown) {
       final page = await box.page(
         _id,
         after: after,
@@ -212,9 +228,24 @@ final class OpenFolder implements OpenMailFolder {
     mails = List.unmodifiable(items);
     _mails = {for (final (:mail, flags: _) in found) mail.id: mail};
     _shelves = shelves;
+    _found = lines;
     _hasMoreHere = hasMore;
     hasOlder = info != null && (hasMore || _held.line.hasOlder(_id));
   }
+
+  SearchQuery? _query;
+  Map<int, MailFound> _found = const {};
+
+  @override
+  Future<void> find(SearchQuery? query) => _guard(() async {
+    _query = query == null || query.isTooShort ? null : query;
+    _shown = _page;
+    await load();
+    _tell();
+  });
+
+  @override
+  MailFound? foundIn(String mailId) => _found[int.tryParse(mailId)];
 
   /// In spam anybody can say that it is from the user.
   bool _isOwn(StoredMail mail, MailFolderKind? kind) =>

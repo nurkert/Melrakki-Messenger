@@ -5,6 +5,8 @@ import '../chat/address_book.dart';
 import '../chat/chat.dart';
 import '../chat/pins.dart';
 import '../notices/news.dart';
+import '../search/search_query.dart';
+import 'mail_search.dart';
 import 'mail_words.dart';
 import 'unsubscribe.dart';
 
@@ -805,6 +807,14 @@ abstract interface class OpenMailFolder implements OpenMails {
 
   Future<void> mark(String mailId, {required bool isRead});
 
+  /// From now on [mails] are only those with the words of [query], as far as
+  /// they are on this device. With null all of the folder again. Completes when
+  /// they are there.
+  Future<void> find(SearchQuery? query);
+
+  /// Where the words of [find] stand in a mail of [mails].
+  MailFound? foundIn(String mailId);
+
   /// Where [mailId] can go from here.
   List<MailShelf> shelvesFor(String mailId);
 
@@ -816,6 +826,10 @@ abstract interface class OpenMailFolder implements OpenMails {
 abstract interface class OpenMailTalk implements OpenMails {
   /// Null once it has no mails any more.
   MailTalk? get talk;
+
+  /// Has [mails] go back as far as [mailId], if this device has it. Says whether
+  /// it is there then. No server is asked.
+  Future<bool> reach(String mailId);
 
   /// Answers in the lane of [mailId]: the subject, the quote and the headers
   /// come from it. Goes to [MailItem.answersTo], [toAll] also to
@@ -951,6 +965,9 @@ abstract interface class MailDesk {
   /// Domains that the user deals with. A link that looks like one of them is
   /// shown with a warning.
   Iterable<String> get knownDomains;
+
+  /// Finds single mails, in all accounts.
+  MailSearch get search;
 
   Future<void> loadMoreTalks();
 

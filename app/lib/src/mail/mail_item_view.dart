@@ -42,7 +42,14 @@ class MailItemView extends ConsumerStatefulWidget {
     this.isShort = false,
     this.answered,
     this.onAnswered,
+    this.found,
+    this.isCurrentHit = false,
   });
+
+  /// What somebody searches in this conversation, to mark it, and whether this
+  /// mail is the one of the search that is shown now.
+  final SearchQuery? found;
+  final bool isCurrentHit;
 
   /// The mail of this conversation that [mail] answers, if it is here, and the
   /// way to it.
@@ -120,7 +127,9 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
 
   /// Only its beginning is shown, which is stored, so nothing has to be read.
   bool get _isShort =>
-      widget.isShort && (widget.mail.preview ?? '').trim().isNotEmpty;
+      widget.isShort &&
+      !widget.isCurrentHit &&
+      (widget.mail.preview ?? '').trim().isNotEmpty;
 
   @override
   void didUpdateWidget(MailItemView old) {
@@ -132,8 +141,8 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
       unawaited(_load());
     }
     // Somebody has answered, so it is shown whole.
-    if (old.isShort &&
-        !widget.isShort &&
+    if ((old.isShort && !widget.isShort ||
+            !old.isCurrentHit && widget.isCurrentHit) &&
         _failure == null &&
         widget.mail.size <= _byItself) {
       unawaited(_load());
@@ -199,7 +208,8 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     final base = view.own;
     final shown = <ShownPiece>[];
     var letters = 0;
-    for (final piece in base) {
+    final start = _startIn(base);
+    for (final piece in base.skip(start)) {
       // Nothing is loaded by itself, and an empty frame says nothing. The line
       // below counts them.
       if (_isRemote(piece) && !pictures.mayOpen(piece.block as ShownPicture)) {
@@ -216,10 +226,27 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     return (
       pieces: _isWhole ? view.pieces : shown,
       hasMore:
+          start > 0 ||
           shown.length < base.where((p) => !_isRemote(p)).length ||
           view.quoted.isNotEmpty,
       isLong: view.isCut || view.pieces.length > _unfolds,
     );
+  }
+
+  /// Where to begin: nobody goes to a hit to look for it in a long mail. One
+  /// piece stands before that with the first word that was found.
+  int _startIn(List<ShownPiece> pieces) {
+    final found = widget.found;
+    if (!widget.isCurrentHit || _isWhole || found == null) return 0;
+    var letters = 0;
+    for (final (i, piece) in pieces.indexed) {
+      final text = plainTextOf([piece.block]);
+      if (found.marksInPart(text).isNotEmpty) {
+        return i >= _pieces || letters >= _letters ? i - 1 : 0;
+      }
+      letters += text.length;
+    }
+    return 0;
   }
 
   void _explain() => explainSender(context, widget.mail, widget.onCheck);
@@ -452,9 +479,16 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     };
     final isShort = _isShort;
     final files = isShort ? const <MailFile>[] : _filesOf(now);
-    return AppMailCard(
+    final found = widget.found;
+    final subject = texts.mailSubject(mail.subject);
+    final card = AppMailCard(
       isMine: mail.isOwn,
-      subject: widget.showsSubject ? texts.mailSubject(mail.subject) : null,
+      subject:
+          widget.showsSubject ||
+              widget.isCurrentHit &&
+                  (found?.marksInPart(subject).isNotEmpty ?? false)
+          ? subject
+          : null,
       sender:
           mail.isOwn ||
               talk.kind == ConversationKind.person && mail.from != null
@@ -507,10 +541,20 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
           mail.sending == MailSendState.waiting ||
           mail.sending == MailSendState.onItsWay,
       isFocused: widget.isFocused,
+      isCurrentHit: widget.isCurrentHit,
       label: widget.label,
       menuHint: texts.messageMenu,
       onMenu: widget.onMenu,
       spokenActions: {for (final (label, _, go) in widget.ways) label: go},
+    );
+    return AppFoundWords(
+      query: found,
+      placesIn: (text) => [
+        if (found != null)
+          for (final (:start, :end) in found.marksInPart(text))
+            TextRange(start: start, end: end),
+      ],
+      child: card,
     );
   }
 

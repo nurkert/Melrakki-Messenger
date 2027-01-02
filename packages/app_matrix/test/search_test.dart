@@ -49,6 +49,9 @@ final class WatchedIndex implements SearchIndex {
   ) => _inner.tidy(removed, knows);
 
   @override
+  Future<void> rewrite() => _inner.rewrite();
+
+  @override
   Future<bool> removeSome(String place) => _inner.removeSome(place);
 
   @override

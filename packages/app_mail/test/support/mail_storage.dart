@@ -41,6 +41,16 @@ base class MailStorage implements MailDatabases, MailSecrets {
   Future<Database> open(String name) async =>
       opened[name] = await openFile('${directory.path}/$name.db');
 
+  /// Opened by [openIndex] last.
+  final indexes = <String, EncryptedSearchIndex>{};
+
+  @override
+  Future<SearchIndex> openIndex(String name) async => indexes[name] =
+      await EncryptedSearchIndex.open(() => open(name), () async {
+        await delete(name);
+        return open(name);
+      });
+
   Future<Database> openFile(String path) async {
     final db = isPlain
         ? PlainDatabase(await _openPlain(path))
@@ -132,6 +142,12 @@ base class MailStorage implements MailDatabases, MailSecrets {
     } finally {
       await db.close();
     }
+  }
+
+  /// As a broken disk does.
+  Future<void> overwrite(String name) async {
+    final file = File('${directory.path}/$name');
+    file.writeAsBytesSync(List.filled(file.lengthSync(), 0x5A));
   }
 
   List<String> get fileNames => [

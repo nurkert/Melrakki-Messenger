@@ -794,6 +794,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       ref
         ..watch(mailPartProvider(talk.id))
         ..listen(mailPartProvider(talk.id), (last, next) {
+          if (last?.mails != next.mails) _finder.refresh();
           if (last?.mails != next.mails ||
               last?.loadFailure != next.loadFailure ||
               last?.failure != next.failure ||
@@ -1298,6 +1299,14 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   }) {
     final isAlone = aloneId == widget.chatId;
     final merged = _mergedWith(view, lanes, finder, mails, aloneId: aloneId);
+    // Only what is searched is shown, see [_mergedWith].
+    if (finder != null && merged != null) {
+      ways = [
+        for (final way in ways)
+          if (way.id == widget.chatId) way,
+      ];
+      aloneId = null;
+    }
     if (ways.isEmpty ||
         lanes.rows != null ||
         lanes.wholeId != null ||
@@ -1358,8 +1367,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   };
 
   /// What is shown with the messages of all ways to this person. Null where only
-  /// this chat is shown: while somebody searches in it or looks at one thread,
-  /// and if nobody wants to see the other ways.
+  /// this chat is shown: while somebody looks at one thread, and if nobody wants
+  /// to see the other ways. While somebody searches, the other chats are left
+  /// out.
   List<WayRow>? _mergedWith(
     TimelineView view,
     LanesView lanes,
@@ -1368,8 +1378,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     required String? aloneId,
   }) {
     final ways = ref.read(waysProvider(widget.chatId));
+    if (finder != null) aloneId = null;
     if (ways.isEmpty ||
-        finder != null ||
+        finder != null && mails.isEmpty ||
         lanes.rows != null ||
         lanes.wholeId != null ||
         aloneId == widget.chatId) {
@@ -1380,7 +1391,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     }
     final isOnlyMail = aloneId != null;
     final others = <WayView>[
-      if (!isOnlyMail)
+      // The search goes through this chat and the mails, so only these show.
+      if (!isOnlyMail && finder == null)
         for (final chat in ways)
           if (chat.id != widget.chatId) (chat: chat, view: _shownOf(chat.id)),
     ];
@@ -1997,7 +2009,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     WayView? wayOf(int i) => merged?[i].way;
     final ownId = ref.read(accountProvider).identity?.userId;
     final others = [
-      if (merged != null && !isOnlyMail)
+      if (merged != null && !isOnlyMail && finder == null)
         for (final way in _otherWays) _shownOf(way.id),
     ];
     final parts = [
@@ -2009,7 +2021,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     ];
     final notOpen = parts.where((one) => one.part.failure != null).firstOrNull;
     final waysHere = [
-      if (!isOnlyMail) ...[widget.chatId, for (final way in _otherWays) way.id],
+      if (!isOnlyMail) ...[
+        widget.chatId,
+        if (finder == null)
+          for (final way in _otherWays) way.id,
+      ],
       for (final one in parts) one.id,
     ];
     final stuck = [
@@ -2322,6 +2338,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 mail,
                 isNew: startsNew(i),
                 day: mail.startsDay ? day(mail.mail.time) : null,
+                found: found,
+                isCurrentHit: finder?.isAt(mail.talkId, mail.mail.id) ?? false,
                 label: label,
                 lane: lane,
                 spokenLane: spokenWay,
@@ -2429,7 +2447,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             isCurrentHit:
                 found != null &&
                 _focused == null &&
-                row.messages.any((m) => m.id == finder!.id),
+                finder!.hit?.wayId == widget.chatId &&
+                row.messages.any((m) => m.id == finder.hit!.id),
             arriving: row.contains(_arriving?.key) ? _arriving!.symbol : null,
             actions: this,
           );
@@ -2554,6 +2573,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     MailRow row, {
     required bool isNew,
     required String? day,
+    required SearchQuery? found,
+    required bool isCurrentHit,
     required Widget? label,
     required WayLane? lane,
     required String? spokenLane,
@@ -2608,6 +2629,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 ? null
                 : () => _scroll.show(MailRow.keyOf(row.talkId, answered.id)),
             saysUnchecked: true,
+            found: found,
+            isCurrentHit: isCurrentHit && _focused == null,
             isFocused: _focused == row.key,
             label: mailSpoken(
               context,
@@ -3847,8 +3870,13 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   /// To the message of a link that led here.
   void _jump() {
     if (!mounted || !ref.read(timelineProvider(widget.chatId)).isOpen) return;
-    final id = ref.read(jumpProvider.notifier).take(widget.chatId);
-    if (id != null) unawaited(_show(id));
+    final jump = ref.read(jumpProvider.notifier);
+    if (jump.take(widget.chatId) case final id?) unawaited(_show(id));
+    for (final talk in ref.read(mailsBesideProvider(widget.chatId))) {
+      if (jump.take(talk.id) case final id?) {
+        unawaited(_goToMail(talk.id, id));
+      }
+    }
     if (ref.read(threadsAskedProvider.notifier).take(widget.chatId)) {
       _openThreads();
     }
@@ -3879,21 +3907,23 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   /// To a hit of the search in this chat. The keyboard stays in its field.
   Future<void> _showHit(FinderGoal goal) async {
     if (ref.read(chatFinderProvider)?.chatId != widget.chatId) return;
-    if (goal.byHand) return _show(goal.id, isHit: true);
-    Message? find() => ref.read(timelineProvider(widget.chatId)).find(goal.id);
+    final (:hit, :byHand) = goal;
+    if (hit.wayId != widget.chatId) return _showMail(hit);
+    if (byHand) return _show(hit.id, hit: hit);
+    Message? find() => ref.read(timelineProvider(widget.chatId)).find(hit.id);
     final apart = ref
         .read(timelineProvider(widget.chatId))
-        .threadOfApart(goal.id);
+        .threadOfApart(hit.id);
     if (apart != null &&
         ref.read(lanesProvider(widget.chatId)).wholeId != apart) {
-      return _finder.setFar(goal.id);
+      return _finder.setFar(hit);
     }
     if (find() == null) {
       // Only what this device has: nobody asked for more yet.
-      final result = await _timeline.search(goal.id, pages: 0);
+      final result = await _timeline.search(hit.id, pages: 0);
       if (!mounted) return;
-      if (result == Search.missing) return _finder.skip(goal.id);
-      if (result == Search.tooFar) return _finder.setFar(goal.id);
+      if (result == Search.missing) return _finder.skip(hit);
+      if (result == Search.tooFar) return _finder.setFar(hit);
       if (result != Search.found) return;
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
@@ -3902,19 +3932,49 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     if (key == null) return;
     _lanes.showMessage(key);
     await _barSettles();
-    if (mounted && ref.read(chatFinderProvider)?.id == goal.id) {
+    if (mounted && ref.read(chatFinderProvider)?.hit == hit) {
       _scroll.show(_rowOf(key));
     }
   }
 
+  /// To a mail of the person, which this device has.
+  Future<void> _showMail(FinderHit hit) async {
+    final (wayId: talkId, :id, time: _) = hit;
+    var isHere = false;
+    try {
+      isHere = await _partOf(talkId).open?.reach(id) ?? false;
+    } on MailException {
+      // Said where its mails would stand.
+    }
+    if (!mounted) return;
+    if (!isHere) return _finder.skip(hit);
+    await _barSettles();
+    if (!mounted) return;
+    final finder = ref.read(chatFinderProvider);
+    if (finder != null && finder.hit != hit) return;
+    _scroll.show(MailRow.keyOf(talkId, id));
+  }
+
+  /// To a mail that somebody was led to from elsewhere. Nothing of the mails
+  /// may be open yet.
+  Future<void> _goToMail(String talkId, String id) async {
+    final part = mailPartProvider(talkId);
+    while (mounted && ref.read(part).isAwaited) {
+      await Future<void>.delayed(AppDurations.fast);
+    }
+    if (!mounted || _partOf(talkId).open == null) return;
+    await _showMail((wayId: talkId, id: id, time: clockTime()));
+  }
+
   /// Goes to a message, however far away it is.
-  Future<void> _show(String id, {bool isHit = false}) async {
+  Future<void> _show(String id, {FinderHit? hit}) async {
+    final isHit = hit != null;
     final texts = AppLocalizations.of(context);
     Message? find() => ref.read(timelineProvider(widget.chatId)).find(id);
     // The chat has no place for it, whoever still needs its thread.
     if (ref.read(timelineProvider(widget.chatId)).threadOfApart(id)
         case final threadId?) {
-      return _showInThread(threadId, id, isHit: isHit);
+      return _showInThread(threadId, id, hit: hit);
     }
     if (find() == null) {
       say(texts.searching, isSearch: true);
@@ -3924,7 +3984,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         // Its thread is a shorter way than the whole chat.
         final threadId = await _timeline.threadOf(id);
         if (!mounted) return;
-        if (threadId != null) return _showInThread(threadId, id, isHit: isHit);
+        if (threadId != null) return _showInThread(threadId, id, hit: hit);
       }
       if (result == Search.tooFar) {
         result = await _timeline.search(id, isGoingOn: true);
@@ -3935,7 +3995,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         Search.failed => texts.jumpFailed,
         Search.found || Search.stopped => null,
       });
-      if (isHit && result == Search.missing) _finder.skip(id);
+      if (isHit && result == Search.missing) _finder.skip(hit);
       if (result != Search.found) return;
       // The view has to know the new messages first.
       await WidgetsBinding.instance.endOfFrame;
@@ -3960,7 +4020,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   Future<void> _showInThread(
     String threadId,
     String id, {
-    required bool isHit,
+    required FinderHit? hit,
   }) async {
     final texts = AppLocalizations.of(context);
     if (!_lanes.canFollowTo(threadId)) {
@@ -3971,20 +4031,21 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           go: () {
             say(null);
             _openThread(threadId);
-            unawaited(_goInThread(threadId, id, isHit: isHit));
+            unawaited(_goInThread(threadId, id, hit: hit));
           },
         ),
       );
     }
     _lanes.openThread(threadId);
-    await _goInThread(threadId, id, isHit: isHit);
+    await _goInThread(threadId, id, hit: hit);
   }
 
   Future<void> _goInThread(
     String threadId,
     String id, {
-    required bool isHit,
+    required FinderHit? hit,
   }) async {
+    final isHit = hit != null;
     final lanes = lanesProvider(widget.chatId);
     final texts = AppLocalizations.of(context);
     String? key;
@@ -3998,7 +4059,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     if (!mounted || ref.read(lanes).wholeId != threadId) return;
     if (key == null) {
       say(texts.jumpMissing);
-      return isHit ? _finder.skip(id) : null;
+      return isHit ? _finder.skip(hit) : null;
     }
     // The way here can have ended an edit, which can still be brought back.
     if (_said?.isSearch ?? false) say(null);

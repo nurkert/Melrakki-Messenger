@@ -15,6 +15,8 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../home/bottom_heights.dart';
 import '../lanes/lane_choice.dart';
+import '../search/chat_finder.dart';
+import '../search/find_bar.dart';
 import '../shared/action_button.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
@@ -137,6 +139,11 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
   @override
   void initState() {
     super.initState();
+    _goals = _finder.goals.listen((goal) {
+      if (goal.hit.wayId == widget.talkId) {
+        unawaited(_goTo(goal.hit.id, hit: goal.hit));
+      }
+    });
     _lifecycle = AppLifecycleListener(
       onStateChange: (state) {
         _isInFront = state == AppLifecycleState.resumed;
@@ -163,6 +170,8 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
   @override
   void dispose() {
     _hint.hide();
+    unawaited(_goals.cancel());
+    _findFocus.dispose();
     _seenSoon?.cancel();
     _look.dispose();
     _motion.dispose();
@@ -215,22 +224,54 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
         _talk = open!.talk ?? _talk;
         _followLanes();
       });
+      _finder.refresh();
       _checkRead();
     });
   }
 
-  /// To a mail that somebody was led to from elsewhere.
-  Future<void> _goTo(String mailId) async {
-    bool isHere() => _open?.mails.any((mail) => mail.id == mailId) ?? false;
-    for (var page = 0; page < _mostPagesTo && !isHere(); page++) {
-      if (!mounted || !(_open?.hasOlder ?? false)) return;
-      await _loadOlder();
-    }
-    await WidgetsBinding.instance.endOfFrame;
-    if (mounted && isHere()) _scroll.show(mailId);
+  late final ChatFinder _finder = ref.read(chatFinderProvider.notifier);
+  late final StreamSubscription<FinderGoal> _goals;
+  final _findFocus = FocusNode();
+
+  /// Height of the search at the top, which grows with what it says.
+  double _bar = 0;
+
+  void _openFinder() {
+    _finder.open(widget.talkId);
+    takeTextField(_findFocus);
   }
 
-  static const _mostPagesTo = 20;
+  /// To a mail that somebody was led to from elsewhere.
+  Future<void> _goTo(String mailId, {FinderHit? hit}) async {
+    var isHere = false;
+    try {
+      isHere = await _open?.reach(mailId) ?? false;
+    } on MailException {
+      // It closes.
+      return;
+    }
+    if (!mounted) return;
+    if (!isHere) {
+      // It went meanwhile.
+      if (hit != null) _finder.skip(hit);
+      return;
+    }
+    // Its lane can be hidden.
+    if (_lanes.shown.every((mail) => mail.id != mailId)) _showLanes(null);
+    // The bar and the mail have another height then.
+    for (var i = 0; i < 2; i++) {
+      WidgetsBinding.instance.scheduleFrame();
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (!mounted || hit != null && _finderNow?.hit != hit) return;
+    _scroll.show(mailId);
+  }
+
+  /// The search in this conversation, if somebody searches.
+  FinderView? get _finderNow => switch (ref.read(chatFinderProvider)) {
+    final now? when now.chatId == widget.talkId => now,
+    _ => null,
+  };
 
   void _followLanes() {
     final wasOne = !_lanes.now.filter.isAll;
@@ -549,6 +590,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
       ref,
       talk,
       box.localToGlobal(Offset.zero) & box.size,
+      onSearch: _openFinder,
     );
   }
 
@@ -580,13 +622,25 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
   @override
   Widget build(BuildContext context) {
     ref.watch(laneTabsProvider);
+    ref
+      ..watch(chatFinderProvider)
+      ..listen(chatFinderProvider, (last, next) {
+        // The keyboard goes back to where one writes, if there is a field.
+        if (last?.chatId == widget.talkId && next == null && !isTouchPlatform) {
+          answerFocus.requestFocus();
+        }
+      });
+    final finder = _finderNow;
     final texts = AppLocalizations.of(context);
     final media = MediaQuery.of(context);
     final isNarrow = AppSplit.isNarrow(context);
     final space = AppWindowSpace.of(context);
     final safe = media.padding.copyWith(top: space.top);
     final height = AppFloat.heightOf(context);
-    final covered = safe.top + AppWindowRow.endOf(context, height);
+    final covered =
+        safe.top +
+        AppWindowRow.endOf(context, height) +
+        (finder == null ? 0 : math.max(0, _bar - height));
     final talk =
         _talk ??
         ref.watch(
@@ -636,7 +690,9 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
     final barWidth = 400 * scale;
     final hasBar = lanes.single != null;
     final hasBarInRow =
-        hasBar && width - safe.horizontal - 28 > barWidth + 300 * scale;
+        hasBar &&
+        finder == null &&
+        width - safe.horizontal - 28 > barWidth + 300 * scale;
     if (!hasBar || hasBarInRow) _laneBar = 0;
     final below = _laneBar == 0 ? covered : covered + 8 + _laneBar;
     return AppActions(
@@ -656,6 +712,13 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
                 _tabs.currentState?.placeOf(chosenLane.sender) ?? Rect.zero,
               ),
         AppAction.focusComposer: isCovered ? null : _write,
+        AppAction.searchChat: isCovered ? null : _openFinder,
+        AppAction.nextHit: isCovered || !(finder?.hasOlder ?? false)
+            ? null
+            : _finder.older,
+        AppAction.previousHit: isCovered || !(finder?.hasNewer ?? false)
+            ? null
+            : _finder.newer,
         AppAction.previousMessage: isCovered ? null : _scroll.focusOlder,
         AppAction.nextMessage: isCovered ? null : _scroll.focusNewer,
         AppAction.scrollUp: isCovered ? null : _scroll.pageUp,
@@ -703,7 +766,15 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
                   start: isNarrow ? 10 : 14,
                   end: 14,
                 ).resolve(Directionality.of(context)),
-                child: hasBarInRow
+                child: finder != null
+                    ? AppMeasured(
+                        onHeight: (height) => setState(() => _bar = height),
+                        child: FindBar(
+                          focusNode: _findFocus,
+                          onClose: _finder.close,
+                        ),
+                      )
+                    : hasBarInRow
                     ? Row(
                         children: [
                           Expanded(child: title),
@@ -952,6 +1023,8 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
     }
     final now = clockTime();
     final talk = _talk!;
+    final finder = _finderNow;
+    final query = finder?.query;
     (int, int, int) dayOf(MailItem mail) {
       final DateTime(:year, :month, :day) = mail.time.toLocal();
       return (year, month, day);
@@ -1113,6 +1186,10 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
                   saysMark:
                       !startsOrigin || texts.mailMark(origin.mark) == null,
                   isFocused: _focused == mail.id,
+                  found: query == null || query.isTooShort ? null : query,
+                  isCurrentHit:
+                      _focused == null &&
+                      (finder?.isAt(widget.talkId, mail.id) ?? false),
                   label: _labelOf(mail, names: names),
                   ways: [
                     ..._waysOf(texts, mail),

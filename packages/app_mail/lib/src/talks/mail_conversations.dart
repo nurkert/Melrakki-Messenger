@@ -594,6 +594,51 @@ final class MailConversations {
     (db) async => (await _filed(db, await _shownFor(db, mailId))).firstOrNull,
   );
 
+  /// How many mails the conversation [id] shows from the newest one to [mailId].
+  /// Null if it does not show that one.
+  Future<int?> countTo(int id, int mailId) => _read((db) async {
+    final [row] = await db.rawQuery(
+      'SELECT count(*) AS n, '
+      'sum(f.mail_id = m.mail_id AND f.state = ${FiledState.shown}) AS here '
+      'FROM filed m JOIN filed f '
+      'ON (f.received_at, f.mail_id) >= (m.received_at, m.mail_id) '
+      'JOIN conversations c ON c.id = f.conversation_id '
+      'WHERE m.mail_id = ? AND f.state = ${FiledState.shown} AND c.talk_id = ?',
+      [mailId, id],
+    );
+    return row['here'] == 1 ? row['n']! as int : null;
+  });
+
+  /// When the oldest mail came that the conversation [id] shows.
+  Future<DateTime?> oldestIn(int id) => _read((db) async {
+    final [row] = await db.rawQuery(
+      'SELECT min(f.received_at) AS oldest FROM filed f '
+      'JOIN conversations c ON c.id = f.conversation_id '
+      'WHERE c.talk_id = ? AND f.state = ${FiledState.shown}',
+      [id],
+    );
+    return switch (row['oldest']) {
+      final int millis => timeOf(millis),
+      _ => null,
+    };
+  });
+
+  /// Those of [mailIds] that are shown in a conversation themselves, by their
+  /// numbers.
+  Future<Map<int, FiledMail>> mailsWith(Iterable<int> mailIds) => _read(
+    (db) async => {
+      for (final filed in await _filed(
+        db,
+        await db.rawQuery(
+          'SELECT * FROM filed WHERE state = ${FiledState.shown} '
+          'AND mail_id $_in',
+          [idList(mailIds)],
+        ),
+      ))
+        filed.mail.id: filed,
+    },
+  );
+
   static Future<List<Row>> _shownFor(Database db, int mailId) async {
     final rows = await db.query(
       'filed',

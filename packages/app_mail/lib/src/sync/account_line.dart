@@ -923,6 +923,7 @@ final class AccountLine {
     await box.saveContent(
       mailId,
       preview: viewed.view?.preview ?? '',
+      words: viewed.view?.words ?? '',
       parts: switch (viewed.mail) {
         final MailContent content => content.parts,
         _ => const [],
@@ -978,6 +979,29 @@ final class AccountLine {
     );
   }
 
+  /// The whole of a mail of [folder] that is not stored here.
+  Future<Uint8List> sourceAt(
+    MailFolder folder, {
+    required int uidValidity,
+    required int uid,
+    required int size,
+  }) => ask((session) async {
+    if (size > MailLimits.bytes) {
+      throw const MailException(MailFailure.tooLarge);
+    }
+    if (!await QueueRunner.open(session, folder, uidValidity, [uid])) {
+      throw const MailException(MailFailure.gone);
+    }
+    final bytes = _asksWhole && size < session.limits.answer ~/ 4 * 3
+        ? await session.wholeMail(uid)
+        : await _inParts(
+            session,
+            uid,
+            min(MailLimits.bytes, size * 2 + (1 << 20)),
+          );
+    return bytes ?? (throw const MailException(MailFailure.gone));
+  });
+
   /// Null when the mail is gone.
   Future<Uint8List?> _inParts(ImapSession session, int uid, int most) async {
     const portion = 512 << 10;
@@ -1018,6 +1042,10 @@ final class AccountLine {
     }
     return isMore;
   });
+
+  /// Not on a workplace device: what is older than what is here must not be
+  /// there.
+  bool get keepsAll => _oldest == null;
 
   /// Whether the server may have mails that are older than what is here.
   Future<bool> get mayHaveOlder async {

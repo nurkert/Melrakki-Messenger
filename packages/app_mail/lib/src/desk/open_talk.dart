@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
@@ -127,6 +128,22 @@ final class OpenTalk implements OpenMailTalk {
       if (!isMore || mails.length > before) break;
     }
     _tell();
+  });
+
+  @override
+  Future<bool> reach(String mailId) => _guard(() async {
+    bool isHere() => mails.any((mail) => mail.id == mailId);
+    if (isHere()) return true;
+    final id = int.tryParse(mailId);
+    final count = id == null
+        ? null
+        : await _held.box.conversations.countTo(_id, id);
+    if (count == null) return false;
+    // With some before it, so that it does not stand at the edge.
+    _shown = max(_shown, count + _page ~/ 2);
+    await load();
+    _tell();
+    return isHere();
   });
 
   FiledMail _mail(String mailId) =>

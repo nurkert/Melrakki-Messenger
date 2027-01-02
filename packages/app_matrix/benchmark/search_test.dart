@@ -123,7 +123,7 @@ void main() {
         await holding;
         expect(switch (found) {
           SearchPage(:final hits) => hits.length,
-          (messageIds: final List<String> ids, hasMore: _) => ids.length,
+          final ChatHits found => found.messages.length,
           _ => 0,
         }, greaterThan(29));
       }

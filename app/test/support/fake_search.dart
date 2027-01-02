@@ -90,7 +90,9 @@ final class FakeSearch with FakeCalls implements MessageSearch {
     final all = _matching(query, chatId: chatId);
     await call('findIn $chatId ${query.text}');
     return (
-      messageIds: [for (final hit in all.take(1000)) hit.messageId],
+      messages: [
+        for (final hit in all.take(1000)) (id: hit.messageId, time: hit.time),
+      ],
       hasMore: all.length > 1000,
     );
   }

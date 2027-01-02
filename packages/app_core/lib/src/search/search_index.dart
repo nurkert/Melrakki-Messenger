@@ -3,8 +3,8 @@ import 'dart:async';
 
 import 'search_query.dart';
 
-/// Something that can be found: a message, later also a mail. The index does
-/// not know what it is.
+/// Something that can be found: a message or a mail. The index does not know
+/// what it is.
 final class SearchDocument {
   const SearchDocument({
     required this.place,
@@ -12,6 +12,7 @@ final class SearchDocument {
     required this.senderId,
     required this.time,
     required this.text,
+    this.rest = '',
   });
 
   /// The chat or conversation it is in.
@@ -22,6 +23,10 @@ final class SearchDocument {
   final String senderId;
   final DateTime time;
   final String text;
+
+  /// Goes on behind [text]. Its words are found from their beginning only:
+  /// with the ends of all words a long text takes many times its size.
+  final String rest;
 }
 
 typedef SearchItem = ({String place, String item});
@@ -59,7 +64,8 @@ abstract interface class SearchIndex {
   String get id;
 
   /// Adds or replaces [put] and removes [removed], all or nothing. What is the
-  /// same already costs little.
+  /// same already costs little. Nothing of [removed] stays in the journal of the
+  /// database.
   Future<void> apply(List<SearchDocument> put, List<SearchItem> removed);
 
   /// Removes a few of [place]. True if there are more.
@@ -72,6 +78,11 @@ abstract interface class SearchIndex {
     List<SearchItem> removed,
     bool Function(String place) knows,
   );
+
+  /// Writes the file of the database anew. Before that a copy of what was removed
+  /// can be left where rows have moved from one page to another. Nobody can use
+  /// any database of the vault meanwhile, and a large file takes seconds.
+  Future<void> rewrite();
 
   /// The newest first, at most [limit], and only those before the position
   /// [before]. Nothing of [withoutSenders].

@@ -47,6 +47,7 @@ export 'src/ids.g.dart';
 export 'src/lanes/lane.dart';
 export 'src/mail/mail_desk.dart';
 export 'src/mail/mail_preview.dart';
+export 'src/mail/mail_search.dart';
 export 'src/mail/mail_words.dart';
 export 'src/mail/shown_mail.dart';
 export 'src/mail/unsubscribe.dart';

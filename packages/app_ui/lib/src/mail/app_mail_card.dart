@@ -14,6 +14,7 @@ import '../timeline/app_bubble_corner.dart';
 import '../timeline/app_own_ground.dart';
 import '../tokens.g.dart';
 import '../touch/app_haptics.dart';
+import 'app_found_words.dart';
 import 'app_mail_pictures.dart';
 import 'app_mail_piece.dart';
 import 'app_mail_texts.dart';
@@ -39,6 +40,7 @@ class AppMailCard extends StatelessWidget {
     this.below = const [],
     this.isPending = false,
     this.isFocused = false,
+    this.isCurrentHit = false,
     required this.label,
     required this.onMenu,
     this.menuHint,
@@ -80,6 +82,10 @@ class AppMailCard extends StatelessWidget {
   /// Not at the server yet.
   final bool isPending;
   final bool isFocused;
+
+  /// The one of what was found that somebody is at. It has the same ring, because
+  /// all others have the same marks.
+  final bool isCurrentHit;
 
   /// Who and when, for a screen reader. The words are read by themselves.
   final String label;
@@ -127,6 +133,7 @@ class AppMailCard extends StatelessWidget {
           button: onOpen != null,
           onTap: onOpen,
           focused: isFocused,
+          selected: isCurrentHit ? true : null,
           onLongPress: open,
           onLongPressHint: menuHint,
           customSemanticsActions: {
@@ -150,7 +157,7 @@ class AppMailCard extends StatelessWidget {
               PointerDeviceKind.trackpad,
             },
             child: AppFocusRing(
-              isVisible: isFocused,
+              isVisible: isFocused || isCurrentHit,
               radius: AppRadii.xl,
               corners: AlwaysStoppedAnimation(
                 corners.resolve(Directionality.of(context)),
@@ -224,16 +231,16 @@ class AppMailCard extends StatelessWidget {
         if (sender case final sender?)
           Padding(
             padding: const EdgeInsets.only(bottom: 2),
-            child: Text(
-              sender,
+            child: Text.rich(
+              AppFoundWords.spanOf(context, sender),
               style: quiet.copyWith(fontWeight: FontWeight.w600),
             ),
           ),
         if (subject case final subject?)
           Padding(
             padding: const EdgeInsets.only(bottom: 2),
-            child: Text(
-              subject,
+            child: Text.rich(
+              AppFoundWords.spanOf(context, subject),
               style: theme.text(AppTextSizes.body, weight: FontWeight.w700),
             ),
           ),
@@ -246,9 +253,12 @@ class AppMailCard extends StatelessWidget {
           Padding(
             padding: EdgeInsets.symmetric(vertical: theme.space(3)),
             child: onOpen == null
-                ? Text(preview, style: quiet)
-                : Text(
-                    preview,
+                ? Text.rich(
+                    AppFoundWords.spanOf(context, preview),
+                    style: quiet,
+                  )
+                : Text.rich(
+                    AppFoundWords.spanOf(context, preview),
                     maxLines: 4,
                     overflow: TextOverflow.ellipsis,
                     style: theme.text(AppTextSizes.body),

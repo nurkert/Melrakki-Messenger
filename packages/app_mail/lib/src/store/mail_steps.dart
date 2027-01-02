@@ -26,6 +26,7 @@ abstract final class MailSteps {
     _createFilingRules,
     _createApart,
     _createLooked,
+    _createWords,
   ];
 
   /// The bytes of its mails, in a file of their own.
@@ -552,6 +553,54 @@ abstract final class MailSteps {
   static Future<void> _createLooked(Transaction t) => t.execute(
     'ALTER TABLE places ADD COLUMN is_looked INTEGER NOT NULL DEFAULT 0',
   );
+
+  /// The own words of each mail, and what the index of the search has to look at
+  /// again, see `MailWords`.
+  static Future<void> _createWords(Transaction t) async {
+    // Apart from the rows that a list reads, as the header blocks are.
+    await t.execute(
+      'CREATE TABLE words (mail_id INTEGER PRIMARY KEY REFERENCES mails (id), '
+      'text TEXT NOT NULL)',
+    );
+    // For which index the notes are: another one knows nothing yet. Since when
+    // mails were deleted that can have left a copy in a page, and when both
+    // files were written anew for the last time.
+    await t.execute(
+      'CREATE TABLE search_index (id TEXT NOT NULL, untidy_since INTEGER, '
+      'rewritten_at INTEGER)',
+    );
+    // A mail that changes again gets a new number, so that whoever has looked at
+    // it meanwhile takes away the old one only.
+    await t.execute(
+      'CREATE TABLE search_due (number INTEGER PRIMARY KEY AUTOINCREMENT, '
+      'mail_id INTEGER NOT NULL)',
+    );
+    await t.execute('CREATE INDEX search_due_by_mail ON search_due (mail_id)');
+    String note(String mail) =>
+        'DELETE FROM search_due WHERE mail_id = $mail; '
+        'INSERT INTO search_due (mail_id) VALUES ($mail);';
+    for (final (name, event, mail) in [
+      ('search_mail_added', 'INSERT ON mails', 'new.id'),
+      ('search_mail_removed', 'DELETE ON mails', 'old.id'),
+      (
+        // The preview is written whenever the words of a mail were read.
+        'search_mail_said',
+        'UPDATE OF subject, from_address, from_name, preview ON mails',
+        'new.id',
+      ),
+      ('search_mail_filed', 'INSERT ON filed', 'new.mail_id'),
+      (
+        'search_mail_moved',
+        'UPDATE OF conversation_id ON filed '
+            'WHEN old.conversation_id <> new.conversation_id',
+        'new.mail_id',
+      ),
+    ]) {
+      await t.execute(
+        'CREATE TRIGGER $name AFTER $event BEGIN ${note(mail)} END',
+      );
+    }
+  }
 
   static Future<void> _createRaw(Transaction t) async {
     await t.execute('CREATE TABLE owner (account_id TEXT NOT NULL)');
