@@ -24,6 +24,7 @@ import 'app_bubble.dart' show AppDaySign;
 import 'app_bubble_shape.dart';
 import 'app_lit.dart';
 import 'app_reach.dart';
+import 'app_writing_bubble.dart';
 import 'row_motion.dart';
 
 /// Scrolls messages with the newest at the bottom.
@@ -53,6 +54,8 @@ class AppTimelineView extends StatefulWidget {
     this.onUpDown,
     this.topPadding = 0,
     this.bottomPadding = 0,
+    this.writing,
+    this.writingInset = 0,
     this.onSeen,
   });
 
@@ -118,6 +121,11 @@ class AppTimelineView extends StatefulWidget {
   /// What floating controls cover at the edges.
   final double topPadding;
   final double bottomPadding;
+
+  /// Who is writing now. It stands below the newest item and scrolls with it, so
+  /// whoever reads further up sees nothing move.
+  final AppWriting? writing;
+  final double writingInset;
 
   /// The newest item that somebody has come to, each time it is a newer one. The
   /// number of those that arrived goes down with it.
@@ -1241,6 +1249,13 @@ class _AppTimelineViewState extends State<AppTimelineView>
                     ),
                     slivers: [
                       SliverToBoxAdapter(child: SizedBox(height: bottom)),
+                      SliverToBoxAdapter(
+                        child: AppWritingBubble(
+                          writing: widget.writing,
+                          inset:
+                              widget.writingInset + (widget.lanes?.inset ?? 0),
+                        ),
+                      ),
                       // Laid out away from the fixed point, so the order is
                       // the other way round.
                       _Messages(

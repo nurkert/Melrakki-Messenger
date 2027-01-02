@@ -663,14 +663,56 @@ void main() {
   });
 
   group('others', () {
-    testApp('are writing, below the name', (tester) async {
+    testApp('are writing, in a bubble below the newest message', (
+      tester,
+    ) async {
       final app = await open(tester, FakeTimeline(_talk(3)), isDirect: false);
+      final newest = find.byType(AppBubble).last;
+      final before = tester.getRect(newest).bottom;
       timeline.typing = [person(mira)];
       await app.settle();
-      expect(find.textContaining('is writing …'), findsOneWidget);
+      final said = find.textContaining('is writing …');
+      // Once, and not in the title too.
+      expect(said, findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(AppWritingBubble), matching: said),
+        findsOneWidget,
+      );
+      // The messages make room.
+      final bubble = tester.getRect(find.byType(AppWritingBubble));
+      expect(bubble.height, greaterThan(30));
+      expect(tester.getRect(newest).bottom, lessThanOrEqualTo(bubble.top + 1));
+      expect(tester.getRect(newest).bottom, lessThan(before - 30));
       timeline.typing = [];
       await app.settle();
-      expect(find.textContaining('is writing …'), findsNothing);
+      expect(said, findsNothing);
+      expect(find.byType(AppWritingBubble).hitTestable(), findsNothing);
+      expect(tester.getRect(newest).bottom, closeTo(before, 1));
+    });
+
+    testApp('are an orb without words with one person', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final app = await open(tester, FakeTimeline(_talk(3)));
+      timeline.typing = [person(ben)];
+      await app.settle();
+      expect(find.textContaining('writing'), findsNothing);
+      expect(find.bySemanticsLabel('writing …'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testApp('move nothing for whoever reads further up', (tester) async {
+      final app = await open(tester, FakeTimeline(_talk(60)));
+      await tester.drag(find.byType(AppTimelineView), const Offset(0, 900));
+      await app.settle();
+      final read = find.byType(AppBubble).hitTestable().first;
+      final key = tester.widget<AppBubble>(read).text;
+      final place = tester.getRect(read);
+      timeline.typing = [person(ben)];
+      await app.settle();
+      final same = find.byWidgetPredicate(
+        (w) => w is AppBubble && w.text == key,
+      );
+      expect(tester.getRect(same), place);
     });
 
     testApp('never hide that a chat is not encrypted', (tester) async {
@@ -681,7 +723,7 @@ void main() {
       );
       timeline.typing = [person(ben)];
       await app.settle();
-      expect(find.text('Not encrypted · writing …'), findsOneWidget);
+      expect(find.text('Not encrypted'), findsOneWidget);
     });
 
     testApp('are told about writing, but not about editing', (tester) async {

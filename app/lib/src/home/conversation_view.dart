@@ -836,8 +836,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         ? focused
         : seen.where(view.canEdit).firstOrNull;
     final typing = ways.isEmpty
-        ? _typingIn(texts, view, chat)
-        : _typingOnWays(texts, ways, view);
+        ? _writingIn(texts, view, chat)
+        : _writingOnWays(texts, ways, view);
     final pins = [
       view,
       for (final way in ways)
@@ -1139,12 +1139,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 ? texts.endedName(ending)
                 : texts.chatName(shownAs),
             subtitle: isUnsigned
-                ? [texts.chatUnconfirmed, ?typing].join(' · ')
+                ? texts.chatUnconfirmed
                 : isUnencrypted
-                // The warning never gives way.
-                ? [texts.chatUnencrypted, ?typing].join(' · ')
-                : typing ??
-                      address ??
+                ? texts.chatUnencrypted
+                : address ??
                       (out != null
                           ? (scale >= 1.3
                                 ? texts.serviceNotConnectedRow
@@ -1202,6 +1200,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                   bottom: _belowMessages(bottom, safe, lanes, canSend: canSend),
                   lanes: lanes,
                   toast: toast,
+                  writing: typing,
                   built: built,
                 ),
               ),
@@ -1355,7 +1354,19 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     );
   }
 
-  /// Who is writing in [chat], or null.
+  /// Who is writing in [chat], or null. With one person the orb says enough.
+  AppWriting? _writingIn(
+    AppLocalizations texts,
+    TimelineView view,
+    Chat? chat,
+  ) => switch (_typingIn(texts, view, chat)) {
+    null => null,
+    final said => AppWriting(
+      label: said,
+      words: said == texts.typingDirect ? null : said,
+    ),
+  };
+
   String? _typingIn(AppLocalizations texts, TimelineView view, Chat? chat) =>
       !view.isOpen || !view.state.isMember || view.state.typing.isEmpty
       ? null
@@ -1370,14 +1381,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         );
 
   /// The same in all ways to a person, with the service.
-  String? _typingOnWays(
+  AppWriting? _writingOnWays(
     AppLocalizations texts,
     List<Chat> ways,
     TimelineView open,
   ) {
     final names = texts.wayNames(ways);
-    // Large text cuts the end, and that somebody writes is the news.
-    final isLarge = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
     final said = [
       for (final (i, way) in ways.indexed)
         if (_typingIn(
@@ -1386,11 +1395,14 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               way,
             )
             case final typing?)
-          isLarge
-              ? '$typing · ${names[i]}'
-              : texts.typingThere(names[i], typing),
+          (names[i], texts.typingThere(names[i], typing)),
     ];
-    return said.isEmpty ? null : said.join(' · ');
+    return said.isEmpty
+        ? null
+        : AppWriting(
+            label: said.map((one) => one.$2).join(' · '),
+            words: said.map((one) => one.$1).join(' · '),
+          );
   }
 
   /// The rows as they were built last, by their keys, with all that went into
@@ -2172,6 +2184,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     required double bottom,
     required LanesView lanes,
     required Widget? toast,
+    required AppWriting? writing,
     required Map<int, Widget> built,
   }) {
     final theme = AppTheme.of(context);
@@ -2405,6 +2418,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           isLabelled: merged?[i].startsDay ?? shown.rows[i].startsDay,
         ),
         bottomPadding: bottom,
+        writing: writing,
+        writingInset: MessageView.side,
         // After a failure only the button tries again.
         onAtNewest: (isAtNewest) {
           _isAtNewest = isAtNewest;

@@ -122,6 +122,7 @@ def render():
     sky = t["aurora"]
     group("AppAuroraColors", "The northern lights behind the list of chats.",
           [f"static const double {m} = {sky[f'strength-{m}']};" for m in ("light", "dark")]
+          + [f"static const {n} = {color(sky[k], {})};" for n, k in (("orbNight", "orb-night"), ("orbShine", "orb-shine"))]
           + [f"static const {m}Curtains = [" + ", ".join(
               f"(head: {color(sky[m][f'head-{i}'], {})}, foot: {color(sky[m][f'foot-{i}'], {})})" for i in (1, 2)) + "];"
              for m in ("light", "dark")]

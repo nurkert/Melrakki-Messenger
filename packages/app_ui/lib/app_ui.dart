@@ -115,6 +115,7 @@ export 'src/timeline/app_poll.dart';
 export 'src/timeline/app_sticker.dart';
 export 'src/timeline/app_timeline_view.dart';
 export 'src/timeline/app_voice_message.dart';
+export 'src/timeline/app_writing_bubble.dart';
 export 'src/tokens.g.dart';
 export 'src/touch/app_haptics.dart';
 export 'src/touch/app_keyboard_space.dart';

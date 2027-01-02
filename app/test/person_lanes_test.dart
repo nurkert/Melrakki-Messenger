@@ -348,26 +348,26 @@ void main() {
 
     testWidgets('who is writing', (tester) async {
       final app = await two(tester);
-      Finder title(String text) => find.descendant(
-        of: find.byType(AppTitlePill),
+      // The service stands beside the orb.
+      Finder bubble(String text) => find.descendant(
+        of: find.byType(AppWritingBubble),
         matching: find.textContaining(text),
       );
       final there = app.account.timelines['signal']!;
       final here = app.account.timelines['whatsapp']!;
       there.typing = [Person(_contact('signal'), 'Lena')];
       await app.settle();
-      expect(title('writing …'), findsOneWidget);
-      expect(title('Signal'), findsOneWidget);
-      expect(title('WhatsApp'), findsNothing);
+      expect(bubble('Signal'), findsOneWidget);
+      expect(bubble('WhatsApp'), findsNothing);
       here.typing = [Person(_contact('whatsapp'), 'Lena')];
       await app.settle();
-      expect(title('WhatsApp'), findsOneWidget);
+      expect(bubble('WhatsApp'), findsOneWidget);
       there.typing = const [];
       await app.settle();
-      expect(title('Signal'), findsNothing);
+      expect(bubble('Signal'), findsNothing);
       here.typing = const [];
       await app.settle();
-      expect(title('writing …'), findsNothing);
+      expect(find.byType(AppWritingBubble).hitTestable(), findsNothing);
     });
 
     testWidgets('what is pinned', (tester) async {

@@ -902,6 +902,8 @@ abstract final class AppEdge {
 abstract final class AppAuroraColors {
   static const double light = 0.5;
   static const double dark = 0.27;
+  static const orbNight = Color(0xFF0D1236);
+  static const orbShine = Color(0xFFFFFFFF);
   static const lightCurtains = [
     (head: Color(0xFF3C8CE6), foot: Color(0xFF14AA78)),
     (head: Color(0xFF9678E6), foot: Color(0xFF2896D2)),
