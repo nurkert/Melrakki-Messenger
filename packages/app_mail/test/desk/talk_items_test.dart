@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import 'package:app_core/app_core.dart';
 import 'package:app_mail/app_mail.dart';
 import 'package:app_mail/src/desk/talk_items.dart';
 import 'package:test/test.dart';
