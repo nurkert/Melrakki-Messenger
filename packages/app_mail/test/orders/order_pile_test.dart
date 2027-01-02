@@ -105,6 +105,7 @@ void main() {
           _texts(await anew.cards(Slices())),
           reason: 'SEED=${seed + round}, step $step',
         );
+        expect(_texts(pile.apart), _texts(anew.apart));
         anew.close();
         // Marks say nothing beside a script, as if their mail were not here.
         for (final card in await pile.cards(Slices())) {

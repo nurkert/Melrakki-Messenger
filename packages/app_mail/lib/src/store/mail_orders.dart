@@ -236,6 +236,40 @@ final class MailOrders {
     (table: 'order_declined', key: {'domain': domain}, row: {'domain': domain}),
   ]);
 
+  Future<OrdersBefore> allow(String domain) => _change([
+    (table: 'order_declined', key: {'domain': domain}, row: null),
+  ]);
+
+  /// Forgets that the user has taken [order] apart, and nothing else of what he
+  /// has done with these mails.
+  Future<OrdersBefore> putTogether(Iterable<int> mails, OrderKey order) async {
+    final rows = await _read(
+      (db) => db.query(
+        'order_hands',
+        columns: ['mail_id'],
+        where: 'domain = ? AND number = ? AND hand = ? AND mail_id $_in',
+        whereArgs: [
+          order.domain,
+          order.key,
+          OrderHand.apart.name,
+          idList(mails),
+        ],
+      ),
+    );
+    return _change([
+      for (final row in rows)
+        (
+          table: 'order_hands',
+          key: {
+            'mail_id': row['mail_id'],
+            'domain': order.domain,
+            'number': order.key,
+          },
+          row: null,
+        ),
+    ]);
+  }
+
   Future<OrdersBefore> setHand(
     Iterable<int> mails,
     OrderKey order,

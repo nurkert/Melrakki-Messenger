@@ -74,6 +74,32 @@ void main() {
     );
   });
 
+  test('one that takes too long to find is none', () async {
+    final mails = [
+      // Long enough that it cannot be done in no time.
+      for (var i = 0; i < 200; i++)
+        latin1.encode(mail(i, server: 'mx.example.com', above: 100)),
+    ];
+    expect(await proposeServer(mails, 'imap.example.com'), isNotNull);
+    expect(
+      await proposeServer(mails, 'imap.example.com', limit: Duration.zero),
+      isNull,
+    );
+  });
+
+  test(
+    'an error while it is sought is no answer, and not that of the caller',
+    () async {
+      // Further down than any name may stand.
+      expect(
+        await of([
+          for (var i = 0; i < 20; i++) mail(i, server: 'mx', above: 101),
+        ]),
+        isNull,
+      );
+    },
+  );
+
   group('as large providers write it', () {
     /// Everything above the words of the sender, for the mail [i].
     Future<ServerProposal?> headed(

@@ -7,6 +7,7 @@ import 'package:app/src/home/conversation_view.dart';
 import 'package:app/src/home/message_view.dart';
 import 'package:app/src/mail/mail_item_view.dart';
 import 'package:app/src/mail/mail_providers.dart';
+import 'package:app/src/shared/clock.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_mail/src/view/mail_view.dart' show viewContent;
 import 'package:app_ui/app_ui.dart';
@@ -19,13 +20,17 @@ import 'support/fake_mail.dart';
 import 'support/person_mail.dart';
 
 void main() {
-  setUp(
-    () => otherMailReader = (raw, known) async {
+  setUp(() {
+    otherMailReader = (raw, known) async {
       await Future<void>.delayed(const Duration(milliseconds: 30));
       return viewContent(raw, [...known]);
-    },
-  );
-  tearDown(() => otherMailReader = null);
+    };
+    // Each row says times as they are in this minute. With a new one all of them
+    // are built, as they should.
+    final now = DateTime.now();
+    otherClock = () => now;
+  });
+  tearDown(() => otherMailReader = otherClock = null);
 
   late Map<Type, int> builds;
   late Set<String> rows;

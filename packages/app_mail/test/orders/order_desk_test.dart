@@ -452,6 +452,74 @@ void main() {
     expect(await cards(), [lantern]);
   });
 
+  test('a card that was taken apart can be had back later', () async {
+    final [first, parcel, bill] = lanternOrder('1001');
+    await arrive([first, parcel]);
+    await desk.orders.save(rule());
+    final [card] = await desk.orders.cardsIn(await talk());
+    await desk.orders.takeApart(card);
+    // The word with the way back is gone after some seconds, and with a lock.
+    await desk.close();
+    await storage.closeAll();
+    await openDesk();
+    await shop.arrive(bill);
+    expect(await cards(), isEmpty);
+    final [apart] = await desk.orders.apartIn(await talk());
+    // As it is now, with what has come since.
+    expect((apart.number, apart.mails.length), ('1001', 3));
+    final undo = await desk.orders.putTogether(apart);
+    expect(await cards(), [lantern]);
+    expect(await desk.orders.apartIn(await talk()), isEmpty);
+    await undo();
+    expect(await cards(), isEmpty);
+    expect(await desk.orders.apartIn(await talk()), hasLength(1));
+    await desk.orders.putTogether(apart);
+    expect((await stored()).toString(), isNot(contains('apart')));
+  });
+
+  test('what was put or taken out by hand stays when a card is back', () async {
+    final [_, parcel, _] = await arrive(lanternOrder('1001'));
+    await desk.orders.save(rule());
+    await desk.orders.takeOut(
+      '$parcel',
+      (await desk.orders.cardsIn(await talk())).single,
+    );
+    final other = await shop.arrive(const ShopMail('A question', minute: 60));
+    await desk.orders.put(
+      '$other',
+      (await desk.orders.cardsIn(await talk())).single,
+    );
+    final before = await cards();
+    expect(before.single, contains('(by hand)'));
+    await desk.orders.takeApart(
+      (await desk.orders.cardsIn(await talk())).single,
+    );
+    await desk.orders.putTogether(
+      (await desk.orders.apartIn(await talk())).single,
+    );
+    expect(await cards(), before);
+  });
+
+  test('after "not here" cards can be proposed again', () async {
+    await arrive(lanternOrder('1001'));
+    final proposed = (await suggestion())!;
+    await desk.orders.decline(proposed);
+    expect(await suggestion(), isNull);
+    await desk.close();
+    await storage.closeAll();
+    await openDesk();
+    final [declined] = await desk.orders.declined();
+    expect(declined.domain, proposed.rule.domain);
+    final undo = await desk.orders.allow(declined);
+    expect((await suggestion())!.rule, proposed.rule);
+    expect(await desk.orders.declined(), isEmpty);
+    await undo();
+    expect(await suggestion(), isNull);
+    // Whoever makes a rule for it meanwhile has said more.
+    await desk.orders.save(proposed.rule);
+    expect(await desk.orders.declined(), isEmpty);
+  });
+
   test('a card taken apart stays so when more mails come', () async {
     final [first, parcel, bill] = lanternOrder('1001');
     await arrive([first, parcel]);

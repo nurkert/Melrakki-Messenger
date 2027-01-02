@@ -21,6 +21,7 @@ export 'src/chat/chat_services.dart';
 export 'src/chat/chat_settings.dart';
 export 'src/chat/directory.dart';
 export 'src/chat/draft.dart';
+export 'src/chat/formatted_text.dart';
 export 'src/chat/geo_point.dart';
 export 'src/chat/given_names.dart';
 export 'src/chat/joined_people.dart';

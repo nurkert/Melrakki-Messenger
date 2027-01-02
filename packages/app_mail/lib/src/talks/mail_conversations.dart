@@ -587,6 +587,70 @@ final class MailConversations {
     );
   });
 
+  /// The same for whoever does something with every mail of a conversation: no
+  /// more of each than that needs, the newest first, and those that are [older]
+  /// than one of them. Less than [limit] are the last ones.
+  ///
+  /// With [isUnread] only those that the user has not read, also not a moment ago:
+  /// a mark that waits counts before it shows.
+  Future<List<BriefMail>> brief(
+    int conversationId, {
+    MailCursor? older,
+    bool isUnread = false,
+    int limit = 1000,
+  }) => _read((db) async {
+    final rows = await _ofEach(
+      db,
+      conversationId,
+      (member) => (
+        'SELECT f.mail_id, f.received_at, f.is_own, m.from_address, '
+            'm.from_name, m.verdict FROM filed f JOIN mails m ON m.id = f.mail_id '
+            'WHERE f.conversation_id = ? AND f.state = ${FiledState.shown} '
+            '${isUnread ? 'AND f.is_unread = 1 AND coalesce((SELECT e.add_flags & ?2 '
+                      "FROM entries e WHERE e.mail_id = f.mail_id AND e.state <> 'failed' "
+                      "AND e.kind = '${EntryKind.flags}' "
+                      'AND (e.add_flags | e.remove_flags) & ?2 <> 0 '
+                      'ORDER BY e.id DESC LIMIT 1), 0) = 0 ' : ''}'
+            '${older == null ? '' : 'AND (f.received_at, f.mail_id) < (?, ?) '}'
+            'ORDER BY f.received_at DESC, f.mail_id DESC LIMIT ?',
+        [
+          member,
+          if (isUnread) MailFlags.seen.bits,
+          if (older != null) ...[older.time, older.id],
+          limit,
+        ],
+      ),
+      (row) => (row['received_at']! as int, row['mail_id']! as int),
+      limit,
+    );
+    final copies = await _copiesOf(db, [
+      for (final row in rows)
+        if (row['is_own'] != 0) row['mail_id']! as int,
+    ]);
+    final own = _own();
+    final identities = Identities();
+    return [
+      for (final row in rows)
+        (
+          cursor: (
+            time: row['received_at']! as int,
+            id: row['mail_id']! as int,
+          ),
+          from: switch (row['from_address']) {
+            final String address => MailAddress.of(
+              address,
+              row['from_name'] as String? ?? '',
+            ),
+            _ => null,
+          },
+          isOwn:
+              row['verdict'] != VerdictResult.failed.name &&
+              own.contains(identities.of(row['from_address'] as String? ?? '')),
+          copies: copies[row['mail_id']] ?? const [],
+        ),
+    ];
+  });
+
   /// Where a mail stands, for a hit of the search or a notice. Of an own mail
   /// that is only a copy it is the one that is shown for it. Null if it is gone
   /// or in no conversation.
@@ -709,20 +773,7 @@ final class MailConversations {
         final other => bothFlags(other, one),
       };
     }
-    final copies = <int, List<int>>{};
-    for (final row in await db.rawQuery(
-      'SELECT m.id, k.mail_id FROM mails m '
-      'JOIN filed f ON f.mail_id = m.id AND f.is_own = 1 '
-      'JOIN knots k ON k.ref = m.message_id AND k.kind = ${KnotKind.ownId} '
-      'AND k.conversation_id = f.conversation_id AND k.mail_id <> m.id '
-      'JOIN filed c ON c.mail_id = k.mail_id AND c.state = ${FiledState.copy} '
-      'JOIN mails s ON s.id = k.mail_id AND s.subject = m.subject '
-      'AND s.from_address = m.from_address AND s.written_at IS m.written_at '
-      'WHERE m.id $_in',
-      [list],
-    )) {
-      (copies[row['id']! as int] ??= []).add(row['mail_id']! as int);
-    }
+    final copies = await _copiesOf(db, ids);
     final own = _own();
     final identities = Identities();
     final talks = await _talksOf(
@@ -739,9 +790,34 @@ final class MailConversations {
                 talks[row['conversation_id']] ?? row['conversation_id']! as int,
             laneId: row['lane_id']! as int,
             isOwn: _isOwn(mail, own, identities),
-            copies: [...?copies[mail.id]]..sort(),
+            copies: copies[mail.id] ?? const [],
           ),
     ];
+  }
+
+  /// Further copies of those of [ids] that are own mails, see [FiledMail.copies].
+  static Future<Map<int, List<int>>> _copiesOf(
+    Database db,
+    List<int> ids,
+  ) async {
+    final copies = <int, List<int>>{};
+    for (final row in await db.rawQuery(
+      'SELECT m.id, k.mail_id FROM mails m '
+      'JOIN filed f ON f.mail_id = m.id AND f.is_own = 1 '
+      'JOIN knots k ON k.ref = m.message_id AND k.kind = ${KnotKind.ownId} '
+      'AND k.conversation_id = f.conversation_id AND k.mail_id <> m.id '
+      'JOIN filed c ON c.mail_id = k.mail_id AND c.state = ${FiledState.copy} '
+      'JOIN mails s ON s.id = k.mail_id AND s.subject = m.subject '
+      'AND s.from_address = m.from_address AND s.written_at IS m.written_at '
+      'WHERE m.id $_in',
+      [idList(ids)],
+    )) {
+      (copies[row['id']! as int] ??= []).add(row['mail_id']! as int);
+    }
+    for (final one in copies.values) {
+      one.sort();
+    }
+    return copies;
   }
 
   static bool _isOwn(StoredMail mail, Set<String> own, Identities identities) =>

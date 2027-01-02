@@ -215,7 +215,9 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'list_id': '',
         'list_name': '',
         'answers_to': 'addresses, for writing only',
-        'read_with': 'by which rules the header block was read',
+        'read_with':
+            'by which rules the header block was read, or how often that is '
+            'still tried',
         'is_machine_made': 'whether it says that a program has sent it',
       },
     ),

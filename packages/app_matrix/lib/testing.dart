@@ -14,6 +14,8 @@ import 'package:app_core/app_core.dart';
 
 import 'src/matrix_account.dart';
 
+export 'src/formatted_body.dart' show formattedIn;
+
 /// Another person with this app, but without its screens, on a local server.
 final class TestPerson {
   TestPerson._(this._account);

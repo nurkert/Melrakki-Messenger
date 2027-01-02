@@ -221,19 +221,30 @@ final class VaultOrderDesk implements OrderDesk {
 
   @override
   Future<List<OrderCard>> cardsIn(String talkId) =>
-      _inTalk(talkId, const [], (known, talk, ids, slices) async {
-        final rules = await _rulesIn(known.box);
-        slices.begin();
-        final pile =
-            known.piles.remove(talk) ??
-            OrderPile((id) => TalkItems.talkId(known.accountId, id), work);
-        // The one that was looked at last goes last.
-        known.piles[talk] = pile;
-        while (known.piles.length > _mostPiles) {
-          known.piles.remove(known.piles.keys.first)!.close();
-        }
-        return _cards(known, pile, ids, rules, slices);
-      });
+      _pileIn(talkId, (cards, _) => cards);
+
+  @override
+  Future<List<OrderCard>> apartIn(String talkId) =>
+      _pileIn(talkId, (_, apart) => apart);
+
+  Future<List<OrderCard>> _pileIn(
+    String talkId,
+    List<OrderCard> Function(List<OrderCard> cards, List<OrderCard> apart)
+    choose,
+  ) => _inTalk(talkId, const [], (known, talk, ids, slices) async {
+    final rules = await _rulesIn(known.box);
+    slices.begin();
+    final pile =
+        known.piles.remove(talk) ??
+        OrderPile((id) => TalkItems.talkId(known.accountId, id), work);
+    // The one that was looked at last goes last.
+    known.piles[talk] = pile;
+    while (known.piles.length > _mostPiles) {
+      known.piles.remove(known.piles.keys.first)!.close();
+    }
+    final cards = await _cards(known, pile, ids, rules, slices);
+    return choose(cards, pile.apart);
+  });
 
   /// Without those for a domain from which the user writes meanwhile.
   Future<List<OrderRule>> _rulesIn(MailBox box) async => [
@@ -413,6 +424,22 @@ final class VaultOrderDesk implements OrderDesk {
     (orders) => orders.decline(suggestion.rule.domain),
   );
 
+  @override
+  Future<List<DeclinedOrders>> declined() => _guard(() async {
+    final all = [
+      for (final MapEntry(key: account, value: box) in {..._boxes()}.entries)
+        for (final domain in await box.orders.declined())
+          // A rule that was made since then says more.
+          if (!(await box.orders.rules()).any((rule) => rule.domain == domain))
+            (accountId: account, domain: domain),
+    ];
+    return all..sort((a, b) => a.domain.compareTo(b.domain));
+  });
+
+  @override
+  Future<OrderUndo> allow(DeclinedOrders declined) =>
+      _change(declined.accountId, (orders) => orders.allow(declined.domain));
+
   Future<OrderUndo> _setHand(
     OrderCard card,
     Iterable<String> mailIds,
@@ -452,6 +479,19 @@ final class VaultOrderDesk implements OrderDesk {
         if (!mail.isByHand) mail.id,
     ], OrderHand.apart),
   );
+
+  @override
+  Future<OrderUndo> putTogether(OrderCard card) => _guard(() {
+    final accountId = TalkItems.partsOf(card.talkId)?.$1;
+    if (accountId == null) throw const MailException(MailFailure.gone);
+    return _change(
+      accountId,
+      (orders) => orders.putTogether(
+        [for (final mail in card.mails) ?int.tryParse(mail.id)],
+        (domain: card.domain, key: card.key),
+      ),
+    );
+  });
 
   // Mails that were read before anybody looked for orders
 

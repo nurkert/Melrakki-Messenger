@@ -1120,6 +1120,44 @@ void main() {
       expect(desk.talks.single.unread, 0);
     });
 
+    testWidgets('what was seen for a moment while others are marked is read', (
+      tester,
+    ) async {
+      final desk = _desk();
+      final isDone = Completer<void>();
+      desk.reading = () => isDone.future;
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'See you on Friday');
+      final talk = desk.stored.single;
+      talk.mails = [
+        FakeMailItem('And bring wood', time: DateTime.now(), isUnread: true),
+        ...talk.mails,
+      ];
+      desk.tell();
+      await app.settle();
+      // A finger comes from older ones, and the texts of the mails push the
+      // newest one out of sight again.
+      final older = desk.idOf(talk.mails.last);
+      tester.widget<AppTimelineView>(find.byType(AppTimelineView))
+        ..onAtNewest!(false)
+        ..onSeen!(older)
+        ..onAtNewest!(true)
+        ..onAtNewest!(false);
+      // What comes only now was never seen.
+      talk.mails = [
+        FakeMailItem('Who has the key?', time: DateTime.now(), isUnread: true),
+        ...talk.mails,
+      ];
+      final ids = [for (final mail in talk.mails) desk.idOf(mail)];
+      expect(ids, hasLength(greaterThan(2)));
+      isDone.complete();
+      await tester.pump();
+      expect(
+        [for (final mail in talk.mails.take(2)) mail.isUnread],
+        [true, false],
+      );
+    });
+
     testWidgets('the open one is unread again from the list, and stays so', (
       tester,
     ) async {

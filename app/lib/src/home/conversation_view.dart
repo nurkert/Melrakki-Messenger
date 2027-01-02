@@ -3120,7 +3120,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       unawaited(Clipboard.setData(ClipboardData(text: text)));
 
   @override
-  void openLink(Uri address) {
+  void copyCode(String code) => _copy(code);
+
+  @override
+  void openLink(Uri address, {Set<LinkDoubt> doubts = const {}}) {
     final link = ref.read(accountProvider).directory.readLink('$address');
     if (link != null) {
       return unawaited(openMatrixLink(context, ref, link));
@@ -3128,7 +3131,16 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     if (address.isScheme('matrix')) {
       return say(AppLocalizations.of(context).linkBroken);
     }
-    _open(LinkDialog(address: address));
+    final texts = AppLocalizations.of(context);
+    _open(
+      LinkDialog(
+        address: address,
+        warnings: [
+          if (doubts.contains(LinkDoubt.otherPlace)) texts.mailLinkOther,
+          if (doubts.contains(LinkDoubt.hiddenPlace)) texts.mailLinkHidden,
+        ],
+      ),
+    );
   }
 
   @override
@@ -4644,13 +4656,20 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           ],
           if (_words(message.content) case final text?)
             // All of them: a keyboard has no other way to them.
-            for (final address in {
-              for (final link in linksIn(text)) link.address,
-            })
+            for (final MapEntry(key: address, value: doubts) in {
+              for (final link in linksIn(text))
+                link.address: const <LinkDoubt>{},
+              // Their addresses stand in no words.
+              if (message.content case TextContent(:final formatted?))
+                for (final link in linksOf(
+                  formatted.blocks ?? const [],
+                ).take(20))
+                  link.target: link.doubts,
+            }.entries)
               AppContextMenuEntry(
                 _linkLabel(texts, address),
                 AppIcons.link,
-                () => openLink(address),
+                () => openLink(address, doubts: doubts),
               ),
           if (view.canEdit(message))
             entry(texts.menuEditMessage, AppIcons.edit, edit),
@@ -4721,7 +4740,11 @@ final class _Elsewhere implements MessageActions {
   final void Function(Message message, int by) _follow;
 
   @override
-  void openLink(Uri address) => _here.openLink(address);
+  void openLink(Uri address, {Set<LinkDoubt> doubts = const {}}) =>
+      _here.openLink(address, doubts: doubts);
+
+  @override
+  void copyCode(String code) => _here.copyCode(code);
 
   @override
   void openPlace(PlaceContent place) => _here.openPlace(place);

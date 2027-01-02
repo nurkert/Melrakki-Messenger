@@ -20,6 +20,8 @@ dependencies:
     sdk: flutter
   # Brings the native vodozemac library into every build. AGPL-3.0, as the SDK.
   flutter_vodozemac: 0.10.0
+  # Comes with the SDK as well. BSD-3-Clause and MIT.
+  html: 0.15.7
   http: 1.6.0
   # 20.0.0 with a correction, see third_party/README.md.
   matrix:

@@ -73,11 +73,23 @@ void main() {
       expect(read.last!.author!.address, 'lena@example.net');
       // Far more than an isolate can do in that time, even before it has begun.
       final much = _head('Subject', _folded('=?utf-8?q?a?= ' * 400000));
+      const short = Duration(milliseconds: 1);
+      expect(await readHeads([much], together: short, alone: short), [
+        null,
+      ], reason: 'the answer always comes');
+      // The device can have slept the first time, also if it is only one mail.
+      final [again] = await readHeadsInTime([good], together: Duration.zero);
+      expect(again.head!.author!.address, 'lena@example.net');
       expect(
-        await readHeads([much], together: const Duration(milliseconds: 1)),
-        [null],
-        reason: 'the answer always comes',
+        (await readHeadsInTime(
+          [much, much],
+          together: short,
+          alone: short,
+        )).map((one) => one.isLate),
+        [true, true],
       );
+      final [found, none] = await readHeadsInTime([good, Uint8List(0)]);
+      expect((found.isLate, none.head, none.isLate), (false, null, false));
     },
   );
 }

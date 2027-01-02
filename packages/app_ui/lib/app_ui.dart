@@ -86,7 +86,7 @@ export 'src/people/app_conversation_tile.dart';
 export 'src/people/app_person_chip.dart';
 export 'src/people/app_person_group.dart';
 export 'src/people/app_person_row.dart';
-export 'src/people/app_pinned_grid.dart';
+export 'src/people/app_pinned_row.dart';
 export 'src/people/app_pinned_tile.dart';
 export 'src/people/app_readers.dart';
 export 'src/people/app_request.dart';
@@ -106,6 +106,7 @@ export 'src/timeline/app_bubble_corner.dart';
 export 'src/timeline/app_bubble_shape.dart'
     show AppBubblePlace, AppBubbleShapes;
 export 'src/timeline/app_event_line.dart';
+export 'src/timeline/app_formatted_text.dart';
 export 'src/timeline/app_link_card.dart';
 export 'src/timeline/app_lit.dart';
 export 'src/timeline/app_own_ground.dart';

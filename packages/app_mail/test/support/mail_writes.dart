@@ -82,6 +82,17 @@ Future<void> prepare(MailStorage storage) async {
       isLook: true,
     ),
   );
+  // One whose headers could not be read in time.
+  final late = inventedMail(41, subject: 'late');
+  await box.arrive(inbox, {
+    41: NewMail(
+      head: late.head,
+      size: late.size,
+      // Before all others, so that its conversation stands at the end.
+      received: start,
+      links: const MailLinks.late(),
+    ),
+  });
   await store.close();
   await storage.closeAll();
 }
@@ -168,6 +179,7 @@ final mailWrites = <String, MailWrite>{
   'wakeResting': (_, box) => box.checks.wakeResting(),
   'rest': (_, box) => box.checks.rest(2),
   'lookAgain': (_, box) => box.checks.lookAgain(3),
+  'readLate': (_, box) => box.readLate(),
   'saveRaw': (_, box) =>
       box.saveRaw(4, _bytesOf(inventedMail(4, subject: '4'))),
   'savePart': (_, box) => box.savePart(4, '1', Stream.value([1, 2, 3])),
