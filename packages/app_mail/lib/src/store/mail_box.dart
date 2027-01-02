@@ -21,6 +21,7 @@ import 'mail_limits.dart';
 import 'mail_logos.dart';
 import 'mail_mirror.dart';
 import 'mail_news.dart';
+import 'mail_orders.dart';
 import 'mail_ports.dart';
 import 'mail_rows.dart';
 import 'mail_steps.dart';
@@ -77,6 +78,9 @@ final class MailBox {
 
   /// The logos of those who write.
   late final logos = MailLogos(_read, () => _own, checks);
+
+  /// What mails say about orders, and the rules of the user for them.
+  late final orders = MailOrders(accountId, _read, _write, () => _own);
 
   /// On a workplace device: mails from before are neither stored nor kept.
   DateTime? _oldest;
@@ -811,11 +815,13 @@ final class MailBox {
     ],
   );
 
-  /// What reading the mail has shown: its first words and its files.
+  /// What reading the mail has shown: its first words, its files, and what it
+  /// says about [orders] if somebody has looked.
   Future<void> saveContent(
     int mailId, {
     required String preview,
     List<MailPart> parts = const [],
+    List<OrderFacts>? orders,
   }) => _write((t, changes) async {
     await _change(t, changes, mailId, {
       'preview': cleanName(preview, longest: MailLimits.preview),
@@ -827,6 +833,7 @@ final class MailBox {
       rows.insert('parts', rowOfPart(mailId, i, part));
     }
     await rows.commit(noResult: true);
+    if (orders != null) await MailOrders.note(t, mailId, orders);
   });
 
   /// With [again] the mail is looked at once more then, see [MailChecks.due].
@@ -1368,7 +1375,9 @@ final class MailBox {
   ) async {
     if (mails.isEmpty) return;
     await Filing(t, changes, _own).remove(mails);
-    for (final table in ['written_to', 'parts', 'heads', 'mails']) {
+    for (final table in [
+      'written_to', 'parts', 'heads', 'order_facts', 'order_hands', 'mails', //
+    ]) {
       await t.rawDelete(
         'DELETE FROM $table WHERE ${table == 'mails' ? 'id' : 'mail_id'} '
         'IN (SELECT value FROM json_each(?))',
@@ -1436,6 +1445,7 @@ final class MailBox {
       await db.transaction((t) async {
         await Filing(t, changes, _own).removeEmptyForGood();
         await Unsubscribed.dropOld(t, time);
+        await MailOrders.removeEmptyForGood(t);
         final early = {
           for (final row in await t.rawQuery(
             'SELECT id FROM mails WHERE received_at > ?',

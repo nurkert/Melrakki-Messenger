@@ -41,6 +41,7 @@ import 'logo_keeper.dart';
 import 'open_folder.dart';
 import 'open_talk.dart';
 import 'talk_items.dart';
+import 'vault_order_desk.dart';
 
 /// An account that is open.
 final class HeldAccount {
@@ -286,6 +287,12 @@ final class VaultMailDesk implements MailDesk {
     return _held[account.id] = held;
   }
 
+  @override
+  late final VaultOrderDesk orders = VaultOrderDesk(
+    () => {for (final held in _held.values) held.account.id: held.box},
+    isClosed: () => _isClosed,
+  );
+
   void _tell() {
     // An account can have its connection back.
     _logos?.go();
@@ -293,6 +300,7 @@ final class VaultMailDesk implements MailDesk {
   }
 
   void _hear(MailChange change) {
+    orders.hear(change);
     for (final talk in _open) {
       talk.hear(change);
     }
@@ -1404,6 +1412,7 @@ final class VaultMailDesk implements MailDesk {
     await Future.wait(lines);
     await _listening.cancel();
     await _store.close();
+    await orders.close();
     await _updates.close();
     await _news.close();
   }

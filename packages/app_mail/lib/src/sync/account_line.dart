@@ -10,6 +10,7 @@ import 'package:app_core/app_core.dart';
 import '../content/mail_content.dart';
 import '../content/mail_reader.dart' show isSameMail;
 import '../content/stored_content.dart';
+import '../orders/data_reader.dart';
 import '../sender/sender_check.dart';
 import '../server/imap.dart';
 import '../server/smtp.dart';
@@ -876,7 +877,8 @@ final class AccountLine {
     return bytes;
   }
 
-  /// Notes the first words and the files of a mail.
+  /// Notes the first words and the files of a mail, and what it says about
+  /// orders. That is read by itself, so a mail never loses its view to it.
   static Future<void> readContent(
     MailBox box,
     int mailId,
@@ -890,6 +892,7 @@ final class AccountLine {
         final MailContent content => content.parts,
         _ => const [],
       },
+      orders: viewed.mayHaveData ? await readOrders(bytes) : const [],
     );
   }
 

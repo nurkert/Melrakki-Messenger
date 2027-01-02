@@ -289,6 +289,46 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'number': 'its order among the chats and conversations there',
       },
     ),
+    'order_facts': (
+      why: 'what a mail says about orders, to put them together as a card',
+      goes: _withMail,
+      goesAtWork: _afterDays,
+      columns: {
+        'mail_id': '',
+        'facts':
+            'number, status, price, things and addresses of their pictures; '
+            'empty if it says nothing',
+      },
+    ),
+    'order_rules': (
+      why: 'for which domains the user wants such cards, and how',
+      goes: 'when the user removes it, or with the account',
+      goesAtWork: 'with the last mail from there',
+      columns: {
+        'domain': 'as it stands in the sender',
+        'reads_data': 'whether data for programs counts',
+        'words': 'which stand before the number in the subject',
+        'pattern': 'for the subject, typed in by the user',
+        'is_on': '',
+      },
+    ),
+    'order_hands': (
+      why: 'what the user has put to a card, taken out or taken apart',
+      goes: 'with the mail, or when the user takes it back',
+      goesAtWork: _afterDays,
+      columns: {
+        'mail_id': '',
+        'domain': 'of the card',
+        'number': 'of the order',
+        'hand': 'which of the three',
+      },
+    ),
+    'order_declined': (
+      why: 'for which domains no rule is to be proposed again',
+      goes: 'when the user takes it back, or with the account',
+      goesAtWork: 'with the last mail from there',
+      columns: {'domain': 'as it stands in the sender'},
+    ),
     'topics': (
       why: 'the numbers of the lanes, also of those that have joined another',
       goes: 'with the last mail of the lane',
