@@ -168,6 +168,26 @@ void main() {
     expect(_ranked(known, [other]).single.likeness!.isLikely, isTrue);
   });
 
+  test('two users of one number at one service are one person', () {
+    // The bridge has made another user for the same person.
+    Chat at(String id, String name, String number) => _chat(
+      id,
+      names: [name],
+      service: 'WhatsApp',
+      account: '1',
+      number: number,
+    );
+    final ranked = _ranked(at('a', 'Lena', '+4915550100200'), [
+      _chat('name', names: ['Lena']),
+      at('other', 'Lena', '+4915550100300'),
+      at('same', 'x', '+4915550100200'),
+    ]);
+    expect(ranked.map((one) => one.chat.id), ['same', 'name', 'other']);
+    expect(ranked.first.likeness!.reason, LikeReason.number);
+    expect(ranked.first.likeness!.score, 95);
+    expect(ranked.last.likeness!.isLikely, isFalse);
+  });
+
   test('a first name that several have says less', () {
     final lena = _chat('a', names: ['Lena Brandt'], service: 'WhatsApp');
     Likeness? first(List<Chat> others) =>

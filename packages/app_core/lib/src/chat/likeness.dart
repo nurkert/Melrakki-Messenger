@@ -303,10 +303,13 @@ final class LikelyPeople {
   }
 
   Likeness? _between(List<Chat> own, List<_Name> names, Chat other) {
+    final hasNumber = own.any(
+      (way) => way.number != null && way.number == other.number,
+    );
     var likeness =
         own.any((way) => way.entry != null && way.entry!.id == other.entry?.id)
         ? const Likeness(100, LikeReason.contact)
-        : own.any((way) => way.number != null && way.number == other.number)
+        : hasNumber
         ? const Likeness(95, LikeReason.number)
         : _best([
             for (final name in names)
@@ -315,8 +318,9 @@ final class LikelyPeople {
           ]);
     if (likeness == null) return null;
     final isSure = likeness.score >= 95;
-    // Two people at one service are mostly two.
-    if (own.any((way) => _isSameAccount(way, other))) {
+    // Two people at one service are mostly two, unless it knows both by one
+    // number: then it has made a new user for the same person.
+    if (!hasNumber && own.any((way) => _isSameAccount(way, other))) {
       likeness = likeness._less(isSure ? 10 : 45);
     }
     if (_people.of(other.contactId) != null) likeness = likeness._less(15);
