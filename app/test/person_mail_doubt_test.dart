@@ -157,6 +157,16 @@ void main() {
       expect(middle('From Signal $near'), closeTo(before, 1));
     });
 
+    testWidgets('a $what one is no number in the line', (tester) async {
+      final bad = lenaWrote(40, isUnread: true);
+      final app = await openPerson(tester, mails: [bad, lenaWrote(15)]);
+      expect(tile(tester).unread, 3);
+      change(bad);
+      app.mail!.tell();
+      await app.settle();
+      expect(tile(tester).unread, 2);
+    });
+
     testWidgets('a $what one gives the line nothing and is never answered', (
       tester,
     ) async {
@@ -178,7 +188,6 @@ void main() {
       await app.settle();
       // The line goes by what is left.
       expect(tile(tester).preview, 'From Signal 20');
-      expect(tile(tester).unread, isNot(3));
       // The text stays, and goes nowhere before the user has chosen again.
       expect(find.text(en.mailAnswerGone), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
