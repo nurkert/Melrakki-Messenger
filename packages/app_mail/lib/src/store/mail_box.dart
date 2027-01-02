@@ -352,23 +352,22 @@ final class MailBox {
     for (final one in await identities()) one.address,
   };
 
-  Future<T> _read<T>(Future<T> Function(Database db) work) => guarded(() {
-    if (_isClosed) throw const AccountException(AccountFailure.wrongState);
-    return work(_db);
-  });
+  /// What is going on in the database, also what only reads: several questions at
+  /// once (`Database.batch`) are a transaction that keeps others from writing.
+  final _running = <Future<void>>{};
 
-  /// Steps that are being written.
-  final _writing = <Future<void>>{};
-
-  Future<T> _write<T>(Future<T> Function(Transaction t, Changes changes) work) {
-    final step = _writeNow(work);
+  Future<T> _read<T>(Future<T> Function(Database db) work) {
+    final step = guarded(() {
+      if (_isClosed) throw const AccountException(AccountFailure.wrongState);
+      return work(_db);
+    });
     final end = step.then<void>((_) {}, onError: (_) {});
-    _writing.add(end);
-    unawaited(end.whenComplete(() => _writing.remove(end)));
+    _running.add(end);
+    unawaited(end.whenComplete(() => _running.remove(end)));
     return step;
   }
 
-  Future<T> _writeNow<T>(
+  Future<T> _write<T>(
     Future<T> Function(Transaction t, Changes changes) work,
   ) => _read((db) async {
     final changes = Changes();
@@ -1463,13 +1462,13 @@ final class MailBox {
     if (!changes.isEmpty) _tell(changes.of(accountId));
   });
 
-  /// Nothing more is read or written. Ends after what is being written: until
-  /// then the file belongs to that step, and whoever opens it again is refused.
+  /// Nothing more is read or written. Ends after what is going on: until then the
+  /// file can belong to that step, and whoever opens it again is refused.
   /// The databases are closed by their owner, who need not wait for this.
   @internal
   Future<void> close() async {
     _isClosed = true;
-    await Future.wait([_raw.close(), ..._writing]);
+    await Future.wait([_raw.close(), ..._running]);
   }
 
   @visibleForTesting
