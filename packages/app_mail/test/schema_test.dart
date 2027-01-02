@@ -134,6 +134,60 @@ void main() {
     expect(mailSchema('matrix'), isNull);
   });
 
+  test('the steps alone bring every file to this version', () async {
+    final schemas = <String, List<Object?>>{};
+    Future<Map<String, Object?>> numbers() async => {
+      for (final name in ['mail', 'mail_passwords', 'mail_1', 'mail_1_raw'])
+        name: await storage.inspect(
+          name,
+          (db) async =>
+              (await db.rawQuery('PRAGMA user_version')).single.values.single,
+        ),
+    };
+    Future<void> see() async {
+      for (final name in ['mail', 'mail_passwords', 'mail_1', 'mail_1_raw']) {
+        (schemas[name] ??= []).add(
+          await storage.inspect(
+            name,
+            (db) async => [
+              for (final row in await db.query(
+                'sqlite_master',
+                columns: ['name'],
+                orderBy: 'name',
+              ))
+                row['name'],
+            ].join(' '),
+          ),
+        );
+      }
+    }
+
+    await settingsOf(storage);
+    await MailPasswords.open(storage);
+    await storage.closeAll();
+    final newest = await numbers();
+    await see();
+    await storage.inspect('mail_1', (db) => asOfVersion(db, 3));
+    // These two have only ever had the steps of a new file.
+    for (final name in ['mail_passwords', 'mail_1_raw']) {
+      await storage.delete(name);
+    }
+    for (final name in newest.keys) {
+      await storage.inspect(name, (db) => bringMailForward(name, db));
+    }
+    expect(await numbers(), newest);
+    await see();
+    for (final MapEntry(key: name, value: seen) in schemas.entries) {
+      expect(seen.first, seen.last, reason: name);
+    }
+    expect(
+      () => storage.inspect('mail_1_search', (db) async {
+        await bringMailForward('mail_1_search', db);
+      }),
+      throwsArgumentError,
+    );
+  });
+
   test('names and numbers in the database never change', () {
     List<String> names(List<Enum> values) => [for (final v in values) v.name];
     expect(EntryKind.all, {'flags', 'move', 'send', 'upload'});

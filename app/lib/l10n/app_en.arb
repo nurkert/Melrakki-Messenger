@@ -145,7 +145,7 @@
   },
   "withoutCopyWay": "Go on without a copy",
   "withoutCopyTitle": "Go on without a copy?",
-  "withoutCopyText": "If something goes wrong, {appName} cannot go back. Then messages that are only on this device, mails that were not sent and the keys of older messages could be lost. Making room or a backup of the device first is safer.",
+  "withoutCopyText": "If something goes wrong, {appName} cannot go back. Then messages that are only on this device, mails that were not sent and the keys of older messages could be lost. If there is too little room, it is safer to make some first.",
   "@withoutCopyText": {
     "placeholders": {
       "appName": {

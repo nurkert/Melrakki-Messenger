@@ -66,7 +66,7 @@
   "copyStaysText": "{appName} ist bereit, aber dieses Gerät lässt die Kopie von vorher nicht löschen. Bis sie weg ist, verbindet sich {appName} mit nichts. Starte das Gerät neu und versuche es noch einmal.",
   "withoutCopyWay": "Ohne Kopie weitermachen",
   "withoutCopyTitle": "Ohne Kopie weitermachen?",
-  "withoutCopyText": "Wenn etwas schiefläuft, kann {appName} nicht zurück. Dann können Nachrichten verloren gehen, die nur auf diesem Gerät sind, ungesendete Mails und die Schlüssel älterer Nachrichten. Sicherer ist es, erst Platz zu schaffen oder das Gerät zu sichern.",
+  "withoutCopyText": "Wenn etwas schiefläuft, kann {appName} nicht zurück. Dann können Nachrichten verloren gehen, die nur auf diesem Gerät sind, ungesendete Mails und die Schlüssel älterer Nachrichten. Fehlt nur Platz, ist es sicherer, erst welchen zu schaffen.",
   "withoutCopyGo": "Ohne sie weitermachen",
   "unsafeTitle": "{appName} kann hier nichts schützen",
   "unsafeText": "Bevor {appName} dich um etwas bittet, probiert es die Teile aus, die verschlüsseln. Einer davon funktioniert auf diesem Gerät nicht, also wäre hier nichts sicher. Das ist ein Fehler von {appName}, nicht von dir. Es wurde nichts verändert oder gelöscht. Vielleicht hilft eine neuere Version.",
