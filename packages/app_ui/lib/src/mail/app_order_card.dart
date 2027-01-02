@@ -313,8 +313,7 @@ class _MailList extends StatelessWidget {
             ),
           ),
           if (card.isOpen)
-            for (final (:subject, :time, :doubt, :says, :onOpen)
-                in card.mails)
+            for (final (:subject, :time, :doubt, :says, :onOpen) in card.mails)
               AppPressable(
                 onPressed: onOpen,
                 radius: AppRadii.s,
