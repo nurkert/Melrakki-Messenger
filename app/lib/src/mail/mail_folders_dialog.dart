@@ -602,13 +602,19 @@ class _MailFoldersDialogState extends ConsumerState<MailFoldersDialog> {
       icon: person == null ? AppIcons.warning : null,
     );
     if (_open!.foundIn(mail.id) case final hit?) {
-      final (:text, :found) = mailHitLine(texts, mail, hit);
+      final (:subject, :inSubject, :text, :found) = mailHitLine(
+        texts,
+        mail,
+        hit,
+      );
       return AppSearchHit(
         key: ValueKey(mail.id),
         avatar: avatar,
         name: name,
         address: address == name ? null : address,
         time: texts.listTime(context, mail.time, now),
+        title: subject,
+        titleFound: inSubject,
         text: text,
         found: found,
         label: texts.searchHitSpoken(
@@ -616,7 +622,7 @@ class _MailFoldersDialogState extends ConsumerState<MailFoldersDialog> {
           address ?? texts.mailService,
           texts.listTimeSpoken(mail.time, now) ??
               texts.moment(context, mail.time, now),
-          text,
+          [subject, text].join('. '),
         ),
         onPressed: () => setState(() => _mail = mail),
       );

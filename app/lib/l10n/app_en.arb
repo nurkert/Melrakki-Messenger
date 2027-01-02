@@ -6884,5 +6884,6 @@
       }
     }
   },
-  "mailFolderLocal": "Only mails on this device were searched."
+  "mailFolderLocal": "Only mails on this device were searched.",
+  "searchLocalMail": "Searches the messages and mails on this device. To go further back, search inside a chat."
 }

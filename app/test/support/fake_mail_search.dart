@@ -3,6 +3,8 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
+import 'package:app_mail/src/search/found_words.dart';
+import 'package:app_mail/src/store/mail_limits.dart' show searchWords;
 
 import 'fake_mail.dart';
 
@@ -41,17 +43,14 @@ final class FakeMailSearch implements MailSearch {
     if (failure case final failure?) throw MailException(failure);
   }
 
-  static MailFound? foundIn(SearchQuery query, MailItem mail, String words) {
-    final all = '${mail.subject}\n${mail.from?.name}\n$words';
-    if (!query.matches(all)) return null;
-    final text = words.replaceAll(RegExp(r'\s+'), ' ');
-    return MailFound(
-      place: MailFoundPlace.words,
-      text: text.length > 300 ? text.substring(0, 300) : text,
-      marks: query.marksIn(text),
-      subjectMarks: query.marksIn(mail.subject),
-    );
-  }
+  /// By the rule of the real one, which needs no store for it.
+  static MailFound? foundIn(SearchQuery query, MailItem mail, String words) =>
+      foundWords(query, (
+        0,
+        [mail.subject, if (mail.from case final from?) from.name],
+        0,
+        searchWords(words),
+      ));
 
   List<MailHit> _hits(SearchQuery query, {String? talkId}) => [
     for (final talk in _desk.stored)

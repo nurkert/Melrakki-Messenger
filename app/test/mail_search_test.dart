@@ -108,7 +108,10 @@ void main() {
     expect(find.text('Messages and mails'), findsOneWidget);
     final hits = find.byType(AppSearchHit);
     expect(
-      [for (final hit in tester.widgetList<AppSearchHit>(hits)) hit.text],
+      [
+        for (final hit in tester.widgetList<AppSearchHit>(hits))
+          [?hit.title, hit.text].join(': '),
+      ],
       [
         'I need a ladder',
         'The hut: The ladder is in the shed',

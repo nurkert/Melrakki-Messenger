@@ -517,6 +517,23 @@ void main() {
   );
 
   picture(
+    'mail-search',
+    Topic.finding,
+    'Messages and mails that hold a word stand in one list, whatever way they '
+        'came.',
+    places: [onPhone],
+    prepare: (app, story) {
+      story.fillSearch();
+      app.mail = storyMail(story);
+      app.mail!.search.atServers = {'one': []};
+    },
+    act: (at) => at.type(
+      find.byType(AppSearchField),
+      at.place.isGerman ? 'hütte' : 'hut',
+    ),
+  );
+
+  picture(
     'commands',
     Topic.finding,
     'One shortcut leads to every chat and every command.',

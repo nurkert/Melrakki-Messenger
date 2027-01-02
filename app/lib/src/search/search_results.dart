@@ -270,7 +270,10 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
         else if (isLong &&
             !view.isUnavailable &&
             (!view.isWaiting || hits.isNotEmpty))
-          ('reach', () => line(texts.searchLocal)),
+          (
+            'reach',
+            () => line(hasMail ? texts.searchLocalMail : texts.searchLocal),
+          ),
       if (hasMail && isLong && !view.isWaiting && !view.hasMore)
         ('older mails', () => const MailsAtServersRow()),
     ];

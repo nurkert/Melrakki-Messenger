@@ -13,54 +13,59 @@ import 'mail_avatar.dart';
 import 'mail_providers.dart';
 import 'mail_texts.dart';
 
-/// So much of a long subject stands before the words that were found. Otherwise
-/// nobody would see these.
-const _subject = 60;
+/// Letters before the first that was found, so that a narrow line has it.
+const _before = 16;
 
-/// The line of a mail that was found: its subject, and then the place where the
-/// words are. What is to be marked in it lies in [found].
-({String text, List<TextRange> found}) mailHitLine(
-  AppLocalizations texts,
-  MailItem mail,
-  MailFound found,
+/// [text] from a little before the first of [marks] on.
+({String text, List<TextRange> found}) _near(
+  String text,
+  List<TextRange> marks,
 ) {
-  var subject = mail.subject.replaceAll(RegExp(r'\s'), ' ');
-  final inSubject = [
-    for (final mark in found.subjectMarks)
-      TextRange(start: mark.start, end: mark.end),
-  ];
-  final isInSubject = inSubject.isNotEmpty;
-  if (!isInSubject && subject.characters.length > _subject) {
-    subject = '${subject.characters.take(_subject)}…';
-  }
-  final String words;
-  final int start;
-  if (found.text.isEmpty) {
-    words = '';
-    start = 0;
-  } else {
-    words = switch (found.place) {
-      MailFoundPlace.words => found.text,
-      MailFoundPlace.file => texts.mailHitFile(found.text),
-      MailFoundPlace.sender => texts.mailHitSender(found.text),
-    };
-    start = words.indexOf(found.text);
-  }
-  if (subject.trim().isEmpty) {
-    subject = texts.mailNoSubject;
-    inSubject.clear();
-  }
-  final line = words.isEmpty ? subject : texts.mailListLine(subject, words);
-  final subjectAt = line.indexOf(subject);
-  final wordsAt = words.isEmpty ? 0 : line.lastIndexOf(words) + start;
+  final first = marks.firstOrNull?.start ?? 0;
+  if (first <= _before + 8) return (text: text, found: marks);
+  final blank = text.indexOf(' ', first - _before);
+  final start = blank >= 0 && blank < first ? blank + 1 : first;
   return (
-    text: line,
+    text: '…${text.substring(start)}',
     found: [
-      for (final mark in inSubject)
-        TextRange(start: mark.start + subjectAt, end: mark.end + subjectAt),
-      for (final mark in found.marks)
-        TextRange(start: mark.start + wordsAt, end: mark.end + wordsAt),
+      for (final mark in marks)
+        TextRange(start: mark.start - start + 1, end: mark.end - start + 1),
     ],
+  );
+}
+
+/// What a line shows of a mail that was found: its subject, and then the place
+/// where the words are.
+({
+  String subject,
+  List<TextRange> inSubject,
+  String text,
+  List<TextRange> found,
+})
+mailHitLine(AppLocalizations texts, MailItem mail, MailFound found) {
+  List<TextRange> ranges(List<TextMark> marks, [int start = 0]) => [
+    for (final mark in marks)
+      TextRange(start: mark.start + start, end: mark.end + start),
+  ];
+  final said = mail.subject.replaceAll(RegExp(r'\s'), ' ');
+  final subject = said.trim().isEmpty
+      ? (text: texts.mailNoSubject, found: const <TextRange>[])
+      : _near(said, ranges(found.subjectMarks));
+  final words = switch (found.place) {
+    _ when found.text.isEmpty => '',
+    MailFoundPlace.words => found.text,
+    MailFoundPlace.file => texts.mailHitFile(found.text),
+    MailFoundPlace.sender => texts.mailHitSender(found.text),
+  };
+  final start = found.text.isEmpty ? 0 : words.indexOf(found.text);
+  final line = found.place == MailFoundPlace.words
+      ? _near(words, ranges(found.marks))
+      : (text: words, found: ranges(found.marks, start));
+  return (
+    subject: subject.text,
+    inSubject: subject.found,
+    text: line.text,
+    found: line.found,
   );
 }
 
@@ -97,7 +102,11 @@ class MailHitTile extends ConsumerWidget {
       mailNamesakesProvider.select((names) => names[talk.id]),
     );
     final address = line == null ? telling : readableAddress(talk.address);
-    final (:text, :found) = mailHitLine(texts, mail, hit.found);
+    final (:subject, :inSubject, :text, :found) = mailHitLine(
+      texts,
+      mail,
+      hit.found,
+    );
     final from = mail.from;
     final sender = [
       if (mail.isOwn)
@@ -124,6 +133,8 @@ class MailHitTile extends ConsumerWidget {
       address: address == name ? null : address,
       time: texts.listTime(context, mail.time, now),
       sender: before,
+      title: subject,
+      titleFound: inSubject,
       text: text,
       found: found,
       selected: isOpen,
@@ -132,7 +143,7 @@ class MailHitTile extends ConsumerWidget {
         [?mark, if (sender.isEmpty) name else sender].join(', '),
         texts.listTimeSpoken(mail.time, now) ??
             texts.moment(context, mail.time, now),
-        text,
+        [subject, text].join('. '),
       ),
       onPressed: onPressed,
     );
