@@ -139,10 +139,17 @@ void main() {
     expect(find.text('Stays at the top'), findsNothing);
     await app.tap(find.text('Undo'));
     expect(row('Mail 2'), findsOneWidget);
-    // Alone it is said as always.
-    desk.keeping = null;
+    // What is said late about the one before does not silence the next.
+    final before = desk.keeping = Completer();
     await choose(app, row('Mail 2'), 'Keep at the top');
+    final next = desk.keeping = Completer();
+    await choose(app, tile('Mail 1'), 'Remove from the top');
+    before.complete();
+    await app.settle();
     expect(find.text('Stays at the top'), findsOneWidget);
+    next.complete();
+    await app.settle();
+    expect(find.text('No longer at the top'), findsOneWidget);
   });
 
   testApp('mail stands at the top between the chats, in one order', (
