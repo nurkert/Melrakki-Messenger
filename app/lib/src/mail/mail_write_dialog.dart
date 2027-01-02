@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -38,6 +39,30 @@ Future<void> writeMail(
   if (waiting.value?.chatId == newMailFiles) waiting.clear();
 }
 
+/// Asks beside [place] from which of his [addresses] the user writes.
+Future<void> chooseMailFrom(
+  BuildContext context,
+  Rect place,
+  List<String> addresses,
+  ValueChanged<int> onChosen,
+) {
+  final texts = AppLocalizations.of(context);
+  return showAppContextMenu(
+    context,
+    place: place,
+    label: texts.mailFromChoose,
+    closeLabel: texts.close,
+    entries: [
+      for (final (i, address) in addresses.indexed)
+        AppContextMenuEntry(
+          shownAddress(address),
+          AppIcons.mail,
+          () => onChosen(i),
+        ),
+    ],
+  );
+}
+
 /// In the dialog for a new chat, once a mail address is typed: the way to write
 /// a mail to it. Nothing where the app has no mail.
 class MailWish extends ConsumerWidget {
@@ -72,6 +97,25 @@ class MailWish extends ConsumerWidget {
   }
 }
 
+/// A new mail as it was typed so far. Nothing in it has been looked at.
+@immutable
+final class TypedMail {
+  const TypedMail({
+    this.accountId = '',
+    this.from = '',
+    this.to = '',
+    this.subject = '',
+    this.text = '',
+  });
+
+  /// From which account and which of its addresses. Empty while nobody has
+  /// chosen.
+  final String accountId, from;
+  final String to, subject, text;
+
+  bool get isEmpty => '$to$subject$text'.isEmpty;
+}
+
 /// What was typed for a new mail that nobody has sent yet. It is in the vault:
 /// a phone closes everything when somebody looks something up elsewhere.
 final class NewMailInput {
@@ -80,15 +124,46 @@ final class NewMailInput {
   final LocalStore _store;
   static final _name = mailDraftName('new');
 
-  (String to, String subject, String text) get typed {
-    final lines = (_store[_name] ?? '').split('\n');
+  TypedMail get typed {
+    final kept = _store[_name] ?? '';
+    Object? read;
+    try {
+      read = jsonDecode(kept);
+    } on FormatException {
+      // Nothing, or from an older version: a line each, then the text.
+    }
+    if (read case final Map<String, Object?> all) {
+      String of(String name) => switch (all[name]) {
+        final String text => text,
+        _ => '',
+      };
+      return TypedMail(
+        accountId: of('account'),
+        from: of('from'),
+        to: of('to'),
+        subject: of('subject'),
+        text: of('text'),
+      );
+    }
+    final lines = kept.split('\n');
     return lines.length < 3
-        ? ('', '', '')
-        : (lines[0], lines[1], lines.skip(2).join('\n'));
+        ? const TypedMail()
+        : TypedMail(
+            to: lines[0],
+            subject: lines[1],
+            text: lines.skip(2).join('\n'),
+          );
   }
 
-  void keep(String to, String subject, String text) => _store[_name] =
-      '$to$subject$text'.isEmpty ? null : '$to\n$subject\n$text';
+  void keep(TypedMail mail) => _store[_name] = mail.isEmpty
+      ? null
+      : jsonEncode({
+          'account': mail.accountId,
+          'from': mail.from,
+          'to': mail.to,
+          'subject': mail.subject,
+          'text': mail.text,
+        });
 }
 
 class MailWriteDialog extends ConsumerStatefulWidget {
@@ -108,11 +183,24 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
   late final _input = NewMailInput(ref.read(localStoreProvider));
   late final _kept = _input.typed;
   late final _to = TextEditingController(
-    text: widget.address.isEmpty ? _kept.$1 : widget.address,
+    text: widget.address.isEmpty ? _kept.to : widget.address,
   );
-  late final _subject = TextEditingController(text: _kept.$2);
-  late final _text = TextEditingController(text: _kept.$3);
-  late String _account = ref.read(mailDeskProvider)!.accounts.first.id;
+  late final _subject = TextEditingController(text: _kept.subject);
+  late final _text = TextEditingController(text: _kept.text);
+
+  /// The account and its address from which it goes out.
+  late (String, String) _from = _firstFrom();
+
+  (String, String) _firstFrom() {
+    final accounts = ref.read(mailDeskProvider)!.accounts;
+    final isThere = accounts.any(
+      (one) => one.id == _kept.accountId && one.addresses.contains(_kept.from),
+    );
+    return isThere
+        ? (_kept.accountId, _kept.from)
+        : (accounts.first.id, accounts.first.address);
+  }
+
   final _subjectFocus = FocusNode();
   bool _isChecked = false;
   bool _isBusy = false;
@@ -138,7 +226,15 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
     super.dispose();
   }
 
-  void _keep() => _input.keep(_to.text, _subject.text, _text.text);
+  void _keep() => _input.keep(
+    TypedMail(
+      accountId: _from.$1,
+      from: _from.$2,
+      to: _to.text,
+      subject: _subject.text,
+      text: _text.text,
+    ),
+  );
 
   void _typed() {
     if (_isChecked || _failure != null) {
@@ -169,14 +265,15 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
       final id = await ref
           .read(mailDeskProvider)!
           .write(
-            accountId: _account,
+            accountId: _from.$1,
+            from: _from.$2,
             to: to,
             subject: _subject.text.trim(),
             text: _text.text.trim(),
             files: files,
           );
       if (!mounted) return;
-      _input.keep('', '', '');
+      _input.keep(const TypedMail());
       if (files.isNotEmpty) waiting.clear();
       ref.read(openChatProvider.notifier).open(id);
       Navigator.pop(context);
@@ -195,6 +292,10 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
     final accounts = ref.watch(mailNowProvider.select((now) => now.accounts));
+    final writers = [
+      for (final one in accounts)
+        for (final address in one.addresses) (one.id, address),
+    ];
     return AppDialog(
       title: texts.mailNewTitle,
       closeLabel: texts.close,
@@ -209,16 +310,29 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (accounts.length > 1) ...[
-            AppSectionLabel(texts.mailFromField),
-            AppChoices<String>(
-              label: texts.mailFromField,
-              value: _account,
-              choices: [
-                for (final one in accounts)
-                  (value: one.id, title: shownAddress(one.address), text: null),
-              ],
-              onChanged: _isBusy ? null : (id) => setState(() => _account = id),
+          if (writers.length > 1) ...[
+            Builder(
+              builder: (row) => AppRow(
+                icon: AppIcons.mail,
+                title: texts.mailFromField,
+                value: shownAddress(_from.$2),
+                onPressed: _isBusy
+                    ? null
+                    : () {
+                        final box = row.findRenderObject()! as RenderBox;
+                        unawaited(
+                          chooseMailFrom(
+                            context,
+                            box.localToGlobal(Offset.zero) & box.size,
+                            [for (final (_, address) in writers) address],
+                            (i) {
+                              setState(() => _from = writers[i]);
+                              _keep();
+                            },
+                          ),
+                        );
+                      },
+              ),
             ),
             const SizedBox(height: 12),
           ],

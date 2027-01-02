@@ -92,6 +92,18 @@ final class RealTimeDesk implements MailDesk {
       _time.run(() => _desk.sign(accountId, signature));
 
   @override
+  Future<void> saveAlias(String accountId, OwnMailAddress alias) =>
+      _time.run(() => _desk.saveAlias(accountId, alias));
+
+  @override
+  Future<void> removeAlias(String accountId, String aliasId) =>
+      _time.run(() => _desk.removeAlias(accountId, aliasId));
+
+  @override
+  Future<List<String>> proposedAliases(String accountId) =>
+      _time.run(() => _desk.proposedAliases(accountId));
+
+  @override
   Future<void> askForKeys(String accountId, {required bool isOn}) =>
       _time.run(() => _desk.askForKeys(accountId, isOn: isOn));
 
@@ -198,6 +210,7 @@ final class RealTimeDesk implements MailDesk {
     required String to,
     required String subject,
     required String text,
+    String? from,
     List<MailFileToSend> files = const [],
   }) => _time.run(
     () => _desk.write(
@@ -205,6 +218,7 @@ final class RealTimeDesk implements MailDesk {
       to: to,
       subject: subject,
       text: text,
+      from: from,
       files: files,
     ),
   );
@@ -262,8 +276,11 @@ final class _RealTimeTalk implements OpenMailTalk {
     String mailId,
     String text, {
     bool toAll = false,
+    String? from,
     List<MailFileToSend> files = const [],
-  }) => _time.run(() => _talk.answer(mailId, text, toAll: toAll, files: files));
+  }) => _time.run(
+    () => _talk.answer(mailId, text, toAll: toAll, from: from, files: files),
+  );
 
   @override
   Future<void> markRead({

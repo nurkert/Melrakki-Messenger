@@ -26,6 +26,7 @@ abstract final class MailSteps {
     _createFilingRules,
     _createApart,
     _createLooked,
+    _createWriting,
   ];
 
   /// The bytes of its mails, in a file of their own.
@@ -552,6 +553,24 @@ abstract final class MailSteps {
   static Future<void> _createLooked(Transaction t) => t.execute(
     'ALTER TABLE places ADD COLUMN is_looked INTEGER NOT NULL DEFAULT 0',
   );
+
+  /// What belongs to writing a mail and stands nowhere in it.
+  static Future<void> _createWriting(Transaction t) async {
+    for (final (table, column) in const [
+      // Who got a blind copy of a mail that was written here. Nobody else has it
+      // any more once the mail is out.
+      ('mails', 'blind_people TEXT'),
+      // Another mail that gets marks once this one is out, such as the one that
+      // it passes on. It can go meanwhile, so nothing ties them.
+      ('entries', 'about_mail INTEGER'),
+      ('entries', 'about_flags INTEGER'),
+      // Nothing is written from it any more, but mails were: they stay those of
+      // the user.
+      ('identities', 'is_retired INTEGER NOT NULL DEFAULT 0'),
+    ]) {
+      await t.execute('ALTER TABLE $table ADD COLUMN $column');
+    }
+  }
 
   static Future<void> _createRaw(Transaction t) async {
     await t.execute('CREATE TABLE owner (account_id TEXT NOT NULL)');

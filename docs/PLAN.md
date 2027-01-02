@@ -531,6 +531,12 @@ Tests: Dovecot, a server without CONDSTORE, a UIDVALIDITY change, connection los
 - **Spam and back.** "Spam" moves the mails of others to the junk folder and marks them `$Junk`, "Not spam" moves one to the inbox and marks it `$NotJunk`. Where a server keeps no such marks they are left out. Both wait a few seconds like archiving, and undoing brings the marks from before back. Out of the trash a mail goes to where it belongs: the inbox, the sent mails or the drafts. A mail that was in spam or the trash first gives no notice when it comes to the inbox.
 - **A mail in spam by mistake.** If one that is unread and at most two weeks old says it is from an address to which the user has written, or that is in the contacts, one line above the list says so, with the address and never with the name. It gives no notice and does not claim that the mail is honest. If the provider says that the sender is false, there is no line. Closing it holds for the mails that are there.
 
+### Writing
+
+- **Several addresses in one account** (2027-01-02). Each has a name and a signature of its own. An answer goes out from the first of them that stands in `To` or `Cc`, otherwise from that of the account; the user can choose another one for each mail, and for a new one. The server is told the same address as the sender, so what does not arrive comes back there. Whether a server lets one write from an address is known only after the first mail. Its refusal is told from that of a recipient by its words and codes, and said as what it is. Mails that come from such an address are the user's own.
+- An address that is removed stays one of the user as long as there are mails that were sent from it. Otherwise they would stand in a conversation with a stranger who has the user's own address.
+- **Addresses of "Hide My Email"** are proposed if a mail that Apple has passed on was sent to them, and only for accounts at Apple: no other server lets one write from them, and some put another address in its place without a word. Nobody can prove that such an address is the user's, so none is ever taken without a press.
+
 ### Who really sent it
 
 One component, `SenderCheck`, gives each mail a `SenderVerdict`: `verified`, `unverified` or `failed`, with the reasons that a screen can say in plain words. It is stored with the mail. `unverified` means that nobody knows; it is no accusation.

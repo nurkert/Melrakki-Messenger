@@ -23,9 +23,12 @@ class AppMailBar extends StatelessWidget {
     this.closeLabel,
     this.onClose,
     this.files = const [],
+    this.from,
+    this.onFrom,
     this.onOpen,
   }) : assert((onToAll == null) == (toAllLabel == null)),
-       assert((onClose == null) == (closeLabel == null));
+       assert((onClose == null) == (closeLabel == null)),
+       assert(onFrom == null || from != null);
 
   /// Such as "Mail to anna@example.org". The address is never cut.
   final String to;
@@ -42,6 +45,11 @@ class AppMailBar extends StatelessWidget {
   /// Lets go of a mail that was chosen to be answered.
   final String? closeLabel;
   final VoidCallback? onClose;
+
+  /// From which address it goes out, if the user has several, and the way to
+  /// another one. It gets the place of the words on the screen.
+  final String? from;
+  final ValueChanged<Rect>? onFrom;
 
   /// Set while nobody writes: then it is one quiet line, and a press shows all.
   final VoidCallback? onOpen;
@@ -128,6 +136,30 @@ class AppMailBar extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: quiet,
                       ),
+                    if ((from, onFrom) case (final from?, final onFrom?))
+                      Builder(
+                        builder: (context) => AppPressable(
+                          onPressed: () {
+                            final box =
+                                context.findRenderObject()! as RenderBox;
+                            onFrom(box.localToGlobal(Offset.zero) & box.size);
+                          },
+                          minSize: isTouchPlatform ? AppControlSizes.touch : 22,
+                          builder: (context, state) => Text(
+                            from,
+                            style: theme
+                                .text(AppTextSizes.caption)
+                                .copyWith(
+                                  decoration: TextDecoration.underline,
+                                  decorationColor: state.hovered
+                                      ? colors.text
+                                      : colors.textMuted,
+                                ),
+                          ),
+                        ),
+                      )
+                    else if (from case final from?)
+                      Text(from, style: quiet),
                     if (warning case final warning?)
                       Semantics(
                         liveRegion: true,

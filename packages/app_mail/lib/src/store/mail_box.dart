@@ -349,7 +349,8 @@ final class MailBox {
   }
 
   Future<Set<String>> _addresses() async => {
-    for (final one in await identities()) one.address,
+    for (final row in await _read((db) => db.query('identities')))
+      row['address']! as String,
   };
 
   /// What is going on in the database, also what only reads: several questions at
@@ -397,7 +398,11 @@ final class MailBox {
 
   Future<List<MailIdentity>> identities() => _read(
     (db) async => [
-      for (final row in await db.query('identities', orderBy: 'rowid'))
+      for (final row in await db.query(
+        'identities',
+        where: 'is_retired = 0',
+        orderBy: 'rowid',
+      ))
         identityIn(row),
     ],
   );
@@ -416,7 +421,18 @@ final class MailBox {
   ) async {
     final values = rowOfIdentity(identity);
     final String id;
-    if (identity.id.isEmpty) {
+    final former = identity.id.isEmpty
+        ? await _retiredLike(t, identity.address)
+        : null;
+    if (former != null) {
+      id = former;
+      await t.update(
+        'identities',
+        {...values, 'is_retired': 0},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    } else if (identity.id.isEmpty) {
       final [row] = await t.rawQuery('SELECT count(*) AS n FROM identities');
       final count = row['n']! as int;
       if (count >= MailLimits.identities) refuse(RefusalReason.tooLong);
@@ -448,21 +464,50 @@ final class MailBox {
     return id;
   });
 
+  static Future<String?> _retiredLike(Transaction t, String address) async {
+    final identities = Identities();
+    final wanted = identities.of(address);
+    for (final row in await t.query('identities', where: 'is_retired = 1')) {
+      if (identities.of(row['address']! as String) == wanted) {
+        return row['id']! as String;
+      }
+    }
+    return null;
+  }
+
+  /// Nothing is written from it any more. As long as there are mails that were,
+  /// its address stays one of the user: otherwise they would stand in a
+  /// conversation with somebody else.
   Future<void> removeIdentity(String id) async {
     await _removeIdentity(id);
     await _takeAddresses(await _addresses(), isOpen: true);
   }
 
   Future<void> _removeIdentity(String id) => _write((t, changes) async {
-    final count = await t.delete(
-      'identities',
-      where: 'id = ?',
-      whereArgs: [id],
+    const which = 'id = ? AND is_retired = 0';
+    final rows = await t.query('identities', where: which, whereArgs: [id]);
+    if (rows.isEmpty) return;
+    final identities = Identities();
+    final address = identities.of(rows.single['address']! as String);
+    final writers = await t.rawQuery(
+      'SELECT DISTINCT from_address FROM mails '
+      'WHERE was_sent = 1 AND from_address IS NOT NULL',
     );
-    if (count == 0) return;
+    if (writers.any(
+      (row) => identities.of(row['from_address']! as String) == address,
+    )) {
+      await t.update(
+        'identities',
+        {'is_retired': 1, 'is_default': 0},
+        where: which,
+        whereArgs: [id],
+      );
+    } else {
+      await t.delete('identities', where: which, whereArgs: [id]);
+    }
     await t.rawUpdate(
       'UPDATE identities SET is_default = 1 '
-      'WHERE rowid = (SELECT min(rowid) FROM identities) '
+      'WHERE rowid = (SELECT min(rowid) FROM identities WHERE is_retired = 0) '
       'AND NOT EXISTS (SELECT 1 FROM identities WHERE is_default = 1)',
     );
     changes.hasNewSettings = true;

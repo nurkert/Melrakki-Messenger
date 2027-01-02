@@ -434,6 +434,16 @@ final class FakeMailDesk implements MailDesk {
       answersTo: mail.canAnswer && talk.kind != ConversationKind.unclear
           ? mail.answersTo ?? other
           : null,
+      answersFrom:
+          [
+            for (final one in accounts)
+              if (one.id == talk.accountId)
+                one.addresses.firstWhere(
+                  (address) => mail.to.any((to) => to.address == address),
+                  orElse: () => one.address,
+                ),
+          ].firstOrNull ??
+          '',
       others: mail.others,
       sending: mail.sending,
       sendingProblem: mail.problem,
@@ -549,6 +559,7 @@ final class FakeMailDesk implements MailDesk {
     MailChecker? checker,
     bool? asksForKeys,
     String? signature,
+    List<OwnMailAddress>? aliases,
   }) {
     accounts = [
       for (final one in accounts)
@@ -563,6 +574,7 @@ final class FakeMailDesk implements MailDesk {
                 checker: checker ?? one.checker,
                 asksForKeys: asksForKeys ?? one.asksForKeys,
                 signature: signature ?? one.signature,
+                aliases: aliases ?? one.aliases,
               ),
     ];
     tell();
@@ -599,6 +611,56 @@ final class FakeMailDesk implements MailDesk {
   Future<void> sign(String accountId, String signature) async {
     said.add('sign $signature');
     _change(accountId, signature: signature);
+  }
+
+  /// What the next call of [saveAlias] fails with.
+  MailFailure? aliasFailure;
+
+  /// Mails came to these.
+  List<String> proposed = const [];
+
+  OwnMailAccount _accountOf(String id) =>
+      accounts.firstWhere((one) => one.id == id);
+
+  @override
+  Future<void> saveAlias(String accountId, OwnMailAddress alias) async {
+    said.add('alias ${alias.address} "${alias.name}" "${alias.signature}"');
+    if (aliasFailure case final failure?) throw MailException(failure);
+    final known = _accountOf(accountId).aliases;
+    final saved = OwnMailAddress(
+      id: alias.id.isEmpty ? 'alias ${_next++}' : alias.id,
+      address: alias.address,
+      name: alias.name,
+      signature: alias.signature,
+    );
+    _change(
+      accountId,
+      aliases: [
+        for (final one in known) one.id == alias.id ? saved : one,
+        if (alias.id.isEmpty) saved,
+      ],
+    );
+  }
+
+  @override
+  Future<void> removeAlias(String accountId, String aliasId) async {
+    said.add('remove $aliasId');
+    _change(
+      accountId,
+      aliases: [
+        for (final one in _accountOf(accountId).aliases)
+          if (one.id != aliasId) one,
+      ],
+    );
+  }
+
+  @override
+  Future<List<String>> proposedAliases(String accountId) async {
+    final known = _accountOf(accountId).addresses;
+    return [
+      for (final one in proposed)
+        if (!known.contains(one)) one,
+    ];
   }
 
   @override
@@ -888,13 +950,17 @@ final class FakeMailDesk implements MailDesk {
     required String to,
     required String subject,
     required String text,
+    String? from,
     List<MailFileToSend> files = const [],
   }) async {
     if (sendFailure case final failure?) throw MailException(failure);
     for (final file in files) {
       said.add('file ${file.name} ${file.type}');
     }
-    said.add('write $to "$subject" "$text"');
+    said.add(
+      'write $to "$subject" "$text"'
+      '${from == _accountOf(accountId).address ? '' : ' from $from'}',
+    );
     final mail = _own(text, subject, 'new ${_next++}');
     final known = stored.where((one) => one.address == to).firstOrNull;
     known?.mails = [mail, ...known.mails];
@@ -1012,6 +1078,7 @@ final class FakeOpenTalk implements OpenMailTalk {
     String mailId,
     String text, {
     bool toAll = false,
+    String? from,
     List<MailFileToSend> files = const [],
   }) async {
     if (_desk.sendFailure case final failure?) throw MailException(failure);
@@ -1020,7 +1087,8 @@ final class FakeOpenTalk implements OpenMailTalk {
       _desk.said.add('file ${file.name} ${file.type}');
     }
     _desk.said.add(
-      'answer "${answered.subject}" "$text"${toAll ? ' to all' : ''}',
+      'answer "${answered.subject}" "$text"${toAll ? ' to all' : ''}'
+      '${from == null ? '' : ' from $from'}',
     );
     final subject = answered.subject.startsWith('Re: ')
         ? answered.subject

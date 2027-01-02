@@ -5778,6 +5778,7 @@
   "mailFailAdded": "This address is here already.",
   "mailFailFolder": "The mail server has no folder for this.",
   "mailFailRecipient": "The mail server does not accept this recipient.",
+  "mailFailSender": "Your mail server does not let you write from this address. Take the mail back and choose another one.",
   "mailFailLarge": "This mail is too large.",
   "mailFailGone": "This mail is not there any more.",
   "mailFailRefused": "The mail server refused.",
@@ -6538,6 +6539,25 @@
   "mailSignature": "Signature",
   "mailSignatureHint": "It stands below each mail you write from this account. Leave it empty for none.",
   "mailSignatureNone": "None",
+  "mailAliases": "Your other addresses",
+  "mailAliasesNone": "None",
+  "mailAliasesText": "You can also write from other addresses whose mails arrive in this account. An answer goes out from the address that the mail was sent to.",
+  "mailAliasAdd": "Add an address",
+  "mailAliasHint": "Your provider has to know this address as yours. If it does not, it refuses the first mail from it, and you see that below the mail.",
+  "mailAliasSignatureHint": "It stands below each mail from this address. Leave it empty for none.",
+  "mailAliasFound": "Perhaps yours too",
+  "mailAliasFoundText": "Mails came to these addresses of “Hide My Email”. Add only those that you know: anybody can write an address into a mail.",
+  "mailAliasRemove": "Remove address",
+  "mailFromAddress": "From {address}",
+  "@mailFromAddress": {
+    "placeholders": {
+      "address": {
+        "type": "String",
+        "example": "anna@example.org"
+      }
+    }
+  },
+  "mailFromChoose": "Which address do you write from?",
   "mailKeys": "Check senders when mail arrives",
   "mailKeysText": "This device asks the domain of the sender for that. The domain can learn when the mail came, but not when you read it.",
   "mailChecker": "Who checks senders",

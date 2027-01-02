@@ -23,9 +23,14 @@ final class MailAnswer {
   String? target;
   bool isToAll = false;
 
+  /// From which address of the user it goes out, if he has chosen another one
+  /// than [MailItem.answersFrom].
+  String? from;
+
   /// What was sent from here: which mail it answered, whether to all, and its
   /// files. For whoever takes it back.
-  final sent = <String, ({String to, bool toAll, ChosenFiles? files})>{};
+  final sent =
+      <String, ({String to, bool toAll, String? from, ChosenFiles? files})>{};
 }
 
 /// The field for answers in a conversation by mail, in its own view and beside
@@ -110,8 +115,29 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
   void answerMail(MailItem mail) => setState(() {
     answer
       ..target = mail.id
+      ..from = null
       ..isToAll = false;
   });
+
+  /// From which the user can write in this account.
+  List<String> get ownAddresses =>
+      ref
+          .read(mailNowProvider)
+          .accounts
+          .where((one) => one.id == answeredTalk?.accountId)
+          .firstOrNull
+          ?.addresses ??
+      const [];
+
+  /// Lets the user choose from which of his [addresses] it goes out.
+  void _chooseFrom(List<String> addresses, Rect place) => unawaited(
+    chooseMailFrom(
+      context,
+      place,
+      addresses,
+      (i) => setState(() => answer.from = addresses[i]),
+    ),
+  );
 
   Future<void> sendAnswer() => _sending = _send();
 
@@ -133,7 +159,15 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
       // Making them ready takes a while.
       if (!mounted || !maySendMail) return;
       final toAll = answer.isToAll && answered!.others.isNotEmpty;
-      await open.answer(answered!.id, text, toAll: toAll, files: going);
+      // It can have been removed since it was chosen.
+      final from = ownAddresses.contains(answer.from) ? answer.from : null;
+      await open.answer(
+        answered!.id,
+        text,
+        toAll: toAll,
+        from: from,
+        files: going,
+      );
       if (!mounted) return;
       if (files != null) waiting.clear();
       // What was typed while it was made ready stays.
@@ -141,10 +175,16 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
       setState(() {
         answer
           ..target = null
+          ..from = null
           ..isToAll = false;
       });
       if (open.mails.firstOrNull case final sent? when sent.isOwn) {
-        answer.sent[sent.id] = (to: answered.id, toAll: toAll, files: files);
+        answer.sent[sent.id] = (
+          to: answered.id,
+          toAll: toAll,
+          from: from,
+          files: files,
+        );
         onMailStored(sent);
       }
     } on MailException catch (e) {
@@ -170,11 +210,15 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
       final sent = answer.sent.remove(mail.id);
       if (isOnly && mail.to.isNotEmpty) {
         final input = NewMailInput(_store);
-        final before = input.typed.$3;
+        final before = input.typed.text;
         input.keep(
-          mail.to.first.address,
-          mail.subject,
-          before.trim().isEmpty ? text : '$text\n\n$before',
+          TypedMail(
+            accountId: talk.accountId,
+            from: mail.from?.address ?? '',
+            to: mail.to.first.address,
+            subject: mail.subject,
+            text: before.trim().isEmpty ? text : '$text\n\n$before',
+          ),
         );
         if (!mounted) return;
         unawaited(writeMail(context, ref));
@@ -187,6 +231,7 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
         setState(() {
           answer
             ..target = sent.to
+            ..from = sent.from
             ..isToAll = sent.toAll;
         });
       }
@@ -222,6 +267,11 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
                 mailContact(from.address) != mailContact(to.address));
     final isToAll = answer.isToAll && others > 0;
     final address = readableAddress(to?.address ?? talk?.address ?? '');
+    ref.watch(mailNowProvider.select((now) => now.accounts));
+    final addresses = ownAddresses;
+    final writesFrom = addresses.contains(answer.from)
+        ? answer.from
+        : answered?.answersFrom;
     final newest = _newest?.id;
     final isNewest = answered?.id == newest;
     return ConstrainedBox(
@@ -257,6 +307,12 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
                   ? texts.mailAnswerOther
                   : null),
           files: fileRows(texts),
+          from: addresses.length < 2 || writesFrom == null
+              ? null
+              : texts.mailFromAddress(shownAddress(writesFrom)),
+          onFrom: addresses.length < 2 || writesFrom == null || _isSending
+              ? null
+              : (place) => _chooseFrom(addresses, place),
           toAllLabel: others > 0 ? texts.mailToAll : null,
           isToAll: isToAll,
           onToAll: others > 0
@@ -265,7 +321,11 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
           closeLabel: isNewest ? null : texts.mailAnswerNewest,
           onClose: isNewest
               ? null
-              : () => setState(() => answer.target = newest),
+              : () => setState(() {
+                  answer
+                    ..target = newest
+                    ..from = null;
+                }),
         ),
       ),
     );

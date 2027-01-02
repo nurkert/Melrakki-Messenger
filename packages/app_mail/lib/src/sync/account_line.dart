@@ -1126,6 +1126,7 @@ MailFailure failureOf(MailFault fault) => switch (fault.problem) {
   MailProblem.appPasswordNeeded => MailFailure.appPasswordNeeded,
   MailProblem.imapOff => MailFailure.imapOff,
   MailProblem.recipientRefused => MailFailure.recipientRefused,
+  MailProblem.senderRefused => MailFailure.senderRefused,
   MailProblem.refused => switch (fault.code) {
     'LIMIT' || 'INUSE' || '421' => MailFailure.tooManyAttempts,
     _ => MailFailure.refused,

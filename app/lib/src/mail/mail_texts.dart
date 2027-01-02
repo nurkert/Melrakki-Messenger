@@ -59,6 +59,7 @@ extension MailWords on AppLocalizations {
     MailFailure.alreadyAdded => mailFailAdded,
     MailFailure.noFolder => mailFailFolder,
     MailFailure.recipientRefused => mailFailRecipient,
+    MailFailure.senderRefused => mailFailSender,
     MailFailure.tooLarge => mailFailLarge,
     MailFailure.gone => mailFailGone,
     MailFailure.refused => mailFailRefused,

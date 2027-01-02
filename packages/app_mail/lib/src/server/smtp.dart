@@ -147,6 +147,9 @@ final class SmtpSession {
   String? _refusal, _began;
   bool _wantsAppPassword = false, _isRecipientRefused = false;
 
+  /// The reply that comes now speaks of the sender, and the first refusal did.
+  bool _namesSender = false, _isSenderRefused = false;
+
   /// The server may have the whole mail. True before the first byte of it
   /// leaves.
   bool _handedOver = false;
@@ -195,6 +198,7 @@ final class SmtpSession {
       return true;
     }
     if (asksForAppPassword(line)) _wantsAppPassword = true;
+    if (refusesSender(line)) _namesSender = true;
     _began = found[2] == '-' ? found[1] : null;
     if (_began != null) return false;
     if (!_greeted.isCompleted) {
@@ -206,8 +210,15 @@ final class SmtpSession {
     _code = found[1];
     if ('45'.contains(_code![0]) && _refusal == null) {
       _refusal = _code;
-      _isRecipientRefused = _asked.startsWith('RCPT');
+      _isSenderRefused =
+          _code!.startsWith('5') &&
+          (_namesSender ||
+              // What is refused there is the address, or else the size.
+              _asked.startsWith('MAIL') &&
+                  const {'550', '553', '554'}.contains(_code));
+      _isRecipientRefused = !_isSenderRefused && _asked.startsWith('RCPT');
     }
+    _namesSender = false;
     return false;
   }
 
@@ -216,7 +227,7 @@ final class SmtpSession {
     MailProblem no,
   ) {
     _code = _refusal = null;
-    _wantsAppPassword = _isRecipientRefused = false;
+    _wantsAppPassword = _isRecipientRefused = _isSenderRefused = false;
     return _socket.run(
       // Also what enough_mail throws at once, such as for an address with a
       // line end.
@@ -240,7 +251,11 @@ final class SmtpSession {
       }
     }
     return MailFault(
-      _isRecipientRefused ? MailProblem.recipientRefused : no,
+      _isSenderRefused
+          ? MailProblem.senderRefused
+          : _isRecipientRefused
+          ? MailProblem.recipientRefused
+          : no,
       code,
     );
   }

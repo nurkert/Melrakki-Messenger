@@ -175,6 +175,7 @@ final class OpenTalk implements OpenMailTalk {
     String mailId,
     String text, {
     bool toAll = false,
+    String? from,
     List<MailFileToSend> files = const [],
   }) => _guard(() async {
     final mail = _mail(mailId).mail;
@@ -183,18 +184,18 @@ final class OpenTalk implements OpenMailTalk {
     if (head == null || to == null) {
       throw const MailException(MailFailure.invalidAddress);
     }
-    final account = _held.account;
-    final from = mail.from;
+    final writer = _held.writer(from ?? _held.items.answersFrom(head));
+    final author = mail.from;
     final draft = MailDraft(
-      from: MailContact(account.address, account.name),
+      from: writer.contact,
       to: [to],
       cc: toAll ? head.others : const [],
       subject: answerSubject(mail.subject),
       text: withQuote(
-        withSignature(text, _held.signature),
-        author: from == null || from.name.isEmpty
-            ? from?.address ?? to.address
-            : from.name,
+        withSignature(text, writer.signature),
+        author: author == null || author.name.isEmpty
+            ? author?.address ?? to.address
+            : author.name,
         written: mail.written ?? mail.received,
         quote: await _wordsOf(mail),
       ),

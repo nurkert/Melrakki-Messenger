@@ -506,6 +506,7 @@ final class QueueRunner {
     final problem = switch (fault?.problem) {
       _ when code == '552' || code == '523' => EntryProblem.tooLarge,
       MailProblem.recipientRefused => EntryProblem.recipientRefused,
+      MailProblem.senderRefused => EntryProblem.senderRefused,
       MailProblem.refused => EntryProblem.refused,
       _ => EntryProblem.noConnection,
     };

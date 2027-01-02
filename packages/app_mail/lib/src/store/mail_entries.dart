@@ -88,6 +88,9 @@ enum EntryProblem {
 
   /// The app ended in the middle.
   interrupted,
+
+  /// The server does not let this account write from that address.
+  senderRefused,
 }
 
 final class MailEntry {

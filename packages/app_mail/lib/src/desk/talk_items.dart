@@ -10,6 +10,7 @@ import '../store/mail_entries.dart';
 import '../store/mail_values.dart';
 import '../store/unsubscribed.dart';
 import '../talks/conversation_values.dart';
+import '../talks/filing_rules.dart' show Identities;
 import '../talks/hidden_senders.dart';
 import '../talks/sender_names.dart';
 import '../unsubscribe/ways.dart';
@@ -19,6 +20,9 @@ import '../unsubscribe/ways.dart';
 typedef AnswerHead = ({
   MailContact? answersTo,
   List<MailContact> others,
+
+  /// Of the user, whose address in them decides from where an answer goes.
+  List<String> own,
   List<String> references,
   List<UnsubscribeWay> ways,
   String? listId,
@@ -31,6 +35,27 @@ final class TalkItems {
 
   final String _accountId;
   final MailBox _box;
+
+  /// From which the user writes here, that of the account first.
+  List<String> get addresses => _addresses;
+  List<String> _addresses = const [];
+  set addresses(List<String> addresses) {
+    _addresses = addresses;
+    // Who counts as the user in them is another question now.
+    _heads.clear();
+  }
+
+  /// The one of [addresses] to which [head] was written, or from which the user
+  /// has written it.
+  String answersFrom(AnswerHead? head) {
+    final identities = Identities();
+    for (final one in head?.own ?? const <String>[]) {
+      for (final address in addresses) {
+        if (identities.of(address) == one) return address;
+      }
+    }
+    return addresses.firstOrNull ?? '';
+  }
 
   /// Header blocks never change, so each is read once.
   final _heads = <int, AnswerHead>{};
@@ -181,6 +206,7 @@ final class TalkItems {
           !isSpam &&
           (verdict == null || verdict.reasons.contains(VerdictReason.noAnswer)),
       answersTo: head?.answersTo,
+      answersFrom: answersFrom(head),
       others: head?.others ?? const [],
       fileCount: mail.attachments,
       sending: switch (send?.state) {
@@ -212,6 +238,7 @@ final class TalkItems {
     EntryProblem.signIn => MailFailure.wrongPassword,
     EntryProblem.refused => MailFailure.refused,
     EntryProblem.recipientRefused => MailFailure.recipientRefused,
+    EntryProblem.senderRefused => MailFailure.senderRefused,
     EntryProblem.tooLarge => MailFailure.tooLarge,
     EntryProblem.folderGone => MailFailure.noFolder,
     EntryProblem.interrupted => MailFailure.noConnection,
@@ -268,10 +295,16 @@ final class TalkItems {
             seen.add(person.identity!))
           of(person),
     ];
+    final identities = Identities();
     final before = {...head.references, ...head.inReplyTo}.toList();
     return (
       answersTo: first == null ? null : of(first),
       others: others,
+      own: [
+        for (final person in isOwn ? [sender] : received)
+          if (_box.checks.isOfUser(person.address))
+            ?identities.of(person.address),
+      ],
       // The first one and the last ones are enough to find the thread.
       references: [
         if (before.length > 20) before.first,
