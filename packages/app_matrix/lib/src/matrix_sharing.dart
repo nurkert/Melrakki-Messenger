@@ -292,7 +292,10 @@ final class MatrixSharing implements StateSharing {
         _tellings[data.type] = (_tellings[data.type] ?? 0) + 1;
       }
       concerns |=
-          _types.isOurs(data.type) || data.type.startsWith('m.secret_storage.');
+          _types.isOurs(data.type) ||
+          // Which recovery key counts follows from both.
+          data.type.startsWith('m.secret_storage.') ||
+          data.type.startsWith('m.cross_signing.');
     }
     if (concerns) _wake();
   }
