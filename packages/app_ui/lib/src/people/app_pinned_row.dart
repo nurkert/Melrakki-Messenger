@@ -182,7 +182,8 @@ class _AppPinnedRowState extends State<AppPinnedRow>
     final count = widget.items.length;
     final room = width - widget.padding.horizontal;
     if (count * (least + gap) - gap <= room) {
-      return math.min((room + gap) / count - gap, least * 1.2);
+      // Three fill the line of a phone. Fewer do not drift apart.
+      return math.min((room + gap) / count - gap, least * 1.5);
     }
     final seen = width - widget.padding.horizontal / 2;
     final whole = math.max(1, (seen / (least + gap) - 0.5).floor());

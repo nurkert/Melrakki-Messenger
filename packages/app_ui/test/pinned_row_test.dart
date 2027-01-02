@@ -146,6 +146,15 @@ void main() {
     });
   });
 
+  testWidgets('three fill the line of a phone', (tester) async {
+    for (final width in [344.0, 390.0, 430.0]) {
+      await show(tester, row('abc'), width: width);
+      await tester.pumpAndSettle();
+      final c = tester.getRect(find.byKey(const ValueKey('c')));
+      expect(c.right, closeTo(width - 8, 15), reason: '$width');
+    }
+  });
+
   testWidgets('a tile slides to its place, out of a move as well', (
     tester,
   ) async {
