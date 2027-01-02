@@ -140,6 +140,10 @@ final class FakeMailTalk {
   /// Come with each call for older ones.
   List<FakeMailItem> older;
 
+  /// Older still: nobody has loaded them, and only whoever asks for one of them
+  /// gets it.
+  List<FakeMailItem> beyond = const [];
+
   /// Gives every page of a conversation that never ends.
   List<FakeMailItem> Function()? endless;
 
@@ -1249,7 +1253,7 @@ final class FakeOpenTalk implements OpenMailTalk {
   @override
   Future<MailItem?> find(String mailId, {String? messageId}) async {
     final all = [
-      for (final mail in [..._talk.mails, ..._talk.older])
+      for (final mail in [..._talk.mails, ..._talk.older, ..._talk.beyond])
         _desk.itemOf(_talk, mail),
     ];
     return all.where((mail) => mail.id == mailId).firstOrNull ??
