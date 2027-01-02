@@ -35,23 +35,47 @@ Future<ReadMail> readMail(
 
 /// Reads only the headers, of many mails at once. Null where there are none.
 /// Each needs the bytes up to its first empty line.
-Future<List<MailHead?>> readHeads(List<Uint8List> raw) async {
-  final all = [
-    for (final one in raw) TransferableTypedData.fromList([one]),
-  ];
-  return Isolate.run(() {
-    MailHead? read(TransferableTypedData one) {
-      try {
-        return readHeadOnly(one.materialize().asUint8List());
-      } on Object {
-        // Nothing of it may reach a log.
-        return null;
-      }
-    }
+///
+/// The answer always comes: one that takes too long is null like one that cannot
+/// be read, and never keeps the others away. Whoever writes a mail could
+/// otherwise stop all that comes after it.
+Future<List<MailHead?>> readHeads(
+  List<Uint8List> raw, {
+  @visibleForTesting Duration together = ContentLimits.time,
+  @visibleForTesting Duration alone = ContentLimits.head,
+}) async {
+  if (raw.isEmpty) return const [];
+  Future<List<MailHead?>?> read(List<Uint8List> some, Duration limit) async {
+    final bytes = BytesBuilder(copy: false);
+    some.forEach(bytes.add);
+    final work = _readAll([for (final one in some) one.length]);
+    return (await runApart(bytes.takeBytes(), work, limit)).answer;
+  }
 
-    return [for (final one in all) read(one)];
-  });
+  final all = await read(raw, together);
+  if (all != null) return all;
+  if (raw.length == 1) return const [null];
+  return [
+    for (final one in raw) (await read([one], alone))?.single,
+  ];
 }
+
+/// Made here, so that nothing else goes to the other isolate with it.
+List<MailHead?> Function(Uint8List) _readAll(List<int> sizes) => (all) {
+  MailHead? read(Uint8List one) {
+    try {
+      return readHeadOnly(one);
+    } on Object {
+      // Nothing of it may reach a log.
+      return null;
+    }
+  }
+
+  var at = 0;
+  return [
+    for (final size in sizes) read(Uint8List.sublistView(all, at, at += size)),
+  ];
+};
 
 /// Whether [raw] is the mail of which the server has sent [head] before. Some
 /// servers write the same headers a little differently in the two answers, so
