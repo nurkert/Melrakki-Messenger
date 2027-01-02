@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app_core/app_core.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 
 /// One message, or the pictures of an album, with its place among its
 /// neighbours.
@@ -58,6 +59,23 @@ final class MessageRow {
   /// How long nobody had written before this, if that was [longSilence] or more.
   /// Null above the oldest message that is loaded: there could be more.
   final Duration? silence;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MessageRow &&
+      identical(other.message, message) &&
+      listEquals(other.album, album) &&
+      other.startsDay == startsDay &&
+      other.isFirst == isFirst &&
+      other.isLast == isLast &&
+      other.joinsOlder == joinsOlder &&
+      other.joinsNewer == joinsNewer &&
+      other.startsBackup == startsBackup &&
+      other.isLoneBackup == isLoneBackup &&
+      other.silence == silence;
+
+  @override
+  int get hashCode => Object.hash(message, album.length, isFirst, isLast);
 
   /// The same between other neighbours, see `mergeWays`.
   MessageRow among({
