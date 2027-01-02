@@ -15,6 +15,7 @@ import 'package:test/test.dart';
 
 import 'support/invented.dart';
 import 'support/mail_storage.dart';
+import 'support/waiting.dart';
 
 const _workplace = WorkplaceProfile(KeptDays.seven);
 
@@ -421,6 +422,51 @@ void main() {
     expect(errors, everyElement(isA<AccountException>()));
     expect('$errors', isNot(contains(marker)));
     expect(printed, isEmpty);
+  });
+
+  test('closing ends after what is being written, and the next one opens at '
+      'once', () async {
+    Completer<void>? held;
+    final isWriting = Completer<void>();
+    var calls = 0;
+    final slow = MailStorage(
+      storage.directory,
+      storage.key,
+      point: () async {
+        final now = held;
+        // In the middle of a step, which has the file for itself then.
+        if (now == null || ++calls < 6) return;
+        if (!isWriting.isCompleted) isWriting.complete();
+        await now.future;
+      },
+    );
+    final store = await slow.openStore(now: () => now);
+    final account = await store.addAccount(inventedAccount());
+    final box = await store.box(account.id);
+    final inbox = await box.folder('INBOX', role: FolderRole.inbox);
+    final end = held = Completer();
+    var isWritten = false;
+    final writing = box
+        .arrive(inbox, {1: inventedMail(1)})
+        .then((_) => isWritten = true);
+    await isWriting.future;
+    var isClosed = false;
+    final closing = store.close().then((_) => isClosed = true);
+    await staysSo(
+      () => isClosed,
+      isFalse,
+      time: const Duration(milliseconds: 100),
+    );
+    end.complete();
+    await closing;
+    expect(isWritten, isTrue);
+    await writing;
+
+    // The former one still has its connection to the file.
+    final next = await open();
+    final again = await next.box(account.id);
+    expect(await again.allMails(), hasLength(1));
+    await slow.closeAll();
   });
 
   test('what the driver prints of a failure is not heard', () async {
