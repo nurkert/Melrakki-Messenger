@@ -102,7 +102,12 @@ const Map<String, Map<String, MailTable>> mailTables = {
       why: 'so that no other account opens this file',
       goes: _withAccount,
       goesAtWork: _withAccount,
-      columns: {'account_id': 'random'},
+      columns: {
+        'account_id': 'random',
+        'mailbox':
+            'the server and the name of the user there, which the account has '
+            'as well: numbers of another one do not count',
+      },
     ),
     'identities': (
       why: 'the addresses the user writes from',
@@ -471,6 +476,8 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'places': 'where the mail was when it began',
         'about_mail': 'another mail that is marked once this one is out',
         'about_flags': 'its marks',
+        'most': 'how many copies a move takes',
+        'by_content': 'it was begun at another mailbox',
       },
     ),
   },

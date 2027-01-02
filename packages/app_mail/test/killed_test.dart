@@ -96,8 +96,11 @@ Future<void> _expectWhole(MailStorage storage) async {
       }
     } else if (name != 'mail') {
       for (final wrong in [
+        // What is here from a former mailbox is not lost, see `belongTo`.
         'SELECT id FROM mails WHERE (lost_at IS NULL) = '
-            'NOT EXISTS (SELECT 1 FROM places WHERE mail_id = mails.id)',
+            'NOT EXISTS (SELECT 1 FROM places WHERE mail_id = mails.id) '
+            'AND NOT (lost_at IS NULL AND is_hidden = 0 '
+            "AND (SELECT mailbox FROM owner) = '$otherMailbox')",
         'SELECT id FROM mails WHERE id NOT IN (SELECT mail_id FROM heads)',
         'SELECT mail_id FROM places p WHERE received_at <> '
             '(SELECT received_at FROM mails WHERE id = p.mail_id)',
@@ -199,7 +202,10 @@ void main() {
       final held = {for (final entry in await box.entries()) entry.mailId};
       for (final id in ids) {
         expect(
-          held.contains(id) || (await box.placesOf(id)).isNotEmpty,
+          held.contains(id) ||
+              (await box.placesOf(id)).isNotEmpty ||
+              // They stay without a place until they are found again.
+              write == 'belongTo' && await box.conversations.mail(id) != null,
           isTrue,
         );
       }
@@ -236,6 +242,7 @@ void main() {
       'candidates', 'alike', 'due', 'toCheck', 'hasWrittenTo', 'oddNames',
       'newestHeads', 'unreadContents', 'knownDomains', 'storedAfter',
       'lost', 'looked', 'knownInSpam', 'falseFrom', 'hiddenRecipients',
+      'received', 'calling',
       // Only a part of what saveIdentity does.
       'setOwnAddresses',
     };
