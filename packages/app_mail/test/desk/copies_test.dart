@@ -73,7 +73,8 @@ void main() {
       var mail = talk.mails.single;
       final raw = utf8.decode(await talk.source(mail.id)).toLowerCase();
       expect(raw, contains('dora@example.net'));
-      for (final word in ['bcc', 'hidden', 'example.com']) {
+      // Not "bcc" alone: the ID of a mail is made of such letters.
+      for (final word in ['bcc:', 'hidden', 'example.com']) {
         expect(raw, isNot(contains(word)));
       }
       // The user still knows, also after a start. An answer goes to those in
