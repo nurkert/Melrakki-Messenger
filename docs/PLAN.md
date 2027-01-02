@@ -1251,10 +1251,10 @@ This needs the Apple Developer Program and, for stage 7, a Play and a Microsoft 
 | Package | For | Updates |
 |---|---|---|
 | **`.deb` through our own apt repository** (first priority) | Debian and Ubuntu, amd64 and arm64 | `apt upgrade` |
-| `.deb` as a single download | Same systems without the repository | Manual; the app announces new versions |
+| `.deb` as a single download | Same systems without the repository | Manual; the app looks after a press |
 | Flatpak from our own signed repository | Every distribution, with a sandbox | Automatic |
 | Arch package: `melrakki-messenger-bin` in the AUR | Arch and relatives | AUR helper |
-| AppImage | Everything else | Manual; the app announces new versions |
+| AppImage | Everything else | Manual; the app looks after a press |
 
 - The apt repository is static and signed with an OpenPGP key used only for it, kept outside the repository. Setup uses `signed-by` with a key file in `/etc/apt/keyrings`, never the global key list. The download page shows the fingerprint. Stable and beta are separate suites.
 - A small `melrakki-messenger-archive-keyring` package carries the key, so it can be replaced before it expires.
@@ -1266,7 +1266,7 @@ This needs the Apple Developer Program and, for stage 7, a Play and a Microsoft 
 
 ### Updates and signing
 
-- Stores, Flatpak and the apt repository deliver updates through the system. The macOS DMG uses Sparkle with EdDSA signatures in addition to notarization. The AppImage only announces a new version and links to the download. The check sends no identifier and can be switched off.
+- Stores, Flatpak and the apt repository deliver updates through the system. The macOS DMG uses Sparkle with EdDSA signatures in addition to notarization. The AppImage only leads to the page of a new version. There is no check by itself: "About this app" has "Look for a newer version", which says beforehand that GitHub is asked and what it learns, asks once after a press for the public list of releases, and compares here. It sends no identifier and no version, loads nothing, and opens the page of the release only after another press. It is missing on iPhones and in builds for a store (`--dart-define=FROM_STORE=true`).
 - The Sparkle key is separate from the platform certificates and kept offline with a backup. If lost, it is replaced through Sparkle's key rotation under the same Developer ID.
 - Release signing runs only for protected tags in a protected GitHub environment with manual approval. Pull requests, forks and nightlies never see release secrets; `pull_request_target` is not used. Native libraries are pinned by checksum or built from source.
 - Nightly, beta and stable have separate app IDs and data directories. So do the early previews: their IDs stand in `ids-preview.yaml` and never change, and `tool/check_channel.py` refuses a build that holds IDs of another channel.
@@ -1315,7 +1315,7 @@ An Astro site under `site/`, deployed to GitHub Pages with GitHub Actions. It us
 
 Famedly's exception covers only Famedly's code. The CI license check therefore rejects GPL, LGPL and AGPL dependencies in App Store builds unless they carry their own exception or the maintainer has recorded why they are allowed.
 
-Every release publishes the complete matching source under the same tag. The app and its store page name the license, the exception and the source address. App ID, app group and keychain group are fixed in `ids.yaml` (see "The name can change"). A specialist reviews license and name before the first store release. This is not legal advice.
+Every release publishes the complete matching source under the same tag. The app names the license, the exception and the address of the source of exactly its version under "About this app", with both texts and the licences of everything inside; a store page names the same. App ID, app group and keychain group are fixed in `ids.yaml` (see "The name can change"). A specialist reviews license and name before the first store release. This is not legal advice.
 
 ## 10. Stages
 

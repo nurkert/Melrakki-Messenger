@@ -19,6 +19,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:sqflite_common/sqlite_api.dart' show Database;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../about/newer_version.dart';
 import '../brand.g.dart';
 import '../browser/browser_trips.dart';
 import '../mail/sender_logos.dart' show drawnLogo;
@@ -49,6 +50,7 @@ final class AppEnvironment {
     this.pickPicture = _pickPicture,
     this.openPlayer = AppPlayer.new,
     this.openWebEngine = SystemWebEngine.new,
+    this.newestVersion = _newestVersion,
     this.links,
     this.browserGate,
     this.files = const SystemFiles(),
@@ -99,6 +101,9 @@ final class AppEnvironment {
   /// The same, for the pages on which one signs in to a service.
   final WebEngine Function() openWebEngine;
 
+  /// Asks for the newest version of the app, after a press.
+  final Future<String?> Function() newestVersion;
+
   /// Null listens to the system.
   final SystemLinks? links;
   final SystemFiles files;
@@ -148,6 +153,8 @@ final class AppEnvironment {
       return false;
     }
   }
+
+  static Future<String?> _newestVersion() => const NewerVersion().newest();
 
   static Future<Uint8List?> _pickPicture() async {
     final XFile? file;

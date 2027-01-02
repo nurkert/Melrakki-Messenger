@@ -525,6 +525,15 @@ Everything between the first start and the chats happens in one place: one lands
 - That page says once what holds on such a device and where its limit is, and asks for the days. Seven are chosen. That the days can only be shortened later stands directly below the question. Afterwards nothing warns or marks it again.
 - A page never promises what is not built, and says what it cannot do in the same quiet voice as the rest.
 
+## What the app says about itself
+
+"About this app" is the last line of the account dialog. On a Mac it stands at the top of the menu of the app as well; while the app is locked, the page of the system takes its place.
+
+- The sign, the full name and the version stand at the top, then one line for each: the notes of this version if there are any, looking for a newer one, the licence, the source, and the licences of everything inside. Below them three sentences about privacy, and the lines that a report about a fault needs. The button copies exactly what can be read above it.
+- Nothing is fetched to show it. "Look for a newer version" says first who is asked and what they learn. The answer takes the place of that text, and the button goes.
+- Licences stay in English and read from left to right in every language. The search finds names first, and below a heading what only has the words in its text. A page of a licence has nothing to press, so the keyboard is at the whole page and moves it.
+- A vault that a newer version has used gets a page of its own: that it was a newer version, that nothing was changed, and what to do.
+
 ## A device that somebody else manages
 
 - Without a chosen chat the app shows one sentence and one button, "Choose chats". Nothing is chosen beforehand.

@@ -2366,6 +2366,121 @@
   "workplaceElsewhere": "Your server, your other devices and backups of this computer keep what they have.",
   "actionOpenWorkplaceChats": "Choose chats",
   "actionEraseDevice": "Erase everything here",
+  "actionOpenAbout": "About this app",
+  "otherWordsAbout": "version licence license source privacy update",
+  "aboutTitle": "About {appName}",
+  "@aboutTitle": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutVersion": "Version {version}, build {build}",
+  "@aboutVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "build": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutNotes": "What is in this version",
+  "aboutLicence": "Licence",
+  "aboutLicenceShort": "AGPL-3.0-or-later, with an exception for the App Store",
+  "aboutLicenceText": "{appName} is free software. You may use it, study it, change it and pass it on, under the GNU Affero General Public License, version 3 or any later version. Whoever passes it on gives the source along.",
+  "@aboutLicenceText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutExceptionText": "An additional permission lets our own code be passed on through Apple’s App Store as well, whose terms would otherwise not fit this licence.",
+  "aboutLicenceWhole": "The whole licence",
+  "aboutException": "The exception",
+  "aboutSource": "Source",
+  "aboutSourceShort": "All of it is public.",
+  "aboutSourceText": "Here is everything this app is built from. The page opens in your browser and learns your internet address.",
+  "aboutParts": "Licences of what is inside",
+  "aboutPartsSearch": "Search in licences",
+  "aboutPartsNothing": "Nothing in here fits that.",
+  "aboutPartsTerms": "In the text of the licence",
+  "aboutPrivacy": "Privacy",
+  "aboutPrivacyText": "Everything {appName} keeps on this device is encrypted. It counts nothing and reports nothing, and no server of ours takes part: your messages and mails go only to the servers of your accounts, and from there to those you write to. For mails it asks a little more by itself, the name servers whether a sender is real and the website of the sender for its logo, which you can turn off.",
+  "@aboutPrivacyText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutReport": "For a report about a fault",
+  "aboutReportText": "The button copies exactly this. It goes nowhere unless you send it yourself.",
+  "newerLook": "Look for a newer version",
+  "newerText": "This asks {host} for the list of all versions, once and only now. GitHub learns your internet address and that somebody looks for versions of this app, but not who you are or which version you have. {appName} never looks by itself.",
+  "@newerText": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "newerAsk": "Ask {host}",
+  "@newerAsk": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "newerFound": "Version {version} is there",
+  "@newerFound": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "newerFoundText": "You have {own}. The page says what is new and how to install it.",
+  "@newerFoundText": {
+    "placeholders": {
+      "own": {
+        "type": "String"
+      }
+    }
+  },
+  "newerApart": "You have the preview {own}. The new one is an app of its own beside it, and what is stored here does not move there by itself. The page says more.",
+  "@newerApart": {
+    "placeholders": {
+      "own": {
+        "type": "String"
+      }
+    }
+  },
+  "newerNone": "There is no newer version than yours, {own}.",
+  "@newerNone": {
+    "placeholders": {
+      "own": {
+        "type": "String"
+      }
+    }
+  },
+  "newerFailed": "{host} has not answered. Try again later, or look at the page yourself.",
+  "@newerFailed": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "newerPage": "Open the page",
+  "newerPageText": "The list of versions of this app. It opens in your browser.",
   "keptNoneTitle": "Nothing is stored here yet",
   "keptNoneText": "Only the chats you choose are stored. Older messages stay on your other devices.",
   "keptHere": "Stored here: {count, plural, =1{1 chat} other{{count} chats}}, {days, plural, =1{1 day} other{{days} days}}",

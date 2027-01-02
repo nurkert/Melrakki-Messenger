@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../about/newer_dialog.dart';
 import '../browser/browser_trips.dart';
 import '../browser/system_gate.dart';
 import '../chats/bridge_bots.dart';
@@ -1076,6 +1077,7 @@ final class AppController extends Notifier<AppPhase> {
       now: ref.read(environmentProvider).now,
       openLink: ref.read(environmentProvider).openLink,
       pickPicture: ref.read(environmentProvider).pickPicture,
+      newestVersion: ref.read(environmentProvider).newestVersion,
       webEngine: ref.read(environmentProvider).openWebEngine(),
       // The screen is dark at the ear and nobody touches it. Without this a
       // long message would lock the app in the middle.
@@ -1290,6 +1292,7 @@ final class _Content {
     required DateTime Function() now,
     required Future<bool> Function(Uri) openLink,
     required Future<Uint8List?> Function() pickPicture,
+    required Future<String?> Function() newestVersion,
     required SystemLinks links,
     required SystemPower power,
     required BrowserTrips trips,
@@ -1318,6 +1321,7 @@ final class _Content {
            clockProvider.overrideWithValue(now),
            openLinkProvider.overrideWithValue(openLink),
            pickPictureProvider.overrideWithValue(pickPicture),
+           newestVersionProvider.overrideWithValue(newestVersion),
            playerProvider.overrideWithValue(_player),
            webEngineProvider.overrideWithValue(webEngine),
            systemLinksProvider.overrideWithValue(links),
