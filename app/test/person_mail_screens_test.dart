@@ -79,12 +79,7 @@ Future<AppTester> _open(
   );
   await app.openChat('signal');
   // The mails are read outside of the time of a test.
-  await app.until(
-    () => find
-        .textContaining('Hi Anna', findRichText: true)
-        .evaluate()
-        .isNotEmpty,
-  );
+  await app.pictures();
   await app.settle();
   return app;
 }
