@@ -13,6 +13,7 @@ import 'package:app/src/mail/mail_write_dialog.dart';
 import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
+import 'package:app_mail/src/sending/formatted.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -20,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
 import 'support/fake_mail.dart';
+import 'support/sample_mail.dart';
 
 const _lea = 'mail:one:1';
 const _shop = OwnMailAddress(
@@ -629,6 +631,46 @@ void main() {
       expect(find.textContaining('plan.txt'), findsOneWidget);
     });
   });
+
+  for (final look in _looks) {
+    testWidgets('a mail with a format looks right, ${look.$1}', (tester) async {
+      final isGerman = look.$5 == 'de';
+      final html = formattedMail(
+        isGerman
+            ? '**Hütte am Freitag**\n\n- Käse\n- Brot\n\nDer *Schlüssel* liegt '
+                  'unter der Matte, sagt Lea:\n> Nicht verlieren!'
+            : '**Hut on Friday**\n\n- Cheese\n- Bread\n\nThe *key* is below the '
+                  'mat, says Lea:\n> Do not lose it!',
+      )!;
+      final app = await _start(
+        tester,
+        _desk(
+          aliases: const [],
+          mails: [
+            FakeMailItem(
+              'x',
+              raw: mailWith(html),
+              subject: isGerman ? 'Hütte' : 'Hut',
+              time: _ago(3),
+              isOwn: true,
+            ),
+          ],
+        ),
+        look: look,
+      );
+      await _open(app);
+      await app.until(
+        () => find
+            .textContaining(isGerman ? 'Käse' : 'Cheese', findRichText: true)
+            .evaluate()
+            .isNotEmpty,
+      );
+      await app.picture('formatted-${look.$1}');
+      await _write(app);
+      await app.picture('new-${look.$1}');
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final look in _looks) {
     testWidgets('a mail that is passed on looks right, ${look.$1}', (

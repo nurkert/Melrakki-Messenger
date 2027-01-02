@@ -16,6 +16,9 @@ dependencies:
   enough_mail: 3.0.0
   # Parses the markup; what may be shown of it is decided here.
   html: 0.15.7
+  # Reads the signs for bold, lists and the like in what the user types. From the
+  # Dart team, BSD-3-Clause. The HTML of it is written here, not by the package.
+  markdown: 7.3.1
   meta: any # Flutter fixes the version.
   # The databases arrive opened; this is only their interface.
   sqflite_common: 2.5.17

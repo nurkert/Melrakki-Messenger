@@ -14,6 +14,7 @@ import '../content/stored_content.dart';
 import '../sender/key_records.dart';
 import '../sender/sender_check.dart';
 import '../sender/server_proposals.dart';
+import '../sending/formatted.dart';
 import '../sending/mail_writer.dart';
 import '../sending/recipients.dart';
 import '../server/wire.dart';
@@ -1557,8 +1558,11 @@ final class VaultMailDesk implements MailDesk {
   // Writing
 
   /// Here, so that nothing of this object goes to the other isolate.
-  static Future<Uint8List> _writeApart(MailDraft draft, String id) =>
-      Isolate.run(() => writeMail(draft, messageId: id));
+  static Future<Uint8List> _writeApart(
+    MailDraft draft,
+    String id,
+    String? html,
+  ) => Isolate.run(() => writeMail(draft, messageId: id, html: html));
 
   /// Stores a mail and has it sent once its time has come. [blind] get a copy and
   /// stand nowhere in it.
@@ -1586,10 +1590,15 @@ final class VaultMailDesk implements MailDesk {
       throw const MailException(MailFailure.tooLarge);
     }
     final id = newMessageId(sender);
+    // What stands below the words of the user is not looked at for signs.
+    final words = own.trimRight();
+    final html = draft.text.startsWith(words)
+        ? formattedMail(words, below: draft.text.substring(words.length))
+        : null;
     final bytes = size == 0 && draft.files.isEmpty
-        ? writeMail(draft, messageId: id)
+        ? writeMail(draft, messageId: id, html: html)
         // Large ones would hold up the screen.
-        : await _writeApart(draft, id);
+        : await _writeApart(draft, id, html);
     final head = headBlockOf(bytes);
     final [read] = await readHeads([head]);
     if (read == null) throw const MailException(MailFailure.unexpected);
@@ -1600,7 +1609,7 @@ final class VaultMailDesk implements MailDesk {
       blind: [for (final one in blind) ?MailAddress.of(one.address, one.name)],
       due: _now().add(undo),
     );
-    if (draft.files.isEmpty) {
+    if (draft.files.isEmpty && html == null) {
       await held.box.saveContent(sent.mailId, preview: own);
     } else {
       await AccountLine.readContent(held.box, sent.mailId, bytes);

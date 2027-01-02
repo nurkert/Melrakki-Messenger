@@ -461,6 +461,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
                 AppTextField(
                   label: texts.mailTextField,
                   controller: _text,
+                  hint: texts.mailTextHint,
                   error: _isChecked && _text.text.trim().isEmpty
                       ? texts.mailTextMissing
                       : null,

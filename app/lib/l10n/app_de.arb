@@ -2295,6 +2295,7 @@
   "mailToField": "An",
   "mailSubjectField": "Betreff",
   "mailTextField": "Text",
+  "mailTextHint": "**Fett**, *kursiv* und Listen mit - kommen auch so an.",
   "mailToMissing": "Wer soll diese Mail bekommen? Gib eine Adresse ein.",
   "mailAddressWrong": "„{text}“ ist keine Mail-Adresse.",
   "mailCopies": "Kopien",

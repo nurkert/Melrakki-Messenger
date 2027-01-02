@@ -5842,6 +5842,7 @@
   "mailToField": "To",
   "mailSubjectField": "Subject",
   "mailTextField": "Text",
+  "mailTextHint": "**Bold**, *italic* and lists with - also go out as such.",
   "mailToMissing": "Who should get this mail? Enter an address.",
   "mailAddressWrong": "“{text}” is not a mail address.",
   "@mailAddressWrong": {
