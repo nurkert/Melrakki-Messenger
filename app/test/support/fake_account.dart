@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 
-import 'package:app_bridges/app_bridges.dart' show HasConnections;
+import 'package:app_bridges/app_bridges.dart' show HasConnections, HasNumbers;
 import 'package:app_core/app_core.dart';
 
 import 'fake_connections.dart';
@@ -9,6 +9,7 @@ import 'fake_directory.dart';
 import 'fake_identity.dart';
 import 'fake_joins.dart';
 import 'fake_kept_chats.dart';
+import 'fake_numbers.dart';
 import 'fake_pictures.dart';
 import 'fake_scheduled.dart';
 import 'fake_search.dart';
@@ -22,6 +23,7 @@ export 'fake_connections.dart';
 export 'fake_directory.dart';
 export 'fake_joins.dart';
 export 'fake_kept_chats.dart';
+export 'fake_numbers.dart';
 export 'fake_pictures.dart';
 export 'fake_scheduled.dart';
 export 'fake_search.dart';
@@ -85,7 +87,9 @@ Chat chat(
 
 /// An account without a server. Everything it answers can be set, and what is
 /// done with it shows as with a real one.
-final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
+final class FakeAccount
+    with FakeCalls
+    implements ChatAccount, HasConnections, HasNumbers {
   FakeAccount({
     this._state = AccountState.online,
     this._chats = const [],
@@ -147,6 +151,9 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
   @override
   final FakeConnections connections = FakeConnections();
 
+  @override
+  late final FakeNumbers numbers = FakeNumbers(this);
+
   /// Null as on a device of the user's own.
   @override
   FakeKeptChats? keptChats;
@@ -198,7 +205,18 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
       : AccountIdentity(userId: userId, server: Uri.https('example.org'));
 
   @override
-  List<Chat> get chats => _chats;
+  List<Chat> get chats => [
+    for (final one in _chats)
+      switch (one.number == null ? numbers.of(one.contactId) : null) {
+        null => one,
+        final number => _copy(
+          one,
+          pinOrder: one.pinOrder,
+          endOrder: one.endOrder,
+          number: number,
+        ),
+      },
+  ];
   set chats(List<Chat> value) {
     _chats = [
       for (final c in value)
@@ -208,33 +226,41 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
           endOrder: kept[KeptPlace.end]![c.id],
         ),
     ];
-    if (!_updates.isClosed) _updates.add(_chats);
+    tellChats();
   }
 
-  static Chat _copy(Chat c, {required int? pinOrder, required int? endOrder}) =>
-      chat(
-        c.id,
-        name: c.name,
-        people: c.people,
-        isDirect: c.isDirect,
-        contactId: c.contactId,
-        number: c.number,
-        likelyId: c.likelyId,
-        pictureId: c.pictureId,
-        isEncrypted: c.isEncrypted,
-        unread: c.unread,
-        mentions: c.mentions,
-        isMarkedUnread: c.isMarkedUnread,
-        notices: c.notices,
-        pinOrder: pinOrder,
-        endOrder: endOrder,
-        isQuiet: c.isQuiet,
-        goesOnIn: c.goesOnIn,
-        last: c.lastMessage,
-        bridge: c.bridge,
-        isWithBot: c.isWithBot,
-        isLastUnknown: c.isLastUnknown,
-      );
+  void tellChats() {
+    if (!_updates.isClosed) _updates.add(chats);
+  }
+
+  static Chat _copy(
+    Chat c, {
+    required int? pinOrder,
+    required int? endOrder,
+    String? number,
+  }) => chat(
+    c.id,
+    name: c.name,
+    people: c.people,
+    isDirect: c.isDirect,
+    contactId: c.contactId,
+    number: number ?? c.number,
+    likelyId: c.likelyId,
+    pictureId: c.pictureId,
+    isEncrypted: c.isEncrypted,
+    unread: c.unread,
+    mentions: c.mentions,
+    isMarkedUnread: c.isMarkedUnread,
+    notices: c.notices,
+    pinOrder: pinOrder,
+    endOrder: endOrder,
+    isQuiet: c.isQuiet,
+    goesOnIn: c.goesOnIn,
+    last: c.lastMessage,
+    bridge: c.bridge,
+    isWithBot: c.isWithBot,
+    isLastUnknown: c.isLastUnknown,
+  );
 
   /// What the chats are once somebody has changed [hidesBots].
   List<Chat> Function({required bool hides})? onHidesBots;

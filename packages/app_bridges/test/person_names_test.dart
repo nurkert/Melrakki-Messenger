@@ -151,6 +151,30 @@ void main() {
       );
     });
 
+    test('is what its API has told, after the ID and the topic', () async {
+      const told = '+4915550100300';
+      const lid = 'whatsapp_lid-91827364550012';
+      expect(names.numberOf(here(lid), told: told), isNull, reason: 'no yes');
+      await confirm('whatsapp');
+      final bridge = await confirm('signal');
+      expect(names.numberOf(here(lid), told: told), told);
+      expect(names.numberOf(here(_phone), told: told), '+491713920012');
+      expect(names.numberOf(here(signal), told: told), told);
+      expect(
+        names.numberOf(
+          here(signal),
+          topic: (sender: bridge.bot, text: topic),
+          told: told,
+        ),
+        '+4915550100200',
+      );
+      // Nobody else, and nothing else.
+      expect(names.numberOf(here('mira'), told: told), isNull);
+      expect(names.numberOf('@$lid:elsewhere.test', told: told), isNull);
+      expect(names.numberOf(here(lid), told: '015550100300'), isNull);
+      expect(names.numberOf(here(lid), told: 'Lena'), isNull);
+    });
+
     test('is no number without a yes to the bridge', () {
       expect(names.numberOf(here(_phone)), isNull);
     });

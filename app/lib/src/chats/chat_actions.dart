@@ -126,8 +126,11 @@ final class ChatActions extends Notifier<ChatToast?> {
   ChatAccount get _account => ref.read(accountProvider);
 
   /// One that [lasts] stays until somebody takes it away.
-  void show(ChatToast? toast, {bool lasts = false}) {
+  ///
+  /// [turn] is when the action began that it is about, see [ToastTurns].
+  void show(ChatToast? toast, {bool lasts = false, int? turn}) {
     if (!ref.mounted) return;
+    if (toast != null) ref.read(toastTurnsProvider).said(turn);
     _timer?.cancel();
     state = toast;
     // What was said about mails before would hide it.
@@ -145,7 +148,8 @@ final class ChatActions extends Notifier<ChatToast?> {
   }
 
   Future<void> _try(Future<void> Function() action, ChatToast? done) async {
-    final (said, saidOfMail) = (state, ref.read(mailToastProvider));
+    final turns = ref.read(toastTurnsProvider);
+    final turn = turns.begin();
     final AccountException? problem;
     try {
       problem = await problemIn(action);
@@ -157,13 +161,8 @@ final class ChatActions extends Notifier<ChatToast?> {
     if (problem != null) {
       show(ChatToast(ChatNote.failed, problem: problem));
     } else if (done != null && ref.mounted) {
-      // Whoever did something else meanwhile may want to take that back. A
-      // server that answers late must not take the way back from them.
-      final (now, ofMail) = (state, ref.read(mailToastProvider));
-      final isLate =
-          now != null && !identical(now, said) ||
-          ofMail != null && !identical(ofMail, saidOfMail);
-      if (!isLate) show(done);
+      final isSaid = state != null || ref.read(mailToastProvider) != null;
+      if (!isSaid || turns.isNewest(turn)) show(done, turn: turn);
     }
   }
 
