@@ -189,7 +189,8 @@ final class FakeMailFolder {
     this.beyond = 0,
   }) : name = name ?? kind.name;
 
-  final MailFolderKind kind;
+  MailFolderKind kind;
+  bool isChosen = false;
   final String name;
   final String accountId;
   final List<String> above;
@@ -209,6 +210,7 @@ final class FakeMailFolder {
     id: id,
     accountId: accountId,
     kind: kind,
+    isChosen: isChosen,
     name: name,
     above: above,
     unread: kind == MailFolderKind.spam || kind == MailFolderKind.own
@@ -369,6 +371,20 @@ final class FakeMailDesk implements MailDesk {
     openedFolders.add(open);
     unawaited(open.read());
     return open;
+  }
+
+  @override
+  Future<void> chooseSpam(String accountId, String? folderId) async {
+    for (final folder in folderList) {
+      if (folder.accountId != accountId) continue;
+      if (folder.isChosen || folder.id == folderId) {
+        folder
+          ..isChosen = folder.id == folderId
+          ..kind = folder.isChosen ? MailFolderKind.spam : MailFolderKind.own;
+      }
+    }
+    said.add('spam is $folderId');
+    tell();
   }
 
   @override

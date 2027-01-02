@@ -475,7 +475,9 @@ final class VaultMailDesk implements MailDesk {
     };
     final placed = [
       for (final talk in all)
-        talk.keptAt(keptOf(talk.id)?.place, keptOf(talk.id)?.number),
+        // It can go while the list is read.
+        if (_held.containsKey(talk.accountId))
+          talk.keptAt(keptOf(talk.id)?.place, keptOf(talk.id)?.number),
     ]..sort((a, b) => b.newest.time.compareTo(a.newest.time));
     talks = List.unmodifiable(placed);
   }
@@ -937,6 +939,8 @@ final class VaultMailDesk implements MailDesk {
     if (held == null && !isBroken) {
       throw const MailException(MailFailure.gone);
     }
+    // The list never shows mails of an account that is not there any more.
+    _show(talks);
     for (final talk in _open.toList()) {
       if (talk.accountId == accountId) await talk.close();
     }
@@ -1039,6 +1043,28 @@ final class VaultMailDesk implements MailDesk {
     unawaited(folder.read());
     return folder;
   });
+
+  @override
+  Future<void> chooseSpam(String accountId, String? folderId) =>
+      _guard(() async {
+        final held = _account(accountId);
+        final parts = folderId == null ? null : FolderItems.partsOf(folderId);
+        if (folderId != null && parts?.$1 != accountId) {
+          throw const MailException(MailFailure.noFolder);
+        }
+        final chosen = (await held.box.folders())
+            .where(
+              (folder) => folder.role == FolderRole.junk && folder.isRoleChosen,
+            )
+            .firstOrNull;
+        if (parts != null) {
+          await held.box.chooseRole(parts.$2, FolderRole.junk);
+        } else if (chosen != null) {
+          await held.box.chooseRole(chosen.id, null);
+        }
+        held.line.hurry();
+        _tell();
+      });
 
   static const _newInSpam = Duration(days: 14);
 

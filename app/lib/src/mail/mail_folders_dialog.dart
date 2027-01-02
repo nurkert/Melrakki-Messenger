@@ -81,6 +81,9 @@ class _MailFoldersDialogState extends ConsumerState<MailFoldersDialog> {
   MailsRead? _read;
   MailFailure? _failure;
 
+  /// The account of which the folder for spam is chosen.
+  String? _choosing;
+
   /// The mail whose page is open.
   MailItem? _mail;
   bool _isLoadingOlder = false;
@@ -163,6 +166,10 @@ class _MailFoldersDialogState extends ConsumerState<MailFoldersDialog> {
   }
 
   void _back() => setState(() {
+    if (_choosing != null) {
+      _choosing = null;
+      return;
+    }
     if (_mail != null) {
       _mail = null;
       return;
@@ -215,9 +222,10 @@ class _MailFoldersDialogState extends ConsumerState<MailFoldersDialog> {
     return AppDialog.pages(
       closeLabel: texts.close,
       backLabel: texts.back,
-      onBack: isOpen ? _back : null,
+      onBack: isOpen || _choosing != null ? _back : null,
       pages: [
         _foldersPage(texts),
+        if (_choosing case final accountId?) _spamPage(texts, accountId),
         if (isOpen) _folderPage(texts, folder),
         if (mail != null && folder != null)
           mailDialogPage(
@@ -293,6 +301,16 @@ class _MailFoldersDialogState extends ConsumerState<MailFoldersDialog> {
                       AppSectionLabel(shownAddress(account.address)),
                     for (final folder in some)
                       if (folder.kind != MailFolderKind.own) row(folder),
+                    if (_canChooseSpam(some))
+                      AppRow(
+                        icon: AppIcons.spam,
+                        title: texts.mailSpamFolder,
+                        value: switch (_chosenSpam(some)) {
+                          null => texts.mailSpamFolderNone,
+                          final folder => foreignName(folder.name),
+                        },
+                        onPressed: () => setState(() => _choosing = account.id),
+                      ),
                     if (accounts.length == 1 &&
                         some.last.kind == MailFolderKind.own)
                       AppSectionLabel(texts.mailFolderOwn),
@@ -301,6 +319,68 @@ class _MailFoldersDialogState extends ConsumerState<MailFoldersDialog> {
                   ],
               ],
             ),
+    );
+  }
+
+  static MailFolderInfo? _chosenSpam(Iterable<MailFolderInfo> folders) =>
+      folders
+          .where((one) => one.kind == MailFolderKind.spam && one.isChosen)
+          .firstOrNull;
+
+  /// Only where the server does not say it, and there is something to choose.
+  static bool _canChooseSpam(Iterable<MailFolderInfo> folders) {
+    final spam = folders
+        .where((one) => one.kind == MailFolderKind.spam)
+        .firstOrNull;
+    return spam == null
+        ? folders.any((one) => one.kind == MailFolderKind.own)
+        : spam.isChosen;
+  }
+
+  AppDialogPage _spamPage(AppLocalizations texts, String accountId) {
+    final folders = [
+      for (final one
+          in ref.watch(mailFoldersProvider).value ?? const <MailFolderInfo>[])
+        if (one.accountId == accountId &&
+            (one.kind == MailFolderKind.own ||
+                one.kind == MailFolderKind.spam && one.isChosen))
+          one,
+    ];
+    return AppDialogPage(
+      key: const ValueKey('spam folder'),
+      title: texts.mailSpamFolder,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+            child: Text(
+              texts.mailSpamFolderText,
+              style: AppTheme.of(context).text(AppTextSizes.body),
+            ),
+          ),
+          AppChoices<String>(
+            label: texts.mailSpamFolder,
+            // No folder has an empty one.
+            value: _chosenSpam(folders)?.id ?? '',
+            choices: [
+              (value: '', title: texts.mailSpamFolderNone, text: null),
+              for (final folder in folders)
+                (
+                  value: folder.id,
+                  title: [
+                    ...folder.above,
+                    folder.name,
+                  ].map(foreignName).join(' / '),
+                  text: null,
+                ),
+            ],
+            onChanged: (id) => unawaited(
+              _try(() => _desk.chooseSpam(accountId, id.isEmpty ? null : id)),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

@@ -659,12 +659,16 @@ final class MailFolderInfo {
     required this.name,
     this.above = const [],
     this.unread = 0,
+    this.isChosen = false,
   });
 
   /// Only on this device.
   final String id;
   final String accountId;
   final MailFolderKind kind;
+
+  /// The user has said what it is for, because the server does not.
+  final bool isChosen;
 
   /// As the server calls it, in letters that people read. Anybody who can write
   /// into the account can choose it.
@@ -887,6 +891,10 @@ abstract interface class MailDesk {
   Future<void> lookForFolders();
 
   Future<OpenMailFolder> openFolder(String folderId);
+
+  /// The folder of [accountId] that is for spam, where its server does not say
+  /// so. With null none is.
+  Future<void> chooseSpam(String accountId, String? folderId);
 
   /// Mails in spam that nobody has read and that came in the last two weeks,
   /// from an address to which the user has written, or that is one of [people].

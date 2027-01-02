@@ -47,6 +47,7 @@ abstract final class FolderItems {
       id: folderId(held.account.id, folder.id),
       accountId: held.account.id,
       kind: kind,
+      isChosen: folder.isRoleChosen,
       name: names.last,
       above: names.sublist(0, names.length - 1),
       unread: AccountLine.isCounted(folder.role)

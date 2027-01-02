@@ -111,6 +111,8 @@ void main() {
       ]);
       await hands.addAccount();
       await hands.openTalk('Ben Brandt');
+      // The words come behind the mail.
+      await hands.shows('Who brings the cheese?');
       await hands.press(hands.onCard('Who brings the cheese?'));
       await hands.comes(
         'the whole mail',

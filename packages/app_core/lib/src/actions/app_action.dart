@@ -155,11 +155,7 @@ enum AppAction {
   openServices(ActionGroup.app, 'alt+shift+V', apple: 'primary+alt+shift+V'),
 
   /// Only where there is a mail account.
-  openMailFolders(
-    ActionGroup.app,
-    'alt+shift+M',
-    apple: 'primary+alt+shift+M',
-  ),
+  openMailFolders(ActionGroup.app, 'alt+shift+M', apple: 'primary+alt+shift+M'),
   toggleBrightness(ActionGroup.app, 'alt+D', apple: 'primary+alt+L'),
   lock(ActionGroup.app, 'primary+shift+L'),
   openShortcuts(ActionGroup.app, 'primary+/'),

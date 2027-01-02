@@ -256,6 +256,28 @@ void main() {
     expect(desk.talks, hasLength(2));
   });
 
+  test('the user can say which folder is for spam', () async {
+    await box.chooseRole(junk, FolderRole.flagged);
+    await arrive(work, const Letter());
+    expect((await open(work)).mails.single.isSpam, isFalse);
+    await desk.chooseSpam(account, '$account:$work');
+    final spam = (await desk.folders()).first;
+    expect(
+      (spam.kind, spam.name, spam.isChosen),
+      (MailFolderKind.spam, 'Work', true),
+    );
+    expect((await open(work)).mails.single.isSpam, isTrue);
+    await desk.chooseSpam(account, null);
+    expect(
+      (await desk.folders()).map((one) => one.kind),
+      isNot(contains(MailFolderKind.spam)),
+    );
+    await expectLater(
+      desk.chooseSpam(account, 'other:$work'),
+      fails(MailFailure.noFolder),
+    );
+  });
+
   test('the folders have an order, and the inbox is none of them', () async {
     expect(
       [for (final one in await desk.folders()) (one.kind, one.name)],

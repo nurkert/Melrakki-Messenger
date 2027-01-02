@@ -98,7 +98,8 @@ void main() {
       await hands.app.settle();
       await hands.pressText('Spam');
       await hands.shows('ben@example.net');
-      await hands.pressText('Two');
+      // With its first words, if they were loaded before.
+      await hands.pressText(RegExp('^Two'));
       await hands.comes(
         'its words',
         () => find.byType(MailReading).evaluate().isNotEmpty,

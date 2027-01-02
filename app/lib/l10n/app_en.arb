@@ -6039,6 +6039,9 @@
       }
     }
   },
+  "mailSpamFolder": "Folder for spam",
+  "mailSpamFolderNone": "None",
+  "mailSpamFolderText": "The mail server does not say which folder is for spam.",
   "mailSpamLook": "Look",
   "actionUnsubscribe": "Unsubscribe from mails like this",
   "mailUnsubscribe": "Unsubscribe",

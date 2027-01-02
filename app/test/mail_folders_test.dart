@@ -298,6 +298,43 @@ void main() {
     expect(_inFolder('Oldest'), findsOneWidget);
   });
 
+  testWidgets('the user says which folder is for spam, if nobody else does', (
+    tester,
+  ) async {
+    final desk = _desk([
+      FakeMailFolder(MailFolderKind.trash),
+      FakeMailFolder(MailFolderKind.own, name: 'Odds'),
+      FakeMailFolder(MailFolderKind.own, name: 'Ends'),
+    ]);
+    final app = await _start(tester, desk);
+    await app.run(AppAction.openMailFolders);
+    await app.settle();
+    await app.tap(_inFolder('Folder for spam'));
+    await app.settle();
+    await app.tap(_inFolder('Odds').last);
+    await app.settle();
+    expect(desk.said.last, 'spam is one:Odds');
+    await app.run(AppAction.goBack);
+    await app.settle();
+    expect(find.text('Spam'), findsOneWidget);
+    await app.tap(_inFolder('Folder for spam'));
+    await app.settle();
+    await app.tap(_inFolder('None').last);
+    await app.settle();
+    expect(desk.said.last, 'spam is null');
+    await app.run(AppAction.goBack);
+    await app.settle();
+    expect(find.text('Spam'), findsNothing);
+    // A server that says it is believed.
+    desk.folderList = [
+      FakeMailFolder(MailFolderKind.spam),
+      FakeMailFolder(MailFolderKind.own, name: 'Odds'),
+    ];
+    desk.tell();
+    await app.settle();
+    expect(_inFolder('Folder for spam'), findsNothing);
+  });
+
   testWidgets('two accounts stand apart, with hostile names', (tester) async {
     final desk =
         _desk([

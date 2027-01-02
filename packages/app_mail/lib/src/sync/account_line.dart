@@ -590,8 +590,10 @@ final class AccountLine {
       }
       final sought = _sought;
       if (await _pollNext(session)) continue;
-      await _giveUp(sought);
       if (await _loadNext(session)) continue;
+      // Spam for the first time only now: the words of other mails come first.
+      if (await _pollNext(session, isFirstSpam: true)) continue;
+      await _giveUp(sought);
       _checkSignal.give();
       var pause = times.sent;
       if (await _queue.nextDue(ofSending: false) case final due?) {
@@ -627,7 +629,10 @@ final class AccountLine {
   }
 
   /// Reads the folder that has waited longest beyond its time.
-  Future<bool> _pollNext(ImapSession session) async {
+  Future<bool> _pollNext(
+    ImapSession session, {
+    bool isFirstSpam = false,
+  }) async {
     final now = _now();
     final folders = await _box.folders();
     for (final folder in [
@@ -642,6 +647,9 @@ final class AccountLine {
     ]) {
       if (!folder.canOpen) continue;
       final role = folder.role;
+      if (role == FolderRole.junk && folder.uidNext == null && !isFirstSpam) {
+        continue;
+      }
       // The trash matters only for what is put there from now on, here or in
       // another program, until somebody looks there.
       if (role == FolderRole.trash && folder.uidNext == null) {

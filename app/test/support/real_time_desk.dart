@@ -124,6 +124,10 @@ final class RealTimeDesk implements MailDesk {
       _RealTimeFolder(await _time.run(() => _desk.openFolder(folderId)), _time);
 
   @override
+  Future<void> chooseSpam(String accountId, String? folderId) =>
+      _time.run(() => _desk.chooseSpam(accountId, folderId));
+
+  @override
   Future<List<KnownInSpam>> knownInSpam({Set<String> people = const {}}) =>
       _time.run(() => _desk.knownInSpam(people: people));
 
