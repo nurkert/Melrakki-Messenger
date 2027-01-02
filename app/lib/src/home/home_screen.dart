@@ -336,9 +336,7 @@ class _ChatsState extends ConsumerState<_Chats> {
     final hidesLanes = ref.watch(
       hiddenLanesProvider.select((h) => h != null && h.chatId == openId),
     );
-    final isWayAlone = ref.watch(
-      aloneWayProvider.select((id) => id != null && id == openId),
-    );
+    final isWayAlone = ref.watch(aloneWayProvider.select((id) => id != null));
     final target = _target();
     final leaves = ref.watch(unsubscribeTargetProvider);
     final keptTarget = _keptTarget(target);

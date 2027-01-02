@@ -216,6 +216,9 @@ final class FakeMailDesk implements MailDesk {
   MailServersFound found = foundAt();
   MailServersFound? typed;
 
+  /// Opening a conversation waits for it.
+  Future<void>? opening;
+
   /// The next search waits for it.
   Future<void>? searching;
   Future<void>? signingIn;
@@ -524,6 +527,7 @@ final class FakeMailDesk implements MailDesk {
 
   @override
   Future<OpenMailTalk> openTalk(String talkId) async {
+    await opening;
     if (openFailure case final failure?) throw MailException(failure);
     final talk = [
       ...stored,

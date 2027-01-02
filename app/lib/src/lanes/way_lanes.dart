@@ -5,21 +5,36 @@ import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../mail/mail_texts.dart' show readableAddress;
 import '../people/same_person_dialog.dart' show WayTexts;
 import 'lane_texts.dart';
 import 'lanes_controller.dart';
 
-/// One way to a person, as a lane in the conversation with them.
+/// One way to a person, as a lane in the conversation with them: a chat, or a
+/// conversation by mail.
 @immutable
 final class WayLane {
   const WayLane(
-    this.chat, {
+    Chat this.chat, {
     required this.name,
     required this.column,
     required this.isShared,
-  });
+  }) : talk = null;
 
-  final Chat chat;
+  const WayLane.byMail(
+    MailTalk this.talk, {
+    required this.name,
+    required this.column,
+    required this.isShared,
+  }) : chat = null;
+
+  /// Null for mail, and the other way round.
+  final Chat? chat;
+  final MailTalk? talk;
+
+  String get id => talk?.id ?? chat!.id;
+  bool get isMail => talk != null;
+  int get unread => talk?.unread ?? chat!.unread;
 
   /// Such as "WhatsApp", with a number if there are two of it.
   final String name;
@@ -28,10 +43,10 @@ final class WayLane {
   /// Whether [column] is that of all ways that found no other place.
   final bool isShared;
 
-  LaneId get lane => idOf(chat.id);
-  ServiceLook get look => lookOfWay(chat);
+  LaneId get lane => idOf(id);
+  ServiceLook get look => isMail ? ServiceLook.mail : lookOfWay(chat!);
 
-  static LaneId idOf(String chatId) => LaneId(LaneKind.service, chatId);
+  static LaneId idOf(String id) => LaneId(LaneKind.service, id);
 
   Color colorIn(AppThemeData theme) =>
       isShared ? theme.laneColor(null) : look.color(theme.colors);
@@ -59,18 +74,20 @@ final class WayLanes {
   }) : columns = {for (final run in _runs) run.column}.toList()..sort();
 
   /// [rows] are the shown ones, the newest first: the ID of a message and of the
-  /// chat it stands in. [hasOlder] has the chats of which older ones can come.
-  /// With [alone] only that one is shown.
+  /// chat it stands in, or the same of a mail. [hasOlder] has the ways of which
+  /// older ones can come. With [alone] only that one is shown. [mails] stand
+  /// behind the chats.
   factory WayLanes(
     List<Chat> chats,
+    List<MailTalk> mails,
     AppLocalizations texts, {
     required String openId,
     required String? alone,
     required Iterable<(String key, String chatId)> rows,
     required Set<String> hasOlder,
   }) {
-    final own = chats.length > places ? places - 1 : places;
-    final names = texts.wayNames(chats);
+    final own = chats.length + mails.length > places ? places - 1 : places;
+    final names = texts.wayNames(chats, mails: mails);
     final ways = [
       for (final (i, chat) in chats.indexed)
         WayLane(
@@ -79,6 +96,14 @@ final class WayLanes {
           column: i < own ? i : own,
           isShared: i >= own,
         ),
+      for (final (i, talk) in mails.indexed)
+        if (chats.length + i case final at)
+          WayLane.byMail(
+            talk,
+            name: names[at],
+            column: at < own ? at : own,
+            isShared: at >= own,
+          ),
     ];
     final standing = <String, (int, LaneId)>{};
     final oldest = <String, int>{};
@@ -94,10 +119,10 @@ final class WayLanes {
       hasOlder: hasOlder.isNotEmpty,
       runs: [
         for (final way in ways)
-          if (alone == null || alone == way.chat.id)
-            if (hasOlder.contains(way.chat.id))
+          if (alone == null || alone == way.id)
+            if (hasOlder.contains(way.id))
               LaneRun(way.lane, way.column, isShared: way.isShared)
-            else if (oldest[way.chat.id] case final start?)
+            else if (oldest[way.id] case final start?)
               LaneRun(
                 way.lane,
                 way.column,
@@ -113,7 +138,7 @@ final class WayLanes {
 
   final List<WayLane> ways;
 
-  /// The chat that the field writes to.
+  /// The way that the field writes to.
   final String openId;
 
   /// The only one that is shown, or null.
@@ -123,14 +148,14 @@ final class WayLanes {
   final List<LaneRun> _runs;
   final bool _hasOlder;
 
-  WayLane get open => ways.firstWhere((way) => way.chat.id == openId);
+  WayLane get open => ways.firstWhere((way) => way.id == openId);
   WayLane? ofLane(LaneId? lane) =>
       ways.where((way) => way.lane == lane).firstOrNull;
-  WayLane? of(String chatId) => ofLane(WayLane.idOf(chatId));
+  WayLane? of(String id) => ofLane(WayLane.idOf(id));
 
-  bool isShown(WayLane way) => alone == null || way.chat.id == alone;
+  bool isShown(WayLane way) => alone == null || way.id == alone;
 
-  int unreadIn(WayLane way) => way.chat.id == openId ? 0 : way.chat.unread;
+  int unreadIn(WayLane way) => way.id == openId ? 0 : way.unread;
 
   RowGraph? graphOf(String key) => switch (_standing[key]) {
     null => null,
@@ -192,7 +217,7 @@ final class WayLanes {
           lane.lane == null ? open.isShared : lane.lane == open.lane,
       tabOf: {
         for (final way in ways)
-          if (!way.isShared) way.lane: way.chat.id,
+          if (!way.isShared) way.lane: way.id,
         if (shared.isNotEmpty)
           null: open.isShared ? openId : AppLaneTabs.restId,
       },
@@ -213,7 +238,7 @@ final class WayLanes {
               (
                 lane: way.lane,
                 label: spoken(texts, way),
-                isSelected: way.chat.id == openId,
+                isSelected: way.id == openId,
                 onPressed: () => onChosen(way, null),
               ),
       ],
@@ -245,7 +270,7 @@ final class WayLanes {
     final thread = threads.selected?.threadId == null ? null : threads.selected;
     final behind = [
       for (final way in ways)
-        if (way.isShared && way.chat.id != openId) way,
+        if (way.isShared && way.id != openId) way,
     ];
     final unread = behind.fold(0, (sum, way) => sum + unreadIn(way));
     return AppLaneTabs(
@@ -257,7 +282,7 @@ final class WayLanes {
         for (final way in ways)
           if (!behind.contains(way)) ...[
             AppLaneTab(
-              id: way.chat.id,
+              id: way.id,
               name: way.name,
               label: spoken(texts, way),
               color: way.colorIn(theme),
@@ -265,7 +290,7 @@ final class WayLanes {
               count: unreadIn(way),
               isHidden: !isShown(way),
             ),
-            if (thread != null && way.chat.id == openId)
+            if (thread != null && way.id == openId)
               AppLaneTab(
                 id: thread,
                 name: texts.laneName(threads, thread.threadId),
@@ -300,6 +325,7 @@ final class WayLanes {
   /// All that a tab says.
   String spoken(AppLocalizations texts, WayLane way) => [
     way.name,
+    if (way.talk case final talk?) readableAddress(talk.address),
     if (!isShown(way)) texts.laneHidden,
     if (unreadIn(way) case final count when count > 0) texts.unread(count),
   ].join(', ');

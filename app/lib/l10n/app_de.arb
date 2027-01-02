@@ -2411,6 +2411,7 @@
   "samePersonMailText": "Schreibst du mit {name} auch in einer Unterhaltung? Beides wird eine Zeile in der Liste.",
   "joinMailText": "Die Mails stehen dann zwischen den Nachrichten. Das Feld sagt immer, ob du eine Nachricht oder eine Mail schreibst.",
   "mailToOwn": "An {address}",
+  "mailsOlder": "Ältere Mails",
   "samePersonSearch": "Wer ist dieselbe Person?",
   "sameNameOnly": "Heißt genauso. Das beweist nichts.",
   "separatePerson": "Trennen",

@@ -167,13 +167,16 @@ final openWaysProvider = NotifierProvider<OpenWaysKeeper, OpenWays?>(
 
 /// An open conversation is that with a person and not one of its chats.
 final class OpenWays {
-  const OpenWays(this.page, this.ways);
+  const OpenWays(this.page, this.ways, [this.mails = const []]);
 
   /// The same for as long as it is open. It says nothing else.
   final String page;
 
   /// In an order that does not change. A new one comes last.
   final List<Chat> ways;
+
+  /// The conversations by mail with the same person.
+  final List<MailTalk> mails;
 
   bool holds(String chatId) => ways.any((way) => way.id == chatId);
 }
@@ -205,9 +208,47 @@ final class OpenWaysKeeper extends Notifier<OpenWays?> {
     }
     if (id == null || MailTalk.isIdOf(id)) return _now = null;
     final now = _now;
-    return _now = now == null || !_goesOnWith(now, id, people, chats)
+    final next = now == null || !_goesOnWith(now, id, people, chats)
         ? _begin(id, people, chats)
         : _next(now, id, people, chats);
+    return _now = _withMails(next, now?.page == next.page ? now : null, people);
+  }
+
+  /// With the mails of the same person. Those that were there stay, unless the
+  /// user has taken them apart or removed their account: one can be out of the
+  /// list while mails are filed anew.
+  OpenWays _withMails(OpenWays next, OpenWays? last, JoinedPeople people) {
+    final person = next.ways
+        .map((way) => people.of(_contacts[way.id]))
+        .nonNulls
+        .firstOrNull;
+    final now = person == null
+        ? const <MailTalk>[]
+        : people.mailsWith(person, ref.watch(personMailsProvider));
+    final byId = {for (final talk in now) talk.id: talk};
+    final accounts = ref
+        .watch(
+          mailNowProvider.select(
+            (now) => now.accounts.map((account) => account.id).join(' '),
+          ),
+        )
+        .split(' ');
+    final before = last?.mails ?? const <MailTalk>[];
+    final mails = [
+      for (final talk in before)
+        if (byId.remove(talk.id) case final newer?)
+          newer
+        else if (person != null &&
+            accounts.contains(talk.accountId) &&
+            identical(people.ofMail(talk), person))
+          talk,
+      ...byId.values,
+    ];
+    final isSame =
+        mails.length == before.length &&
+        mails.indexed.every((one) => identical(one.$2, before[one.$1]));
+    if (isSame && identical(next, last)) return next;
+    return OpenWays(next.page, next.ways, isSame ? before : mails);
   }
 
   /// Whether [id] belongs to what is open already.
@@ -269,7 +310,7 @@ final class OpenWaysKeeper extends Notifier<OpenWays?> {
     final isSame =
         ways.length == now.ways.length &&
         ways.indexed.every((way) => identical(way.$2, now.ways[way.$1]));
-    return isSame ? now : OpenWays(now.page, ways);
+    return isSame ? now : OpenWays(now.page, ways, now.mails);
   }
 
   /// What is known of [way] now, unless less is known than before.
@@ -289,18 +330,36 @@ final class OpenWaysKeeper extends Notifier<OpenWays?> {
 }
 
 /// The chats with the person of a chat, by the ID of that, in the order in which
-/// the user has joined them. Empty if there is only this one. Of what is open
-/// nothing goes, see [OpenWaysKeeper].
+/// the user has joined them. Empty if there is only this one, and no mail of the
+/// person either. Of what is open nothing goes, see [OpenWaysKeeper].
 final waysProvider = Provider.family<List<Chat>, String>((ref, chatId) {
   final open = ref.watch(openWaysProvider);
   if (open != null && open.holds(chatId)) {
-    return open.ways.length > 1 ? open.ways : const [];
+    return open.ways.length > 1 || open.mails.isNotEmpty ? open.ways : const [];
   }
   final chats = ref.watch(chatsProvider);
   final chat = chats.where((chat) => chat.id == chatId).firstOrNull;
   if (chat == null) return const [];
   final ways = ref.watch(joinedPeopleProvider).chatsWith(chat, chats);
-  return ways.length > 1 ? ways : const [];
+  return ways.length > 1 || ref.watch(mailsBesideProvider(chatId)).isNotEmpty
+      ? ways
+      : const [];
+});
+
+/// The conversations by mail with the person of a chat, by the ID of that.
+final mailsBesideProvider = Provider.family<List<MailTalk>, String>((
+  ref,
+  chatId,
+) {
+  final open = ref.watch(openWaysProvider);
+  if (open != null && open.holds(chatId)) return open.mails;
+  return ref
+          .watch(linesOfMailProvider)
+          .values
+          .where((line) => line.holds(chatId))
+          .firstOrNull
+          ?.mails ??
+      const [];
 });
 
 /// The chats whose messages stand in the open conversation as well, because they
@@ -329,8 +388,8 @@ final class WaysBeside extends Notifier<({String chatId, Set<String> ids})?> {
   }
 }
 
-/// The ID of the open chat if only this way to a person is shown, and not all of
-/// them in one conversation. All are back as soon as another chat is opened.
+/// The ID of the open chat, or of a conversation by mail with the same person,
+/// if only this way to them is shown, and not all in one conversation. All are back as soon as another chat is opened.
 final aloneWayProvider = NotifierProvider<AloneWay, String?>(AloneWay.new);
 
 final class AloneWay extends Notifier<String?> {

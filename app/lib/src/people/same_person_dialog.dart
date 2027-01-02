@@ -78,10 +78,10 @@ extension WayTexts on AppLocalizations {
     final service => foreignName(service),
   };
 
-  /// The same for several at once. Two of one service are told apart by a
-  /// number.
-  List<String> wayNames(List<Chat> chats) {
-    final names = chats.map(way).toList();
+  /// The same for several at once, and then for [mails]. Two of one service are
+  /// told apart by a number.
+  List<String> wayNames(List<Chat> chats, {List<MailTalk> mails = const []}) {
+    final names = [...chats.map(way), for (final _ in mails) mailService];
     final said = <String, int>{};
     return [
       for (final name in names)

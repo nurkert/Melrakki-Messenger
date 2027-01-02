@@ -6186,6 +6186,7 @@
       }
     }
   },
+  "mailsOlder": "Older mails",
   "samePersonSearch": "Who is the same person?",
   "sameNameOnly": "Has the same name. That proves nothing.",
   "separatePerson": "Separate",

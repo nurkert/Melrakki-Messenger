@@ -9,11 +9,8 @@ import 'package:app/src/mail/mail_providers.dart';
 import 'package:app/src/people/person_mail.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'support/app_tester.dart';
-import 'support/fake_account.dart';
 import 'support/fake_mail.dart';
 import 'support/person_mail.dart';
 
@@ -142,7 +139,8 @@ void main() {
     await app.tap(find.text(en.samePerson));
     await app.tap(find.widgetWithText(AppButton, en.separatePerson).last);
     expect(app.account.joins.now.all, isEmpty);
-    expect(app.content.read(listedMailProvider).single.unread, 1);
+    // It was read beside the chat.
+    expect(app.content.read(listedMailProvider).single.unread, 0);
   });
 
   testWidgets('is read, muted, and kept at the top and the end as one', (
