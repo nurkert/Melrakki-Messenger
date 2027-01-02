@@ -458,6 +458,26 @@ ComposerBar? ignoredBar(
   );
 }
 
+/// Leads to where the user signs in again at the service of a chat that has
+/// signed them out. Null if nothing leads there, and where that is not so.
+VoidCallback? signInAgain(WidgetRef ref, String chatId) {
+  final service = ref.read(outServiceProvider(chatId));
+  if (service == null) return null;
+  final bridge = ref
+      .read(chatsProvider)
+      .where((one) => one.id == chatId)
+      .firstOrNull
+      ?.bridge;
+  if (service.canSignIn) {
+    return () =>
+        unawaited(openService(ref.context, service, login: bridge?.account));
+  }
+  final botChat = bridge?.botChatId;
+  return botChat == null
+      ? null
+      : () => ref.read(openChatProvider.notifier).open(botChat);
+}
+
 /// The service of this chat has signed the user out. The text stays, and one
 /// press leads to signing in again.
 ComposerBar? signedOutBar(WidgetRef ref, String chatId) {
@@ -465,7 +485,7 @@ ComposerBar? signedOutBar(WidgetRef ref, String chatId) {
   if (service == null) return null;
   final texts = AppLocalizations.of(ref.context);
   final name = texts.serviceNotConnected(foreignName(service.name));
-  final (botChat, login) = ref.watch(
+  ref.watch(
     chatsProvider.select((all) {
       final bridge = all.where((one) => one.id == chatId).firstOrNull?.bridge;
       return (bridge?.botChatId, bridge?.account);
@@ -480,11 +500,7 @@ ComposerBar? signedOutBar(WidgetRef ref, String chatId) {
         icon: AppIcon(AppIcons.link),
         isTight: isTight,
         text: name,
-        onPressed: service.canSignIn
-            ? () => unawaited(openService(context, service, login: login))
-            : botChat == null
-            ? null
-            : () => ref.read(openChatProvider.notifier).open(botChat),
+        onPressed: signInAgain(ref, chatId),
       ),
     ),
   );

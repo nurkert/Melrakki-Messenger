@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/home/conversation_view.dart';
 import 'package:app/src/home/message_view.dart';
+import 'package:app/src/services/service_dialog.dart';
 import 'package:app/src/shared/clock.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
@@ -60,6 +61,7 @@ Future<AppTester> _open(
   double textScale = 1,
   Locale locale = const Locale('en'),
   Map<String, int> unread = const {},
+  Map<String, ChatBridge> bridges = const {},
   void Function(FakeAccount account)? prepare,
 }) async {
   final app = await AppTester.create(tester);
@@ -72,7 +74,7 @@ Future<AppTester> _open(
           id,
           name: 'Lena',
           contactId: _contact(id),
-          bridge: _bridge(id),
+          bridge: bridges[id] ?? _bridge(id),
           last: talk.lastOrNull,
           unread: unread[id] ?? 0,
         ),
@@ -186,6 +188,278 @@ void main() {
     await app.settle();
     expect(find.byType(MessageView), findsNWidgets(2));
   });
+
+  for (final missing in ['whatsapp', 'signal']) {
+    testWidgets('one that does not come, $missing, holds up no other', (
+      tester,
+    ) async {
+      final never = Completer<void>();
+      final app = await _open(
+        tester,
+        {
+          'whatsapp': [_say('whatsapp', 1), _say('whatsapp', 30)],
+          'signal': [_say('signal', 2), _say('signal', 40)],
+        },
+        unread: {missing: 2},
+        prepare: (account) => account.opening[missing] = never.future,
+      );
+      final other = missing == 'signal' ? 'whatsapp' : 'signal';
+      expect(find.byType(MessageView), findsNothing);
+      await tester.pump(AppDurations.moment);
+      await app.settle();
+      expect(_list(tester).ids, [
+        for (final minute in [if (other == 'signal') 40 else 30])
+          '$other-$minute',
+        other == 'signal' ? 'signal-2' : 'whatsapp-1',
+      ]);
+      // Its line and its tab are there, and it is said quietly.
+      expect(_list(tester).lanes!.columns, [0, 1]);
+      expect(_tabs(tester).tabs, hasLength(2));
+      final bar = find.byType(AppLaneBar);
+      expect(
+        tester.widget<AppLaneBar>(bar).title,
+        allOf(
+          contains('Not here yet'),
+          contains(missing == 'signal' ? 'Signal' : 'WhatsApp'),
+        ),
+      );
+      // Nothing turns meanwhile.
+      await tester.pump(const Duration(seconds: 5));
+      expect(tester.hasRunningAnimations, isFalse);
+      // Another way changes nothing about it, and never hides what was there.
+      for (final name in ['Signal', 'WhatsApp']) {
+        await tester.tap(_tab(name));
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(find.byType(MessageView), findsNWidgets(2));
+        }
+        await app.settle();
+        expect(bar, findsOneWidget);
+      }
+      // A try that does not end either, and then one that does.
+      await app.tap(find.text('Try again'));
+      expect(find.byType(MessageView), findsNWidgets(2));
+      await tester.pump(AppDurations.moment);
+      await app.settle();
+      expect(bar, findsOneWidget);
+      unawaited(app.account.opening.remove(missing));
+      await app.tap(find.text('Try again'));
+      expect(bar, findsNothing);
+      expect(_list(tester).ids, [
+        'signal-40', 'whatsapp-30', 'signal-2', 'whatsapp-1', //
+      ]);
+      // What is new there is seen, although the others were there before.
+      expect(
+        find.descendant(
+          of: find.byWidgetPredicate(
+            (w) =>
+                w is MessageView &&
+                w.row.message.key ==
+                    (missing == 'signal' ? 'signal-2' : 'whatsapp-1'),
+          ),
+          matching: find.text('New messages'),
+        ),
+        findsOneWidget,
+      );
+      // The first try ends after all. It is not needed any more.
+      never.complete();
+      await app.settle();
+      expect(_list(tester).ids, hasLength(4));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('one that cannot be opened holds up no other', (tester) async {
+    final app = await _open(
+      tester,
+      {
+        'whatsapp': [_say('whatsapp', 1)],
+        'signal': [_say('signal', 2)],
+      },
+      prepare: (account) =>
+          account.openFailures['whatsapp'] = AccountFailure.unexpected,
+    );
+    expect(_list(tester).ids, ['signal-2']);
+    expect(find.textContaining('Not here yet'), findsOneWidget);
+    // Alone it has the same words in the middle.
+    await app.tap(_tab('WhatsApp'));
+    expect(find.byType(MessageView), findsNothing);
+    app.account.openFailures.clear();
+    await app.tap(find.text('Try again').first);
+    expect(_list(tester).ids, ['whatsapp-1']);
+    await app.tap(find.text('Show all'));
+    expect(_list(tester).ids, ['signal-2', 'whatsapp-1']);
+  });
+
+  group('of every way, with its service:', () {
+    Future<AppTester> two(WidgetTester tester) => _open(tester, {
+      'whatsapp': [_say('whatsapp', 1)],
+      'signal': [_say('signal', 2), _say('signal', 3)],
+    });
+
+    testWidgets('who is writing', (tester) async {
+      final app = await two(tester);
+      Finder title(String text) => find.descendant(
+        of: find.byType(AppTitlePill),
+        matching: find.textContaining(text),
+      );
+      final there = app.account.timelines['signal']!;
+      final here = app.account.timelines['whatsapp']!;
+      there.typing = [Person(_contact('signal'), 'Lena')];
+      await app.settle();
+      expect(title('writing …'), findsOneWidget);
+      expect(title('Signal'), findsOneWidget);
+      expect(title('WhatsApp'), findsNothing);
+      here.typing = [Person(_contact('whatsapp'), 'Lena')];
+      await app.settle();
+      expect(title('WhatsApp'), findsOneWidget);
+      there.typing = const [];
+      await app.settle();
+      expect(title('Signal'), findsNothing);
+      here.typing = const [];
+      await app.settle();
+      expect(title('writing …'), findsNothing);
+    });
+
+    testWidgets('what is pinned', (tester) async {
+      final app = await two(tester);
+      expect(find.byType(AppCountButton), findsNothing);
+      app.account.timelines['signal']!.pins = ['signal-2'];
+      await app.settle();
+      expect(
+        tester.widget<AppCountButton>(find.byType(AppCountButton)).count,
+        1,
+      );
+      app.account.timelines['whatsapp']!.pins = ['whatsapp-1'];
+      await app.settle();
+      await app.tap(find.byType(AppCountButton));
+      Finder inDialog(Finder finder) =>
+          find.descendant(of: find.byType(AppDialog), matching: finder);
+      expect(inDialog(find.textContaining('WhatsApp')), findsOneWidget);
+      expect(inDialog(find.textContaining('Signal')), findsOneWidget);
+      expect(inDialog(find.byType(AppPersonRow)), findsNWidgets(2));
+      // Each leads to its message, in the way in which it stands.
+      await app.tap(inDialog(find.text('signal 2')));
+      expect(find.byType(AppDialog), findsNothing);
+      expect(_openId(app), 'signal');
+      expect(_list(tester).ids, hasLength(3));
+    });
+  });
+
+  testWidgets('a service that has signed the user out keeps its lane', (
+    tester,
+  ) async {
+    ChatBridge bridge(String id, String name) => ChatBridge(
+      id: id,
+      account: '17',
+      service: id,
+      name: name,
+      bot: Person('@${id}bot:example.test', 'Bot'),
+    );
+    final app = await _open(
+      tester,
+      {
+        'whatsapp': [_say('whatsapp', 1)],
+        'signal': [_say('signal', 2)],
+      },
+      bridges: {
+        'whatsapp': bridge('whatsapp', 'WhatsApp'),
+        'signal': bridge('signal', 'Signal'),
+      },
+      prepare: (account) {
+        account.services
+          ..shown = const [
+            ShownService(
+              id: 'signal',
+              service: 'signal',
+              name: 'Signal',
+              bot: '@signalbot:example.test',
+              canSignIn: true,
+              hasAccounts: true,
+            ),
+          ]
+          ..out = {
+            'signal': AccountsOut(
+              const {'17'},
+              isAll: true,
+              since: {'17': _start},
+            ),
+          };
+        account.connections.all['signal'] = FakeConnection(
+          logins: [login('17', name: 'anna')],
+        );
+      },
+    );
+    expect(_list(tester).lanes!.columns, [0, 1]);
+    expect(_list(tester).ids, ['signal-2', 'whatsapp-1']);
+    final tab = _tabs(tester).tabs.last;
+    expect(tab.label, contains('Not connected'));
+    expect(tab.name, contains('Not connected'));
+    expect(_tabs(tester).tabs.first.label, isNot(contains('Not connected')));
+    // The field of the other one says nothing about it.
+    expect(find.byType(AppNoticeLine), findsNothing);
+    await app.tap(_tab('Signal'));
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AppComposer),
+        matching: find.byType(EditableText),
+      ),
+      'Later',
+    );
+    await app.settle();
+    await app.tap(
+      find.descendant(
+        of: find.byType(AppNoticeLine),
+        matching: find.textContaining('is not connected'),
+      ),
+    );
+    expect(find.byType(ServiceDialog), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AppComposer),
+        matching: find.text('Later'),
+      ),
+      findsOneWidget,
+    );
+    // Connected again: nothing is left of it.
+    app.account.services.out = const {};
+    await app.settle();
+    expect(_tabs(tester).tabs.last.label, isNot(contains('Not connected')));
+  });
+
+  for (final (from, to) in [('whatsapp', 'signal'), ('signal', 'whatsapp')]) {
+    testWidgets(
+      'the keyboard stays, and each text with its way, from $from',
+      variant: const TargetPlatformVariant({TargetPlatform.iOS}),
+      (tester) async {
+        final app = await _open(tester, {
+          from: [_say(from, 1)],
+          to: [_say(to, 2)],
+        }, size: phone);
+        final field = find.descendant(
+          of: find.byType(AppComposer),
+          matching: find.byType(EditableText),
+        );
+        await app.tap(field);
+        await tester.enterText(field, 'for $from');
+        await app.settle();
+        final names = {'whatsapp': 'WhatsApp', 'signal': 'Signal'};
+        for (final (way, text) in [(to, ''), (from, 'for $from')]) {
+          tester.testTextInput.log.clear();
+          await tester.tap(_tab(names[way]!));
+          await app.settle();
+          expect(tester.testTextInput.isVisible, isTrue);
+          // It does not go and come back either.
+          final told = [
+            for (final call in tester.testTextInput.log) call.method,
+          ];
+          expect(told, contains('TextInput.show'));
+          expect(told, isNot(contains('TextInput.hide')));
+          expect(tester.widget<EditableText>(field).controller.text, text);
+        }
+      },
+    );
+  }
 
   testWidgets('whoever looks at the end reads also after a change', (
     tester,

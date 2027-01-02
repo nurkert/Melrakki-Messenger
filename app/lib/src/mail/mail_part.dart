@@ -45,6 +45,9 @@ final class MailPartView {
 
   /// Whether the rest of the conversation should wait for it.
   bool get isAwaited => !isOpen && failure == null && !isLate;
+
+  /// Not here, without a word why.
+  bool get isMissing => !isOpen && failure == null && isLate;
   bool get canLoadOlder =>
       isOpen && hasOlder && !isLoadingOlder && loadFailure == null;
 
@@ -97,11 +100,16 @@ final class MailPart extends Notifier<MailPartView> {
     ref.watch(mailDeskProvider);
     ref.onDispose(_end);
     staysUnread = _isReading = false;
+    _waitAWhile();
+    scheduleMicrotask(_begin);
+    return const MailPartView();
+  }
+
+  void _waitAWhile() {
+    _late?.cancel();
     _late = Timer(AppDurations.moment, () {
       if (ref.mounted && state.isAwaited) state = state._with(isLate: true);
     });
-    scheduleMicrotask(_begin);
-    return const MailPartView();
   }
 
   void _end() {
@@ -123,7 +131,9 @@ final class MailPart extends Notifier<MailPartView> {
     } on MailException catch (e) {
       failure = e.failure;
     }
-    if (!ref.mounted || !identical(ref.read(mailDeskProvider), desk)) {
+    if (!ref.mounted ||
+        _open != null ||
+        !identical(ref.read(mailDeskProvider), desk)) {
       return unawaited(open?.close());
     }
     if (open == null) {
@@ -138,16 +148,39 @@ final class MailPart extends Notifier<MailPartView> {
       ref.read(readsMailProvider),
       () => desk!.knownDomains,
     );
+    // Those that are read first, each once and never for long, so that they
+    // stand there whole from the first frame on.
+    final asked = <String>{}, waiting = <String>{};
     void show() {
       if (!ref.mounted || !identical(_open, open)) return;
+      // The store files these elsewhere. If one is still here while it does, or
+      // a verdict has just changed, nobody sees it beside messages.
+      final mails = [
+        for (final mail in open!.mails)
+          if (mail.mayStandWithPerson) mail,
+      ];
+      final shown = {for (final mail in state.mails) mail.id};
+      final awaited = read.awaited([
+        for (final mail in mails.takeWhile((mail) => !shown.contains(mail.id)))
+          // What the user has just sent is there at once.
+          if (!state.isOpen || !mail.isOwn) mail,
+      ])..removeWhere((id) => !asked.add(id));
+      if (awaited.isNotEmpty) {
+        waiting.addAll(awaited);
+        unawaited(
+          read.prepare(awaited).then((_) {
+            waiting.removeAll(awaited);
+            show();
+          }),
+        );
+      }
+      if (waiting.isNotEmpty) {
+        mails.removeWhere((mail) => waiting.contains(mail.id));
+        if (!state.isOpen || mails.isEmpty) return;
+      }
       state = MailPartView(
-        talk: open!.talk ?? state.talk,
-        // The store files these elsewhere. If one is still here while it does,
-        // or a verdict has just changed, nobody sees it beside messages.
-        mails: [
-          for (final mail in open.mails)
-            if (mail.mayStandWithPerson) mail,
-        ],
+        talk: open.talk ?? state.talk,
+        mails: mails,
         hasOlder: open.hasOlder,
         open: open,
         read: read,
@@ -161,10 +194,16 @@ final class MailPart extends Notifier<MailPartView> {
     show();
   }
 
-  /// After it could not be opened.
+  /// After it could not be opened, or beside a try that does not end.
   void again() {
-    if (state.failure == null) return;
-    state = const MailPartView(isLate: true);
+    if (state.isMissing) {
+      state = const MailPartView();
+      _waitAWhile();
+    } else if (state.failure != null) {
+      state = const MailPartView(isLate: true);
+    } else {
+      return;
+    }
     unawaited(_begin());
   }
 

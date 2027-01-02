@@ -24,9 +24,9 @@ final class TimelineView {
     this.isLoadingOlder = false,
     this.loadFailure,
     this.failure,
-  });
+  }) : isLate = false;
 
-  TimelineView.closed({this.loadFailure})
+  TimelineView.closed({this.loadFailure, this.isLate = false})
     : state = TimelineState(messages: const [], hasOlder: false, issues: []),
       rows = TimelineRows(const []),
       gone = const {},
@@ -42,6 +42,9 @@ final class TimelineView {
 
   /// False until the messages of this device are read.
   final bool isOpen;
+
+  /// It takes so long to open that nobody has to wait for it any more.
+  final bool isLate;
   final bool isLoadingOlder;
 
   /// Why the messages, or older ones, could not be loaded.
@@ -56,6 +59,12 @@ final class TimelineView {
   List<Message> get messages => state.messages;
   List<RecipientIssue> get issues => state.issues;
   bool get hasOlder => state.hasOlder;
+
+  /// Whether what stands beside it should wait for it.
+  bool get isAwaited => !isOpen && !isLate && loadFailure == null;
+
+  /// Not here, and perhaps never.
+  bool get isMissing => !isOpen && !isAwaited;
 
   /// Names that several people in the chat have, see [comparableName].
   Set<String> get sharedNames => {
@@ -226,7 +235,7 @@ final class TimelineController extends Notifier<TimelineView> {
   final String chatId;
   ChatTimeline? _timeline;
   StreamSubscription<void>? _updates;
-  Timer? _undoing;
+  Timer? _undoing, _late;
   late Deletions _deletions;
   late ChatActions _toasts;
 
@@ -243,11 +252,13 @@ final class TimelineController extends Notifier<TimelineView> {
     ref.onDispose(() {
       _search++;
       _undoing?.cancel();
+      _late?.cancel();
       unawaited(_updates?.cancel());
       final timeline = _timeline;
       _timeline = null;
       if (timeline != null) unawaited(_leave(timeline));
     });
+    _waitAWhile();
     // Not before the first state is there.
     unawaited(Future(open));
     return TimelineView.closed();
@@ -263,18 +274,39 @@ final class TimelineController extends Notifier<TimelineView> {
     await timeline.close();
   }
 
-  /// Also tries again after a failure.
+  void _waitAWhile() {
+    _late?.cancel();
+    _late = Timer(AppDurations.moment, () {
+      if (ref.mounted && state.isAwaited) {
+        state = TimelineView.closed(isLate: true);
+      }
+    });
+  }
+
+  /// Counts up, so that the failure of an older try is none of a newer one.
+  int _tries = 0;
+
+  /// Also tries again after a failure, and beside a try that does not end: what
+  /// is there first counts.
   Future<void> open() async {
     if (!ref.mounted || _timeline != null) return;
+    final number = ++_tries;
+    if (state.isMissing) {
+      state = TimelineView.closed();
+      _waitAWhile();
+    }
     final account = ref.read(accountProvider);
     final ChatTimeline timeline;
     try {
       timeline = await account.openTimeline(chatId);
     } on AccountException catch (e) {
-      if (ref.mounted) state = TimelineView.closed(loadFailure: e.failure);
+      if (ref.mounted && _timeline == null && number == _tries) {
+        state = TimelineView.closed(loadFailure: e.failure);
+      }
       return;
     }
-    if (!ref.mounted) return unawaited(timeline.close());
+    if (!ref.mounted || _timeline != null) return unawaited(timeline.close());
+    _late?.cancel();
     _timeline = timeline;
     _updates = timeline.states.listen(_show);
     state = state.copyWith(

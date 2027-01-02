@@ -6787,6 +6787,35 @@
   },
   "wayNext": "Next message on this service",
   "wayPrevious": "Previous message on this service",
+  "wayNotHere": "Not here yet: {ways}",
+  "@wayNotHere": {
+    "placeholders": {
+      "ways": {
+        "type": "String"
+      }
+    }
+  },
+  "wayNotHereText": "Messages from there are missing.",
+  "mailFromOwn": "from {address}",
+  "@mailFromOwn": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsRemoveBegun": "What you have begun to write there is lost too.",
+  "typingThere": "{way}: {typing}",
+  "@typingThere": {
+    "placeholders": {
+      "way": {
+        "type": "String"
+      },
+      "typing": {
+        "type": "String"
+      }
+    }
+  },
   "mailLaneSeparate": "Separate this address",
   "contactsOffer": "Is this {name} from your contacts?",
   "@contactsOffer": {

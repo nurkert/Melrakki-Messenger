@@ -19,14 +19,18 @@ final class WayLane {
     required this.name,
     required this.column,
     required this.isShared,
-  }) : talk = null;
+    this.isOut = false,
+  }) : talk = null,
+       account = null;
 
   const WayLane.byMail(
     MailTalk this.talk, {
     required this.name,
     required this.column,
     required this.isShared,
-  }) : chat = null;
+    this.account,
+  }) : chat = null,
+       isOut = false;
 
   /// Null for mail, and the other way round.
   final Chat? chat;
@@ -42,6 +46,22 @@ final class WayLane {
 
   /// Whether [column] is that of all ways that found no other place.
   final bool isShared;
+
+  /// The service has signed the user out. What was written there stays, and
+  /// nothing goes out or comes in.
+  final bool isOut;
+
+  /// [name], and that nothing goes that way now.
+  String nameIn(AppLocalizations texts) =>
+      isOut ? '$name · ${texts.serviceNotConnectedRow}' : name;
+
+  /// The own address at which these mails arrive and from which answers go, if
+  /// the person writes to several of them.
+  final String? account;
+
+  /// [nameIn] with what tells it from another one of the same kind.
+  String toldApart(AppLocalizations texts) =>
+      [nameIn(texts), ?account].join(' · ');
 
   LaneId get lane => idOf(id);
   ServiceLook get look => isMail ? ServiceLook.mail : lookOfWay(chat!);
@@ -76,7 +96,8 @@ final class WayLanes {
   /// [rows] are the shown ones, the newest first: the ID of a message and of the
   /// chat it stands in, or the same of a mail. [hasOlder] has the ways of which
   /// older ones can come. With [alone] only that one is shown. [mails] stand
-  /// behind the chats.
+  /// behind the chats. [out] are the chats whose service has signed the user out,
+  /// [accounts] the own mail addresses by the ID of their account.
   factory WayLanes(
     List<Chat> chats,
     List<MailTalk> mails,
@@ -85,7 +106,10 @@ final class WayLanes {
     required String? alone,
     required Iterable<(String key, String chatId)> rows,
     required Set<String> hasOlder,
+    Set<String> out = const {},
+    Map<String, String> accounts = const {},
   }) {
+    final hasAccounts = mails.map((talk) => talk.accountId).toSet().length > 1;
     final own = chats.length + mails.length > places ? places - 1 : places;
     final names = texts.wayNames(chats, mails: mails);
     final ways = [
@@ -95,6 +119,7 @@ final class WayLanes {
           name: names[i],
           column: i < own ? i : own,
           isShared: i >= own,
+          isOut: out.contains(chat.id),
         ),
       for (final (i, talk) in mails.indexed)
         if (chats.length + i case final at)
@@ -103,6 +128,7 @@ final class WayLanes {
             name: names[at],
             column: at < own ? at : own,
             isShared: at >= own,
+            account: hasAccounts ? accounts[talk.accountId] : null,
           ),
     ];
     final standing = <String, (int, LaneId)>{};
@@ -285,7 +311,7 @@ final class WayLanes {
           if (!behind.contains(way)) ...[
             AppLaneTab(
               id: way.id,
-              name: way.name,
+              name: way.nameIn(texts),
               label: spoken(texts, way),
               color: way.colorIn(theme),
               icon: way.look.icon,
@@ -327,7 +353,9 @@ final class WayLanes {
   /// All that a tab says.
   String spoken(AppLocalizations texts, WayLane way) => [
     way.name,
+    if (way.isOut) texts.serviceNotConnectedRow,
     if (way.talk case final talk?) readableAddress(talk.address),
+    if (way.account case final own?) texts.mailFromOwn(readableAddress(own)),
     if (!isShown(way)) texts.laneHidden,
     if (unreadIn(way) case final count when count > 0) texts.unread(count),
   ].join(', ');

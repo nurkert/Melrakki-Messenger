@@ -186,6 +186,18 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
       failure = e.failure;
     }
     if (!mounted) return unawaited(open?.close());
+    final read = open == null
+        ? null
+        : MailsRead(
+            open,
+            ref.read(readsMailProvider),
+            () => desk!.knownDomains,
+          );
+    // Short cards have all that they show.
+    if (open != null && open.mails.any((mail) => mail.isOwn)) {
+      await read!.prepare(read.awaited(open.mails));
+    }
+    if (!mounted) return unawaited(open?.close());
     setState(() {
       _failure = failure;
       _open = open;
@@ -196,11 +208,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
           ref.read(grownChatsProvider).add(widget.talkId)) {
         _motion.grow();
       }
-      _read = MailsRead(
-        open,
-        ref.read(readsMailProvider),
-        () => desk!.knownDomains,
-      );
+      _read = read;
       final unread = open.mails.where((mail) => mail.isUnread).toList();
       _firstNew = unread.lastOrNull?.id;
       if (answerText.text.trim().isNotEmpty) {

@@ -26,6 +26,7 @@ class AppComposer extends StatefulWidget {
     super.key,
     required this.controller,
     required this.label,
+    this.shortLabel,
     required this.sendLabel,
     required this.onSend,
     this.focusNode,
@@ -49,6 +50,10 @@ class AppComposer extends StatefulWidget {
 
   final TextEditingController controller;
   final String label;
+
+  /// Stands in the empty field in place of [label] where that is too long, as
+  /// in large text. A screen reader always hears the long one.
+  final String? shortLabel;
   final String sendLabel;
   final FocusNode? focusNode;
   final ValueChanged<String>? onChanged;
@@ -210,6 +215,7 @@ class _AppComposerState extends State<AppComposer> {
                   focusNode: widget.focusNode,
                   label: label,
                   placeholder: label,
+                  shortPlaceholder: widget.shortLabel,
                   minLines: 1,
                   maxLines: 6,
                   isProse: true,
