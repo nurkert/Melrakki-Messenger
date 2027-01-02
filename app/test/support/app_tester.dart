@@ -520,17 +520,20 @@ final class AppTester {
     await tester.enterText(find.byType(EditableText), testPassphrase);
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await until(() => phase is Unlocked || phase is AccountNotOpened);
-    if (phase case Unlocked(:final content) when hasLaneTabs) {
-      content.read(laneTabsProvider.notifier).set(isOn: true);
+    if (phase case Unlocked(:final content) when hasGraph) {
+      content.read(laneTabsProvider.notifier).set(isOn: hasLaneTabs);
       content.read(laneGraphProvider.notifier).set(isOn: true);
       await tester.pump();
     }
   }
 
   /// Whether the lanes of a person and of addresses have tabs, see
-  /// [laneTabsProvider]. Those of a person are shown then, see
-  /// [laneGraphProvider].
+  /// [laneTabsProvider].
   bool hasLaneTabs = false;
+
+  /// Whether the lines of a person are there, see [laneGraphProvider]. Tabs have
+  /// none without them.
+  late bool hasGraph = hasLaneTabs;
 
   /// Locks and waits until every file is closed.
   Future<void> lock() async {

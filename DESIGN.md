@@ -8,7 +8,7 @@
 2. Screens only assemble components from `app_ui`. A missing component is built there and gets a catalog entry.
 3. Every component covers normal, pressed, keyboard focus, disabled, light, dark, 130 % text and reduced motion. Tests run every component and screen through these. They compare no stored pictures, because macOS and Linux draw edges and text differently; `app/test/screens_test.dart` writes pictures to look at instead.
 4. Color carries meaning: service, warning, selection, and green for what is new. It is never the only cue.
-5. Glass is for floating controls only. Content sits on calm surfaces without gradients. There are four exceptions: the ground of own bubbles, see "Own bubbles", the quiet northern lights below the list of chats for those who switch them on, the layer behind the fixed elements at the top, both in "What floats, and the lights", and for two seconds the light around a message that somebody went to. The sky of the first start, with its northern lights and its morning, is a picture and not a surface.
+5. Glass is for floating controls only. Content sits on calm surfaces without gradients. There are five exceptions: the ground of own bubbles, see "Own bubbles", the light at the edge of a message that says its service, see "One chat, or a line for each service", the quiet northern lights below the list of chats for those who switch them on, the layer behind the fixed elements at the top, both in "What floats, and the lights", and for two seconds the light around a message that somebody went to. The sky of the first start, with its northern lights and its morning, is a picture and not a surface.
 6. Layouts survive text that is 40 % longer, so translations fit.
 7. Section banners in `brand/headers/` announce the README's sections and the titles of main documents: letters of the wordmark, four lanes, one small motif, no background. Headings inside long documents stay plain text.
 
@@ -32,12 +32,12 @@ Names in this list leave out the `App` prefix that the classes carry, such as `A
 - **Surface:** `Glass` (frosted, or solid), `TopEdge` (the layer behind the fixed elements at the top), `Floating` with `CoveredScroll` and `CoveredList` (a list and what floats above it), `NorthernLights`, `OverLights` (colours for what stands on them), `CurledFox` (the sign of the app), `Cover` (the ground with that sign in the middle, while nothing may be seen), `ScrollEdge` (the fade in dialogs and sheets), `Split` (list beside or before what is open)
 - **Controls:** `Button` (primary, secondary, danger, quiet, icon; wide on a sheet, where its words fade over when they change), `TextLink`, `Segmented`, `PictureChoices` (one of a few pictures with names, with a check mark), `SwitchRow`, `Spinner` (`LateSpinner` where it is usually fast), `ProgressLine` along an edge, `ScanCode` (a code to scan, dark on light in both modes), `Tooltip` with the shortcut (never for what comes up below a resting pointer; also for a name that is cut), `CountButton`, `KeyRecorder` (shows the keys of a command and records other ones), `Row` (something to open or do in a dialog, with what is set now), `Choices` (a few choices with what follows from each), `CheckRow` (something to agree to), `CornerSetting` (what is set now, small in the corner of a sheet, and the way to change it), `PasteButton`, `Slider` and `Scrub` (moves through what lasts, by finger, arrow key or screen reader)
 - **People:** `Avatar`, `ServiceBadge`, `ServiceMark`, `ConversationTile`, `SearchHit` (a found message in the list), `TitlePill` (opens everything about the chat), `ComparedPictures`, `Readers`, `PersonRow`, `PersonGroup` (people of whom the same is true) and `SectionLabel` for dialogs, `PersonChip` (somebody who was chosen), `Request` (a row for somebody who waits for an answer), `PinnedRow` with `PinnedTile` (what stays at the top of the list)
-- **Timeline:** `TimelineView`, `Bubble` with its corner (`TextWithCorner`, `CornerSpot`) and what stands beside it (`Beside`), `DaySign`, `Quote`, `MessageNote`, `DayLabel`, `NewLabel`, `VoiceMessage` with `Waveform`, `PlayButton` and `SpeedButton`, `PlaceCard`, `Poll`, `LinkCard`, `Sticker` and `StickerNote`, `Lit` with `LightUp` (the light around what somebody went to), the lanes beside them all (`LaneLines`) and the look at one (`LaneLook`), `LaneBar` (not all lanes are shown, or one is not here); later `JoiningLane`
+- **Timeline:** `TimelineView`, `Bubble` with its corner (`TextWithCorner`, `CornerSpot`) and what stands beside it (`Beside`), `DaySign`, `Quote`, `MessageNote`, `DayLabel`, `NewLabel`, `VoiceMessage` with `Waveform`, `PlayButton` and `SpeedButton`, `PlaceCard`, `Poll`, `LinkCard`, `Sticker` and `StickerNote`, `Lit` with `LightUp` (the light around what somebody went to), the lanes beside them all (`LaneLines`) and the look at one (`LaneLook`), `LaneBar` (not all lanes are shown, or one is not here), `WayFoldButton` with `WayFold` (the ways of a person as switches), `WayLight` (the light at the edge of a message that says its service); later `JoiningLane`
 - **Mail:** `MailCard` (a mail in a conversation), `MailBar` (above the field: that it goes out as a mail, and to whom), `MailView` (what somebody wrote, in its frame), `MailFacts` (the one line above it), `MailPiece`, `MailPicture`, `MailSource`, `OrderCard` with `OrderSummary` (an order that was put together from mails) and `OrderLine` (an older mail of one)
 - **Pictures and files:** `Picture` with `PictureRoom`, `PictureTag`, `PictureButton` and `PictureProblem`, `Album`, `FileRow`, `PictureCut` (the round part that stands for somebody), `Viewer` (one picture or film in large), `PlayerBar` (the controls of a film), `PlayingBar` (what plays elsewhere), `DropTarget`
 - **Reactions:** `Reactions`, `MessageMenu` with the row of symbols, `EmojiPicker`
 - **Connecting:** `ServicePage` (a page of somebody else and its address); later `ScanCode`, `PairingCode`, `StepList`, `ChoiceRow`
-- **Input:** `TextField` (with its label inside where the title of a sheet asks already), `KeyField` (a key from paper or a password manager, each group in its place), `SecretGroup` (what a password manager fills at once), `SearchField`, `Composer`, `VoiceButton` and `VoiceRecorder` in it, `UnsentVoice` and `ReplyBar` above it, `ComposerArea` (the field with everything around it), `DateTimeField` (a moment ahead), `TextMenu`, `LaneTabs` (where the text goes); later `ChannelButton` Every field is made of `TextInput`, which `tool/check_rules.py` holds; the keyboard of a phone is light or dark as the app is, not as the system is
+- **Input:** `TextField` (with its label inside where the title of a sheet asks already), `KeyField` (a key from paper or a password manager, each group in its place), `SecretGroup` (what a password manager fills at once), `SearchField`, `Composer`, `VoiceButton` and `VoiceRecorder` in it, `UnsentVoice` and `ReplyBar` above it, `ComposerArea` (the field with everything around it), `DateTimeField` (a moment ahead), `TextMenu`, `LaneTabs` (where the text goes), `WaySign` (the same in the field, for the ways of a person); later `ChannelButton` Every field is made of `TextInput`, which `tool/check_rules.py` holds; the keyboard of a phone is light or dark as the app is, not as the system is
 - **Layers:** `Place` (the one landscape and the one sheet of the first start, and the sign of the app for the lock), `Sheet` (one question after the other on it), `PlaceAlone` (only the sign, as on `Cover`: nothing is open), `SheetOpened` (the chats, which the sheet becomes), `SceneCard` (what can be done while no chat is open), `Dialog` (its title gets smaller rather than break within a word), `ContextMenu` (beside a row or the pointer), `Notice` and its short form `NoticeLine`, `Toast` with one action such as undo, `KeySheet`, `Fact`, `PageStack` (screens lying on one another, with every way back), `Palette`, `FindBar`, `Stage` (one part of the app at a time, such as set-up or lock); later `Panel`, `Assistant`
 - **Touch:** `SwipeRecognizer`, `SwipeToReply`, `SwipeActions`, `Collapse` (a row that is over closes its gap), `KeyboardSpace` with `KeyboardHandle`, `Haptics`
 - **Window:** `WindowFrame`, `WindowColumn`, `WindowRow`, `WindowSpace`
@@ -721,7 +721,7 @@ Lanes end like a metro map. The first column sits exactly above the first tab's 
 
 ### Ways to one person
 
-Somebody who was joined out of several chats is one conversation with a lane for each service.
+Somebody who was joined out of several chats is one conversation. At first it looks like one chat, see below. With the lines it has a lane for each service.
 
 | Part | Rule |
 |---|---|
@@ -736,6 +736,24 @@ Somebody who was joined out of several chats is one conversation with a lane for
 | One that does not come | After `moment` the others are shown, and never taken away again. Its lane and its tab are there, and a `LaneBar` at the title says "Not here yet: Signal" with "Try again", or the reason if it could not be opened. What comes later stands between what is there, and the message in the middle stays where it is |
 | Writing and pins | "Signal: writing …" in the title, whichever way is open, and both if somebody writes in two. In large text, which is cut at its end, the service comes last. The count of pins is that of all ways, and their list has a heading for each service. A press chooses the way of that message |
 | Signed out by the service | The lane stays, with all that was written. The tab, and the name beside the finger, say "Signal · Not connected", without a warning. Where the field writes there, the line above it leads to signing in, and so does the menu of the lane |
+
+### One chat, or a line for each service
+
+The lines say much, and all the time. So they are off until somebody wants them (wish of the maintainer, 2027-01-02): no line, no node and no room for them, and every bubble at its edge, as in any chat. What somebody chooses holds for all joined conversations on this device. Lines of threads stay, because nothing else says what they say.
+
+| Part | Rule |
+|---|---|
+| Light | At the outer edge of each message, left for others and right for own ones, lies the colour of its service and runs out within 12, before the words begin: strong at the edge, gone in a soft curve. It follows the corners and the shape of a block, and stands still. It is one gradient in the shape that is there, without a blur or a layer. On a picture it is 7 wide, and a sticker has a glow beside its middle |
+| On every ground | On what others write it has the colour of the service itself. On own bubbles that could be the colour of the ground, so there it is lighter, or darker on a light one, until it has 2.6 against all of them. With less transparency or more contrast it is a whole, narrow band |
+| Never alone | Where the way changes nothing else is said in sight. The menu and the details of a message name the service, a screen reader begins with it, and a mail keeps the address above it. Where only one way is shown the bar says it, and no message has a light |
+| Button | Round, at the end of the row of the title, in every joined conversation. A press unfolds it, the title and its height stay. Holding it, or the other button of a mouse, shows or hides the lines at once |
+| Switches | Out of the button, one below the other, with `pop`, each a little later than the one above it: one for each way in the order of the lines, and "Lines". Every sign stands in the line of the button. Nothing covers the conversation, so what a switch does is seen behind them, and they stay. A press beside them, the button, Esc and the step back fold them; what lies there can still be scrolled. They scroll themselves where there is no room |
+| On and off | On is the sign on its colour. Off is a ring with a grey sign, grey words and a struck eye. What is new there has its number. Two of one service have their address or number below the name |
+| Only one | Held, by the other button of the mouse or the menu key, and the same again for all. Quiet words below the switches say so |
+| State | The one of "Showing single lanes", with its bar and its rules: the last one stays, and so does one for which something stands in the field. An empty field goes on with a way that is shown, messages before mails, and whatever the field is led to is shown. While the switches are open they stand for the bar. Folded, a point on the button says that something is not shown, green if there is something new in it |
+| Field | Without lines the sign of the service stands before the words. A press offers all ways with the chosen one marked, holding it opens the menu of the way, and a pointer that rests on it looks at the way. It changes only where the text goes, never what is shown. Where nothing can be written on a way, the sign stands beside the sentence that says so |
+
+With the lines a press on one still chooses, as above.
 
 ### Mails of a person
 
@@ -755,7 +773,7 @@ Somebody who was joined with a mail address has the mails between the messages, 
 
 ### Showing single lanes
 
-Behaviour: `docs/PLAN.md`, 5b. The tabs are the control, so the chat gets no extra buttons, and people read "thread" and "conversation".
+Behaviour: `docs/PLAN.md`, 5b. The tabs are the control, so the chat gets no extra buttons; for the ways of a person it is the button at the title, see "One chat, or a line for each service". People read "thread" and "conversation".
 
 | Part | Rule |
 |---|---|
@@ -801,6 +819,7 @@ A screen reader does not see the lines. The first message of a thread says "A th
 | Sending | The message is there at once. A drop runs from the tab up its lane (`base`) and becomes the node; the line to the message follows (`fast`), and the lane swings by 3 at most within that row (`pop`). What goes on with a block has no node of its own, so nothing moves for it, nor for what was sent on another device | Final state |
 | Thread finished | The lane curves into the main lane at its lower end, and the curve rises to the last message (`grow`). What is left below goes into the tab, which closes. If the thread goes on after all, it turns round where it is | Final state |
 | Looking at a lane (pointer rests, tab held) | Messages of other lanes fade to 20 % (`fast`), nothing moves | At once |
+| Showing or hiding the lines of the services | The lines come in from the edge, and the bubbles make room together with them (`base`). Back the same way. The message in the middle stays, and at the newest one the end stays. The light of the messages fades meanwhile (`fast`) | At once |
 | Showing only one lane, hiding a lane | Its messages and lines fade (`fast`), then the rows close up around the message in the middle and the lanes glide aside with them (`base`). Back, the rows open first and what comes fades in at the end of that. If no message stays in view, the ones that go fade first and the others after them | At once |
 | Switching the reply tab | The fill moves to the other tab, which gets its name back; line widths swap | Final state |
 
@@ -856,6 +875,7 @@ A gesture is a shortcut, never the only way: each has a visible control or a men
 | Swipe a chat to the right | Chat list | Read or unread. Pulled twice as far and across half of the row it becomes "To the top". The colour field shows symbol and name; undo follows |
 | Swipe a chat to the left | Chat list | The row stays open with two buttons: "Mute" and "Delete", which is "Leave" for a group and "Hide" for a chat that a bridge has marked. Pulled over 56 % of its width, at least 48 beyond where it stays open, and from an open row 76 further, the outer one takes all of the room, a second tick says so, and letting go does it. The outer one is red (`swipeAway`), the other a quiet blue grey (`swipeMute`), and the words on both have 4.5. A setting makes the full swipe "Mute" or nothing; at first it deletes. Any touch elsewhere closes the row |
 | Long press | Message, chat, lane tab | Menu, or the look at one lane |
+| Long press | The button for the ways of a person; one of its switches | The lines; only this way |
 | Rest, then drag | Chats at the top and at the end, chosen files | Another place in the order |
 | Pull down | Sheets | Closes them, with the speed of the finger |
 | Drag the conversation down | Keyboard is open | The keyboard goes with the finger |

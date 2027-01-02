@@ -61,6 +61,7 @@ Future<AppTester> openPerson(
   bool mailIsOld = false,
   int moreChats = 0,
   bool hasTabs = true,
+  bool hasGraph = true,
   Size size = desktop,
   double textScale = 1,
   Brightness brightness = Brightness.light,
@@ -68,7 +69,9 @@ Future<AppTester> openPerson(
   void Function(AppTester app)? before,
 }) async {
   final app = await AppTester.create(tester);
-  app.hasLaneTabs = hasTabs;
+  app
+    ..hasLaneTabs = hasTabs
+    ..hasGraph = hasGraph;
   await app.createVault();
   List<Message> said(String way, String sender, List<int> minutes) => [
     for (final minute in minutes)

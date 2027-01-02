@@ -92,7 +92,7 @@ void main() {
   });
 
   testWidgets('a chat with one way has no button and no light', (tester) async {
-    final app = await openPerson(tester, hasTabs: false);
+    final app = await openPerson(tester, hasTabs: false, hasGraph: false);
     await app.openChat('ben');
     expect(_button, findsNothing);
     expect(find.byType(AppWaySign), findsNothing);
@@ -386,5 +386,52 @@ void main() {
     await app.backToList();
     expect(app.content.read(openSwitchesProvider), isFalse);
     expect(app.content.read(hiddenWaysProvider), isEmpty);
+  });
+
+  testWidgets('where nothing can be written the sign still leads elsewhere', (
+    tester,
+  ) async {
+    final app = await openCalm(tester);
+    app.account.timelines['signal']!.rights = const ChatRights();
+    await app.settle();
+    expect(find.byType(AppComposer), findsNothing);
+    await app.tap(find.byType(AppWaySign));
+    await app.tap(
+      find.descendant(
+        of: find.byType(AppMenuEntries),
+        matching: _saying('WhatsApp'),
+      ),
+    );
+    expect(_field(tester), 'Message on WhatsApp');
+  });
+
+  testWidgets('a pointer that rests on the sign looks at its service', (
+    tester,
+  ) async {
+    await openCalm(tester);
+    double left(String words) => tester
+        .widget<AnimatedOpacity>(
+          find
+              .descendant(
+                of: find.ancestor(
+                  of: _here(words),
+                  matching: find.byType(AppLaneFade),
+                ),
+                matching: find.byType(AnimatedOpacity),
+              )
+              .first,
+        )
+        .opacity;
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.byType(AppWaySign)));
+    await tester.pump();
+    await tester.pump(AppDurations.look * 1.2);
+    expect(left('I bring the soup'), AppLaneLook.faded);
+    expect(left('Do not tell Ben'), 1);
+    await mouse.moveTo(Offset.zero);
+    await tester.pump();
+    expect(left('I bring the soup'), 1);
   });
 }

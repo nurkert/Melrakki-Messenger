@@ -35,7 +35,7 @@ final class AppWaySwitch {
     required this.onPressed,
     this.onOnly,
     this.onlyLabel = '',
-  });
+  }) : assert(onOnly == null || onlyLabel != '', 'it has to be said');
 
   final AppIconData icon;
   final String name;

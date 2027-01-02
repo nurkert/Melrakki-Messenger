@@ -50,6 +50,7 @@ Future<AppTester> _person(WidgetTester tester) async {
   await app.account.joins.join([
     for (final way in ways.keys) '@lena_$way:example.org',
   ]);
+  app.hasGraph = true;
   await app.start(size: _phone);
   await app.unlock();
   await app.settle();
