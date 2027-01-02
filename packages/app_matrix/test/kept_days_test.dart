@@ -992,7 +992,7 @@ void main() {
 
     final quick = Stopwatch()..start();
     await open();
-    final usual = quick.elapsedMilliseconds;
+    var usual = quick.elapsedMilliseconds;
     await close();
     now = now.add(const Duration(days: 3));
     final watch = Stopwatch()..start();
@@ -1004,6 +1004,11 @@ void main() {
       await storage.rows('box_inbound_group_session'),
       hasLength(lessThan(200)),
     );
+    // Others can have begun to work on the same computer meanwhile.
+    final after = Stopwatch()..start();
+    await open();
+    usual = max(usual, after.elapsedMilliseconds);
+    await close();
     // ignore: avoid_print
     print('10,000 messages in $took ms, a start without any: $usual ms');
     // Two seconds on a computer with nothing else to do. A busy one is slower
