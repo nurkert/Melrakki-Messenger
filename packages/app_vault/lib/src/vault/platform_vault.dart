@@ -11,6 +11,7 @@ import '../keys/plugin_key_store.dart';
 import '../keys/slot_store.dart';
 import '../keys/system_key_store.dart';
 import '../keys/windows_seal.dart';
+import 'newer_vault.dart';
 import 'vault.dart';
 
 /// The vault in [directory] with the slots this system offers: on Apple and
@@ -24,6 +25,7 @@ import 'vault.dart';
 Future<Vault> platformVault(
   Directory directory,
   BiometricPromptText prompt, {
+  required KnownSchema? Function(String name) known,
   @visibleForTesting bool? hasKeyStore,
 }) async {
   final sodium = await SodiumSumoInit.init();
@@ -43,6 +45,7 @@ Future<Vault> platformVault(
   if (!hasKeyStore) {
     return Vault(
       sodium: sodium,
+      known: known,
       directory: directory,
       slots: files,
       openKeys: Platform.isWindows
@@ -64,6 +67,7 @@ Future<Vault> platformVault(
   }
   return Vault(
     sodium: sodium,
+    known: known,
     directory: directory,
     slots: SplitSlotStore(files: files, system: SystemSlotStore(system)),
     deviceKeys: SystemDeviceKeys(sodium, system),

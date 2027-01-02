@@ -88,8 +88,11 @@ void main() {
       overrides: [
         environmentProvider.overrideWithValue(
           AppEnvironment(
-            openVault: (prompt) =>
-                platformVault(Directory('${folder.path}/vault'), prompt),
+            openVault: (prompt) => platformVault(
+              Directory('${folder.path}/vault'),
+              prompt,
+              known: knownSchema,
+            ),
             startRecord: () async => StartRecord(folder),
             // As on a phone: leaving the app closes the vault.
             suspendsInBackground: true,

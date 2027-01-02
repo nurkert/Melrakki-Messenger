@@ -12,17 +12,20 @@ final class MailPasswords implements MailSecrets {
 
   static const databaseName = 'mail_passwords';
 
+  /// New ones go to the end.
+  static const steps = <SchemaStep>[_create];
+
+  static Future<void> _create(Transaction t) => t.execute(
+    'CREATE TABLE passwords (account_id TEXT PRIMARY KEY, '
+    'password TEXT NOT NULL) WITHOUT ROWID',
+  );
+
   final Database _db;
 
   static Future<MailPasswords> open(MailDatabases databases) =>
       guarded(() async {
         final db = await databases.open(databaseName);
-        await takeSteps(db, [
-          (t) => t.execute(
-            'CREATE TABLE passwords (account_id TEXT PRIMARY KEY, '
-            'password TEXT NOT NULL) WITHOUT ROWID',
-          ),
-        ]);
+        await takeSteps(db, steps);
         return MailPasswords._(db);
       });
 

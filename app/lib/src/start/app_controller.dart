@@ -69,6 +69,15 @@ final class StartFailed extends AppPhase {
   final bool canErase;
 }
 
+/// A newer version of the app has written to the vault, and this one would not
+/// understand all of it. Nothing was opened or changed.
+final class WrittenByNewer extends AppPhase {
+  const WrittenByNewer({this.canErase = false});
+
+  /// As in [StartFailed].
+  final bool canErase;
+}
+
 /// The vault has no protection, and the app has ended several times in a row
 /// without being asked. If opening is what ends it, nobody would ever see that
 /// this is said above the chats. So it waits for a press.
@@ -899,6 +908,17 @@ final class AppController extends Notifier<AppPhase> {
         rethrow;
       }
       state = locked();
+      return;
+    } on VaultIsNewer {
+      if (_isEnding) return;
+      // That the secret was right is nothing for whoever came meanwhile.
+      if (isInterrupted(environment.policy ?? _policyFor(null)) &&
+          !_ways.contains(Slot.open)) {
+        state = locked();
+        return;
+      }
+      reportEvent(AppEvent.startFailed);
+      state = WrittenByNewer(canErase: _ways.contains(Slot.open));
       return;
     }
     final profile = await _profileIn(session);

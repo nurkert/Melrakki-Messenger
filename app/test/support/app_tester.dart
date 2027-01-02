@@ -234,6 +234,7 @@ final class AppTester {
     deviceKeys: deviceKeys,
     openKeys: openKeys,
     now: () => now(),
+    known: knownSchema,
   );
 
   /// A vault that opens by itself, without the screens.
@@ -246,6 +247,29 @@ final class AppTester {
     await session.close();
     await vault.release();
   });
+
+  /// As if a newer version of the app had worked in the vault, which is open
+  /// and can be locked or not. Returns what its files hold.
+  Future<Map<String, List<int>>> useWithNewerApp({
+    String file = 'mail',
+  }) async => (await tester.runAsync(() async {
+    final vault = await _vault();
+    final session = await (await vault.isProtected()
+        ? vault.unlockWithPassphrase(testPassphrase)
+        : vault.openWithoutProtection());
+    final db = await session.openDatabase(file);
+    await db.execute('PRAGMA user_version = 9999');
+    await session.close();
+    await vault.release();
+    return databases();
+  }))!;
+
+  /// What the files of the vault hold, without its keys.
+  Map<String, List<int>> databases() => {
+    for (final file in vaultFolder.listSync().whereType<File>())
+      if (!file.path.endsWith('.slot') && !file.path.contains('attempts'))
+        file.path: file.readAsBytesSync(),
+  };
 
   /// Creates a vault without the screens and returns its recovery key.
   /// Without [fill] it is like one that was used before there were profiles.

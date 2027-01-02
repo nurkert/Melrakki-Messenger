@@ -58,6 +58,18 @@
   "inUseText": "Only one copy at a time can use your messages. Go on in the other window, or close it and try again.",
   "startFailedTitle": "{appName} could not start",
   "startFailedText": "A part of the program is missing, or its data cannot be read. Nothing was changed or deleted. If trying again does not help, install {appName} again.",
+  "newerVaultTitle": "A newer version has been here",
+  "newerVaultText": "{appName} {version} does not understand everything that is stored on this device: a newer version has used it since. Nothing was changed or deleted. Install the newest version, from where you got {appName}. Then everything is there again.",
+  "@newerVaultText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "unsafeTitle": "{appName} cannot protect anything here",
   "unsafeText": "Before {appName} asks you for anything, it tries the parts that encrypt. One of them does not work on this device, so nothing would be safe here. That is a fault in {appName}, not yours. Nothing was changed or deleted. A newer version may help.",
   "fullTitle": "{appName} cannot store anything here",

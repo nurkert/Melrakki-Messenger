@@ -48,6 +48,8 @@
   "inUseText": "Nur ein Fenster kann deine Nachrichten gleichzeitig nutzen. Mach im anderen weiter, oder schließe es und versuche es erneut.",
   "startFailedTitle": "{appName} konnte nicht starten",
   "startFailedText": "Ein Teil des Programms fehlt, oder die Daten sind nicht lesbar. Es wurde nichts verändert oder gelöscht. Hilft ein neuer Versuch nicht, installiere {appName} neu.",
+  "newerVaultTitle": "Hier war schon eine neuere Version",
+  "newerVaultText": "{appName} {version} versteht nicht alles, was auf diesem Gerät liegt: Eine neuere Version hat es inzwischen benutzt. Es wurde nichts verändert oder gelöscht. Installiere die neueste Version, von dort, wo du {appName} herhast. Dann ist alles wieder da.",
   "unsafeTitle": "{appName} kann hier nichts schützen",
   "unsafeText": "Bevor {appName} dich um etwas bittet, probiert es die Teile aus, die verschlüsseln. Einer davon funktioniert auf diesem Gerät nicht, also wäre hier nichts sicher. Das ist ein Fehler von {appName}, nicht von dir. Es wurde nichts verändert oder gelöscht. Vielleicht hilft eine neuere Version.",
   "fullTitle": "{appName} kann hier nichts speichern",

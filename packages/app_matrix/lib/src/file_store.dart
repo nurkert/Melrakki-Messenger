@@ -46,7 +46,8 @@ final class FileStore {
       ..takes = ((chatId) => takes(chatId));
   }
 
-  static const _version = 2;
+  /// The highest number of a file that this version of the app can work with.
+  static const version = 2;
   static const pieceSize = 1024 * 1024;
 
   /// Deleted at once: 4 MB take about 30 ms.
@@ -84,12 +85,12 @@ final class FileStore {
     int budget = standardBudget,
     int pictureBudget = PictureShelf.standardBudget,
   }) async {
-    final version =
+    final found =
         (await db.rawQuery('PRAGMA user_version')).single.values.single! as int;
-    if (version > _version) {
+    if (found > version) {
       throw const AccountException(AccountFailure.startFailed);
     }
-    if (version == 0) {
+    if (found == 0) {
       // Has to stand before the first table. Gives space back to the system.
       await db.rawQuery('PRAGMA auto_vacuum = INCREMENTAL');
       await db.execute('VACUUM');
@@ -122,7 +123,7 @@ final class FileStore {
         await t.execute('PRAGMA user_version = 1');
       });
     }
-    if (version < 2) {
+    if (found < 2) {
       await db.transaction((t) async {
         await PictureShelf.create(t);
         await t.execute('PRAGMA user_version = 2');
