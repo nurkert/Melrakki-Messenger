@@ -514,5 +514,55 @@ class Notes(unittest.TestCase):
             self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
 
 
+class Android(unittest.TestCase):
+    """An invented adb, whose services have a number that changes when they end."""
+    ADB = """#!/bin/sh
+cd "$(dirname "$0")"
+case "$*" in
+  "shell pidof system_server") [ ! -s services ] || cat services ;;
+  "shell pm path android") exit 0 ;;
+  "shell am start"*|install*)
+    echo "$*" >>asked
+    ends="$(cat ends)"
+    [ "$ends" -gt 0 ] || exit "$(cat refuses)"
+    echo $((ends - 1)) >ends
+    echo $(($(cat services) + 1)) >services
+    exit 224 ;;
+esac
+"""
+
+    def ask(self, *question, ends=0, refuses=0, script="ask_android.sh"):
+        with tempfile.TemporaryDirectory() as work:
+            adb = Path(work) / "adb"
+            adb.write_text(self.ADB)
+            adb.chmod(0o755)
+            for name, value in (("services", 700), ("ends", ends), ("refuses", refuses)):
+                (Path(work) / name).write_text(f"{value}\n")
+            done = subprocess.run(["sh", str(ROOT / "tool" / script), *question], capture_output=True, text=True,
+                                  env={**os.environ, "ADB": str(adb), "ANDROID_PAUSE": "0"})
+            return done.returncode, (Path(work) / "asked").read_text().splitlines(), done.stderr
+
+    def test_what_works_is_asked_once(self):
+        self.assertEqual(self.ask("shell", "am", "start", "-W"), (0, ["shell am start -W"], ""))
+
+    def test_what_android_refuses_stays_refused(self):
+        code, asked, said = self.ask("shell", "am", "start", refuses=7)
+        self.assertEqual((code, len(asked)), (1, 1))
+        self.assertIn("code 7", said)
+
+    def test_it_is_asked_once_more_if_the_services_have_ended(self):
+        code, asked, said = self.ask("shell", "am", "start", ends=1)
+        self.assertEqual((code, len(asked)), (0, 2))
+        self.assertIn("services have ended", said)
+
+    def test_it_is_never_asked_a_third_time(self):
+        code, asked, _ = self.ask("shell", "am", "start", ends=5)
+        self.assertEqual((code, len(asked)), (224, 2))
+
+    def test_a_package_is_installed_by_the_same_rule(self):
+        self.assertEqual(self.ask("a.apk", ends=1, script="install_apk.sh")[:2], (0, ["install -r --no-streaming a.apk"] * 2))
+        self.assertEqual(self.ask("a.apk", refuses=1, script="install_apk.sh")[0], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

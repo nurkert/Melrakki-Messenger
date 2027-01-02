@@ -47,7 +47,7 @@ ADB="$adb" sh tool/install_apk.sh "$apk"
 since="$("$adb" shell date '+%m-%d\ %H:%M:%S.000' | tr -d '\r')"
 for start in first second; do
   echo "== the $start start on Android $("$adb" shell getprop ro.build.version.release | tr -d '\r')"
-  "$adb" shell am start -W -n "$id/app.messenger.MainActivity" >/dev/null
+  ADB="$adb" sh tool/ask_android.sh shell am start -W -n "$id/app.messenger.MainActivity"
   tries=0
   # Asking for the words on the screen makes the app describe itself, as for a screen reader.
   until "$adb" exec-out uiautomator dump /dev/tty 2>/dev/null >"$out/words.xml" && grep -qF "$title" "$out/words.xml"; do

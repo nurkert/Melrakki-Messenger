@@ -125,7 +125,7 @@ case "$kind" in
       "a page of memory has $("$adb" shell getconf PAGE_SIZE | tr -d '\r') bytes"
     start() {
       "$adb" shell am force-stop "$id"
-      "$adb" shell am start -W -n "$id/app.messenger.MainActivity" >/dev/null
+      ADB="$adb" sh tool/ask_android.sh shell am start -W -n "$id/app.messenger.MainActivity"
     }
     load() { "$adb" pull "/sdcard/Android/data/$id/files/$1" "$out/$1" >/dev/null 2>&1; }
     ;;
