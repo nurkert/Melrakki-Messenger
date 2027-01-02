@@ -6,6 +6,7 @@ import 'package:app_ui/app_ui.dart' show AppDurations;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'mail_answer.dart';
 import 'mail_providers.dart';
 
 /// The mails of one conversation, beside the chats with the same person.
@@ -86,6 +87,9 @@ final class MailPart extends Notifier<MailPartView> {
   bool staysUnread = false;
 
   bool _isReading = false;
+
+  /// What the user answers here, also while the field writes to another way.
+  final answer = MailAnswer();
 
   @override
   MailPartView build() {

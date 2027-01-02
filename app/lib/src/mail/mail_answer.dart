@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
+import 'package:app_core/app_core.dart';
+import 'package:app_mail/app_mail.dart' show isSameHouse;
+import 'package:app_ui/app_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../l10n/generated/app_localizations.dart';
+import '../chats/session_providers.dart';
+import '../media/chosen_files.dart';
+import '../start/local_store.dart';
+import 'mail_files.dart';
+import 'mail_providers.dart';
+import 'mail_texts.dart';
+import 'mail_write_dialog.dart';
+
+/// What belongs to an answer besides its text and its files.
+final class MailAnswer {
+  /// The mail that is answered. Set by a press or with the first letter: what
+  /// arrives afterwards must not change where a text goes.
+  String? target;
+  bool isToAll = false;
+
+  /// What was sent from here: which mail it answered, whether to all, and its
+  /// files. For whoever takes it back.
+  final sent = <String, ({String to, bool toAll, ChosenFiles? files})>{};
+}
+
+/// The field for answers in a conversation by mail, in its own view and beside
+/// the chats of the same person. Whatever goes out of it is a mail.
+mixin MailAnswering<T extends ConsumerStatefulWidget>
+    on ConsumerState<T>, MailFiles<T> {
+  /// The conversation that is answered. Null until it is there.
+  OpenMailTalk? get openMail;
+  MailTalk? get answeredTalk;
+
+  /// The mails that somebody can see now, the newest first.
+  List<MailItem> get answerable;
+  MailAnswer get answer;
+
+  /// Whether this is what the user writes to now, asked right before something
+  /// goes out.
+  bool get maySendMail => true;
+
+  void onMailStored(MailItem sent);
+
+  /// The last mail was taken back, so the conversation is gone. Its text is in
+  /// the page for a new mail.
+  void onLastTakenBack() {}
+
+  late final LocalStore _store = ref.read(localStoreProvider);
+  late final answerText = TextEditingController(
+    text: _store[mailDraftName(filesFor)],
+  );
+
+  /// The head of the field says more while somebody writes.
+  late final answerFocus = FocusNode()..addListener(_onFocus);
+
+  void _onFocus() {
+    if (mounted) setState(() {});
+  }
+
+  bool _isSending = false;
+
+  /// An answer that is being stored. It is shown before this ends.
+  Future<void>? _sending;
+
+  @override
+  void initState() {
+    super.initState();
+    answerText.addListener(_onText);
+  }
+
+  @override
+  void dispose() {
+    answerText.dispose();
+    answerFocus.dispose();
+    super.dispose();
+  }
+
+  void _onText() {
+    final text = answerText.text;
+    _store[mailDraftName(filesFor)] = text;
+    if (answer.target == null && text.trim().isNotEmpty) {
+      setState(() => answer.target = _newest?.id);
+    }
+  }
+
+  MailItem? get _newest => answerable.firstOrNull;
+
+  MailItem? get answered =>
+      openMail?.mails.where((mail) => mail.id == answer.target).firstOrNull ??
+      _newest;
+
+  /// From now on [mail] is answered.
+  void answerMail(MailItem mail) => setState(() {
+    answer
+      ..target = mail.id
+      ..isToAll = false;
+  });
+
+  Future<void> sendAnswer() => _sending = _send();
+
+  Future<void> _send() async {
+    final open = openMail;
+    final answered = this.answered;
+    final text = answerText.text.trim();
+    if (open == null ||
+        answered?.answersTo == null ||
+        _isSending ||
+        text.isEmpty ||
+        !maySendMail) {
+      return;
+    }
+    setState(() => _isSending = true);
+    final files = chosen;
+    try {
+      final going = await preparedFiles();
+      // Making them ready takes a while.
+      if (!mounted || !maySendMail) return;
+      final toAll = answer.isToAll && answered!.others.isNotEmpty;
+      await open.answer(answered!.id, text, toAll: toAll, files: going);
+      if (!mounted) return;
+      if (files != null) waiting.clear();
+      // What was typed while it was made ready stays.
+      if (answerText.text.trim() == text) answerText.clear();
+      setState(() {
+        answer
+          ..target = null
+          ..isToAll = false;
+      });
+      if (open.mails.firstOrNull case final sent? when sent.isOwn) {
+        answer.sent[sent.id] = (to: answered.id, toAll: toAll, files: files);
+        onMailStored(sent);
+      }
+    } on MailException catch (e) {
+      if (mounted) ref.read(mailToastProvider.notifier).failed(e.failure);
+    } on FileUnready {
+      // Said in the bar.
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
+  }
+
+  Future<void> takeBackMail(MailItem mail) async {
+    // Otherwise the field would be emptied of what comes back.
+    await _sending;
+    final (talk, open) = (answeredTalk, openMail);
+    if (!mounted || talk == null || open == null) return;
+    // Its conversation goes with it, and the field here too.
+    final isOnly = open.mails.length == 1 && !open.hasOlder;
+    try {
+      final text = await ref
+          .read(mailDeskProvider)!
+          .takeBackMail(talk.accountId, mail.id);
+      final sent = answer.sent.remove(mail.id);
+      if (isOnly && mail.to.isNotEmpty) {
+        final input = NewMailInput(_store);
+        final before = input.typed.$3;
+        input.keep(
+          mail.to.first.address,
+          mail.subject,
+          before.trim().isEmpty ? text : '$text\n\n$before',
+        );
+        if (!mounted) return;
+        unawaited(writeMail(context, ref));
+        return onLastTakenBack();
+      }
+      if (!mounted) return;
+      final now = answerText.text.trim();
+      // It goes to the same people as before, not to whoever wrote last.
+      if (sent != null && now.isEmpty) {
+        setState(() {
+          answer
+            ..target = sent.to
+            ..isToAll = sent.toAll;
+        });
+      }
+      answerText.text = now.isEmpty ? text : '$text\n\n$now';
+      // Its files too, unless others have been chosen since.
+      if (sent?.files case final files? when chosen == null) {
+        waiting.change(files);
+      }
+      answerFocus.requestFocus();
+    } on MailException catch (e) {
+      if (mounted) ref.read(mailToastProvider.notifier).failed(e.failure);
+    }
+  }
+
+  /// At most [most] high. It says that it is a mail and to whom before anybody
+  /// writes, and also while there is nothing yet that could be answered.
+  Widget answerField(AppLocalizations texts, {required double most}) {
+    final answered = this.answered;
+    final talk = answeredTalk;
+    final to = answered?.answersTo;
+    final others = answered?.others.length ?? 0;
+    // A signature need not cover where answers go, so it is said.
+    final isElsewhere =
+        to != null &&
+        talk?.kind == ConversationKind.person &&
+        !isSameHouse(to.address, talk!.address);
+    final isToAll = answer.isToAll && others > 0;
+    final address = readableAddress(to?.address ?? talk?.address ?? '');
+    final newest = _newest?.id;
+    final isNewest = answered?.id == newest;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: most),
+      child: AppComposer(
+        controller: answerText,
+        focusNode: answerFocus,
+        label: texts.mailWrite,
+        sendLabel: texts.mailSendNow,
+        onSend: _isSending || areFilesTooLarge || to == null
+            ? null
+            : () => unawaited(sendAnswer()),
+        onAttach: _isSending ? null : attach,
+        attachLabel: texts.attachButton,
+        head: AppMailBar(
+          to: isToAll
+              ? texts.mailToMany(address, others)
+              : texts.mailTo(address),
+          subject: answered == null ? '' : texts.mailSubject(answered.subject),
+          onOpen:
+              answerFocus.hasFocus ||
+                  answerText.text.isNotEmpty ||
+                  isToAll ||
+                  !isNewest ||
+                  chosen != null
+              ? null
+              : answerFocus.requestFocus,
+          warning:
+              fileProblem(texts) ??
+              (isElsewhere ? texts.mailAnswerOther : null),
+          files: fileRows(texts),
+          toAllLabel: others > 0 ? texts.mailToAll : null,
+          isToAll: isToAll,
+          onToAll: others > 0
+              ? (isToAll) => setState(() => answer.isToAll = isToAll)
+              : null,
+          closeLabel: isNewest ? null : texts.mailAnswerNewest,
+          onClose: isNewest
+              ? null
+              : () => setState(() => answer.target = newest),
+        ),
+      ),
+    );
+  }
+}

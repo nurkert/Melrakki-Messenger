@@ -80,6 +80,7 @@ final class LocalStore {
     'link_previews_encrypted',
     'bridge_bots',
     'used_ways',
+    'mail_way',
     'services_asked',
     'signed_out_chats',
     'thread:',

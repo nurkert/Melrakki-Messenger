@@ -6187,6 +6187,40 @@
     }
   },
   "mailsOlder": "Older mails",
+  "kindMail": "You are writing a mail to {address} now.",
+  "@kindMail": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "kindMessage": "You are writing a message on {way} now.",
+  "@kindMessage": {
+    "placeholders": {
+      "way": {
+        "type": "String"
+      }
+    }
+  },
+  "kindMailWaits": "Your mail to {address} waits.",
+  "@kindMailWaits": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "kindMessageWaits": "Your message on {way} waits.",
+  "@kindMessageWaits": {
+    "placeholders": {
+      "way": {
+        "type": "String"
+      }
+    }
+  },
+  "kindMailGone": "The mail you were writing is not here now.",
+  "mailNewTo": "Mail with a new subject",
   "samePersonSearch": "Who is the same person?",
   "sameNameOnly": "Has the same name. That proves nothing.",
   "separatePerson": "Separate",

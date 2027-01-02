@@ -2,11 +2,14 @@
 //
 // The conversation with a person who writes messages and mails, in the sizes,
 // looks and directions of the app.
+import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/home/conversation_view.dart';
 import 'package:app/src/home/message_view.dart';
 import 'package:app/src/mail/mail_item_view.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
@@ -97,30 +100,102 @@ void main() {
     ('desktop-light', desktop, 1.0, Brightness.light, 'de'),
     ('desktop-dark', desktop, 1.3, Brightness.dark, 'en'),
   ]) {
-    testWidgets('nothing is cut: $name', (tester) async {
-      final app = await _open(
-        tester,
-        size: size,
-        textScale: scale,
-        brightness: brightness,
-        locale: Locale(locale),
-      );
-      expect(tester.takeException(), isNull);
-      await app.picture('$name-1', isCut: true);
-      await tester.drag(find.byType(AppTimelineView), const Offset(0, 420));
-      await app.settle();
-      expect(tester.takeException(), isNull);
-      await app.picture('$name-2', isCut: true);
-      expect(
-        find.byType(MessageView).evaluate().length +
-            find.byType(MailItemView).evaluate().length,
-        greaterThan(1),
-      );
-      if (AppSplit.isNarrow(tester.element(find.byType(AppTimelineView)))) {
-        await app.openChat('ben');
-        await app.backToList();
-        await app.picture('$name-list', isCut: true);
-      }
-    });
+    testWidgets(
+      'nothing is cut: $name',
+      (tester) async {
+        final app = await _open(
+          tester,
+          size: size,
+          textScale: scale,
+          brightness: brightness,
+          locale: Locale(locale),
+        );
+        expect(tester.takeException(), isNull);
+        await app.picture('$name-1', isCut: true);
+        await tester.drag(find.byType(AppTimelineView), const Offset(0, 420));
+        await app.settle();
+        expect(tester.takeException(), isNull);
+        await app.picture('$name-2', isCut: true);
+        expect(
+          find.byType(MessageView).evaluate().length +
+              find.byType(MailItemView).evaluate().length,
+          greaterThan(1),
+        );
+        // The field for a mail, empty and with a text, and what is said when it
+        // goes back to messages.
+        app.content.read(mailWayProvider.notifier).choose(lenaTalk);
+        await app.settle();
+        await app.picture('$name-mail', isCut: true);
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(AppComposer),
+            matching: find.byType(EditableText),
+          ),
+          'Thank you! Shall I bring the cheese and the potatoes for the evening?',
+        );
+        await app.settle();
+        expect(tester.takeException(), isNull);
+        // To whom it goes is whole, however large the letters are and also above a
+        // keyboard.
+        Future<void> seesAddress() async {
+          final head = tester.getRect(find.textContaining('example.net').last);
+          final all = tester.getRect(find.byType(AppComposer));
+          expect(head.top, greaterThanOrEqualTo(all.top));
+          expect(head.bottom, lessThan(all.bottom - 40));
+          expect(
+            find.textContaining('example.net').hitTestable(),
+            findsWidgets,
+          );
+        }
+
+        await seesAddress();
+        await app.picture('$name-mail-text', isCut: true);
+        if (isTouchPlatform) {
+          await app.keyboard();
+          expect(tester.takeException(), isNull);
+          await seesAddress();
+          await app.picture('$name-mail-keys', isCut: true);
+          await app.keyboard(0);
+        }
+        app.content.read(mailWayProvider.notifier).choose(null);
+        await app.settle();
+        expect(tester.takeException(), isNull);
+        await app.picture('$name-back', isCut: true);
+        if (AppSplit.isNarrow(tester.element(find.byType(AppTimelineView)))) {
+          await app.openChat('ben');
+          await app.backToList();
+          await app.picture('$name-list', isCut: true);
+        }
+      },
+      variant: TargetPlatformVariant.only(
+        size == desktop ? TargetPlatform.macOS : TargetPlatform.iOS,
+      ),
+    );
   }
+
+  testWidgets('from right to left everything has changed sides', (
+    tester,
+  ) async {
+    final app = await _open(tester);
+    final screen = UncontrolledProviderScope(
+      container: app.content,
+      child: ActionScope(
+        registry: ActionRegistry(),
+        keymap: Keymap.defaults,
+        child: const ConversationPage(chatId: 'signal'),
+      ),
+    );
+    await app.showMirrored(screen);
+    await app.pictures();
+    expect(tester.takeException(), isNull);
+    final lines = tester
+        .widget<AppTimelineView>(find.byType(AppTimelineView))
+        .lanes!;
+    expect(lines.columns, [0, 1]);
+    await app.picture('mirrored', isCut: true);
+    app.content.read(mailWayProvider.notifier).choose(lenaTalk);
+    await app.settle();
+    expect(tester.takeException(), isNull);
+    await app.picture('mirrored-mail', isCut: true);
+  });
 }

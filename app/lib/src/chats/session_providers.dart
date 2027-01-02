@@ -405,6 +405,31 @@ final class AloneWay extends Notifier<String?> {
   void show(String? chatId) => state = chatId;
 }
 
+/// The conversation by mail to which the field of the open chat writes, because
+/// the user has chosen it: then what is typed goes out as a mail, and never as a
+/// message. Null while it writes messages.
+///
+/// The open chat is always a chat. Whoever opens a mail of somebody with chats
+/// gets one of those and this.
+final mailWayProvider = NotifierProvider<MailWay, String?>(MailWay.new);
+
+final class MailWay extends Notifier<String?> {
+  static const _name = 'mail_way';
+
+  @override
+  String? build() {
+    ref.watch(userIdProvider);
+    return ref.watch(localStoreProvider)[_name];
+  }
+
+  /// Only ever after a press of the user, or null when the mail is gone.
+  void choose(String? talkId) {
+    if (talkId == state) return;
+    state = talkId;
+    ref.read(localStoreProvider)[_name] = talkId;
+  }
+}
+
 /// A chat of a line that the list has to show and light up once, such as after
 /// two were joined: it can stand somewhere else then, and be called otherwise.
 final soughtChatProvider = NotifierProvider<SoughtChat, String?>(
@@ -644,13 +669,27 @@ final class OpenChat extends Notifier<String?> {
   }
 
   /// Ends the search in the list, unless it [keepsSearch].
+  ///
+  /// The mails of a person with chats open one of these, and the field writes a
+  /// mail then.
   void open(String? id, {bool keepsSearch = false}) {
+    String? mailId;
+    final line = id != null && MailTalk.isIdOf(id)
+        ? _list.read(linesOfMailProvider)[id]
+        : null;
+    if (line != null) {
+      mailId = id;
+      id = line.joined.any((chat) => chat.id == state)
+          ? state
+          : _list.read(usedWaysProvider.notifier).sorted(line.joined).first.id;
+    }
     if (id != null) {
       ref.read(recentUseProvider).addChat(id);
       if (!keepsSearch) ref.read(chatSearchProvider.notifier).search('');
     }
     state = id;
     ref.read(localStoreProvider)[_name] = id;
+    ref.read(mailWayProvider.notifier).choose(mailId);
     if (id != null) {
       // Whoever goes to a chat wants it in the list.
       ref.read(partingsProvider.notifier).takeBack(id);
