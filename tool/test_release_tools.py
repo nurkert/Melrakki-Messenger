@@ -205,6 +205,9 @@ class Workflow(unittest.TestCase):
         for word in ("checkout", "*", "./", "python", "tool/"):
             self.assertNotIn(word, re.sub(r"release/files/\*|#.*", "", draft))
         self.assertEqual(re.findall(r"gh release .*", draft), [line for line in re.findall(r"gh release .*", draft) if "--draft " in line])
+        # The real app is no pre-release, or GitHub would not show it as the latest one.
+        self.assertIn('[ "$CHANNEL" = stable ] || kind=(--prerelease)\n', draft)
+        self.assertEqual(draft.count("--prerelease"), 1)
         self.assertNotRegex(draft, r"draft=false|--method (PATCH|PUT)|release edit")
         self.assertIn('commits/tags/$TAG" --jq .sha)" = "$GITHUB_SHA"', draft)
 

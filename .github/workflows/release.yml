@@ -297,6 +297,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ github.ref_name }}
       TITLE: ${{ needs.prepare.outputs.name }} ${{ needs.prepare.outputs.version }}
+      CHANNEL: ${{ needs.prepare.outputs.channel }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -328,4 +329,7 @@ jobs:
             test "$(gh api "repos/$GH_REPO/releases/$id" --jq .draft)" = true
             gh api --method DELETE "repos/$GH_REPO/releases/$id"
           done < there.txt
-          gh release create "$TAG" --draft --prerelease --verify-tag --title "$TITLE" --notes-file release/notes.md release/files/*
+          # Only the previews: GitHub never shows one that is marked so as the latest release.
+          kind=()
+          [ "$CHANNEL" = stable ] || kind=(--prerelease)
+          gh release create "$TAG" --draft "${kind[@]}" --verify-tag --title "$TITLE" --notes-file release/notes.md release/files/*
