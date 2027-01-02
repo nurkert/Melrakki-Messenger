@@ -51,8 +51,9 @@ List<WayRow> mergeWays(
     for (final (i, (_, rows, _)) in ways.indexed) {
       if (at[i] == rows.length) continue;
       if (newest == null ||
-          rows[at[i]].newest.time.isAfter(
-            ways[newest].$2[at[newest]].newest.time,
+          _isNewer(
+            rows[at[i]].newest,
+            ways[newest].$2[at[newest]].newest,
           )) {
         newest = i;
       }
@@ -73,6 +74,14 @@ List<WayRow> mergeWays(
       ),
   ];
 }
+
+/// Of two that were written in the same moment the name decides, so that the
+/// order does not change with the way that is open.
+bool _isNewer(Message one, Message other) =>
+    switch (one.time.compareTo(other.time)) {
+      0 => one.key.compareTo(other.key) > 0,
+      final by => by > 0,
+    };
 
 WayRow _between(
   WayView? way,
