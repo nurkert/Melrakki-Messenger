@@ -104,6 +104,12 @@ A company that writes from several addresses is one conversation, with a lane fo
 <a href="mail-lanes-phone.webp"><img src="small/mail-lanes-phone.webp" width="250" alt="A company that writes from several addresses is one conversation, with a lane for each. (phone)"></a>
 </p>
 
+Mails about one order become one card, once you have agreed to it.
+
+<p>
+<a href="mail-orders-phone.webp"><img src="small/mail-orders-phone.webp" width="250" alt="Mails about one order become one card, once you have agreed to it. (phone)"></a>
+</p>
+
 One press unsubscribes from a newsletter, and says before who learns what.
 
 <p>

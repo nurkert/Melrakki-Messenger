@@ -316,7 +316,7 @@ void main() {
     'mail-orders',
     Topic.conversation,
     'Mails about one order become one card, once you have agreed to it.',
-    places: [onPhone, onPhone.german.dark],
+    places: [onPhone],
     prepare: (app, story) {
       final orders = storyOrders(story);
       final desk = storyMail(story)..stored.add(orders);
