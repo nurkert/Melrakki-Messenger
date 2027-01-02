@@ -281,6 +281,8 @@ void main() {
       claimedName: 'L. B. from work',
       count: 1,
       unread: 1,
+      // The only mail.
+      hasReceived: !isOwn,
       newest: MailItem(
         id: '1',
         laneId: '1',
@@ -312,7 +314,11 @@ void main() {
       ]) {
         final forged = talk(mark: mark).inBook(book);
         expect(forged.entry, isNull);
-        expect(forged.shownName, 'L. B.');
+        // Where there is a reason for doubt its own name would look like her.
+        expect(
+          forged.shownName,
+          mark == SenderMark.notChecked ? 'L. B.' : isNull,
+        );
         expect(forged.newest.mark, mark);
       }
       expect(talk(isOwn: true).inBook(book).entry, _lena);

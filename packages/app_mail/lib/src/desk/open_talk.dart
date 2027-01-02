@@ -7,6 +7,7 @@ import 'package:app_core/app_core.dart';
 
 import '../sender/sender_check.dart';
 import '../sending/mail_writer.dart';
+import '../sending/recipients.dart';
 import '../server/wire.dart';
 import '../store/mail_entries.dart';
 import '../store/mail_news.dart';
@@ -177,41 +178,81 @@ final class OpenTalk implements OpenMailTalk {
   Future<MailStep?> unsubscribe(String mailId, UnsubscribeWay way) =>
       _guard(() async => _unsubscriber.go(await _one(mailId), way));
 
+  /// Another conversation can have taken this one in since it was opened.
+  Future<bool> _isHere(FiledMail? filed) async =>
+      filed != null &&
+      (filed.conversationId == _id ||
+          filed.conversationId ==
+              (await _held.box.conversations.conversation(_id))?.id);
+
   /// A mail of this conversation, also one that is not in [mails].
   Future<int> _one(String mailId) async {
     final id = int.tryParse(mailId);
     final filed = id == null ? null : await _held.box.conversations.mail(id);
-    if (filed?.conversationId != _id) {
+    if (!await _isHere(filed)) {
       throw const MailException(MailFailure.gone);
     }
     return id!;
   }
 
   @override
+  Future<MailItem?> find(String mailId, {String? messageId}) =>
+      _guard(() async {
+        final id = int.tryParse(mailId);
+        final conversations = _held.box.conversations;
+        var filed = id == null ? null : await conversations.mail(id);
+        if (!await _isHere(filed)) filed = null;
+        if (filed == null && messageId != null) {
+          filed = await conversations.calling(_id, messageId);
+        }
+        return filed == null
+            ? null
+            : (await _held.items.items([filed])).singleOrNull;
+      });
+
+  @override
   Future<void> answer(
     String mailId,
     String text, {
-    bool toAll = false,
+    required String to,
+    List<String>? others,
+    String? from,
+    List<String> cc = const [],
+    List<String> bcc = const [],
     List<MailFileToSend> files = const [],
   }) => _guard(() async {
-    final mail = _mail(mailId).mail;
+    final mail = (await _held.box.conversations.mail(await _one(mailId)))!.mail;
     final head = await _held.items.headOf(mail);
-    final to = head?.answersTo;
-    if (head == null || to == null) {
+    final person = head?.answersTo;
+    if (head == null || person == null) {
       throw const MailException(MailFailure.invalidAddress);
     }
-    final account = _held.account;
-    final from = mail.from;
+    // The last look before anything leaves, whatever the screen has shown.
+    final seen = {mailContact(to)}, now = {mailContact(person.address)};
+    if (others != null) {
+      seen.addAll(others.map(mailContact));
+      now.addAll(head.others.map((one) => mailContact(one.address)));
+    }
+    if (seen.length != now.length || !seen.containsAll(now)) {
+      throw const MailException(MailFailure.otherRecipient);
+    }
+    final writer = _held.writer(from ?? _held.items.answersFrom(head));
+    final author = mail.from;
+    final people = Recipients.of(
+      to: [person],
+      cc: [if (others != null) ...head.others, ...cc.map(MailContact.new)],
+      bcc: bcc,
+    );
     final draft = MailDraft(
-      from: MailContact(account.address, account.name),
-      to: [to],
-      cc: toAll ? head.others : const [],
+      from: writer.contact,
+      to: people.to,
+      cc: people.cc,
       subject: answerSubject(mail.subject),
       text: withQuote(
-        withSignature(text, _held.signature),
-        author: from == null || from.name.isEmpty
-            ? from?.address ?? to.address
-            : from.name,
+        withSignature(text, writer.signature),
+        author: author == null || author.name.isEmpty
+            ? author?.address ?? person.address
+            : author.name,
         written: mail.written ?? mail.received,
         quote: await _wordsOf(mail),
       ),
@@ -220,7 +261,7 @@ final class OpenTalk implements OpenMailTalk {
       references: head.references,
       files: files,
     );
-    await _desk.compose(_held, draft, text);
+    await _desk.compose(_held, draft, text, blind: people.bcc);
     await load();
     _tell();
   });

@@ -11,7 +11,7 @@ import '../chats/chat_actions.dart';
 import '../chats/partings.dart';
 import '../chats/session_providers.dart';
 import '../chats/used_ways.dart';
-import '../mail/mail_providers.dart';
+import '../mail/begun_text.dart' show begunWords;
 import '../mail/mail_texts.dart';
 import '../media/attachment_texts.dart';
 import '../media/avatar_store.dart';
@@ -207,9 +207,7 @@ class _ChatTileState extends ConsumerState<ChatTile> {
       ref.watch(draftPreviewProvider(chat.id)),
       if (!isOpen)
         for (final talk in chat.mails)
-          (ref.read(localStoreProvider)[mailDraftName(talk.id)] ?? '')
-              .replaceAll(RegExp(r'\s+'), ' ')
-              .trim(),
+          begunWords(ref.read(localStoreProvider), talk.id),
     ].firstWhere((text) => text.isNotEmpty, orElse: () => '');
     final voice = ref.watch(
       recordingProvider.select((view) => view.kept[chat.id]?.duration),

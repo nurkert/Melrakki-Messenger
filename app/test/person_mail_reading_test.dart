@@ -12,7 +12,9 @@ import 'package:app/src/chats/way_rows.dart';
 import 'package:app/src/home/message_view.dart';
 import 'package:app/src/lanes/way_lanes.dart';
 import 'package:app/src/mail/mail_item_view.dart';
+import 'package:app/src/mail/mail_providers.dart';
 import 'package:app_core/app_core.dart';
+import 'package:app_mail/src/view/mail_view.dart' show viewContent;
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -70,6 +72,43 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('orders make no card between chats, and nothing goes missing', (
+    tester,
+  ) async {
+    final app = await openPerson(
+      tester,
+      before: (app) {
+        final desk = app.mail!;
+        final ids = desk.orders.idsIn(desk.stored.first);
+        desk.orders
+          ..stored = [
+            const OrderRule(
+              accountId: 'one',
+              domain: 'example.net',
+              readsData: true,
+            ),
+          ]
+          ..cards = [
+            OrderCard(
+              talkId: lenaTalk,
+              domain: 'example.net',
+              number: '4711',
+              mails: [
+                for (final id in ids)
+                  OrderMail(id: id, subject: 'The hut', time: at(30)),
+              ],
+            ),
+          ];
+      },
+    );
+    await app.openChat('signal');
+    expect(mails, findsNWidgets(2));
+    expect(messages, findsNWidgets(2));
+    expect(find.byType(AppOrderCard), findsNothing);
+    expect(find.byType(AppOrderLine), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   test('random orders of both give one stable order', () {
     final random = Random(3);
@@ -343,6 +382,23 @@ void main() {
       });
     }
 
+    testWidgets('that never comes, and says so', (tester) async {
+      final app = await openPerson(
+        tester,
+        before: (app) => app.mail!.opening = Completer<void>().future,
+      );
+      app.content.read(openChatProvider.notifier).open('signal');
+      await app.settle();
+      await tester.pump(AppDurations.moment);
+      await app.settle();
+      expect(messages, findsNWidgets(2));
+      expect(find.text(en.wayNotHere(en.mailService)), findsOneWidget);
+      app.mail!.opening = null;
+      await app.tap(find.text(en.tryAgain));
+      expect(find.text(en.wayNotHere(en.mailService)), findsNothing);
+      expect(mails, findsNWidgets(2));
+    });
+
     testWidgets('that cannot be opened, and says why', (tester) async {
       final app = await openPerson(
         tester,
@@ -366,6 +422,91 @@ void main() {
       expect(messages, findsNWidgets(2));
       expect(tester.state(find.byType(AppTimelineView)), same(page));
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('a mail stands there whole from its first frame on', () {
+    final long = List.generate(30, (i) => 'Line $i of a long mail.').join('\n');
+
+    setUp(() {
+      // As fast as an isolate at its best.
+      otherMailReader = (raw, known) async {
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        return viewContent(raw, [...known]);
+      };
+    });
+    tearDown(() => otherMailReader = null);
+
+    /// In each frame: no mail whose words are still to come.
+    Future<void> looks(AppTester app, {required int count}) async {
+      final tester = app.tester;
+      var seen = 0;
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        for (final card in tester.widgetList<AppMailCard>(
+          find.byType(AppMailCard),
+        )) {
+          seen++;
+          expect(card.preview, isNull, reason: 'frame $i');
+          expect(card.pieces, isNotEmpty, reason: 'frame $i');
+        }
+      }
+      expect(seen, greaterThan(0));
+      expect(app.shownIds, hasLength(count));
+    }
+
+    testWidgets('when the conversation opens, and when one comes', (
+      tester,
+    ) async {
+      final app = await openPerson(
+        tester,
+        mails: [
+          lenaWrote(30, text: long),
+          lenaWrote(15),
+        ],
+      );
+      app.content.read(openChatProvider.notifier).open('signal');
+      await looks(app, count: 4);
+      app.mail!.arrive(app.mail!.stored.first, lenaWrote(40, text: 'New'));
+      expect(find.text('New'), findsNothing);
+      await looks(app, count: 5);
+      expect(find.textContaining('New', findRichText: true), findsWidgets);
+    });
+
+    testWidgets('in its own view', (tester) async {
+      final app = await openPerson(
+        tester,
+        isJoined: false,
+        mails: [
+          lenaWrote(30, text: long),
+          lenaWrote(15, isOwn: true),
+        ],
+      );
+      app.content.read(openChatProvider.notifier).open(lenaTalk);
+      await looks(app, count: 2);
+    });
+
+    testWidgets('unless it takes long: then its words do not change', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      otherMailReader = (raw, known) async {
+        await gate.future;
+        return viewContent(raw, [...known]);
+      };
+      final app = await openPerson(tester, mails: [lenaWrote(30)]);
+      await app.openChat('signal');
+      Text words() => tester.widget<Text>(
+        find
+            .descendant(of: mails, matching: find.textContaining('By mail 30'))
+            .first,
+      );
+      final before = tester.getSize(mails);
+      final style = words().style;
+      expect(style?.fontSize, AppTextSizes.body);
+      gate.complete();
+      await app.settle();
+      expect(tester.getSize(mails), before);
     });
   });
 

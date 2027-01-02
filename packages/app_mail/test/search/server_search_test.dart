@@ -142,6 +142,67 @@ void main() {
     },
   );
 
+  test('after other servers nothing of the former mailbox is there', () async {
+    final old = server('OLD_IMAPS'), next = server('IMAPS');
+    for (final (at, name, word) in [
+      (old, 'old', 'ladder'),
+      (next, 'dovecot', 'plum'),
+    ]) {
+      await deliver(user, [
+        for (var i = 0; i < 210; i++)
+          inventedMail(to: user, subject: '$word $i', body: '$word\r\n'),
+      ], at: at);
+      // The same numbers name other mails.
+      await control('uidvalidity', {
+        'user': user, 'folder': 'INBOX', 'value': 7, 'server': name, //
+      });
+    }
+    final account = await desk.addAccount(
+      confirmed: typedHere,
+      address: user,
+      password: password,
+      settings: settingsOf(user, incoming: old),
+    );
+    Future<void> isOnline() => comes('it is online', () {
+      final now = desk.accounts.single;
+      return now.state == MailAccountState.online && !now.isFirstSync;
+    });
+    await isOnline();
+    final former = await ask('ladder', [account.id]);
+    expect(former.mails, hasLength(10));
+    final id = former.mails.first.id;
+    await desk.changeServers(
+      account.id,
+      // Another name of the user is another mailbox, and another port is none.
+      MailSettings(
+        userName: user.toUpperCase(),
+        incoming: next,
+        outgoing: server('SMTPS'),
+      ),
+      confirmed: typedHere,
+    );
+    await comes('it has let go of them', () => former.mails.isEmpty);
+    expect(former.hasOlder, isFalse);
+    await isOnline();
+    await expectLater(
+      former.source(id),
+      throwsA(
+        isA<MailException>().having(
+          (one) => one.failure,
+          'failure',
+          MailFailure.gone,
+        ),
+      ),
+    );
+    await comes(
+      'the new mailbox is read',
+      () async =>
+          (await desk.search.find(SearchQuery('plum'))).hits.isNotEmpty &&
+          subjects(await ask('plum', [account.id])).length == 10,
+    );
+    expect(subjects(await ask('ladder', [account.id])), isEmpty);
+  });
+
   test('comes in pages, and is over when it is closed', () async {
     await deliver(user, [
       for (var i = 0; i < 270; i++)

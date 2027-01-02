@@ -71,6 +71,7 @@ export 'src/mail/app_mail_pictures.dart';
 export 'src/mail/app_mail_piece.dart';
 export 'src/mail/app_mail_texts.dart';
 export 'src/mail/app_mail_view.dart';
+export 'src/mail/app_order_card.dart';
 export 'src/media/app_album.dart';
 export 'src/media/app_drop_target.dart';
 export 'src/media/app_file_row.dart';

@@ -8,6 +8,7 @@ import 'package:app/l10n/generated/app_localizations_en.dart';
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/home/composer_area.dart';
 import 'package:app/src/lanes/way_lanes.dart';
+import 'package:app/src/mail/mail_providers.dart';
 import 'package:app/src/mail/mail_talk_view.dart';
 import 'package:app/src/mail/person_mail_field.dart';
 import 'package:app/src/media/voice_field.dart';
@@ -18,6 +19,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
+import 'support/fake_mail.dart';
 import 'support/person_mail.dart';
 
 void main() {
@@ -58,7 +60,12 @@ void main() {
       await app.openChat('signal');
       expect(chatField, findsOneWidget);
       expect(mailField, findsNothing);
-      expect(find.text('Message on \u2068Signal\u2069'), findsOneWidget);
+      // With the wide letters of a test a phone has only room for its name.
+      expect(
+        tester.widget<AppComposer>(find.byType(AppComposer)).label,
+        'Message on \u2068Signal\u2069',
+      );
+      expect(saying('Signal').hitTestable(), findsWidgets);
 
       await press(app, lenaTalk);
       expect(chatField, findsNothing);
@@ -184,6 +191,39 @@ void main() {
     expect(mailField, findsOneWidget);
   });
 
+  testWidgets(
+    'the keyboard of a phone stays when the kind changes',
+    variant: const TargetPlatformVariant({TargetPlatform.iOS}),
+    (tester) async {
+      final app = await openPerson(tester, size: phone);
+      await app.openChat('signal');
+      final field = find.descendant(
+        of: find.byType(AppComposer),
+        matching: find.byType(EditableText),
+      );
+      await app.tap(field);
+      await tester.enterText(field, 'a message');
+      await app.settle();
+      for (final (name, text) in [('Mail', ''), ('Signal', 'a message')]) {
+        tester.testTextInput.log.clear();
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AppLaneTabs),
+            matching: find.byWidgetPredicate(
+              (w) => w is AppPressable && (w.label ?? '').contains(name),
+            ),
+          ),
+        );
+        await app.settle();
+        expect(tester.testTextInput.isVisible, isTrue);
+        final told = [for (final call in tester.testTextInput.log) call.method];
+        expect(told, contains('TextInput.show'));
+        expect(told, isNot(contains('TextInput.hide')));
+        expect(tester.widget<EditableText>(field).controller.text, text);
+      }
+    },
+  );
+
   testWidgets('a mail that is gone takes the keyboard along', (tester) async {
     final app = await openPerson(tester, hasTabs: false);
     await app.openChat('signal');
@@ -193,12 +233,128 @@ void main() {
     await app.settle();
     expect(chatField, findsOneWidget);
     expect(saying(en.kindMailGone), findsOneWidget);
+    expect(
+      app.content.read(localStoreProvider)[mailDraftName(lenaTalk)],
+      isNull,
+    );
     final now = tester.widget<EditableText>(field);
     expect(now.controller.text, isEmpty);
     expect(now.focusNode.hasFocus, isFalse);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await app.settle();
     expect(messagesIn(app, 'signal'), isEmpty);
+  });
+
+  testWidgets('a text of an account that went earlier is not kept', (
+    tester,
+  ) async {
+    final app = await openPerson(tester);
+    final store = app.content.read(localStoreProvider);
+    store[mailDraftName('mail:gone:7')] = 'from before';
+    store[mailDraftName(lenaTalk)] = 'still meant';
+    await app.lock();
+    await app.unlock();
+    await app.settle();
+    final now = app.content.read(localStoreProvider);
+    expect(now[mailDraftName('mail:gone:7')], isNull);
+    expect(now[mailDraftName(lenaTalk)], 'still meant');
+  });
+
+  group('two own mail accounts with the same person:', () {
+    const work = 'anna@work.example';
+    Future<AppTester> two(WidgetTester tester, {Size size = desktop}) =>
+        openPerson(
+          tester,
+          size: size,
+          hasTabs: false,
+          others: [
+            FakeMailTalk(
+              'mail:two:1',
+              lenaMail,
+              name: 'Lena Brandt',
+              accountId: 'two',
+              mails: [lenaWrote(25, text: 'To your work', subject: 'Work')],
+            ),
+          ],
+          before: (app) => app.mail!.accounts = const [
+            OwnMailAccount(
+              id: 'one',
+              address: ownMail,
+              name: 'Anna',
+              state: MailAccountState.online,
+            ),
+            OwnMailAccount(
+              id: 'two',
+              address: work,
+              name: 'Anna',
+              state: MailAccountState.online,
+            ),
+          ],
+        );
+
+    testWidgets('each has its lane, its text and its way out', (tester) async {
+      final app = await two(tester);
+      await app.openChat('signal');
+      expect(app.shownIds.where(MailTalk.isIdOf), [
+        startsWith(lenaTalk), startsWith('mail:two:1'), startsWith(lenaTalk), //
+      ]);
+      final lanes = tester
+          .widget<AppTimelineView>(find.byType(AppTimelineView))
+          .lanes!;
+      expect(lanes.columns, [0, 1, 2]);
+      expect(lanes.spoken.map((one) => one.label).skip(1), [
+        allOf(contains('Mail 1'), contains(ownMail)),
+        allOf(contains('Mail 2'), contains(work)),
+      ]);
+      for (final (talk, own, text) in [
+        (lenaTalk, ownMail, 'from home'),
+        ('mail:two:1', work, 'from work'),
+      ]) {
+        await press(app, talk);
+        expect(
+          find.descendant(
+            of: find.byType(AppMailBar),
+            matching: saying('from \u2068$own'),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.widget<EditableText>(field).controller.text, isEmpty);
+        await tester.enterText(field, text);
+        await app.settle();
+      }
+      await press(app, lenaTalk);
+      expect(tester.widget<EditableText>(field).controller.text, 'from home');
+      await press(app, 'mail:two:1');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await app.settle();
+      List<String> sent(String account) => [
+        for (final talk in app.mail!.stored)
+          if (talk.accountId == account)
+            for (final mail in talk.mails)
+              if (mail.isOwn) mail.text,
+      ];
+      expect(sent('two'), ['from work']);
+      expect(sent('one'), isEmpty);
+    });
+
+    testWidgets('one of them goes, and the other stays', (tester) async {
+      final app = await two(tester);
+      await app.openChat('signal');
+      await press(app, 'mail:two:1');
+      await tester.enterText(field, 'from work');
+      await app.mail!.removeAccount('two');
+      await app.settle();
+      expect(chatField, findsOneWidget);
+      expect(app.shownIds.where(MailTalk.isIdOf), hasLength(2));
+      final lanes = tester
+          .widget<AppTimelineView>(find.byType(AppTimelineView))
+          .lanes!;
+      expect(lanes.columns, [0, 1]);
+      // Nothing has to be told apart any more.
+      expect(lanes.spoken.last.label, isNot(contains(ownMail)));
+      await press(app, lenaTalk);
+      expect(saying('from \u2068'), findsNothing);
+    });
   });
 
   testWidgets('Enter in the moment of the change sends neither', (

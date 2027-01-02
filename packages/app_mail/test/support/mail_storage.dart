@@ -170,6 +170,7 @@ base class MailStorage implements MailDatabases, MailSecrets {
 Future<void> deletePastStore(Database db, int mailId) async {
   for (final table in [
     'knots', 'filed', 'topics', 'links', 'places', 'heads', //
+    'order_facts', 'order_hands',
   ]) {
     await db.execute('DELETE FROM $table WHERE mail_id = $mailId');
   }

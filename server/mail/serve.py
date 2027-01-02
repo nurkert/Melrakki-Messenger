@@ -159,6 +159,8 @@ class Servers:
         self.made = []
 
     def start(self, ports):
+        # A registry refuses a request now and then, and gives the next one.
+        run("sh", str(HERE.parent.parent / "tool/pull_images.sh"), DOVECOT, POSTFIX)
         run("docker", "network", "create", self.name)
         common = {"etc/dovecot/test/server.crt": self.certificates.read("good.crt"),
                   "etc/dovecot/test/server.key": self.certificates.read("good.key"),

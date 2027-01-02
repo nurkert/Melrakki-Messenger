@@ -86,9 +86,6 @@ class MailItemView extends ConsumerStatefulWidget {
 }
 
 class _MailItemViewState extends ConsumerState<MailItemView> {
-  /// A larger one is loaded after a press: a phone may be on the road.
-  static const _byItself = 3 * 1000 * 1000;
-
   /// What is shown of a mail before "Show all".
   static const _letters = 700;
   static const _pieces = 14;
@@ -109,7 +106,11 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
   @override
   void initState() {
     super.initState();
-    if (!_isShort && widget.mail.size <= _byItself) unawaited(_load());
+    if (!_isShort && widget.mail.size <= MailsRead.byItself) {
+      // In its last form from the first frame on, if it was read already.
+      if (widget.read.ready(widget.mail.id) case final now?) _take(now);
+      unawaited(_load());
+    }
     _waitToSend();
   }
 
@@ -144,7 +145,7 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     if ((old.isShort && !widget.isShort ||
             !old.isCurrentHit && widget.isCurrentHit) &&
         _failure == null &&
-        widget.mail.size <= _byItself) {
+        widget.mail.size <= MailsRead.byItself) {
       unawaited(_load());
     }
     if (old.mail.sendsAt != widget.mail.sendsAt) _waitToSend();
@@ -155,6 +156,15 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     _sends?.cancel();
     _source?.pictures.dispose();
     super.dispose();
+  }
+
+  void _take(ReadMailNow now) {
+    _now = now;
+    _source = MailPictureSource(
+      now.viewed.mail,
+      now.raw,
+      ref.read(loadMailPictureProvider),
+    );
   }
 
   Future<void> _load() async {
@@ -173,16 +183,9 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     if (!mounted) return;
     setState(() {
       _isOpening = false;
-      _now = now;
       _failure = failure;
       _code = code;
-      if (now != null) {
-        _source = MailPictureSource(
-          now.viewed.mail,
-          now.raw,
-          ref.read(loadMailPictureProvider),
-        );
-      }
+      if (now != null) _take(now);
     });
   }
 
@@ -291,6 +294,7 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
         if (others.any((o) => o.address == one.address)) texts.mailPerson(one),
     ];
     final rest = mail.others.length - shown.length;
+    final blind = [for (final one in mail.bcc.take(2)) texts.mailPerson(one)];
     return [
       // That nobody has looked yet is no news of this mail, and would stand below
       // nearly each. The opened mail says it, and checks.
@@ -332,6 +336,17 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
               ? texts.mailAlsoToMore(shown.join(', '), rest)
               : texts.mailAlsoTo(shown.join(', ')),
         ),
+      // Only here: the mail itself does not say it.
+      if (blind.isNotEmpty)
+        note(
+          texts.mailBlindCopyTo(
+            mail.bcc.length > blind.length
+                ? '${blind.join(', ')} +${mail.bcc.length - blind.length}'
+                : blind.join(', '),
+          ),
+          icon: AppIcons.eyeOff,
+        ),
+      if (mail.isForwarded) note(texts.mailForwarded, icon: AppIcons.forward),
       ...switch (mail.sending) {
         MailSendState.sent => const <Widget>[],
         MailSendState.waiting => [
@@ -498,6 +513,7 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
           : texts.mailSender(mail.from!),
       quote: isShort ? null : _answered(texts, view),
       pieces: isShort ? const [] : cut?.pieces ?? const [],
+      isBeginning: now == null && _isOpening && words.isNotEmpty,
       preview: isShort ? words.replaceAll(RegExp(r'\s+'), ' ') : inPlace.$1,
       onOpen: isShort ? _openPage : null,
       texts: mailTextsOf(texts),
@@ -1178,6 +1194,10 @@ class _MailHeadState extends State<_MailHead> {
                       label: texts.mailToField,
                       value: people([...mail.to, ...mail.cc]),
                     ),
+                  ],
+                  if (mail.bcc.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    AppFact(label: texts.mailBccField, value: people(mail.bcc)),
                   ],
                 ],
               ),

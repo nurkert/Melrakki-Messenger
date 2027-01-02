@@ -189,18 +189,68 @@ class MessageDetailsDialog extends ConsumerWidget {
   }
 }
 
-/// The pinned messages of a conversation.
-class PinsDialog extends ConsumerStatefulWidget {
-  const PinsDialog({super.key, required this.chatId, required this.onShow});
+/// The pinned messages of a conversation, of a person in all ways to them.
+class PinsDialog extends ConsumerWidget {
+  const PinsDialog({super.key, required this.ways, required this.onShow});
+
+  /// The chats, each with the name of its service if there are several.
+  final List<({String chatId, String? name})> ways;
+  final void Function(String chatId, String messageId) onShow;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final texts = AppLocalizations.of(context);
+    final theme = AppTheme.of(context);
+    final pinned = {
+      for (final way in ways)
+        if (ref.watch(
+          timelineProvider(way.chatId)
+              .select((view) => view.state.pins.isNotEmpty),
+        ))
+          way.chatId,
+    };
+    return AppDialog(
+      title: texts.actionOpenPins,
+      closeLabel: texts.close,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (:chatId, :name) in ways) ...[
+            if (name != null && pinned.contains(chatId)) AppSectionLabel(name),
+            _Pins(
+              key: ValueKey(chatId),
+              chatId: chatId,
+              onShow: (id) => onShow(chatId, id),
+            ),
+          ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
+            child: Text(
+              pinned.isEmpty ? texts.pinsNone : texts.pinsNote,
+              style: theme.text(
+                AppTextSizes.small,
+                color: theme.colors.textMuted,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Those of one chat.
+class _Pins extends ConsumerStatefulWidget {
+  const _Pins({super.key, required this.chatId, required this.onShow});
 
   final String chatId;
   final ValueChanged<String> onShow;
 
   @override
-  ConsumerState<PinsDialog> createState() => _PinsDialogState();
+  ConsumerState<_Pins> createState() => _PinsState();
 }
 
-class _PinsDialogState extends ConsumerState<PinsDialog> {
+class _PinsState extends ConsumerState<_Pins> {
   AccountFailure? _failure;
 
   TimelineController get _timeline =>
@@ -221,94 +271,79 @@ class _PinsDialogState extends ConsumerState<PinsDialog> {
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
-    final theme = AppTheme.of(context);
     final view = ref.watch(timelineProvider(widget.chatId));
     final ownId = ref.watch(accountProvider).identity?.userId;
     final now = clockTime();
     final pins = view.state.pins.reversed;
-    return AppDialog(
-      title: texts.actionOpenPins,
-      closeLabel: texts.close,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_failure case final failure?)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: AppNotice(
-                icon: AppIcon(AppIcons.warning),
-                tone: AppNoticeTone.warning,
-                text: texts.failure(failure),
-                actions: [
-                  AppButton(
-                    label: texts.tryAgain,
-                    onPressed: () => unawaited(_load()),
-                  ),
-                ],
-              ),
-            ),
-          for (final Pin(:message, :pending) in pins)
-            AppPersonRow(
-              avatar: message.message == null
-                  ? null
-                  : PersonAvatar(
-                      message.message!.sender,
-                      chatId: widget.chatId,
-                      size: 32,
-                    ),
-              title: message.message == null
-                  ? texts.quoted(message, ownId: ownId)
-                  : texts.author(message.message!),
-              text: message.message == null
-                  ? null
-                  : texts.quoted(message, ownId: ownId),
-              note: message.message == null
-                  ? null
-                  : texts.moment(context, message.message!.time, now),
-              onPressed: message.state == ReferenceState.missing
-                  ? null
-                  : () {
-                      Navigator.pop(context);
-                      widget.onShow(message.id);
-                    },
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_failure case final failure?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: AppNotice(
+              icon: AppIcon(AppIcons.warning),
+              tone: AppNoticeTone.warning,
+              text: texts.failure(failure),
               actions: [
-                if (pending?.delivery == Delivery.failed) ...[
-                  AppMessageNote(
-                    text: texts.failedChange(pending!),
-                    icon: AppIcons.warning,
-                    warns: true,
-                  ),
-                  AppTextLink(
-                    label: texts.retry,
-                    onPressed: () => unawaited(_timeline.retry(pending.id)),
-                  ),
-                  AppTextLink(
-                    label: texts.changeDrop,
-                    onPressed: () => unawaited(_timeline.cancel(pending.id)),
-                  ),
-                ] else ...[
-                  if (pending != null)
-                    AppMessageNote(text: texts.pinWaits, icon: AppIcons.clock),
-                  if (view.state.rights.canPin)
-                    AppTextLink(
-                      label: texts.menuUnpin,
-                      onPressed: () => unawaited(_timeline.unpin(message.id)),
-                    ),
-                ],
+                AppButton(
+                  label: texts.tryAgain,
+                  onPressed: () => unawaited(_load()),
+                ),
               ],
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
-            child: Text(
-              pins.isEmpty ? texts.pinsNone : texts.pinsNote,
-              style: theme.text(
-                AppTextSizes.small,
-                color: theme.colors.textMuted,
-              ),
-            ),
           ),
-        ],
-      ),
+        for (final Pin(:message, :pending) in pins)
+          AppPersonRow(
+            avatar: message.message == null
+                ? null
+                : PersonAvatar(
+                    message.message!.sender,
+                    chatId: widget.chatId,
+                    size: 32,
+                  ),
+            title: message.message == null
+                ? texts.quoted(message, ownId: ownId)
+                : texts.author(message.message!),
+            text: message.message == null
+                ? null
+                : texts.quoted(message, ownId: ownId),
+            note: message.message == null
+                ? null
+                : texts.moment(context, message.message!.time, now),
+            onPressed: message.state == ReferenceState.missing
+                ? null
+                : () {
+                    Navigator.pop(context);
+                    widget.onShow(message.id);
+                  },
+            actions: [
+              if (pending?.delivery == Delivery.failed) ...[
+                AppMessageNote(
+                  text: texts.failedChange(pending!),
+                  icon: AppIcons.warning,
+                  warns: true,
+                ),
+                AppTextLink(
+                  label: texts.retry,
+                  onPressed: () => unawaited(_timeline.retry(pending.id)),
+                ),
+                AppTextLink(
+                  label: texts.changeDrop,
+                  onPressed: () => unawaited(_timeline.cancel(pending.id)),
+                ),
+              ] else ...[
+                if (pending != null)
+                  AppMessageNote(text: texts.pinWaits, icon: AppIcons.clock),
+                if (view.state.rights.canPin)
+                  AppTextLink(
+                    label: texts.menuUnpin,
+                    onPressed: () => unawaited(_timeline.unpin(message.id)),
+                  ),
+              ],
+            ],
+          ),
+      ],
     );
   }
 }

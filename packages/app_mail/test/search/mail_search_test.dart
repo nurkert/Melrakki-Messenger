@@ -12,6 +12,7 @@ import 'package:test/test.dart';
 import '../support/invented.dart';
 import '../support/mail_storage.dart';
 import '../support/search_world.dart';
+import '../support/talks.dart';
 import '../support/waiting.dart';
 
 void main() {
@@ -82,6 +83,46 @@ void main() {
       expect(await world.found('ladder nothing'), isEmpty);
     },
   );
+
+  test('another mailbox takes along what was only in the former one', () async {
+    await begin();
+    await world.mail('Kept', words: 'a ladder');
+    final thrown = await world.mail('Thrown', words: 'a plum', path: 'Trash');
+    await world.ready();
+    final box = world.box();
+    final trash = await world.desk.openFolder(
+      '${world.desk.accounts.single.id}:${await world.folder('Trash')}',
+    );
+    addTearDown(trash.close);
+    await trash.find(SearchQuery('plum'));
+    expect([for (final mail in trash.mails) mail.subject], ['Thrown']);
+
+    expect(await box.belongTo('another mailbox'), isTrue);
+    await comes('nothing of it is in the folder', () => trash.mails.isEmpty);
+    expect(await world.found('ladder'), ['Kept']);
+    // The mail comes from there too, and is one.
+    for (final path in ['INBOX', 'Trash', 'Junk']) {
+      await box.folder(path);
+    }
+    await box.arrive(await world.folder('INBOX'), {
+      77: Letter(from: 'Bob <bob@example.net>', subject: 'Kept').toMail(1),
+    });
+    await world.ready();
+    expect(await world.found('ladder'), ['Kept']);
+
+    await box.forgetLost(DateTime.now().add(const Duration(minutes: 1)));
+    await world.ready();
+    expect(await world.found('ladder'), ['Kept']);
+    expect(await box.words.said([thrown]), isEmpty);
+    await world.close();
+    await world.storage.inspect('mail_1', (db) async {
+      expect(
+        [for (final row in await db.query('words')) row['text']],
+        ['a ladder'],
+      );
+    });
+    await world.open();
+  });
 
   test('a long mail shows the place of the word', () async {
     await begin();

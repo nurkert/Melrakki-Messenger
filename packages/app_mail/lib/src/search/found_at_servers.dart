@@ -14,9 +14,16 @@ import '../store/mail_values.dart';
 
 /// What the server has found in one folder, the newest first.
 final class _Found {
-  _Found(this.held, this.folder, this.uidValidity, this.uids);
+  _Found(this.held, this.folder, this.uidValidity, this.uids)
+    : _mailbox = held.mailbox;
 
   final HeldAccount held;
+  final String _mailbox;
+
+  /// The account reads from another mailbox by now. There the same numbers can
+  /// name other mails, as a server may begin to count anywhere.
+  bool get isFormer => held.mailbox != _mailbox;
+
   final MailFolder folder;
   final int uidValidity;
 
@@ -127,6 +134,7 @@ final class FoundAtServers implements MailsAtServer {
     HeldAccount held,
     MailFolder folder,
   ) async {
+    final mailbox = held.mailbox;
     final opened = await session.select(folder.path);
     if (opened.count == 0) return null;
     final known = opened.uidValidity == folder.uidValidity
@@ -135,7 +143,7 @@ final class FoundAtServers implements MailsAtServer {
     // All of it is here, and was searched here.
     if (known == 1) return null;
     final uids = await session.uidsWithWords(_words, before: known);
-    return uids.isEmpty
+    return uids.isEmpty || held.mailbox != mailbox
         ? null
         : _Found(
             held,
@@ -154,6 +162,7 @@ final class FoundAtServers implements MailsAtServer {
   }
 
   Future<void> _read(ImapSession session, _Found found) async {
+    if (found.isFormer) return;
     final some = found.uids.take(_page).toList();
     final opened = await session.select(found.folder.path);
     if (opened.uidValidity != found.uidValidity) {
@@ -188,6 +197,7 @@ final class FoundAtServers implements MailsAtServer {
       for (final (_, mail) in fresh)
         if (mail.messageId case final id?) (id, mail.size),
     ]);
+    if (found.isFormer) return;
     found.uids.removeRange(0, some.length);
     for (final (uid, mail) in fresh) {
       if (mail.messageId case final id?) {
@@ -221,6 +231,14 @@ final class FoundAtServers implements MailsAtServer {
         ),
       );
     }
+  }
+
+  /// Lets go of what lies in a mailbox from which its account reads no more.
+  void dropFormer() {
+    if (_isClosed || !_found.any((one) => one.isFormer)) return;
+    _found.removeWhere((one) => one.isFormer);
+    _mails.removeWhere((_, mail) => mail.at.isFormer);
+    _show();
   }
 
   void _show() {
@@ -263,6 +281,7 @@ final class FoundAtServers implements MailsAtServer {
       uidValidity: at.uidValidity,
       uid: uid,
       size: size,
+      isFormer: () => at.isFormer,
     );
   }, isClosed: () => _isClosed || _isDeskClosed());
 

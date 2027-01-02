@@ -566,6 +566,7 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
                   : way != null
                   ? texts.wayField(way.name)
                   : texts.fieldLabel(lanes),
+              shortLabel: isEdit ? null : way?.name,
               sendLabel: isEdit
                   ? texts.editSave
                   : way != null

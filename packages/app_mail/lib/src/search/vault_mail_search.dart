@@ -70,6 +70,9 @@ final class VaultMailSearch implements MailSearch {
   void hear(MailChange change) {
     if (change.hasNewSettings || change.hasNewFolders) {
       _older.remove(change.accountId);
+      for (final found in [..._atServers]) {
+        found.dropFormer();
+      }
     } else {
       // Another one, so that whoever is filling it does not put an old line back.
       if (_older[change.accountId] case final older?) {

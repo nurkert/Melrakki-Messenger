@@ -373,6 +373,10 @@ void main() {
           .widgetList<AppMailCard>(find.byType(AppMailCard))
           .map((card) => card.isCurrentHit);
       expect(rings.where((one) => one), hasLength(1));
+      // The same mail, with another word of it.
+      await tester.enterText(_findField, 'shed');
+      await app.settle();
+      expect(_marked(tester, find.byType(MailItemView)), ['shed']);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await app.settle();
       expect(find.byType(AppFindBar), findsNothing);

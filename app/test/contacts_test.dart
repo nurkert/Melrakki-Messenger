@@ -425,7 +425,20 @@ void main() {
     List<String?> names() => [
       for (final talk in inside(tester).read(mailTalksProvider)) talk.shownName,
     ];
-    expect(names(), ['Lena Brandt', 'Lena Brandt', 'Ben']);
+    // What the forged one calls itself would look like him.
+    expect(names(), ['Lena Brandt', 'Lena Brandt', null]);
+    final list = [
+      for (final tile in tester.widgetList<AppConversationTile>(
+        find.byType(AppConversationTile),
+      ))
+        '${tile.name} ${tile.preview}',
+    ];
+    expect(
+      list,
+      contains(
+        allOf(contains('ben@example.org'), contains('Sender not confirmed')),
+      ),
+    );
     await app.run(AppAction.openAccount);
     await app.tap(find.text(en.contacts));
     expect(find.textContaining('work@example.net'), findsWidgets);
@@ -573,6 +586,8 @@ void main() {
       signalId,
     });
     expect(store()['bridge_numbers'], contains('+4915550100200'));
+    // The line of both reads the picture of the contact once more.
+    await app.pictures();
   }, variant: onIPhone);
 
   testWidgets('what a bridge has said waits in the vault, and goes with the '

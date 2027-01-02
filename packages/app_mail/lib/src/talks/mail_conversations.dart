@@ -594,6 +594,35 @@ final class MailConversations {
     (db) async => (await _filed(db, await _shownFor(db, mailId))).firstOrNull,
   );
 
+  /// The newest mail of a conversation that is not from the user. Null without
+  /// any.
+  Future<FiledMail?> received(int conversationId) => _read(
+    (db) async => (await _filed(
+      db,
+      await db.rawQuery(
+        'SELECT * FROM filed WHERE conversation_id $_ofTalk '
+        'AND state = ${FiledState.shown} AND is_own = 0 '
+        'ORDER BY received_at DESC, mail_id DESC LIMIT 1',
+        [conversationId],
+      ),
+    )).firstOrNull,
+  );
+
+  /// The newest mail of a conversation that calls itself [messageId]. Null
+  /// without any. Anybody can write such a name into a mail.
+  Future<FiledMail?> calling(int conversationId, String messageId) => _read(
+    (db) async => (await _filed(
+      db,
+      await db.rawQuery(
+        'SELECT f.* FROM knots k JOIN filed f ON f.mail_id = k.mail_id '
+        'JOIN mails m ON m.id = f.mail_id AND m.message_id = k.ref '
+        'WHERE k.ref = ? AND f.state = ${FiledState.shown} '
+        'AND f.conversation_id $_ofTalk ORDER BY f.mail_id DESC LIMIT 1',
+        [messageId, conversationId],
+      ),
+    )).firstOrNull,
+  );
+
   /// How many mails the conversation [id] shows from the newest one to [mailId].
   /// Null if it does not show that one.
   Future<int?> countTo(int id, int mailId) => _read((db) async {

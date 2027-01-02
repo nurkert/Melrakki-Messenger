@@ -183,6 +183,18 @@ final class ChosenFiles {
   }
 
   ChosenFiles sized(PictureSize size) => _with(size: size);
+
+  /// The same for another conversation.
+  ChosenFiles forChat(String chatId) => ChosenFiles(
+    userId: userId,
+    chatId: chatId,
+    files: files,
+    size: size,
+    unreadable: unreadable,
+    folders: folders,
+    hadMore: hadMore,
+    insteadOf: insteadOf,
+  );
 }
 
 /// Own messages that the server did not take, as they were.
@@ -235,6 +247,13 @@ final class WaitingFiles extends ValueNotifier<ChosenFiles?> {
 
   void change(ChosenFiles next) {
     if (!_isLocked) value = next.files.isEmpty ? null : next;
+  }
+
+  /// What waits for [chatId] belongs to [now] from here on.
+  void follow(String chatId, String now) {
+    if (value case final waiting? when waiting.chatId == chatId) {
+      change(waiting.forChat(now));
+    }
   }
 
   ChosenFiles? of(String? userId, String chatId) => switch (value) {

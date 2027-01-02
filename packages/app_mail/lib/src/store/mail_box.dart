@@ -21,6 +21,7 @@ import 'mail_limits.dart';
 import 'mail_logos.dart';
 import 'mail_mirror.dart';
 import 'mail_news.dart';
+import 'mail_orders.dart';
 import 'mail_ports.dart';
 import 'mail_rows.dart';
 import 'mail_steps.dart';
@@ -81,6 +82,9 @@ final class MailBox {
 
   /// The logos of those who write.
   late final logos = MailLogos(_read, () => _own, checks);
+
+  /// What mails say about orders, and the rules of the user for them.
+  late final orders = MailOrders(accountId, _read, _write, () => _own);
 
   /// On a workplace device: mails from before are neither stored nor kept.
   DateTime? _oldest;
@@ -353,7 +357,8 @@ final class MailBox {
   }
 
   Future<Set<String>> _addresses() async => {
-    for (final one in await identities()) one.address,
+    for (final row in await _read((db) => db.query('identities')))
+      row['address']! as String,
   };
 
   /// What is going on in the database, also what only reads: several questions at
@@ -401,7 +406,11 @@ final class MailBox {
 
   Future<List<MailIdentity>> identities() => _read(
     (db) async => [
-      for (final row in await db.query('identities', orderBy: 'rowid'))
+      for (final row in await db.query(
+        'identities',
+        where: 'is_retired = 0',
+        orderBy: 'rowid',
+      ))
         identityIn(row),
     ],
   );
@@ -420,7 +429,18 @@ final class MailBox {
   ) async {
     final values = rowOfIdentity(identity);
     final String id;
-    if (identity.id.isEmpty) {
+    final former = identity.id.isEmpty
+        ? await _retiredLike(t, identity.address)
+        : null;
+    if (former != null) {
+      id = former;
+      await t.update(
+        'identities',
+        {...values, 'is_retired': 0},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    } else if (identity.id.isEmpty) {
       final [row] = await t.rawQuery('SELECT count(*) AS n FROM identities');
       final count = row['n']! as int;
       if (count >= MailLimits.identities) refuse(RefusalReason.tooLong);
@@ -452,21 +472,50 @@ final class MailBox {
     return id;
   });
 
+  static Future<String?> _retiredLike(Transaction t, String address) async {
+    final identities = Identities();
+    final wanted = identities.of(address);
+    for (final row in await t.query('identities', where: 'is_retired = 1')) {
+      if (identities.of(row['address']! as String) == wanted) {
+        return row['id']! as String;
+      }
+    }
+    return null;
+  }
+
+  /// Nothing is written from it any more. As long as there are mails that were,
+  /// its address stays one of the user: otherwise they would stand in a
+  /// conversation with somebody else.
   Future<void> removeIdentity(String id) async {
     await _removeIdentity(id);
     await _takeAddresses(await _addresses(), isOpen: true);
   }
 
   Future<void> _removeIdentity(String id) => _write((t, changes) async {
-    final count = await t.delete(
-      'identities',
-      where: 'id = ?',
-      whereArgs: [id],
+    const which = 'id = ? AND is_retired = 0';
+    final rows = await t.query('identities', where: which, whereArgs: [id]);
+    if (rows.isEmpty) return;
+    final identities = Identities();
+    final address = identities.of(rows.single['address']! as String);
+    final writers = await t.rawQuery(
+      'SELECT DISTINCT from_address FROM mails '
+      'WHERE was_sent = 1 AND from_address IS NOT NULL',
     );
-    if (count == 0) return;
+    if (writers.any(
+      (row) => identities.of(row['from_address']! as String) == address,
+    )) {
+      await t.update(
+        'identities',
+        {'is_retired': 1, 'is_default': 0},
+        where: which,
+        whereArgs: [id],
+      );
+    } else {
+      await t.delete('identities', where: which, whereArgs: [id]);
+    }
     await t.rawUpdate(
       'UPDATE identities SET is_default = 1 '
-      'WHERE rowid = (SELECT min(rowid) FROM identities) '
+      'WHERE rowid = (SELECT min(rowid) FROM identities WHERE is_retired = 0) '
       'AND NOT EXISTS (SELECT 1 FROM identities WHERE is_default = 1)',
     );
     changes.hasNewSettings = true;
@@ -569,6 +618,20 @@ final class MailBox {
         if (count == 0) refuse(RefusalReason.notFound);
         changes.hasNewFolders = true;
       });
+
+  /// Has to be called with the [mailbox] from which the account reads, before
+  /// anything is asked of it and when it has become another one. Returns whether
+  /// it has: then nothing holds any more that the former one has said, see
+  /// [MailMirror.forgetServer].
+  Future<bool> belongTo(String mailbox) => _write((t, changes) async {
+    final before = (await t.query('owner')).single['mailbox'];
+    if (before == mailbox) return false;
+    await t.update('owner', {'mailbox': mailbox});
+    // Of a file that is older than this.
+    if (before == null) return false;
+    await _mirror(t, changes).forgetServer();
+    return true;
+  });
 
   /// Has to be called with what the server says when a folder is opened, before
   /// any [FolderNews]. With another UIDVALIDITY than before all UIDs of the
@@ -818,12 +881,13 @@ final class MailBox {
   );
 
   /// What reading the mail has shown: its first words, all that can be found of
-  /// it, and its files.
+  /// it, its files, and what it says about [orders] if somebody has looked.
   Future<void> saveContent(
     int mailId, {
     required String preview,
     String words = '',
     List<MailPart> parts = const [],
+    List<OrderFacts>? orders,
   }) => _write((t, changes) async {
     await MailWords.keep(t, {mailId: words});
     await _change(t, changes, mailId, {
@@ -836,6 +900,7 @@ final class MailBox {
       rows.insert('parts', rowOfPart(mailId, i, part));
     }
     await rows.commit(noResult: true);
+    if (orders != null) await MailOrders.note(t, mailId, orders);
   });
 
   /// With [again] the mail is looked at once more then, see [MailChecks.due].
@@ -1048,27 +1113,39 @@ final class MailBox {
     Transaction t,
     int mailId,
     EntryWork work,
-    DateTime due,
-  ) => t.insert('entries', {
+    DateTime due, {
+    bool isByContent = false,
+  }) => t.insert('entries', {
     'mail_id': mailId,
     ...rowOfWork(work),
     'state': EntryState.waiting.name,
     'due_at': millisOf(due),
     'tries': 0,
+    'by_content': isByContent ? 1 : 0,
   });
 
   /// Stores a mail of the user and has it sent. It waits only once all of it is
-  /// in the vault; whoever is stopped before has nothing to send.
+  /// in the vault; whoever is stopped before has nothing to send. That [blind] get
+  /// a copy is known here only.
   Future<({int mailId, int entryId})> send(
     NewMail mail,
     Stream<List<int>> bytes,
     SendWork work, {
+    List<MailAddress> blind = const [],
     DateTime? due,
   }) async {
     final mailId = await _write((t, changes) async {
       final [id] = await _mirror(t, changes).addMails([mail]);
       _composed.add(id);
       changes.mails.add(id);
+      if (blind.isNotEmpty) {
+        await t.update(
+          'mails',
+          {'blind_people': peopleText(blind)},
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+      }
       // Until it waits to be sent it stands nowhere.
       await _hide(t, [id]);
       return id;
@@ -1189,8 +1266,15 @@ final class MailBox {
       throw const AccountException(AccountFailure.wrongState);
     }
     changes.entries.add(id);
+    final marked = <int>{};
     switch (end) {
       case EntryDone(:final next):
+        if (entryIn(row).work case SendWork(:final about?)) {
+          if (await _markAbout(t, about, _now()) case final id?) {
+            changes.entries.add(id);
+            marked.add(about.mailId);
+          }
+        }
         for (final work in next) {
           // Nothing leads to a second time.
           final next = switch (work) {
@@ -1208,6 +1292,10 @@ final class MailBox {
           if (!await _hasFolders(t, next)) await _failWithoutFolder(t, nextId);
         }
         await _removeEntries(t, [id], {mailId});
+      case EntryPostponed() || EntryFailed()
+          when end.news.isEmpty && await _meetsUndo(t, changes, row):
+        // The server has not done it, and the user has taken it back.
+        await _removeEntries(t, [id], {mailId});
       case EntryPostponed(:final until, :final problem):
         await _setState(t, id, EntryState.waiting, problem, until);
         if (!await _hasFolders(t, entryIn(row).work)) {
@@ -1222,8 +1310,59 @@ final class MailBox {
     for (final news in end.news) {
       await mirror.apply(news, canBeVoid: true);
     }
-    await mirror.showWithEntries({mailId}, wasChanged: true);
+    await mirror.showWithEntries({mailId, ...marked}, wasChanged: true);
   });
+
+  /// Whether the way back of the move [row] waits behind it. That is not needed
+  /// any more then, but for the marks that may have changed.
+  Future<bool> _meetsUndo(Transaction t, Changes changes, Row row) async {
+    if (row['kind'] != EntryKind.move) return false;
+    final rows = await t.query(
+      'entries',
+      where:
+          'mail_id = ? AND id > ? AND kind = ? AND from_folder = ? '
+          "AND to_folder = ? AND state = 'waiting'",
+      whereArgs: [
+        row['mail_id'],
+        row['id'],
+        EntryKind.move,
+        row['to_folder'],
+        row['from_folder'],
+      ],
+      orderBy: 'id',
+      limit: 1,
+    );
+    if (rows.isEmpty) return false;
+    final back = entryIn(rows.single);
+    await t.delete('entries', where: 'id = ?', whereArgs: [back.id]);
+    changes.entries.add(back.id);
+    final MoveWork(:add, :remove) = back.work as MoveWork;
+    if (add.bits | remove.bits != 0) {
+      changes.entries.add(
+        await _addEntry(
+          t,
+          back.mailId,
+          FlagWork(add: add, remove: remove),
+          _now(),
+          isByContent: back.isByContent,
+        ),
+      );
+    }
+    return true;
+  }
+
+  /// Has the mail of [about] marked, if it is still somewhere. Returns the entry.
+  static Future<int?> _markAbout(
+    Transaction t,
+    ({int mailId, MailFlags flags}) about,
+    DateTime now,
+  ) async {
+    final (:mailId, :flags) = about;
+    final places = await _placesOf(t, mailId);
+    return places.every((place) => place.flags + flags == place.flags)
+        ? null
+        : await _addEntry(t, mailId, FlagWork(add: flags), now);
+  }
 
   static Future<void> _failWithoutFolder(Transaction t, int id) =>
       _setState(t, id, EntryState.failed, EntryProblem.folderGone);
@@ -1284,6 +1423,33 @@ final class MailBox {
       t,
       changes,
     ).showWithEntries({row['mail_id']! as int}, wasChanged: true);
+  });
+
+  /// Takes back moves, all at once. What had not begun, or was certainly not
+  /// done, has never happened. Of everything else the way back comes behind it:
+  /// if nobody knows what has become of a move, that is found out first. With
+  /// [isByContent] the moves were begun at another mailbox.
+  Future<void> undo(
+    List<({int id, int mail, MoveWork back})> moves, {
+    bool isByContent = false,
+  }) => _write((t, changes) async {
+    final never = <int>[];
+    for (final (:id, :mail, :back) in moves) {
+      changes.entries.add(id);
+      final rows = await t.query('entries', where: 'id = ?', whereArgs: [id]);
+      if (rows.firstOrNull?['state'] case 'waiting' || 'failed') {
+        never.add(id);
+        continue;
+      }
+      await _requireMail(t, mail);
+      if (!await _hasFolders(t, back)) refuse(RefusalReason.notFound);
+      changes.entries.add(
+        await _addEntry(t, mail, back, _now(), isByContent: isByContent),
+      );
+    }
+    final mails = {for (final (id: _, :mail, back: _) in moves) mail};
+    if (never.isNotEmpty) await _removeEntries(t, never, mails);
+    await _mirror(t, changes).showWithEntries(mails, wasChanged: true);
   });
 
   /// Takes entries out of the queue, all of [ids] or none. What had not begun
@@ -1377,7 +1543,15 @@ final class MailBox {
   ) async {
     if (mails.isEmpty) return;
     await Filing(t, changes, _own).remove(mails);
-    for (final table in ['words', 'written_to', 'parts', 'heads', 'mails']) {
+    for (final table in [
+      'words',
+      'written_to',
+      'parts',
+      'heads',
+      'order_facts',
+      'order_hands',
+      'mails', //
+    ]) {
       await t.rawDelete(
         'DELETE FROM $table WHERE ${table == 'mails' ? 'id' : 'mail_id'} '
         'IN (SELECT value FROM json_each(?))',
@@ -1445,6 +1619,7 @@ final class MailBox {
       await db.transaction((t) async {
         await Filing(t, changes, _own).removeEmptyForGood();
         await Unsubscribed.dropOld(t, time);
+        await MailOrders.removeEmptyForGood(t);
         final early = {
           for (final row in await t.rawQuery(
             'SELECT id FROM mails WHERE received_at > ?',

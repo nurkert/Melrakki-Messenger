@@ -9,6 +9,7 @@ import '../content/content_limits.dart';
 import '../content/mail_content.dart';
 import '../content/plain_text.dart';
 import '../content/run_apart.dart';
+import '../orders/data_reader.dart' show namesData;
 import '../store/mail_limits.dart';
 import 'html_reader.dart';
 import 'links.dart';
@@ -24,6 +25,7 @@ final class ViewedMail {
     this.view, {
     this.mayHideText = false,
     this.hidesOnlyPreview = false,
+    this.mayHaveData = false,
   });
 
   final ReadMail mail;
@@ -39,6 +41,10 @@ final class ViewedMail {
   /// All of it is the short text for the list of mails, see [HtmlView]. If the
   /// note stood on each of these, nobody would read it any more.
   final bool hidesOnlyPreview;
+
+  /// Its HTML names schema.org, so it can say things to programs too, see
+  /// `readOrders`.
+  final bool mayHaveData;
 }
 
 /// What the reading view shows, cut into pieces that are laid out one by one.
@@ -151,10 +157,12 @@ ViewedMail _view(
   // another.
   final blocks = <ShownBlock>[];
   var hasHtml = false;
+  var mayHaveData = false;
   for (final part in mail.body) {
     switch (part) {
       case HtmlPart(:final html):
         hasHtml = true;
+        mayHaveData |= namesData(html);
         try {
           if (!readsHtml || html.length > ViewLimits.html) {
             throw const TooMuchHtml();
@@ -184,14 +192,26 @@ ViewedMail _view(
     // Nobody knows what a program that shows the HTML would show.
     mayHide = true;
     if (plain == null) {
-      return ViewedMail(mail, null, mayHideText: true);
+      return ViewedMail(
+        mail,
+        null,
+        mayHideText: true,
+        mayHaveData: mayHaveData,
+      );
     }
     blocks
       ..clear()
       ..addAll(plain);
     plain = null;
   }
-  if (blocks.isEmpty) return ViewedMail(mail, null, mayHideText: mayHide);
+  if (blocks.isEmpty) {
+    return ViewedMail(
+      mail,
+      null,
+      mayHideText: mayHide,
+      mayHaveData: mayHaveData,
+    );
+  }
   final text = plainTextOf(blocks);
   final (:pieces, :isCut) = cutBlocks(blocks);
   final (:own, :quoted) = partQuotedEnd(
@@ -214,6 +234,7 @@ ViewedMail _view(
     ),
     mayHideText: mayHide,
     hidesOnlyPreview: mayHide && !hidesMore && !isMissing && hasWords,
+    mayHaveData: mayHaveData,
   );
 }
 

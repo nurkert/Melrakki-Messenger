@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -11,6 +12,28 @@ import 'package:app_ui/app_ui.dart' show AppEmojiGroup, findEmoji;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_account.dart';
+
+/// A list that knows how often somebody took something out of it.
+final class _Counted extends ListBase<Message> {
+  _Counted(this._all);
+
+  final List<Message> _all;
+  int looks = 0;
+
+  @override
+  int get length => _all.length;
+  @override
+  set length(int value) => throw UnsupportedError('fixed');
+  @override
+  Message operator [](int index) {
+    looks++;
+    return _all[index];
+  }
+
+  @override
+  void operator []=(int index, Message value) =>
+      throw UnsupportedError('fixed');
+}
 
 void main() {
   TimelineState state(List<Message> messages) =>
@@ -369,6 +392,43 @@ void main() {
         ),
         [true, true],
       );
+    });
+  });
+
+  group('what has changed', () {
+    test('is found by the key, or the ID that became one', () {
+      final all = [for (var i = 0; i < 5; i++) message('m $i')];
+      final other = Message(
+        id: all[2].id,
+        senderId: ben,
+        senderName: 'Ben',
+        content: const TextContent('edited'),
+        time: all[2].time,
+        protection: Protection.confirmed,
+      );
+      final next = [message('new'), ...all.take(2), other, ...all.skip(3)];
+      expect(changedMessages(all, next), [(all[2], other)]);
+      expect(changedMessages(all, all), isEmpty);
+      expect(changedMessages(const [], all), isEmpty);
+    });
+
+    test('each message is looked at a few times, however many there are', () {
+      final all = [for (var i = 0; i < 3000; i++) message('m $i')];
+      // Each one is another object, as after a look into the store.
+      final next = [
+        for (final m in all)
+          Message(
+            id: m.id,
+            senderId: m.senderId,
+            senderName: m.senderName,
+            content: m.content,
+            time: m.time,
+            protection: m.protection,
+          ),
+      ];
+      final last = _Counted(all);
+      expect(changedMessages(last, next), hasLength(3000));
+      expect(last.looks, lessThan(6 * all.length));
     });
   });
 

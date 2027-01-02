@@ -27,6 +27,7 @@ class AppTextInput extends StatefulWidget {
     this.enabled = true,
     this.isUnseen = false,
     this.autofocus = false,
+    this.shortPlaceholder,
     this.minLines,
     this.maxLines = 1,
     this.isProse = false,
@@ -46,6 +47,10 @@ class AppTextInput extends StatefulWidget {
   final String label;
   final FocusNode? focusNode;
   final String? placeholder;
+
+  /// What matters most of [placeholder], where that does not fit on one line. It
+  /// gets smaller rather than lose its end.
+  final String? shortPlaceholder;
   final TextStyle? style;
   final bool obscure;
   final bool enabled;
@@ -194,6 +199,39 @@ class AppTextInputState extends State<AppTextInput>
     widget.onChanged?.call(text);
   }
 
+  Widget _placeholder(String text, TextStyle style) {
+    final whole = Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+    final short = widget.shortPlaceholder;
+    if (short == null) return whole;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: text,
+            style: DefaultTextStyle.of(context).style.merge(style),
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout();
+        final fits = painter.width <= box.maxWidth;
+        painter.dispose();
+        return fits
+            ? whole
+            : FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(short, maxLines: 1, style: style),
+              );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
@@ -281,13 +319,9 @@ class AppTextInputState extends State<AppTextInput>
                       child: ValueListenableBuilder(
                         valueListenable: widget.controller,
                         builder: (context, value, _) => value.text.isEmpty
-                            ? Text(
+                            ? _placeholder(
                                 text,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: style.copyWith(
-                                  color: theme.colors.textMuted,
-                                ),
+                                style.copyWith(color: theme.colors.textMuted),
                               )
                             : const SizedBox(),
                       ),

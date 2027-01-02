@@ -7,6 +7,7 @@ import 'package:sqflite_common/sqlite_api.dart';
 import '../content/head_reader.dart' show personOf;
 import '../content/mail_head.dart' show MailDomain;
 import '../talks/filing_rules.dart';
+import '../talks/hidden_senders.dart' show hiddenSender, isHiddenAddress;
 import 'mail_limits.dart';
 import 'mail_mirror.dart';
 import 'mail_rows.dart';
@@ -187,6 +188,38 @@ final class MailChecks {
   Future<bool> hasWrittenTo(String address) => _read((db) async {
     final person = Identities().of(address);
     return person != null && await _knows(db, person);
+  });
+
+  /// To whom the newest mails from others went that stand in a conversation, each
+  /// address once, where the sender says that it is one of "Hide My Email".
+  Future<List<String>> hiddenRecipients({int among = 2000}) => _read((
+    db,
+  ) async {
+    final identities = Identities();
+    final found = <String, String>{};
+    for (final row in await db.rawQuery(
+      'SELECT m.from_address, m.to_people, m.cc_people FROM mails m '
+      'JOIN filed f ON f.mail_id = m.id '
+      'WHERE f.state = 0 AND f.is_own = 0 '
+      // Ours to narrow it down only; the names are looked at below.
+      "AND (m.to_people LIKE '%hide my email%' "
+      "OR m.cc_people LIKE '%hide my email%') "
+      'ORDER BY m.received_at DESC, m.id DESC LIMIT ?',
+      [among],
+    )) {
+      // Apple also hides the sender of whatever it passes on.
+      if (hiddenSender(row['from_address'] as String? ?? '') == null) continue;
+      for (final text in [row['to_people'], row['cc_people']]) {
+        for (final person in peopleIn(text)) {
+          if (!isHiddenAddress(person.address, person.name)) continue;
+          if (identities.of(person.address) case final one?
+              when !_own().contains(one)) {
+            found[one] ??= person.address;
+          }
+        }
+      }
+    }
+    return [...found.values];
   });
 
   /// The newest mails in spam that nobody has read and that came after [since],

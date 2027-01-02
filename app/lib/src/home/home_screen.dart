@@ -20,7 +20,8 @@ import '../identity/comparison_dialog.dart';
 import '../identity/identity_providers.dart';
 import '../identity/identity_screen.dart';
 import '../lanes/lanes_controller.dart';
-import '../mail/mail_files.dart';
+import '../mail/begun_text.dart' show begunTextsSettleProvider;
+import '../mail/mail_draft.dart';
 import '../mail/mail_folders_dialog.dart';
 import '../mail/mail_providers.dart';
 import '../mail/mail_talk_view.dart';
@@ -196,11 +197,10 @@ class _ChatsState extends ConsumerState<_Chats> {
   void _openWaiting() {
     if (!mounted || _isCovered) return;
     // On a phone the new mail was gone while somebody chose a file for it.
-    if (ref
-            .read(waitingFilesProvider)
-            .of(ref.read(userIdProvider), newMailFiles) !=
-        null) {
-      return unawaited(writeMail(context, ref));
+    if (ref.read(waitingFilesProvider).value case final files?
+        when files.userId == ref.read(userIdProvider) &&
+            isMailSlot(files.chatId)) {
+      return unawaited(writeMail(context, ref, slot: files.chatId));
     }
     if (_picture.take() case (:final userId, :final chatId, :final file)
         when userId == ref.read(userIdProvider)) {
@@ -316,6 +316,9 @@ class _ChatsState extends ConsumerState<_Chats> {
 
   @override
   Widget build(BuildContext context) {
+    ref
+      ..watch(mailDraftsGoProvider)
+      ..watch(begunTextsSettleProvider);
     ref.listen(accountStateProvider, (_, next) => _renewAgain(next));
     ref.listen(leavingQuestionProvider, (_, chat) {
       if (chat == null) return;
