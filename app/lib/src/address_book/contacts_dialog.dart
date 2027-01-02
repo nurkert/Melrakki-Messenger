@@ -58,15 +58,18 @@ final bookProposalsProvider = Provider<List<BookProposal>>((ref) {
             if (chat.isDirect &&
                 chat.contactId != null &&
                 chat.goesOnIn == null &&
-                people.ownOf(chat)?.id == id)
+                people.ownOf(chat)?.id == id &&
+                talks.any((talk) => people.mayBeWith(chat, talk)))
               chat,
         ].take(1).toList();
-    if (ways.isNotEmpty) {
-      result.add((entry: talks.first.entry!, ways: ways, talks: talks));
-      continue;
+    bool fits(MailTalk talk) =>
+        ways.isNotEmpty && ways.every((way) => people.mayBeWith(way, talk));
+    final fitting = talks.where(fits).toList();
+    if (fitting.isNotEmpty || ways.length > 1) {
+      result.add((entry: talks.first.entry!, ways: ways, talks: fitting));
     }
     for (final talk in talks) {
-      (byMail[(id, talk.accountId)] ??= []).add(talk);
+      if (!fits(talk)) (byMail[(id, talk.accountId)] ??= []).add(talk);
     }
   }
   return [

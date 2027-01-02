@@ -437,6 +437,19 @@ void main() {
     expect(one.map((talk) => talk.ownName), isNot(contains('Lena Brandt')));
   }, variant: onIPhone);
 
+  testWidgets('whoever was separated is not proposed, nor joined with others', (
+    tester,
+  ) async {
+    final app = await open(tester, joined: [whatsApp, signalId]);
+    await app.account.joins.separate(signalId);
+    await app.settle();
+    await app.run(AppAction.openAccount);
+    await app.tap(find.text(en.contacts));
+    expect(find.text(en.contactsSeveralNone), findsOneWidget);
+    expect(find.byType(WayToChoose), findsNothing);
+    expect(find.widgetWithText(AppButton, en.joinPerson), findsNothing);
+  }, variant: onIPhone);
+
   testWidgets('what the service says stays in the details', (tester) async {
     final app = await open(tester);
     inside(tester).read(openChatProvider.notifier).open('wa');
