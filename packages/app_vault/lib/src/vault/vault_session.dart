@@ -133,7 +133,21 @@ final class VaultSession implements LockTarget {
   Future<Database> openDatabase(String name) async {
     _requireOpen();
     if (name != mainDatabase) _requireForward();
-    return await (_databases[name] ??= _open(name));
+    return _opened(name);
+  }
+
+  /// An account that fails to open closes what it was given. Trying again needs
+  /// databases that are open.
+  Future<Database> _opened(String name) async {
+    while (true) {
+      final opening = _databases[name] ??= _open(name);
+      final database = await opening;
+      if (database.isOpen) return database;
+      _requireOpen();
+      if (identical(_databases[name], opening)) {
+        unawaited(_databases.remove(name));
+      }
+    }
   }
 
   Future<Database> _open(String name) async {
@@ -287,7 +301,7 @@ final class VaultSession implements LockTarget {
   Future<Database> _openCopied(String name) async {
     _requireOpen();
     if (!_forward.copied.contains(name)) throw ArgumentError('not copied');
-    return await (_databases[name] ??= _open(name));
+    return _opened(name);
   }
 
   Future<void> _requireSteps(Set<String> behind) async {

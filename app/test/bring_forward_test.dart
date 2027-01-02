@@ -255,6 +255,30 @@ void main() {
     },
   );
 
+  testWidgets('if the account does not open afterwards, trying again opens '
+      'it', (tester) async {
+    final former = await create(tester);
+    final app = former.app;
+    final real = app.withFiles!;
+    app.withFiles = (profile, open) => real(
+      profile,
+      // The account has others open by then, and closes them.
+      (name) => name == 'matrix_files'
+          ? throw const FormatException('invented')
+          : open(name),
+    );
+    await app.start();
+    await type(app);
+    await app.until(() => app.phase is AccountNotOpened);
+    expect(former.came, isEmpty);
+    app.withFiles = real;
+    await app.press('Try again');
+    await app.until(
+      () => app.phase is Unlocked || app.phase is AccountNotOpened,
+    );
+    await expectArrives(former);
+  });
+
   testWidgets('without a copy it goes on only after a press that says what it '
       'means', (tester) async {
     final former = await create(tester);

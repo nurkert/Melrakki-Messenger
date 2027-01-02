@@ -130,15 +130,24 @@ final class FormerVault {
   Future<void> _untilItAsks(
     String who,
     Future<Future<void> Function()> Function() work,
-  ) => Zone.root.run(() async {
-    _look('$who opens');
-    final before = came.where((one) => one == who).length;
-    final close = await work();
-    while (came.where((one) => one == who).length == before) {
-      await Future<void>.delayed(const Duration(milliseconds: 5));
-    }
-    await close();
-  });
+  ) async {
+    // As a value: an error does not come from one zone into the other.
+    final problem = await Zone.root.run<Future<Object?>>(() async {
+      try {
+        _look('$who opens');
+        final before = came.where((one) => one == who).length;
+        final close = await work();
+        while (came.where((one) => one == who).length == before) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+        await close();
+        return null;
+      } on Object catch (error) {
+        return error;
+      }
+    });
+    if (problem != null) throw problem; // ignore: only_throw_errors
+  }
 
   Future<void> _useAccount(
     DeviceProfile profile,

@@ -557,6 +557,21 @@ void main() {
       await (await open().unlockWithPassphrase(newPassphrase)).lock();
     });
 
+    test('opens a database again that whoever used it has closed', () async {
+      final session = await createIn(open());
+      final first = await session.openDatabase('matrix');
+      await first.execute('CREATE TABLE t (id INTEGER)');
+      await first.close();
+      final both = await Future.wait([
+        session.openDatabase('matrix'),
+        session.openDatabase('matrix'),
+      ]);
+      expect(both.first, same(both.last));
+      expect(await both.first.query('t'), isEmpty);
+      await session.lock();
+      expect(both.first.isOpen, isFalse);
+    });
+
     test('destroys the key and every copy before it calls back', () async {
       final directory = Directory('${root.path}/vault')..createSync();
       final alive = <CountedKey>{};
