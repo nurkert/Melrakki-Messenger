@@ -253,7 +253,11 @@ final class WordFeed {
       return null;
     } on SearchIndexException catch (error) {
       if (error.failure != SearchIndexFailure.failed) rethrow;
-      // The files are as they were, and so is the mark.
+      // The files are as they were, and so is the mark. What can be found does
+      // not change by it.
+      return _longestRetry;
+    } on AccountException catch (error) {
+      if (error.failure != AccountFailure.unexpected) rethrow;
       return _longestRetry;
     }
   }
