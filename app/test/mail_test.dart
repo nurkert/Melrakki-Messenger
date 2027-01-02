@@ -560,6 +560,42 @@ void main() {
       expect(find.text('Change the password'), findsOneWidget);
     });
 
+    testWidgets('has a signature, and none again', (tester) async {
+      final desk = FakeMailDesk(
+        accounts: [
+          OwnMailAccount(
+            id: 'one',
+            address: ownMail,
+            state: MailAccountState.online,
+            settings: ownSettings,
+          ),
+        ],
+      );
+      final app = await _start(tester, desk);
+      await openAccounts(app);
+      await tester.tap(find.textContaining(ownMail).last);
+      await app.settle();
+      for (final (text, shown) in [
+        ('Anna Berg\nHarz Huts', 'Anna Berg'),
+        ('', 'None'),
+      ]) {
+        await app.tap(find.text('Signature'));
+        await app.settle();
+        await tester.enterText(_field('Signature'), text);
+        await press(app, 'Save');
+        expect(desk.said.last, 'sign $text');
+        expect(
+          find.descendant(
+            of: find.byWidgetPredicate(
+              (w) => w is AppRow && w.title == 'Signature',
+            ),
+            matching: _bareText(shown),
+          ),
+          findsOneWidget,
+        );
+      }
+    });
+
     testWidgets('one that stopped asks for the password, and can go', (
       tester,
     ) async {

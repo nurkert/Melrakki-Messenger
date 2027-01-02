@@ -191,7 +191,7 @@ final class OpenTalk implements OpenMailTalk {
       cc: toAll ? head.others : const [],
       subject: answerSubject(mail.subject),
       text: withQuote(
-        text,
+        withSignature(text, _held.signature),
         author: from == null || from.name.isEmpty
             ? from?.address ?? to.address
             : from.name,

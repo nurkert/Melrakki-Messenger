@@ -546,6 +546,7 @@ final class FakeMailDesk implements MailDesk {
     MailAccountState? state,
     MailChecker? checker,
     bool? asksForKeys,
+    String? signature,
   }) {
     accounts = [
       for (final one in accounts)
@@ -559,6 +560,7 @@ final class FakeMailDesk implements MailDesk {
                 settings: settings ?? one.settings,
                 checker: checker ?? one.checker,
                 asksForKeys: asksForKeys ?? one.asksForKeys,
+                signature: signature ?? one.signature,
               ),
     ];
     tell();
@@ -589,6 +591,12 @@ final class FakeMailDesk implements MailDesk {
   Future<void> rename(String accountId, String name) async {
     said.add('call $name');
     _change(accountId, name: name);
+  }
+
+  @override
+  Future<void> sign(String accountId, String signature) async {
+    said.add('sign $signature');
+    _change(accountId, signature: signature);
   }
 
   @override

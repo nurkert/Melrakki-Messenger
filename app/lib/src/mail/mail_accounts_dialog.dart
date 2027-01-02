@@ -54,7 +54,16 @@ Future<void> openMailAccounts(
 
 /// What is open beside the list of accounts. [stranger] and [servers] are also for
 /// an account that is there already.
-enum _Step { add, stranger, servers, name, password, checker, remove }
+enum _Step {
+  add,
+  stranger,
+  servers,
+  name,
+  signature,
+  password,
+  checker,
+  remove,
+}
 
 /// The mail accounts of the user: what state they are in, a new one, and the way
 /// out of each.
@@ -75,6 +84,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
   late final _address = TextEditingController(text: widget.address);
   final _password = TextEditingController();
   final _name = TextEditingController();
+  final _signature = TextEditingController();
   final _user = TextEditingController();
   final _incoming = TextEditingController();
   final _outgoing = TextEditingController();
@@ -128,6 +138,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
       _address,
       _password,
       _name,
+      _signature,
       _user,
       _incoming,
       _outgoing,
@@ -398,6 +409,11 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
     if (mounted && isDone) _back();
   }
 
+  Future<void> _sign(OwnMailAccount account) async {
+    final isDone = await _run(() => _desk.sign(account.id, _signature.text));
+    if (mounted && isDone) _back();
+  }
+
   Future<void> _answer(OwnMailAccount account, CheckerAnswer answer) async {
     final isDone = await _run(
       () => _desk.answerChecker(account.id, account.checker!.server, answer),
@@ -451,6 +467,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
             _Step.servers => _serversPage(texts, account),
             _ when account == null => null,
             _Step.name => _namePage(texts, account),
+            _Step.signature => _signaturePage(texts, account),
             _Step.password => _passwordPage(texts, account),
             _Step.checker when account.checker == null => null,
             _Step.checker => _checkerPage(texts, account),
@@ -614,6 +631,19 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
                   : () {
                       _name.text = account.name;
                       _go(_Step.name);
+                    },
+            ),
+            AppRow(
+              icon: AppIcons.edit,
+              title: texts.mailSignature,
+              text: account.signature.isEmpty
+                  ? texts.mailSignatureNone
+                  : foreignName(account.signature.split('\n').first),
+              onPressed: _isBusy
+                  ? null
+                  : () {
+                      _signature.text = account.signature;
+                      _go(_Step.signature);
                     },
             ),
             AppRow(
@@ -946,6 +976,38 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
           ],
         ),
       );
+
+  AppDialogPage _signaturePage(
+    AppLocalizations texts,
+    OwnMailAccount account,
+  ) => AppDialogPage(
+    key: const ValueKey('signature'),
+    title: texts.mailSignature,
+    actions: [
+      AppButton(
+        label: texts.save,
+        kind: AppButtonKind.primary,
+        busy: _isBusy,
+        onPressed: () => unawaited(_sign(account)),
+      ),
+    ],
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppTextField(
+          label: texts.mailSignature,
+          controller: _signature,
+          hint: texts.mailSignatureHint,
+          autofocus: true,
+          enabled: !_isBusy,
+          maxLines: 6,
+          capitalization: TextCapitalization.sentences,
+          onChanged: _edited,
+        ),
+        _state(texts, _Step.signature),
+      ],
+    ),
+  );
 
   AppDialogPage _passwordPage(AppLocalizations texts, OwnMailAccount account) =>
       AppDialogPage(

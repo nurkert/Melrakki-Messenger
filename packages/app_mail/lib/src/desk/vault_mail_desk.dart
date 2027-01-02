@@ -116,6 +116,29 @@ final class HeldAccount {
     );
   }
 
+  /// Of the identity from which everything is written here.
+  String get signature => _identity?.signature ?? '';
+  MailIdentity? _identity;
+
+  Future<void> readIdentity() async => _identity = (await box.identities())
+      .where((one) => one.isDefault)
+      .firstOrNull;
+
+  Future<void> sign(String signature) async {
+    final known = _identity;
+    await box.saveIdentity(
+      MailIdentity(
+        id: known?.id ?? '',
+        address: known?.address ?? account.address,
+        name: known?.name ?? account.name,
+        answersTo: known?.answersTo,
+        signature: signature,
+        isDefault: true,
+      ),
+    );
+    await readIdentity();
+  }
+
   Future<void> _saving = Future.value();
 
   /// Changes the account as it is then: several changes can come at once.
@@ -326,6 +349,7 @@ final class VaultMailDesk implements MailDesk {
         problem: held.line.problem,
         isFirstSync: held.line.isFirstSync,
         settings: _settingsOf(held.account),
+        signature: held.signature,
         asksForKeys: held.account.checksSenders,
         checker: held.checkerAt(_now()),
       ),
@@ -379,6 +403,7 @@ final class VaultMailDesk implements MailDesk {
       check,
       _store,
     );
+    await held.readIdentity();
     unawaited(held.forgetOld());
     return _held[account.id] = held;
   }
@@ -1030,6 +1055,12 @@ final class VaultMailDesk implements MailDesk {
   });
 
   @override
+  Future<void> sign(String accountId, String signature) => _guard(() async {
+    await _account(accountId).sign(signature.replaceAll('\r\n', '\n').trim());
+    _tell();
+  });
+
+  @override
   Future<void> askForKeys(String accountId, {required bool isOn}) =>
       _guard(() async {
         final held = _account(accountId);
@@ -1450,7 +1481,7 @@ final class VaultMailDesk implements MailDesk {
         from: MailContact(held.account.address, held.account.name),
         to: [MailContact(person.address)],
         subject: subject,
-        text: text,
+        text: withSignature(text, held.signature),
         written: _now(),
         files: files,
       ),
@@ -1492,10 +1523,11 @@ final class VaultMailDesk implements MailDesk {
           }
           rethrow;
         }
-        return withoutQuote(switch (read) {
+        final words = withoutQuote(switch (read) {
           MailContent(:final plain?) => plain,
           _ => '',
         });
+        return withoutSignature(words, held.signature);
       });
 
   @override

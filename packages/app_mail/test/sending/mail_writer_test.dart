@@ -218,6 +218,32 @@ Hello
     expect(answerSubject('Ready'), 'Re: Ready');
   });
 
+  test(
+    'a signature stands below the words, and goes with them again',
+    () async {
+      const own = 'Anna Berg\nHarz Huts';
+      for (final text in ['Yes.', '', 'One\n\n-- \nnot a signature of ours']) {
+        final signed = withSignature(text, own);
+        expect(signed, endsWith('\n\n-- \n$own'));
+        expect(withoutSignature(signed, own), text);
+        final quoted = withQuote(
+          signed,
+          author: 'Ben',
+          written: written,
+          quote: 'One',
+        );
+        // As it comes out of the mail itself.
+        final (_, mail) = await write(text: quoted);
+        expect(withoutSignature(withoutQuote(mail.plain!), own), text);
+      }
+      expect(withSignature('Yes', ''), 'Yes');
+      expect(
+        withoutSignature('Yes\n\n-- \nAnother', own),
+        'Yes\n\n-- \nAnother',
+      );
+    },
+  );
+
   group('a quote', () {
     String quoted(String text, String quote) => withQuote(
       text,

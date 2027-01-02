@@ -254,6 +254,7 @@ final class OwnMailAccount {
     this.problem,
     this.isFirstSync = false,
     this.settings,
+    this.signature = '',
     this.asksForKeys = true,
     this.checker,
   });
@@ -274,6 +275,9 @@ final class OwnMailAccount {
 
   /// Its servers. Null if the account cannot be opened.
   final MailSettings? settings;
+
+  /// What stands below each mail that is written from here. Empty without one.
+  final String signature;
 
   /// When a mail arrives, the name server of its sender is asked for the key of
   /// its signature. It can learn from that when the mail came.
@@ -910,6 +914,10 @@ abstract interface class MailDesk {
 
   /// What others see beside the address, from the next mail on.
   Future<void> rename(String accountId, String name);
+
+  /// See [OwnMailAccount.signature]. From the next mail on. Fails with
+  /// [MailFailure.tooLarge] if it is no signature any more but a letter.
+  Future<void> sign(String accountId, String signature);
 
   /// See [OwnMailAccount.asksForKeys]. Opening a mail from somebody to whom the
   /// user has written, and a press for it, ask in any case.
