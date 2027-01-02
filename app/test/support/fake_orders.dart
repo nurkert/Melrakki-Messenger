@@ -11,7 +11,8 @@ final class FakeOrders implements OrderDesk {
   FakeOrders(this._desk);
 
   final FakeMailDesk _desk;
-  List<OrderCard> cards = [];
+  List<OrderCard> cards = [], apart = [];
+  List<OrderSuggestion> refused = [];
   List<OrderSuggestion> suggestions = [];
   List<OrderRule> stored = [];
   MailFailure? failure;
@@ -42,12 +43,15 @@ final class FakeOrders implements OrderDesk {
   Future<OrderUndo> _change(String said, void Function() change) async {
     _fail();
     final (cardsBefore, suggested, rulesBefore) = (cards, suggestions, stored);
+    final (apartBefore, refusedBefore) = (apart, refused);
     change();
     _done(said);
     return () async {
       cards = cardsBefore;
       suggestions = suggested;
       stored = rulesBefore;
+      apart = apartBefore;
+      refused = refusedBefore;
       _done('undo $said');
     };
   }
@@ -109,10 +113,25 @@ final class FakeOrders implements OrderDesk {
   );
 
   @override
-  Future<OrderUndo> decline(OrderSuggestion suggestion) => _change(
-    'declined ${suggestion.rule.domain}',
-    () => suggestions = [...suggestions.where((one) => one != suggestion)],
-  );
+  Future<OrderUndo> decline(OrderSuggestion suggestion) =>
+      _change('declined ${suggestion.rule.domain}', () {
+        suggestions = [...suggestions.where((one) => one != suggestion)];
+        refused = [...refused, suggestion];
+      });
+
+  @override
+  Future<List<DeclinedOrders>> declined() async => [
+    for (final one in refused)
+      (accountId: one.rule.accountId, domain: one.rule.domain),
+  ];
+
+  @override
+  Future<OrderUndo> allow(DeclinedOrders declined) =>
+      _change('allowed ${declined.domain}', () {
+        bool isIt(OrderSuggestion one) => one.rule.domain == declined.domain;
+        suggestions = [...suggestions, ...refused.where(isIt)];
+        refused = [...refused.where((one) => !isIt(one))];
+      });
 
   OrderCard _with(OrderCard card, List<OrderMail> mails) => OrderCard(
     talkId: card.talkId,
@@ -165,8 +184,22 @@ final class FakeOrders implements OrderDesk {
       });
 
   @override
-  Future<OrderUndo> takeApart(OrderCard card) => _change(
-    'took ${card.number} apart',
-    () => cards = [...cards.where((one) => one.id != card.id)],
-  );
+  Future<OrderUndo> takeApart(OrderCard card) =>
+      _change('took ${card.number} apart', () {
+        cards = [...cards.where((one) => one.id != card.id)];
+        apart = [...apart, card];
+      });
+
+  @override
+  Future<List<OrderCard>> apartIn(String talkId) async => [
+    for (final card in apart)
+      if (card.talkId == talkId) card,
+  ];
+
+  @override
+  Future<OrderUndo> putTogether(OrderCard card) =>
+      _change('put ${card.number} together', () {
+        cards = [...cards, card];
+        apart = [...apart.where((one) => one.id != card.id)];
+      });
 }

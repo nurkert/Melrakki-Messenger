@@ -288,6 +288,43 @@ void main() {
     expect(_card('4711'), findsOneWidget);
   });
 
+  testWidgets('a card that was taken apart is one again from the menu of any '
+      'of its mails', (tester) async {
+    final (app, _) = await _open(tester);
+    await menu(app, tester, _line('Your bill for 4711'));
+    await press(app, tester, find.text('Take the card apart'));
+    // The word with the way back has gone.
+    await tester.pump(const Duration(seconds: 6));
+    await app.settle();
+    expect(find.text('Undo'), findsNothing);
+    await menu(app, tester, _words('Your bill for 4711'));
+    await press(app, tester, _words('Make order 4711 a card again'));
+    expect(_card('4711'), findsOneWidget);
+    expect(_words('Order 4711 is a card again'), findsOneWidget);
+    await press(app, tester, find.text('Undo'));
+    expect(_card('4711'), findsNothing);
+  });
+
+  testWidgets('the page with the rules takes back "Not here"', (tester) async {
+    final (app, desk) = await _open(tester, hasRule: false);
+    await press(app, tester, _button('Not here'));
+    expect(_said('are about orders.'), findsNothing);
+    unawaited(openOrderRules(tester.element(find.byType(AppMailCard).first)));
+    await app.settle();
+    expect(find.text('No cards are proposed'), findsOneWidget);
+    await press(
+      app,
+      tester,
+      find.byWidgetPredicate(
+        (w) => w is AppRow && w.text == 'Propose cards again',
+      ),
+    );
+    expect(desk.said.last, 'allowed orders.lamps.example.net');
+    expect(find.text('No cards are proposed'), findsNothing);
+    await press(app, tester, _button('Undo'));
+    expect(find.text('No cards are proposed'), findsOneWidget);
+  });
+
   testWidgets('a rule is changed, switched off and removed', (tester) async {
     final (app, desk) = await _open(tester);
     await menu(app, tester, _line('Your bill for 4711'));

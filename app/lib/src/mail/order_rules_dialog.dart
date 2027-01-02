@@ -72,6 +72,7 @@ class OrderRulesDialog extends ConsumerStatefulWidget {
 
 class _OrderRulesDialogState extends ConsumerState<OrderRulesDialog> {
   List<OrderRule>? _rules;
+  List<DeclinedOrders> _declined = const [];
 
   /// As it was before somebody changed it here.
   OrderRule? _editing;
@@ -113,7 +114,9 @@ class _OrderRulesDialogState extends ConsumerState<OrderRulesDialog> {
   }
 
   Future<void> _read() async {
-    _rules = await ref.read(mailDeskProvider)?.orders.rules() ?? const [];
+    final orders = ref.read(mailDeskProvider)?.orders;
+    _rules = await orders?.rules() ?? const [];
+    _declined = await orders?.declined() ?? const [];
   }
 
   /// One after the other. Says whether it went well.
@@ -376,6 +379,24 @@ class _OrderRulesDialogState extends ConsumerState<OrderRulesDialog> {
                   : texts.orderRuleOff,
               onPressed: () => setState(() => _begin(rule)),
             ),
+          if (_declined.isNotEmpty) ...[
+            AppSectionLabel(texts.orderDeclined, inset: 4),
+            for (final one in _declined)
+              AppRow(
+                icon: AppIcons.box,
+                title: foreignName(one.domain),
+                text: texts.orderAllow,
+                onPressed: _isBusy
+                    ? null
+                    : () => unawaited(
+                        _do(
+                          () => _orders.allow(one),
+                          (texts) =>
+                              texts.orderDoneAllowed(foreignName(one.domain)),
+                        ),
+                      ),
+              ),
+          ],
         ],
       ),
     );

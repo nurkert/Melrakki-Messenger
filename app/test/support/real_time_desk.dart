@@ -492,4 +492,19 @@ final class _Orders implements OrderDesk {
   @override
   Future<OrderUndo> takeApart(OrderCard card) =>
       _change(() => _orders.takeApart(card));
+
+  @override
+  Future<List<OrderCard>> apartIn(String talkId) =>
+      _time.run(() => _orders.apartIn(talkId));
+
+  @override
+  Future<OrderUndo> putTogether(OrderCard card) =>
+      _change(() => _orders.putTogether(card));
+
+  @override
+  Future<List<DeclinedOrders>> declined() => _time.run(_orders.declined);
+
+  @override
+  Future<OrderUndo> allow(DeclinedOrders declined) =>
+      _change(() => _orders.allow(declined));
 }
