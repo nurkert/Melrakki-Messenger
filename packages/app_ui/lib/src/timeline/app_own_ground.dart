@@ -6,6 +6,8 @@ import 'package:flutter/widgets.dart';
 
 import '../lanes/lane_colors.dart';
 import '../theme/app_theme.dart';
+import 'app_bubble_shape.dart' show AppShapePainter;
+import 'app_way_light.dart';
 
 /// The ground of what the user has written, in the shape of [corners].
 ///
@@ -17,6 +19,8 @@ class AppOwnGround extends SingleChildRenderObjectWidget {
     super.key,
     required this.corners,
     this.lane,
+    this.light,
+    this.showsLight = true,
     required super.child,
   });
 
@@ -25,11 +29,19 @@ class AppOwnGround extends SingleChildRenderObjectWidget {
   /// Of a thread, which leaves its trace.
   final Color? lane;
 
+  /// See [AppShapePainter.lightIn].
+  final AppWayLight? light;
+
+  /// False where something else draws it, because this is covered.
+  final bool showsLight;
+
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderOwnGround(
     corners: corners,
     colors: _colors(context),
     screen: MediaQuery.sizeOf(context).height,
+    light: light,
+    showsLight: showsLight,
   );
 
   @override
@@ -37,7 +49,9 @@ class AppOwnGround extends SingleChildRenderObjectWidget {
     (renderObject as _RenderOwnGround)
       ..corners = corners
       ..colors = _colors(context)
-      ..screen = MediaQuery.sizeOf(context).height;
+      ..screen = MediaQuery.sizeOf(context).height
+      ..light = light
+      ..showsLight = showsLight;
   }
 
   List<Color> _colors(BuildContext context) =>
@@ -49,6 +63,8 @@ class _RenderOwnGround extends RenderProxyBox {
     required this._corners,
     required this._colors,
     required this._screen,
+    required this._light,
+    required this._showsLight,
   });
 
   ValueListenable<BorderRadius> _corners;
@@ -74,6 +90,20 @@ class _RenderOwnGround extends RenderProxyBox {
   set screen(double next) {
     if (next == _screen) return;
     _screen = next;
+    markNeedsPaint();
+  }
+
+  AppWayLight? _light;
+  set light(AppWayLight? next) {
+    if (next == _light) return;
+    _light = next;
+    markNeedsPaint();
+  }
+
+  bool _showsLight;
+  set showsLight(bool next) {
+    if (next == _showsLight) return;
+    _showsLight = next;
     markNeedsPaint();
   }
 
@@ -112,7 +142,11 @@ class _RenderOwnGround extends RenderProxyBox {
         colors: _colors,
       ).createShader(Rect.fromLTWH(offset.dx, offset.dy - top, 1, _screen));
     }
-    context.canvas.drawRRect(_corners.value.toRRect(offset & size), paint);
+    final shape = _corners.value.toRRect(offset & size);
+    context.canvas.drawRRect(shape, paint);
+    if (_showsLight) {
+      AppShapePainter.lightIn(_corners, _light)?.paint(context.canvas, shape);
+    }
     super.paint(context, offset);
   }
 }

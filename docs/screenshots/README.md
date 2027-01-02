@@ -223,10 +223,16 @@ A chat from another service looks like any other. How it gets there is said open
 <a href="service-chat-phone.webp"><img src="small/service-chat-phone.webp" width="250" alt="A chat from another service looks like any other. How it gets there is said openly. (phone)"></a>
 </p>
 
-Somebody you reach in several ways is one conversation, mail among them, with a line for each. The field says what you write, and where.
+Somebody you reach in several ways is one conversation, mail among them. A light at the edge says through what each message came, and the field where yours goes.
 
 <p>
-<a href="one-person-phone.webp"><img src="small/one-person-phone.webp" width="250" alt="Somebody you reach in several ways is one conversation, mail among them, with a line for each. The field says what you write, and where. (phone)"></a>
+<a href="one-person-phone.webp"><img src="small/one-person-phone.webp" width="250" alt="Somebody you reach in several ways is one conversation, mail among them. A light at the edge says through what each message came, and the field where yours goes. (phone)"></a>
+</p>
+
+One button unfolds into what you want to see: any of the services, and a line for each.
+
+<p>
+<a href="one-person-ways-phone.webp"><img src="small/one-person-ways-phone.webp" width="250" alt="One button unfolds into what you want to see: any of the services, and a line for each. (phone)"></a>
 </p>
 
 Who is the same person is for you to say. Whoever is likely comes first, with the reason.
@@ -317,7 +323,6 @@ A new device is confirmed by comparing seven pictures.
 
 <p>
 <a href="compare-devices-phone.webp"><img src="small/compare-devices-phone.webp" width="250" alt="A new device is confirmed by comparing seven pictures. (phone)"></a>
-<a href="compare-devices-phone-dark.webp"><img src="small/compare-devices-phone-dark.webp" width="250" alt="A new device is confirmed by comparing seven pictures. (phone, dark)"></a>
 </p>
 
 ## Your way

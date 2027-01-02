@@ -206,6 +206,12 @@ class AppTimelineController {
     bool moves = false,
   }) => _view?._holdNewest(part, moves: moves);
 
+  /// Call it right before the same items get another width or height, while the
+  /// view [isAtNewest]. They glide to their new places, and the view goes on to
+  /// follow the newest one by itself: no item is built from the beginning.
+  void glide({RenderBox? Function(BuildContext item)? part}) =>
+      _view?._justGlide(part);
+
   /// Where the items stand now, to go [hold] back to it. Null before there are
   /// any.
   AppTimelinePlace? placeNow({RenderBox? Function(BuildContext item)? part}) =>
@@ -649,7 +655,8 @@ class _AppTimelineViewState extends State<AppTimelineView>
       _glide?.move(grown);
     }
     _motion.follow(widget.ids);
-    if (_goesToNewest || (_holdable?.isNotEmpty ?? false)) {
+    final isPlaced = _goesToNewest || (_holdable?.isNotEmpty ?? false);
+    if (isPlaced || _glides) {
       if (_before case final before?) {
         _before = null;
         _rows.fade();
@@ -661,6 +668,8 @@ class _AppTimelineViewState extends State<AppTimelineView>
           isRtl: Directionality.of(context) == TextDirection.rtl,
         );
       }
+    }
+    if (isPlaced) {
       return _goesToNewest ? _startAtNewest() : _keepPlace(old.ids);
     }
     if (identical(old.ids, widget.ids)) return;
@@ -695,6 +704,19 @@ class _AppTimelineViewState extends State<AppTimelineView>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _holdable = null;
       _backTo = null;
+      _forget();
+    });
+  }
+
+  bool _glides = false;
+
+  void _justGlide(RenderBox? Function(BuildContext item)? part) {
+    if (!_scroll.hasClients) return;
+    _heldPart = part;
+    _lookBefore(moves: true);
+    _glides = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _glides = false;
       _forget();
     });
   }
@@ -1150,7 +1172,7 @@ class _AppTimelineViewState extends State<AppTimelineView>
                 id: id,
                 row: lanes.rowAt(index),
                 rows: _rows,
-                inset: lanes.inset,
+                inset: lanes.room,
                 child: switch (lanes.look) {
                   final look? => AppLaneFade(
                     look: look,
@@ -1185,7 +1207,7 @@ class _AppTimelineViewState extends State<AppTimelineView>
     // For a screen reader, at the symbols of the lanes. Nothing of it is seen or
     // takes a press.
     if (isAbove)
-      if (widget.lanes case final lanes? when _isPlaced)
+      if (widget.lanes case final lanes? when _isPlaced && !lanes.isAway)
         for (final (i, spoken) in lanes.spoken.indexed)
           PositionedDirectional(
             start: lanes.start + lanes.gap * (i - 0.5),
@@ -1265,7 +1287,7 @@ class _AppTimelineViewState extends State<AppTimelineView>
                         child: AppWritingBubble(
                           writing: widget.writing,
                           inset:
-                              widget.writingInset + (widget.lanes?.inset ?? 0),
+                              widget.writingInset + (widget.lanes?.room ?? 0),
                         ),
                       ),
                       // Laid out away from the fixed point, so the order is
@@ -1303,9 +1325,12 @@ class _AppTimelineViewState extends State<AppTimelineView>
           Positioned(top: 0, left: 0, right: 0, child: edge),
         ..._lanes(isAbove: true),
         if (widget.dayAt != null)
-          PositionedDirectional(
+          // It goes along when the lanes come or go.
+          AnimatedPositionedDirectional(
+            duration: theme.duration(AppDurations.base),
+            curve: Curves.easeOutCubic,
             top: widget.topPadding - _signRise,
-            start: 20 + (widget.lanes?.inset ?? 0),
+            start: 20 + (widget.lanes?.room ?? 0),
             end: 20,
             child: IgnorePointer(
               child: ValueListenableBuilder(

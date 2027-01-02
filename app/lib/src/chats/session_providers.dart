@@ -398,21 +398,84 @@ final class WaysBeside extends Notifier<({String chatId, Set<String> ids})?> {
   }
 }
 
-/// The ID of the open chat, or of a conversation by mail with the same person,
-/// if only this way to them is shown, and not all in one conversation. All are back as soon as another chat is opened.
-final aloneWayProvider = NotifierProvider<AloneWay, String?>(AloneWay.new);
+/// The ways to the person of the open chat whose messages are hidden: the IDs of
+/// chats and of conversations by mail. Empty shows all. Whatever hides one does
+/// it here, a switch as well as a line.
+final hiddenWaysProvider = NotifierProvider<HiddenWays, Set<String>>(
+  HiddenWays.new,
+);
 
-final class AloneWay extends Notifier<String?> {
+final class HiddenWays extends Notifier<Set<String>> {
   @override
-  String? build() {
+  Set<String> build() {
     ref.listen(openChatProvider, (_, open) {
-      if (open != state) state = null;
+      if (state.isEmpty) return;
+      // Somebody else is open, or nobody.
+      if (open == null || !_all.containsAll(state)) {
+        state = const {};
+      } else {
+        show(open);
+      }
     });
-    return null;
+    // The way that the field writes to is never hidden.
+    ref.listen(mailWayProvider, (_, mail) {
+      if (mail ?? ref.read(openChatProvider) case final way?) show(way);
+    });
+    return const {};
   }
 
-  /// Null shows all.
-  void show(String? chatId) => state = chatId;
+  @override
+  bool updateShouldNotify(Set<String> previous, Set<String> next) =>
+      previous.length != next.length || !previous.containsAll(next);
+
+  /// All ways to the person of the open chat.
+  Set<String> get _all => switch (ref.read(openChatProvider)) {
+    null => const {},
+    final open => {
+      for (final chat in ref.read(waysProvider(open))) chat.id,
+      for (final talk in ref.read(mailsBesideProvider(open))) talk.id,
+    },
+  };
+
+  void showAll() => state = const {};
+  void showOnly(String id) => state = _all.difference({id});
+
+  /// Something leads into [id], so it is shown from now on.
+  void show(String id) {
+    if (state.contains(id)) state = state.difference({id});
+  }
+
+  /// False if it is the last one: that stays.
+  bool hide(String id) {
+    final next = {...state, id};
+    if (next.containsAll(_all)) return false;
+    state = next;
+    return true;
+  }
+}
+
+/// Whether the ways of the open chat lie open below their button, as switches.
+final openSwitchesProvider = NotifierProvider<OpenSwitches, bool>(
+  OpenSwitches.new,
+);
+
+final class OpenSwitches extends Notifier<bool> {
+  @override
+  bool build() {
+    ref.listen(openChatProvider, (last, open) {
+      // To hide the way that the field writes to opens another one.
+      if (open == null ||
+          !ref.read(waysProvider(open)).any((chat) => chat.id == last)) {
+        state = false;
+      }
+    });
+    return false;
+  }
+
+  void toggle() => state = !state;
+  void close() {
+    if (ref.mounted) state = false;
+  }
 }
 
 /// The conversation by mail to which the field of the open chat writes, because

@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/app.dart';
 import 'package:app/src/lanes/lane_choice.dart';
+import 'package:app/src/lanes/lane_graph.dart';
 import 'package:app/src/media/file_drops.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/device_check.dart';
@@ -519,8 +520,9 @@ final class AppTester {
     await tester.enterText(find.byType(EditableText), testPassphrase);
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await until(() => phase is Unlocked || phase is AccountNotOpened);
-    if (phase case Unlocked(:final content) when hasLaneTabs) {
-      content.read(laneTabsProvider.notifier).set(isOn: true);
+    if (phase case Unlocked(:final content) when hasGraph) {
+      content.read(laneTabsProvider.notifier).set(isOn: hasLaneTabs);
+      content.read(laneGraphProvider.notifier).set(isOn: true);
       await tester.pump();
     }
   }
@@ -528,6 +530,10 @@ final class AppTester {
   /// Whether the lanes of a person and of addresses have tabs, see
   /// [laneTabsProvider].
   bool hasLaneTabs = false;
+
+  /// Whether the lines of a person are there, see [laneGraphProvider]. Tabs have
+  /// none without them.
+  late bool hasGraph = hasLaneTabs;
 
   /// Locks and waits until every file is closed.
   Future<void> lock() async {
@@ -575,6 +581,10 @@ final class AppTester {
     await tester.tap(finder);
     await settle();
   }
+
+  /// What the button for the ways of a person says, such as "Only Mail".
+  String get saidOfWays =>
+      tester.widget<AppWayFoldButton>(find.byType(AppWayFoldButton)).hint;
 
   /// Runs a command that has no button here.
   Future<void> run(AppAction action) async {

@@ -24,10 +24,14 @@ class MessageDetailsDialog extends ConsumerWidget {
     super.key,
     required this.chatId,
     required this.messageKey,
+    this.way,
   });
 
   final String chatId;
   final String messageKey;
+
+  /// The service it came through, in a conversation with several.
+  final String? way;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -65,7 +69,10 @@ class MessageDetailsDialog extends ConsumerWidget {
                       : texts.personHeading(message.writer ?? message.sender),
                   text: texts.personAddress(message.writer ?? message.sender),
                   isWhole: true,
-                  note: texts.moment(context, message.time, now),
+                  note: [
+                    texts.moment(context, message.time, now),
+                    ?way,
+                  ].join(' · '),
                   onPressed: message.isMine
                       ? null
                       : () => unawaited(

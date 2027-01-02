@@ -1785,6 +1785,27 @@ abstract final class AppIcons {
       fill: false,
     ),
   ]);
+  static final graph = AppIconData('graph', [
+    IconLayer(
+      Path()
+        ..moveTo(7.5, 3.5)
+        ..lineTo(7.5, 20.5)
+        ..moveTo(16.5, 3.5)
+        ..lineTo(16.5, 20.5),
+      fill: false,
+    ),
+    IconLayer(
+      Path()
+        ..addOval(Rect.fromCircle(center: const Offset(7.5, 8.5), radius: 2.6)),
+      fill: true,
+    ),
+    IconLayer(
+      Path()..addOval(
+        Rect.fromCircle(center: const Offset(16.5, 15.5), radius: 2.6),
+      ),
+      fill: true,
+    ),
+  ]);
   static final laneOnly = AppIconData('laneOnly', [
     IconLayer(
       Path()

@@ -43,10 +43,14 @@ class AppComposer extends StatefulWidget {
     this.voice,
     this.onInserted,
     this.head,
+    this.sign,
   });
 
   /// Above the text, on the same glass: where it goes, if that has to be said.
   final Widget? head;
+
+  /// Before the text, for an `AppWaySign`.
+  final Widget? sign;
 
   final TextEditingController controller;
   final String label;
@@ -196,12 +200,19 @@ class _AppComposerState extends State<AppComposer> {
               ),
             ),
           ),
+        if (widget.sign case final sign?)
+          Padding(
+            padding: EdgeInsetsDirectional.only(
+              start: onAttach == null ? 6 : 0,
+            ),
+            child: sign,
+          ),
         Expanded(
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: AppControlSizes.touch),
             child: Padding(
               padding: EdgeInsetsDirectional.fromSTEB(
-                onAttach == null ? 14 : 4,
+                onAttach == null && widget.sign == null ? 14 : 4,
                 11,
                 8,
                 11,

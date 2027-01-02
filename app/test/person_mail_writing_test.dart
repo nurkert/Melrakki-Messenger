@@ -444,7 +444,7 @@ void main() {
     expect(mailsOut(app), ['By the keyboard']);
     // Only the mails, and all again.
     await app.run(AppAction.highlightLane);
-    expect(app.content.read(aloneWayProvider), lenaTalk);
+    expect(app.content.read(hiddenWaysProvider), {'signal'});
     await app.run(AppAction.showAllLanes);
     // To the newest one, which is the own mail, and its menu with Enter.
     await app.run(AppAction.previousMessage);
@@ -495,7 +495,7 @@ void main() {
         switch (random.nextInt(4)) {
           case 0:
             // Shown alone, the others have no line.
-            if (app.content.read(aloneWayProvider) != null) {
+            if (app.content.read(hiddenWaysProvider).isNotEmpty) {
               await app.run(AppAction.showAllLanes);
             }
             await press(app, ['signal', 'matrix', lenaTalk][random.nextInt(3)]);

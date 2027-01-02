@@ -336,7 +336,7 @@ void main() {
     app.account.openFailures.clear();
     await app.tap(find.text('Try again').first);
     expect(_list(tester).ids, ['whatsapp-1']);
-    await app.tap(find.text('Show all'));
+    await app.run(AppAction.showAllLanes);
     expect(_list(tester).ids, ['signal-2', 'whatsapp-1']);
   });
 
@@ -611,8 +611,11 @@ void main() {
     // Its own lanes now, and the way back above them.
     expect(_tabs(tester).tabs.map((tab) => tab.name).first, 'Conversation');
     expect(_tabs(tester).tabs, hasLength(2));
-    expect(find.text('Only Matrix'), findsOneWidget);
-    await app.tap(find.text('Show all'));
+    expect(
+      tester.widget<AppWayFoldButton>(find.byType(AppWayFoldButton)).hint,
+      contains('Only'),
+    );
+    await app.run(AppAction.showAllLanes);
     expect(_tabs(tester).tabs.map((tab) => tab.id), ['matrix', 'signal']);
     expect(_list(tester).ids, hasLength(5));
   });
@@ -743,7 +746,11 @@ void main() {
         expect(tester.takeException(), isNull);
         await app.tap(_tab('WhatsApp'));
         expect(tester.takeException(), isNull);
-        expect(find.byType(AppLaneBar), findsOneWidget);
+        expect(find.byType(AppLaneBar), findsNothing);
+        expect(
+          tester.widget<AppWayFoldButton>(find.byType(AppWayFoldButton)).only,
+          isNotNull,
+        );
       },
     );
   }

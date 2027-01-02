@@ -9,9 +9,12 @@ import 'package:flutter/widgets.dart';
 import '../controls/app_pressable.dart';
 import '../input/app_text_input.dart' show isTouchPlatform;
 import '../lanes/app_lane_gutter.dart';
+import '../lanes/lane_colors.dart';
 import '../theme/app_theme.dart';
 import '../timeline/app_bubble_corner.dart';
+import '../timeline/app_bubble_shape.dart';
 import '../timeline/app_own_ground.dart';
+import '../timeline/app_way_light.dart';
 import '../tokens.g.dart';
 import '../touch/app_haptics.dart';
 import 'app_found_words.dart';
@@ -28,6 +31,7 @@ class AppMailCard extends StatelessWidget {
     required this.isMine,
     this.subject,
     this.sender,
+    this.way,
     this.quote,
     required this.pieces,
     this.preview,
@@ -60,6 +64,9 @@ class AppMailCard extends StatelessWidget {
 
   /// Where others than one person write, with the address.
   final String? sender;
+
+  /// See `AppBubble.way`.
+  final Color? way;
 
   /// What the mail answers, see `AppQuote`.
   final Widget? quote;
@@ -122,6 +129,20 @@ class AppMailCard extends StatelessWidget {
       bottomStart: isMine ? round : small,
       bottomEnd: isMine ? small : round,
     );
+    final shape = AlwaysStoppedAnimation(
+      corners.resolve(Directionality.of(context)),
+    );
+    final light = way == null
+        ? null
+        : AppWayLight.on(
+            theme,
+            way!,
+            grounds: isMine
+                ? theme.ownGroundsOf(null)
+                : [theme.colors.bubbleTheirs],
+            isAtRight:
+                isMine == (Directionality.of(context) == TextDirection.ltr),
+          );
     Widget inside = Builder(builder: _inside);
     if (isMine) inside = AppOnAccent(child: inside);
     final bubble = Builder(
@@ -164,23 +185,17 @@ class AppMailCard extends StatelessWidget {
             child: AppFocusRing(
               isVisible: isFocused || isCurrentHit,
               radius: AppRadii.xl,
-              corners: AlwaysStoppedAnimation(
-                corners.resolve(Directionality.of(context)),
-              ),
+              corners: shape,
               child: AnimatedOpacity(
                 opacity: isPending ? 0.62 : 1,
                 duration: theme.duration(AppDurations.base),
                 child: isMine
-                    ? AppOwnGround(
-                        corners: AlwaysStoppedAnimation(
-                          corners.resolve(Directionality.of(context)),
-                        ),
-                        child: inside,
-                      )
-                    : DecoratedBox(
-                        decoration: BoxDecoration(
+                    ? AppOwnGround(corners: shape, light: light, child: inside)
+                    : CustomPaint(
+                        painter: AppShapePainter(
+                          shape,
                           color: theme.colors.bubbleTheirs,
-                          borderRadius: corners,
+                          light: light,
                         ),
                         child: inside,
                       ),

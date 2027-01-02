@@ -27,6 +27,7 @@ AppIconData iconOf(AppAction action) => switch (action) {
   AppAction.openThreads ||
   AppAction.replyInThread => AppIcons.thread,
   AppAction.highlightLane => AppIcons.laneOnly,
+  AppAction.toggleGraph || AppAction.openSwitches => AppIcons.graph,
   AppAction.showAllLanes ||
   AppAction.toggleLane1 ||
   AppAction.toggleLane2 ||

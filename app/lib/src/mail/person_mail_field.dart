@@ -20,6 +20,7 @@ class PersonMailField extends ConsumerStatefulWidget {
     required this.takesFocus,
     required this.onStored,
     this.ownAddress,
+    this.sign,
   });
 
   final MailTalk talk;
@@ -30,6 +31,9 @@ class PersonMailField extends ConsumerStatefulWidget {
 
   /// From which own address it goes, if the person writes to several of them.
   final String? ownAddress;
+
+  /// Leads back to the messages, where neither tabs nor lines do.
+  final Widget? sign;
 
   /// The mail is among the others now, and waits to go out.
   final ValueChanged<MailItem> onStored;
@@ -78,6 +82,10 @@ class PersonMailFieldState extends ConsumerState<PersonMailField>
   @override
   Widget build(BuildContext context) {
     ref.watch(mailPartProvider(widget.talk.id));
-    return answerField(AppLocalizations.of(context), most: widget.maxHeight);
+    return answerField(
+      AppLocalizations.of(context),
+      most: widget.maxHeight,
+      sign: widget.sign,
+    );
   }
 }

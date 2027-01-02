@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
+import 'app_way_light.dart';
 
 /// The bubbles that a list shows now, by the item that each one stands in.
 final class AppBubbleShapes {
@@ -43,13 +44,15 @@ class AppBubblePlace extends InheritedWidget {
 /// neighbours are, which is known when all of them are laid out. So nobody may
 /// ask while it is built: everything that has this shape asks when it is
 /// painted, and listens, because a neighbour can change alone.
-final class AppBubbleShape extends ChangeNotifier
-    implements ValueListenable<BorderRadius> {
+final class AppBubbleShape extends ChangeNotifier implements AppLitShape {
   AppBubblePlace? _place;
   double? _width;
   _Joints _joints = const _Joints(0, 0, 0);
   double _round = 0, _small = 0;
   bool _isAtRight = false;
+
+  @override
+  AppWayLight? get light => _joints.light;
 
   /// The bubble is in this list now, or in none.
   void standIn(AppBubblePlace? place) {
@@ -112,22 +115,25 @@ final class AppBubbleShape extends ChangeNotifier
 }
 
 /// How far a bubble belongs together with the ones above and below it, and how
-/// far it points to its writer, each from 0 to 1.
+/// far it points to its writer, each from 0 to 1. With the light of its service,
+/// if it has one, because that comes and goes in the same way.
 @immutable
 final class _Joints {
-  const _Joints(this.top, this.bottom, this.point);
+  const _Joints(this.top, this.bottom, this.point, [this.light]);
 
   final double top, bottom, point;
+  final AppWayLight? light;
 
   @override
   bool operator ==(Object other) =>
       other is _Joints &&
       top == other.top &&
       bottom == other.bottom &&
-      point == other.point;
+      point == other.point &&
+      light == other.light;
 
   @override
-  int get hashCode => Object.hash(top, bottom, point);
+  int get hashCode => Object.hash(top, bottom, point, light);
 }
 
 class _JointsTween extends Tween<_Joints> {
@@ -138,6 +144,7 @@ class _JointsTween extends Tween<_Joints> {
     lerpDouble(begin!.top, end!.top, t)!,
     lerpDouble(begin!.bottom, end!.bottom, t)!,
     lerpDouble(begin!.point, end!.point, t)!,
+    AppWayLight.lerp(begin!.light, end!.light, t),
   );
 }
 
@@ -152,11 +159,13 @@ class AppShaped extends StatelessWidget {
     required this.joinsAbove,
     required this.joinsBelow,
     required this.isFirst,
+    this.light,
     required this.child,
   });
 
   final AppBubbleShape shape;
   final bool isMine, joinsAbove, joinsBelow, isFirst;
+  final AppWayLight? light;
   final Widget child;
 
   @override
@@ -168,6 +177,7 @@ class AppShaped extends StatelessWidget {
           joinsAbove ? 1 : 0,
           joinsBelow ? 1 : 0,
           joinsAbove || isFirst ? 1 : 0,
+          light,
         ),
       ),
       duration: theme.duration(AppDurations.fast),
@@ -244,12 +254,29 @@ class _RenderShaped extends RenderProxyBox {
 
 /// The ground of a bubble in its shape, or the edge on it.
 class AppShapePainter extends CustomPainter {
-  AppShapePainter(this.corners, {this.color, this.border})
-    : super(repaint: corners);
+  AppShapePainter(
+    this.corners, {
+    this.color,
+    this.border,
+    this.light,
+    this.lightWidth = AppWayLight.width,
+  }) : super(repaint: corners);
 
   final ValueListenable<BorderRadius> corners;
   final Color? color;
   final BoxBorder? border;
+
+  /// See [lightIn].
+  final AppWayLight? light;
+  final double lightWidth;
+
+  /// The light of a message that has one now. One that comes or goes is only
+  /// known to its shape; [light] says that it has one, and counts where the
+  /// shape knows nothing of it.
+  static AppWayLight? lightIn(
+    ValueListenable<BorderRadius> corners,
+    AppWayLight? light,
+  ) => corners is AppLitShape ? corners.light : light;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -258,12 +285,40 @@ class AppShapePainter extends CustomPainter {
     if (color case final color?) {
       canvas.drawRRect(shape.toRRect(place), Paint()..color = color);
     }
+    if (lightWidth > 0) {
+      lightIn(
+        corners,
+        light,
+      )?.paint(canvas, shape.toRRect(place), width: lightWidth);
+    }
     border?.paint(canvas, place, borderRadius: shape);
   }
 
   @override
   bool shouldRepaint(AppShapePainter old) =>
-      corners != old.corners || color != old.color || border != old.border;
+      corners != old.corners ||
+      color != old.color ||
+      border != old.border ||
+      light != old.light ||
+      lightWidth != old.lightWidth;
+}
+
+/// The light of a message without a bubble, behind what is drawn.
+class AppFreeLightPainter extends CustomPainter {
+  AppFreeLightPainter(this.corners, this.light) : super(repaint: corners);
+
+  final ValueListenable<BorderRadius> corners;
+  final AppWayLight? light;
+
+  @override
+  void paint(Canvas canvas, Size size) => AppShapePainter.lightIn(
+    corners,
+    light,
+  )?.paintFree(canvas, Offset.zero & size);
+
+  @override
+  bool shouldRepaint(AppFreeLightPainter old) =>
+      corners != old.corners || light != old.light;
 }
 
 /// Cuts what stands in a bubble, such as a picture, to its shape. Outside of it

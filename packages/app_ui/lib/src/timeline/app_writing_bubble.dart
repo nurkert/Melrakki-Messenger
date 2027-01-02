@@ -7,11 +7,13 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
+import 'app_bubble_shape.dart';
+import 'app_way_light.dart';
 
 /// Somebody is writing. See [AppWritingBubble].
 @immutable
 final class AppWriting {
-  const AppWriting({required this.label, this.words});
+  const AppWriting({required this.label, this.words, this.way});
 
   /// Who, in a sentence: for a screen reader.
   final String label;
@@ -19,12 +21,18 @@ final class AppWriting {
   /// Beside the orb, where that alone does not say who or through what.
   final String? words;
 
-  @override
-  bool operator ==(Object other) =>
-      other is AppWriting && other.label == label && other.words == words;
+  /// Of the service on which it comes, as for a message, see `AppBubble.way`.
+  final Color? way;
 
   @override
-  int get hashCode => Object.hash(label, words);
+  bool operator ==(Object other) =>
+      other is AppWriting &&
+      other.label == label &&
+      other.words == words &&
+      other.way == way;
+
+  @override
+  int get hashCode => Object.hash(label, words, way);
 }
 
 /// A bubble below the newest message that opens while somebody writes. In it
@@ -139,15 +147,26 @@ class _AppWritingBubbleState extends State<AppWritingBubble>
       liveRegion: true,
       label: shown.label,
       excludeSemantics: true,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.bubbleTheirs,
-          borderRadius: BorderRadiusDirectional.only(
-            topStart: theme.radius(AppRadii.xs).topLeft,
-            topEnd: round,
-            bottomStart: round,
-            bottomEnd: round,
+      child: CustomPaint(
+        painter: AppShapePainter(
+          AlwaysStoppedAnimation(
+            BorderRadiusDirectional.only(
+              topStart: theme.radius(AppRadii.xs).topLeft,
+              topEnd: round,
+              bottomStart: round,
+              bottomEnd: round,
+            ).resolve(Directionality.of(context)),
           ),
+          color: colors.bubbleTheirs,
+          light: switch (shown.way) {
+            null => null,
+            final way => AppWayLight.on(
+              theme,
+              way,
+              grounds: [colors.bubbleTheirs],
+              isAtRight: Directionality.of(context) == TextDirection.rtl,
+            ),
+          },
         ),
         child: Padding(
           padding: EdgeInsets.fromLTRB(

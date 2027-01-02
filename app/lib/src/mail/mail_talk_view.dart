@@ -171,7 +171,6 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
 
   @override
   void dispose() {
-    _hint.hide();
     unawaited(_goals.cancel());
     _findFocus.dispose();
     _seenSoon?.cancel();
@@ -315,21 +314,9 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
   /// Without tabs the lines themselves are pressed, see [laneTabsProvider].
   bool get _hasTabs => ref.read(laneTabsProvider) && _lanes.now.tabs.isNotEmpty;
 
-  final _hint = AppLaneHint();
-
-  /// From a line, at [place], or from a screen reader.
-  void _chooseLane(SenderTab tab, Offset? place) {
+  /// From a line, or from a screen reader.
+  void _chooseLane(SenderTab tab) {
     AppHaptics.of(context).mark();
-    if (place != null) {
-      final name = _lanes.namesIn(AppLocalizations.of(context))[tab.sender]!;
-      _hint.show(
-        context,
-        at: place,
-        symbol: mailLaneSymbol(name),
-        name: name,
-        color: AppTheme.of(context).laneColor(tab.column),
-      );
-    }
     _press(tab);
   }
 

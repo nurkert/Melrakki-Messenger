@@ -25,6 +25,7 @@ import 'app_bubble_shape.dart';
 import 'app_formatted_text.dart';
 import 'app_lit.dart';
 import 'app_own_ground.dart';
+import 'app_way_light.dart';
 
 /// A part of a text that can be pressed.
 @immutable
@@ -130,6 +131,7 @@ class AppBubble extends StatefulWidget {
     this.sender,
     this.lane,
     this.tint,
+    this.way,
     this.isFirst = true,
     this.joinsAbove = false,
     this.joinsBelow = false,
@@ -170,6 +172,26 @@ class AppBubble extends StatefulWidget {
 
   /// The colour of the lane beside it, of which its ground has a trace.
   final Color? tint;
+
+  /// The colour of the service it came through, where that is said by a light at
+  /// its outer edge, see [AppWayLight]. Part of [semanticLabel].
+  final Color? way;
+
+  AppWayLight? _lightOf(BuildContext context) {
+    final way = this.way;
+    if (way == null) return null;
+    final theme = AppTheme.of(context);
+    return AppWayLight.on(
+      theme,
+      way,
+      grounds: isQuiet || (media?.isBare ?? false)
+          ? [theme.colors.window]
+          : isMine
+          ? theme.ownGroundsOf(tint)
+          : [theme.colors.bubbleTheirs],
+      isAtRight: isMine == (Directionality.of(context) == TextDirection.ltr),
+    );
+  }
 
   /// Whether the message before it belongs to another block. The first one points
   /// to its writer, at its upper corner.
@@ -483,6 +505,7 @@ class _AppBubbleState extends State<AppBubble> {
       joinsAbove: widget.joinsAbove,
       joinsBelow: widget.joinsBelow,
       isFirst: widget.isFirst,
+      light: widget._lightOf(context),
       child: AppBubbleLook(widget, corners: _shape, senderKey: _sender),
     );
     Widget bubble = Padding(
@@ -787,8 +810,17 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
         : tint == null
         ? colors.bubbleTheirs
         : theme.laneTrace(tint, on: colors.bubbleTheirs);
+    final light = widget.bubble._lightOf(context);
+    // A picture would cover the one on the ground.
+    final isCovered = media?.isFlush ?? false;
     Widget onGround(Widget child) => hasOwnGround
-        ? AppOwnGround(corners: corners, lane: tint, child: child)
+        ? AppOwnGround(
+            corners: corners,
+            lane: tint,
+            light: light,
+            showsLight: !isCovered,
+            child: child,
+          )
         : child;
     final quiet = hasOwnGround
         ? theme.ownMuted
@@ -859,7 +891,11 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
             AppLit(
               // It has the shape that is drawn.
               corners: null,
-              child: media.builder(context, media.width(box.maxWidth)),
+              child: CustomPaint(
+                // Behind what is drawn, which mostly leaves its edge empty.
+                painter: AppFreeLightPainter(corners, light),
+                child: media.builder(context, media.width(box.maxWidth)),
+              ),
             ),
             // It has no ground of its own.
             if (corner != null)
@@ -884,12 +920,21 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
         CustomPaint(
           painter: ground == null
               ? null
-              : AppShapePainter(corners, color: ground),
+              : AppShapePainter(
+                  corners,
+                  color: ground,
+                  light: light,
+                  lightWidth: isCovered ? 0 : AppWayLight.width,
+                ),
           // A white picture ends somewhere too.
-          foregroundPainter: isAlone && name == null
+          foregroundPainter: isCovered
               ? AppShapePainter(
                   corners,
-                  border: Border.all(color: colors.separator),
+                  border: isAlone && name == null
+                      ? Border.all(color: colors.separator)
+                      : null,
+                  light: light,
+                  lightWidth: AppWayLight.narrow,
                 )
               : null,
           child: ClipRRect(
@@ -1061,6 +1106,7 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
                 corners,
                 color: ground,
                 border: isQuiet ? Border.all(color: colors.separator) : null,
+                light: light,
               ),
         child: Padding(
           padding: isPlain

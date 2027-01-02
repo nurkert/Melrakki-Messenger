@@ -46,6 +46,8 @@ extension ActionLabels on AppLocalizations {
     AppAction.replyInThread => actionReplyInThread,
     AppAction.laneMenu => actionLaneMenu,
     AppAction.showAllLanes => actionShowAllLanes,
+    AppAction.toggleGraph => actionToggleGraph,
+    AppAction.openSwitches => actionOpenSwitches,
     AppAction.toggleLane1 => actionToggleLane(1),
     AppAction.toggleLane2 => actionToggleLane(2),
     AppAction.toggleLane3 => actionToggleLane(3),

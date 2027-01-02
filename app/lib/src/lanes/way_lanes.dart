@@ -69,7 +69,10 @@ final class WayLane {
   static LaneId idOf(String id) => LaneId(LaneKind.service, id);
 
   Color colorIn(AppThemeData theme) =>
-      isShared ? theme.laneColor(null) : look.color(theme.colors);
+      isShared ? theme.laneColor(null) : ownColorIn(theme);
+
+  /// That of the service, also where its line is one for many.
+  Color ownColorIn(AppThemeData theme) => look.color(theme.colors);
 }
 
 ServiceLook lookOfWay(Chat chat) => switch (chat.bridge) {
@@ -87,7 +90,7 @@ final class WayLanes {
   WayLanes._(
     this.ways, {
     required this.openId,
-    required this.alone,
+    required this.hidden,
     required this._standing,
     required this._runs,
     required this._hasOlder,
@@ -96,7 +99,7 @@ final class WayLanes {
 
   /// [rows] are the shown ones, the newest first: the ID of a message and of the
   /// chat it stands in, or the same of a mail. [hasOlder] has the ways of which
-  /// older ones can come. With [alone] only that one is shown. [mails] stand
+  /// older ones can come. Those in [hidden] are not shown. [mails] stand
   /// behind the chats. [out] are the chats whose service has signed the user out,
   /// [accounts] the own mail addresses by the ID of their account. With
   /// [seesMails] somebody looks at the mails, so none of them is new.
@@ -105,7 +108,7 @@ final class WayLanes {
     List<MailTalk> mails,
     AppLocalizations texts, {
     required String openId,
-    required String? alone,
+    required Set<String> hidden,
     required Iterable<(String key, String chatId)> rows,
     required Set<String> hasOlder,
     Set<String> out = const {},
@@ -143,13 +146,13 @@ final class WayLanes {
     return WayLanes._(
       ways,
       openId: openId,
-      alone: alone,
+      hidden: hidden,
       standing: standing,
       hasOlder: hasOlder.isNotEmpty,
       seesMails: seesMails,
       runs: [
         for (final way in ways)
-          if (alone == null || alone == way.id)
+          if (!hidden.contains(way.id))
             if (hasOlder.contains(way.id))
               LaneRun(way.lane, way.column, isShared: way.isShared)
             else if (oldest[way.id] case final start?)
@@ -171,8 +174,13 @@ final class WayLanes {
   /// The way that the field writes to.
   final String openId;
 
+  /// Those that are not shown, never all of them.
+  final Set<String> hidden;
+
   /// The only one that is shown, or null.
-  final String? alone;
+  String? get alone => hidden.isEmpty || ways.length - hidden.length != 1
+      ? null
+      : ways.firstWhere(isShown).id;
   final List<int> columns;
   final Map<String, (int, LaneId)> _standing;
   final List<LaneRun> _runs;
@@ -184,10 +192,12 @@ final class WayLanes {
       ways.where((way) => way.lane == lane).firstOrNull;
   WayLane? of(String id) => ofLane(WayLane.idOf(id));
 
-  bool isShown(WayLane way) => alone == null || way.id == alone;
+  bool isShown(WayLane way) => !hidden.contains(way.id);
 
   int unreadIn(WayLane way) =>
-      way.id == openId || way.isMail && _seesMails ? 0 : way.unread;
+      way.id == openId || way.isMail && _seesMails && isShown(way)
+      ? 0
+      : way.unread;
 
   RowGraph? graphOf(String key) => switch (_standing[key]) {
     null => null,
@@ -211,6 +221,7 @@ final class WayLanes {
     BuildContext context, {
     required AppLaneRow Function(int index) rowAt,
     required AppLaneTabsLink? tabs,
+    required bool isAway,
     required double edge,
     required double side,
     required double top,
@@ -218,7 +229,7 @@ final class WayLanes {
     required AppLaneMotion motion,
     required ValueChanged<WayLane> onFirst,
     required void Function(WayLane way, Rect place) onMenu,
-    required void Function(WayLane way, Offset? place) onChosen,
+    required ValueChanged<WayLane> onChosen,
   }) {
     if (columns.isEmpty) return null;
     final texts = AppLocalizations.of(context);
@@ -231,6 +242,7 @@ final class WayLanes {
             : AppLaneTabs.firstSymbol(context));
     final shared = ways.where((way) => way.isShared);
     return AppLaneLines(
+      isAway: isAway,
       columns: columns,
       rowAt: rowAt,
       start: start,
@@ -260,8 +272,8 @@ final class WayLanes {
       },
       onLine: tabs != null
           ? null
-          : (lane, place) {
-              if (ofLane(lane) case final way?) onChosen(way, place);
+          : (lane, _) {
+              if (ofLane(lane) case final way?) onChosen(way);
             },
       spoken: [
         if (tabs == null)
@@ -271,7 +283,7 @@ final class WayLanes {
                 lane: way.lane,
                 label: spoken(texts, way),
                 isSelected: way.id == openId,
-                onPressed: () => onChosen(way, null),
+                onPressed: () => onChosen(way),
               ),
       ],
       look: look,
@@ -349,7 +361,7 @@ final class WayLanes {
           : AppLaneRest(
               text: '+${behind.length}',
               count: unread,
-              isHidden: alone != null,
+              isHidden: !behind.any(isShown),
               label: behind.map((way) => spoken(texts, way)).join('; '),
               onPressed: (place) => onRest(behind, place),
             ),
