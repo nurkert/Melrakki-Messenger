@@ -12,6 +12,8 @@ import '../content/mail_content.dart';
 import '../content/mail_head.dart' show MailPerson;
 import '../content/mail_reader.dart';
 import '../content/stored_content.dart';
+import '../search/vault_mail_search.dart';
+import '../search/word_feed.dart' show WordTimes;
 import '../sender/key_records.dart';
 import '../sender/sender_check.dart';
 import '../sender/server_proposals.dart';
@@ -307,6 +309,7 @@ final class VaultMailDesk implements MailDesk {
     this._fetch,
     this._records,
     this._searchTimes,
+    this._wordTimes,
     this.undo,
     this._now,
     this._oldest,
@@ -341,6 +344,7 @@ final class VaultMailDesk implements MailDesk {
     FetchSettings fetch = fetchSettings,
     AskForServers records = askForServers,
     SearchTimes searchTimes = const SearchTimes(),
+    WordTimes wordTimes = const WordTimes(),
     Duration undo = const Duration(seconds: 6),
     DateTime Function() now = DateTime.now,
     Future<OneClickEnd> Function(Uri address)? oneClick,
@@ -362,6 +366,7 @@ final class VaultMailDesk implements MailDesk {
       fetch,
       records,
       searchTimes,
+      wordTimes,
       undo,
       now,
       oldest,
@@ -387,6 +392,7 @@ final class VaultMailDesk implements MailDesk {
   final FetchSettings _fetch;
   final AskForServers _records;
   final SearchTimes _searchTimes;
+  final WordTimes _wordTimes;
 
   /// How long a change or a mail waits, so that it can be taken back.
   final Duration undo;
@@ -518,6 +524,7 @@ final class VaultMailDesk implements MailDesk {
       return null;
     }
     await held.readIdentities();
+    search.begin(held, () => _store.openIndex(account.id));
     unawaited(held.forgetOld());
     return _held[account.id] = held;
   }
@@ -528,6 +535,24 @@ final class VaultMailDesk implements MailDesk {
     isClosed: () => _isClosed,
   );
 
+  @override
+  late final VaultMailSearch search = VaultMailSearch(
+    _held,
+    isClosed: () => _isClosed,
+    talks: () => talks,
+    world: (
+      now: _now,
+      isQuiet: () => !_isClosed && (_isQuiet?.call() ?? false),
+      freeSpace: _store.freeSpace,
+    ),
+    times: _wordTimes,
+  );
+
+  bool Function()? _isQuiet;
+
+  @override
+  void tidyWhen(bool Function() isQuiet) => _isQuiet = isQuiet;
+
   void _tell() {
     // An account can have its connection back.
     _logos?.go();
@@ -535,6 +560,7 @@ final class VaultMailDesk implements MailDesk {
   }
 
   void _hear(MailChange change) {
+    search.hear(change);
     orders.hear(change);
     for (final talk in _open) {
       talk.hear(change);
@@ -1292,6 +1318,7 @@ final class VaultMailDesk implements MailDesk {
       if (folder.accountId == accountId) await folder.close();
     }
     await held?.line.close();
+    await search.end(accountId);
     await _store.removeAccount(accountId);
     _broken.removeWhere((account) => account.id == accountId);
     if (held != null && held.arrived.isNotEmpty) {
@@ -1676,12 +1703,14 @@ final class VaultMailDesk implements MailDesk {
       due: _now().add(undo),
     );
     if (draft.files.isEmpty && html == null) {
+      final words = [
+        for (final part in [own, passedOn])
+          if (part.trim().isNotEmpty) part,
+      ].join('\n\n');
       await held.box.saveContent(
         sent.mailId,
-        preview: [
-          for (final part in [own, passedOn])
-            if (part.trim().isNotEmpty) part,
-        ].join('\n\n'),
+        preview: words,
+        words: searchWords(words),
       );
     } else {
       await AccountLine.readContent(held.box, sent.mailId, bytes);
@@ -1847,7 +1876,10 @@ final class VaultMailDesk implements MailDesk {
   });
 
   /// On a workplace device, when a day has passed while it is open.
-  Future<void> dropOld(DateTime oldest) => _guard(() => _store.dropOld(oldest));
+  Future<void> dropOld(DateTime oldest) => _guard(() async {
+    await _store.dropOld(oldest);
+    await search.forgetGone();
+  });
 
   DateTime now() => _now();
 
@@ -1870,6 +1902,7 @@ final class VaultMailDesk implements MailDesk {
     }
     await Future.wait(lines);
     await _listening.cancel();
+    await search.close();
     await _store.close();
     await orders.close();
     await _updates.close();

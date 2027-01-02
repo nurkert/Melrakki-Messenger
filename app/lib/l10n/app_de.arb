@@ -2735,5 +2735,22 @@
   "likeOrder": "Derselbe Name in anderer Reihenfolge",
   "likeHandle": "Benutzername wie dieser Name",
   "likePart": "Teil des Namens",
-  "likeSlip": "Fast derselbe Name"
+  "likeSlip": "Fast derselbe Name",
+  "searchMessagesAndMails": "Nachrichten und Mails",
+  "searchPreparingMail": "Ältere Nachrichten und Mails werden noch für die Suche vorbereitet.",
+  "searchBehindMail": "Neue Nachrichten und Mails fehlen gerade in der Suche. Es wird von selbst noch einmal versucht.",
+  "mailSearchUnavailable": "Die Suche in Mails geht gerade nicht.",
+  "mailHitFile": "Datei: {name}",
+  "mailHitSender": "Von {name}",
+  "mailsOlderAsk": "Ältere Mails beim Anbieter suchen",
+  "mailsOlderHint": "Er erfährt dabei, wonach du suchst.",
+  "mailsOlderTitle": "Ältere Mails",
+  "mailsOlderText": "Mit „{text}“. Sie liegen nur beim Anbieter, hier wird nichts davon gespeichert.",
+  "mailsOlderNone": "Der Anbieter hat keine ältere Mail gefunden.",
+  "mailsOlderFailed": "{address}: {problem}",
+  "mailFolderSearch": "Diesen Ordner durchsuchen",
+  "mailFolderNothing": "Keine Mail auf diesem Gerät passt dazu.",
+  "findLoadingMail": "Ältere Nachrichten und Mails werden geladen, bisher bis {date}.",
+  "mailFolderLocal": "Durchsucht wurden nur die Mails auf diesem Gerät.",
+  "searchLocalMail": "Durchsucht werden die Nachrichten und Mails auf diesem Gerät. Weiter zurück geht es in der Suche einer Unterhaltung."
 }

@@ -21,8 +21,8 @@ import 'order_rules_dialog.dart';
 import 'order_texts.dart';
 
 /// The place of [mail] in its conversation. Where it is the newest one of an
-/// order that is shown, the card stands there; an older one is a quiet line, because the card
-/// says what it said. All others are as they were, with a suggestion below the
+/// order that is shown, the card stands there; an older one is a quiet line,
+/// because the card says what it said. All others are as they were, with a suggestion below the
 /// one that it is about.
 class OrderPlace extends StatelessWidget {
   const OrderPlace({
@@ -31,6 +31,7 @@ class OrderPlace extends StatelessWidget {
     required this.shown,
     required this.mail,
     required this.isFocused,
+    required this.isWanted,
     required this.label,
     required this.ways,
     required this.onMenu,
@@ -44,6 +45,10 @@ class OrderPlace extends StatelessWidget {
   final List<MailItem> shown;
   final MailItem mail;
   final bool isFocused;
+
+  /// Somebody was led to this very mail, such as by a search. Then it is there
+  /// itself, because a card or a line does not say what was found.
+  final bool isWanted;
   final String label;
   final List<MailWayOut> ways;
   final ValueChanged<Rect> onMenu;
@@ -54,6 +59,7 @@ class OrderPlace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isWanted) return child;
     final cards = orders.at(mail.id, shown);
     final texts = AppLocalizations.of(context);
     if (cards.isNotEmpty) {

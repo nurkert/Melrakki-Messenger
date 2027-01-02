@@ -7192,5 +7192,60 @@
   "likeOrder": "Same name in another order",
   "likeHandle": "User name like this name",
   "likePart": "Part of the name",
-  "likeSlip": "Nearly the same name"
+  "likeSlip": "Nearly the same name",
+  "searchMessagesAndMails": "Messages and mails",
+  "searchPreparingMail": "Older messages and mails are still being prepared for the search.",
+  "searchBehindMail": "New messages and mails are missing from the search right now. It is tried again by itself.",
+  "mailSearchUnavailable": "The search in mails does not work right now.",
+  "mailHitFile": "File: {name}",
+  "@mailHitFile": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mailHitSender": "From {name}",
+  "@mailHitSender": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsOlderAsk": "Search older mails at the provider",
+  "mailsOlderHint": "It learns what you are looking for.",
+  "mailsOlderTitle": "Older mails",
+  "mailsOlderText": "With “{text}”. They are only at the provider, and nothing of them is stored here.",
+  "@mailsOlderText": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsOlderNone": "The provider found no older mail.",
+  "mailsOlderFailed": "{address}: {problem}",
+  "@mailsOlderFailed": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      },
+      "problem": {
+        "type": "String"
+      }
+    }
+  },
+  "mailFolderSearch": "Search this folder",
+  "mailFolderNothing": "No mail on this device matches.",
+  "findLoadingMail": "Loading older messages and mails, so far back to {date}.",
+  "@findLoadingMail": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "mailFolderLocal": "Only mails on this device were searched.",
+  "searchLocalMail": "Searches the messages and mails on this device. To go further back, search inside a chat."
 }

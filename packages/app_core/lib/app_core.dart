@@ -49,6 +49,7 @@ export 'src/lanes/lane.dart';
 export 'src/mail/classifier.dart';
 export 'src/mail/mail_desk.dart';
 export 'src/mail/mail_preview.dart';
+export 'src/mail/mail_search.dart';
 export 'src/mail/mail_words.dart';
 export 'src/mail/order_desk.dart';
 export 'src/mail/shown_mail.dart';

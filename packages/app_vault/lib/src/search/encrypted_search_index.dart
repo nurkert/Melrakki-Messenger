@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'dart:math';
 
 import 'package:app_core/app_core.dart';
+import 'package:app_core/stored.dart';
 import 'package:meta/meta.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -111,17 +112,24 @@ final class EncryptedSearchIndex implements SearchIndex {
   @override
   Future<void> apply(List<SearchDocument> put, List<SearchItem> removed) =>
       _guarded(() async {
-        final texts = <({String words, String parts})>[];
+        final texts = List.filled(put.length, (words: '', parts: ''));
         final pauses = WorkPauses();
-        for (final SearchDocument(:text) in put) {
-          if (text.length > SearchText.long) {
-            texts.add(await _indexAside(text));
-            pauses.restart();
+        final long = <int, (String, String)>{};
+        for (final (i, SearchDocument(:text, :rest)) in put.indexed) {
+          if (rest.isNotEmpty || text.length > SearchText.long) {
+            long[i] = (text, rest);
           } else {
-            texts.add(SearchText.index(text));
+            texts[i] = SearchText.index(text);
             await pauses.pause();
           }
         }
+        if (long.isNotEmpty) {
+          final folded = await _indexAside([...long.values]);
+          for (final (j, i) in long.keys.indexed) {
+            texts[i] = folded[j];
+          }
+        }
+        var hasRemoved = false;
         // Forgotten again if the transaction fails.
         final newPlaces = <String, int>{};
         await _db.transaction((t) async {
@@ -153,6 +161,8 @@ final class EncryptedSearchIndex implements SearchIndex {
             ));
             if (row != null) delete(row.id);
           }
+          hasRemoved = deleted.isNotEmpty;
+          if (hasRemoved) await markUntidy(t);
           final wanted = <int>[];
           final changed = <(SearchDocument, int, String)>[];
           for (final (i, document) in put.indexed) {
@@ -191,11 +201,18 @@ final class EncryptedSearchIndex implements SearchIndex {
           await batch.commit(noResult: true);
         });
         _places.addAll(newPlaces);
+        // Otherwise the old pages stay there for a while, with the words.
+        if (hasRemoved) await _db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
       });
 
   /// On its own, because the closure takes everything around it along.
-  static Future<({String words, String parts})> _indexAside(String text) =>
-      Isolate.run(() => SearchText.index(text));
+  static Future<List<({String words, String parts})>> _indexAside(
+    List<(String, String)> texts,
+  ) => Isolate.run(
+    () => [
+      for (final (text, rest) in texts) SearchText.index(text, rest: rest),
+    ],
+  );
 
   /// The numbers of [names] that are not known yet, new ones with [canAdd].
   Future<void> _findPlaces(
@@ -401,6 +418,18 @@ final class EncryptedSearchIndex implements SearchIndex {
       throw const SearchIndexException(SearchIndexFailure.failed);
     }
   });
+
+  @override
+  Future<int> size() => _guarded(() async {
+    final [row] = await _db.rawQuery(
+      'SELECT page_count * page_size AS n '
+      'FROM pragma_page_count(), pragma_page_size()',
+    );
+    return row['n']! as int;
+  });
+
+  @override
+  Future<void> rewrite() => _guarded(() => deleteForGood(_db, () async {}));
 
   @override
   Future<List<SearchMatch>> find(

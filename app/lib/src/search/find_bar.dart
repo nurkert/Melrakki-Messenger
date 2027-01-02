@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 
 import '../../l10n/action_labels.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../shared/action_button.dart';
 import '../shared/clock.dart';
@@ -64,8 +65,8 @@ class _FindBarState extends ConsumerState<FindBar> {
     final view = ref.watch(chatFinderProvider);
     if (view == null) return const SizedBox();
     final count = view.hasMore
-        ? '${NumberFormat.decimalPattern(texts.localeName).format(view.ids.length)}+'
-        : '${view.ids.length}';
+        ? '${NumberFormat.decimalPattern(texts.localeName).format(view.hits.length)}+'
+        : '${view.hits.length}';
     final isTyped = !view.query.isTooShort;
     final (note, noteAction) = _reach(texts, view);
     AppFindStep step(AppAction action, VoidCallback? onPressed) => (
@@ -79,13 +80,13 @@ class _FindBarState extends ConsumerState<FindBar> {
       label: texts.findField,
       count: !isTyped || view.hasFailed
           ? ''
-          : view.ids.isEmpty
+          : view.hits.isEmpty
           ? (view.isWaiting ? '' : texts.findNone)
           : texts.findCount('${view.at + 1}', count),
-      countLabel: isTyped && view.ids.isNotEmpty
+      countLabel: isTyped && view.hits.isNotEmpty
           ? texts.findCountSpoken('${view.at + 1}', count)
           : null,
-      isBusy: view.isWaiting && view.ids.isEmpty,
+      isBusy: view.isWaiting && view.hits.isEmpty,
       above: step(AppAction.nextHit, view.hasOlder ? finder.older : null),
       below: step(AppAction.previousHit, view.hasNewer ? finder.newer : null),
       closeLabel: texts.findClose,
@@ -100,17 +101,28 @@ class _FindBarState extends ConsumerState<FindBar> {
   /// to more.
   (String?, Widget?) _reach(AppLocalizations texts, FinderView view) {
     final finder = ref.read(chatFinderProvider.notifier);
-    final (:hasOlder, :failure, :oldest) = ref.watch(
-      timelineProvider(view.chatId).select(
-        (t) => (
-          hasOlder: t.hasOlder,
-          failure: t.loadFailure,
-          oldest: t.messages.lastOrNull?.time,
-        ),
-      ),
-    );
+    final isMail = MailTalk.isIdOf(view.chatId);
+    final (:hasOlder, :failure, :oldest) = isMail
+        ? (hasOlder: true, failure: null, oldest: view.reach?.since)
+        : ref.watch(
+            timelineProvider(view.chatId).select(
+              (t) => (
+                hasOlder: t.hasOlder,
+                failure: t.loadFailure,
+                oldest: t.messages.lastOrNull?.time,
+              ),
+            ),
+          );
+    // The mails of the same person can go back less far than the chat.
+    final hasMail =
+        isMail || ref.watch(mailsBesideProvider(view.chatId)).isNotEmpty;
     if (view.query.isTooShort) return (null, null);
-    if (view.hasFailed) return (texts.searchUnavailable, null);
+    if (view.hasFailed) {
+      return (
+        isMail ? texts.mailSearchUnavailable : texts.searchUnavailable,
+        null,
+      );
+    }
     String day(DateTime time) =>
         DateFormat.yMMMMd(texts.localeName).format(time.toLocal());
     // The button goes away with its press, so the field gets the keyboard.
@@ -123,7 +135,9 @@ class _FindBarState extends ConsumerState<FindBar> {
     );
     if (view.isLoading) {
       return (
-        texts.findLoading(day(oldest ?? clockTime())),
+        hasMail
+            ? texts.findLoadingMail(day(oldest ?? clockTime()))
+            : texts.findLoading(day(oldest ?? clockTime())),
         button(texts.searchStop, finder.stopLoading),
       );
     }
@@ -136,9 +150,9 @@ class _FindBarState extends ConsumerState<FindBar> {
     }
     final note = [
       if (view.readiness == SearchReadiness.preparing)
-        texts.searchPreparing
+        hasMail ? texts.searchPreparingMail : texts.searchPreparing
       else if (view.readiness == SearchReadiness.behind)
-        texts.searchBehind
+        hasMail ? texts.searchBehindMail : texts.searchBehind
       else if (reach.isComplete)
         ref.read(keptChatsProvider) == null
             ? texts.findAll
@@ -151,7 +165,7 @@ class _FindBarState extends ConsumerState<FindBar> {
     ].join(' ');
     return (
       note.isEmpty ? null : note,
-      !reach.isComplete && hasOlder
+      !reach.isComplete && (hasOlder || hasMail)
           ? button(texts.findOlder, () => unawaited(finder.loadOlder()))
           : null,
     );

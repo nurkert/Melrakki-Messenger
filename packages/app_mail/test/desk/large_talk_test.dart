@@ -12,17 +12,20 @@ import 'package:test/test.dart';
 import '../support/invented.dart';
 import '../support/mail_storage.dart';
 import '../support/talks.dart';
+import '../support/waiting.dart';
 
 void main() {
   const count = 300;
   late MailStorage storage;
   late VaultMailDesk desk;
   late MailBox box;
+  var ahead = Duration.zero;
 
   Future<void> open() async {
     desk = await VaultMailDesk.open(
       databases: storage,
       profile: const PersonalProfile(),
+      now: () => DateTime.now().add(ahead),
     );
     box = desk.boxOf(desk.accounts.single.id);
   }
@@ -42,6 +45,7 @@ void main() {
   }
 
   setUp(() async {
+    ahead = Duration.zero;
     // So that what the user does with all of them takes several steps.
     final before = MailBox.shownAtOnce;
     MailBox.shownAtOnce = 50;
@@ -125,6 +129,8 @@ void main() {
       );
 
       final ids = await box.enqueue([for (final id in mails) (id, work)]);
+      // Nothing more begins from here on.
+      await box.close();
       await close();
       // The first ones went within the step itself, and some were left.
       expect(await stored(), inInclusiveRange(50, count - 1));
@@ -144,6 +150,7 @@ void main() {
             back: MoveWork(from: work.to, to: work.from, most: 1),
           ),
       ]);
+      await box.close();
       await close();
       expect(await stored(), inInclusiveRange(1, count - 50));
       await open();
@@ -247,4 +254,71 @@ void main() {
     expect(others, isNotEmpty);
     expect(others.every((one) => one.work is FlagWork), isTrue);
   });
+
+  test(
+    'what is put away is not found any more, and after an undo it is',
+    () async {
+      Future<int> found() async {
+        final hits = <String>{};
+        MailSearchCursor? after;
+        do {
+          final page = await desk.search.find(
+            SearchQuery('Number'),
+            after: after,
+          );
+          hits.addAll([for (final hit in page.hits) hit.mail.id]);
+          after = page.next;
+        } while (after != null);
+        return hits.length;
+      }
+
+      Future<void> ready() => comes('the index is ready', () async {
+        if (desk.search.status.readiness != SearchReadiness.ready) return false;
+        return await box.words.countDue() == 0;
+      });
+
+      // While the index learns of all these mails for the first time.
+      final talk = await desk.openTalk(desk.talks.single.id);
+      final step = await talk.putAway(MailShelf.trash);
+      await Future.wait([box.allShown, ready()]);
+      expect(await found(), 0);
+      await step.takeBack();
+      await Future.wait([box.allShown, ready()]);
+      expect(await found(), count);
+      await desk.readNow();
+      // Also if the vault closes before all show it.
+      await (await desk.openTalk(desk.talks.single.id))
+          .putAway(MailShelf.trash);
+      await close();
+      await open();
+      await box.regrouped;
+      await Future.wait([box.allShown, ready()]);
+      expect(await found(), 0);
+      // The server has done it, once the time to undo is over, and then deletes
+      // them for good.
+      ahead = const Duration(minutes: 1);
+      final inbox = (await box.folders()).firstWhere((f) => f.path == 'INBOX');
+      for (final entry in await box.entries()) {
+        await box.begin([entry.id]);
+        final [place] = await box.placesOf(entry.mailId);
+        await box.settle(
+          entry.id,
+          EntryDone(
+            news: [
+              FolderNews(
+                folderId: inbox.id,
+                uidValidity: place.uidValidity,
+                gone: [(place.uid, place.uid)],
+              ),
+            ],
+          ),
+        );
+      }
+      await box.forgetLost(DateTime.now().add(const Duration(days: 1)));
+      expect(await box.allMails(), isEmpty);
+      await ready();
+      expect(await box.words.gone(), isEmpty);
+      expect(await found(), 0);
+    },
+  );
 }

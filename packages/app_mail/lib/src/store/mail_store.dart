@@ -39,6 +39,7 @@ final class MailStore {
   static const databaseName = 'mail';
   static String boxName(int number) => '${databaseName}_$number';
   static String rawName(int number) => '${boxName(number)}_raw';
+  static String indexName(int number) => '${boxName(number)}_search';
 
   final MailDatabases _databases;
   final MailSecrets _secrets;
@@ -172,6 +173,24 @@ final class MailStore {
     if (_isClosed) throw const AccountException(AccountFailure.wrongState);
     final number = rows.single['number']! as int;
     return _boxes[accountId] ??= _openBox(accountId, number);
+  });
+
+  /// See [MailDatabases.freeSpace].
+  int? freeSpace() => _databases.freeSpace();
+
+  /// The words of the mails of an account. Whoever opens it closes it before the
+  /// account is removed.
+  Future<SearchIndex> openIndex(String accountId) => _run(() async {
+    final rows = await _db.query(
+      'accounts',
+      columns: ['number'],
+      where: 'id = ? AND is_leaving = 0',
+      whereArgs: [accountId],
+    );
+    if (rows.isEmpty || _leaving.contains(accountId)) {
+      refuse(RefusalReason.notFound);
+    }
+    return _databases.openIndex(indexName(rows.single['number']! as int));
   });
 
   Future<MailBox> _openBox(String accountId, int number) async {
@@ -359,6 +378,7 @@ final class MailStore {
     );
     final number = row['number']! as int;
     await _secrets.forget(accountId);
+    await _databases.delete(indexName(number));
     await _databases.delete(rawName(number));
     await _databases.delete(boxName(number));
     // One after the other: the end of one would take away the mark of the next.

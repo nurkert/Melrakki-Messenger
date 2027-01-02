@@ -132,11 +132,7 @@ class _ChatListState extends ConsumerState<ChatList> {
     final isSettled =
         query.isTooShort ||
         // The keyboard can send a word and the confirming at once.
-        view.query == query &&
-            view.readiness == SearchReadiness.ready &&
-            !view.hasFailed &&
-            !view.isWaiting &&
-            view.next == null;
+        view.query == query && view.isReady && !view.isWaiting && !view.hasMore;
     final chats = ref.read(shownChatsProvider);
     final mails = ref.read(shownMailProvider);
     if (!isSettled || chats.length + mails.length + view.hits.length != 1) {

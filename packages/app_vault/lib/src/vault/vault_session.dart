@@ -9,6 +9,7 @@ import 'package:sodium/sodium_sumo.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../database/encrypted_database.dart';
+import '../database/free_space.dart';
 import '../keys/device_key_holder.dart';
 import '../keys/key_slots.dart';
 import '../keys/new_recovery_key.dart';
@@ -148,6 +149,9 @@ final class VaultSession implements LockTarget {
       if (file.existsSync()) await file.delete();
     }
   }
+
+  /// Bytes that are free where the files of the vault lie, if the system says so.
+  int? freeSpace() => freeSpaceAt(directory.path);
 
   /// Opens the search index [name], in a database file of its own.
   Future<SearchIndex> openSearchIndex(String name) => EncryptedSearchIndex.open(

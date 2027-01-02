@@ -242,14 +242,9 @@ void main() {
       'candidates', 'alike', 'due', 'toCheck', 'hasWrittenTo', 'oddNames',
       'newestHeads', 'unreadContents', 'knownDomains', 'storedAfter',
       'lost', 'looked', 'knownInSpam', 'falseFrom', 'hiddenRecipients',
-      'received',
-      'calling',
-      'brief',
-      'placesOfAll',
-      'heads',
-      'sends',
-      'nextDue',
-      'unknownEntries',
+      'received', 'calling', 'brief', 'placesOfAll', 'heads', 'sends',
+      'nextDue', 'unknownEntries',
+      'mailsWith', 'countTo', 'oldestIn', 'openIndex',
       // Only a part of what saveIdentity does, and what settle does.
       'setOwnAddresses', 'settleAll',
     };

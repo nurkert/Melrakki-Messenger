@@ -11,6 +11,7 @@ import '../icons/icons.g.dart';
 import '../input/app_text_menu.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
+import 'app_found_words.dart';
 import 'app_mail_pictures.dart';
 import 'app_mail_texts.dart';
 
@@ -391,6 +392,13 @@ class _MailTextState extends State<_MailText> {
       last = null;
     }
 
+    final places = AppFoundWords.of(
+      context,
+      spans.length == 1
+          ? spans.single.text
+          : spans.map((span) => span.text).join(),
+    );
+    var at = 0;
     for (final span in spans) {
       final link = span.link;
       if (!identical(link, last)) {
@@ -413,14 +421,21 @@ class _MailTextState extends State<_MailText> {
         color: link == null ? null : colors.text,
       );
       if (span.isCode) own = inFixedWidth(own);
-      parts.add(
-        TextSpan(
-          text: span.text,
-          style: own,
-          mouseCursor: link == null ? null : SystemMouseCursors.click,
-          recognizer: link == null ? null : _taps[index],
+      parts.addAll(
+        AppFoundWords.spansOf(
+          theme,
+          places,
+          span.text,
+          at,
+          (text, found) => TextSpan(
+            text: text,
+            style: own.merge(found),
+            mouseCursor: link == null ? null : SystemMouseCursors.click,
+            recognizer: link == null ? null : _taps[index],
+          ),
         ),
       );
+      at += span.text.length;
     }
     endLink();
     final direction = _directionOf(widget.text);
