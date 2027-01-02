@@ -11,6 +11,7 @@ import 'support/bridge_book.dart';
 import 'support/bridged_world.dart';
 import 'support/fake_server.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const _inner = '!inner:example.test';
 const _plain = '!plain:example.test';
@@ -128,6 +129,21 @@ void main() {
     await account.looks(_inner, (chat) => chat.number == null);
     expect(kept, isNull);
   });
+
+  for (final (what, end) in [
+    ('the lock', () => account.close()),
+    ('a sign-out', () => account.signOut()),
+  ]) {
+    test('after $what nobody is asked', () async {
+      await account.confirm();
+      await account.looks(_inner, (chat) => chat.isDirect);
+      begin();
+      await end();
+      // Longer than it waits for more chats.
+      const time = Duration(seconds: 4);
+      await staysSo(() => way.opened, 0, time: time);
+    });
+  }
 
   test('a device at work has no such thing', () async {
     await account.close();
