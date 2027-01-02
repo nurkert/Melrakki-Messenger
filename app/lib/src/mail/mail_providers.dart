@@ -11,7 +11,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../address_book/address_book.dart';
 import '../chats/chat_actions.dart' show chatToastProvider;
 import '../chats/session_providers.dart';
-import '../start/local_store.dart';
 import 'mail_texts.dart' show readableAddress;
 
 /// The mail of the user. Null where there is none, such as on a device at work.
@@ -52,27 +51,31 @@ final class MailNowNotifier extends Notifier<MailNow> {
       talks: desk.talks,
       hasMore: desk.hasMoreTalks,
     );
-    final store = ref.read(localStoreProvider);
-    final updates = desk.updates.listen((_) {
-      state = read();
-      _forgetDrafts(store, state.accounts);
-    });
+    final updates = desk.updates.listen((_) => state = read());
     ref.onDispose(updates.cancel);
-    final now = read();
-    _forgetDrafts(store, now.accounts);
-    return now;
-  }
-
-  /// A text for a mail goes with the account that would send it: nothing leads
-  /// to it any more, and it may not lie in the vault for ever.
-  static void _forgetDrafts(LocalStore store, List<OwnMailAccount> accounts) {
-    for (final name in store.namesWith(mailDraftName(MailTalk.idPrefix))) {
-      if (!accounts.any((one) => name.startsWith(mailDraftsOf(one.id)))) {
-        store[name] = null;
-      }
-    }
+    return read();
   }
 }
+
+/// A text for a mail goes with the account that would send it: nothing leads to
+/// it any more, and it may not lie in the vault for ever. Watched by the home
+/// screen.
+final mailDraftsGoProvider = Provider<void>((ref) {
+  // Without a desk nobody knows which accounts there are.
+  if (ref.watch(mailDeskProvider) == null) return;
+  ref.watch(
+    mailNowProvider.select(
+      (now) => now.accounts.map((one) => one.id).join(' '),
+    ),
+  );
+  final accounts = ref.read(mailNowProvider).accounts;
+  final store = ref.read(localStoreProvider);
+  for (final name in store.namesWith(mailDraftName(MailTalk.idPrefix))) {
+    if (!accounts.any((one) => name.startsWith(mailDraftsOf(one.id)))) {
+      store[name] = null;
+    }
+  }
+});
 
 /// The conversations by mail for the list, the newest first. Mail belongs to the
 /// vault and not to the account for chats, and is shown once that is there.
