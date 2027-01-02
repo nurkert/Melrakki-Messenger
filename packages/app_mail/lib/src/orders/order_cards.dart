@@ -200,8 +200,33 @@ final class OrderPile {
 
   void close() => setRules(const []);
 
-  _Made _card(_Place place, _Order order) {
+  /// Once a script speaks of an order, a mail that has only marks for it in its
+  /// text is none of its mails: somebody else may have written them. The user can
+  /// still put it there.
+  static ({List<(OrderSource, OrderFacts)> own, List<OrderSource> added})
+  _members(OrderKey key, _Order order) {
     final _Order(:own, :added) = order;
+    bool isMark((OrderSource, OrderFacts) one) =>
+        one.$2.voice == OrderVoice.marks;
+    if (!own.any((one) => one.$2.voice == OrderVoice.script) ||
+        !own.any(isMark)) {
+      return (own: own, added: added);
+    }
+    return (
+      own: [
+        for (final one in own)
+          if (!isMark(one)) one,
+      ],
+      added: [
+        ...added,
+        for (final one in own)
+          if (isMark(one) && one.$1.hands[key] == OrderHand.into) one.$1,
+      ]..sort(_compare),
+    );
+  }
+
+  _Made _card(_Place place, _Order order) {
+    final (:own, :added) = _members(place.$2, order);
     // What speaks of the whole order counts before a parcel or a bill.
     (OrderSource, OrderFacts)? newest(bool Function(OrderFacts) has) =>
         own.where((one) => one.$2.isWhole && has(one.$2)).firstOrNull ??
@@ -299,7 +324,9 @@ List<OrderFacts> ordersByRule(
   if (rule.readsData && mail.facts.isNotEmpty) return mail.facts;
   final number =
       pattern?.numberIn(mail.subject) ?? numberBehind(mail.subject, rule.words);
-  return number == null ? const [] : [OrderFacts(number)];
+  return number == null
+      ? const []
+      : [OrderFacts(number, voice: OrderVoice.subject)];
 }
 
 // How the facts of a mail are stored.
@@ -324,6 +351,7 @@ List<Object?> factsJson(List<OrderFacts> facts) => [
         ],
       if (one.moreItems > 0) 'more': one.moreItems,
       if (!one.isWhole) 'part': true,
+      if (one.voice != OrderVoice.script) 'voice': one.voice.name,
     },
 ];
 
@@ -358,5 +386,8 @@ List<OrderFacts> factsIn(String? text) => text == null
               ],
               moreItems: one['more'] as int? ?? 0,
               isWhole: one['part'] != true,
+              voice:
+                  OrderVoice.values.asNameMap()[one['voice']] ??
+                  OrderVoice.script,
             ),
       ];

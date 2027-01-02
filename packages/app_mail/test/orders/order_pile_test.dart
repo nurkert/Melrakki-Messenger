@@ -43,7 +43,8 @@ void main() {
         pattern: random.nextInt(4) == 0 ? r'(\d+)$' : null,
         isOn: random.nextInt(5) > 0,
       );
-      OrderSource mail(int id) => OrderSource(
+      // A mail speaks in one way only, see `combined`.
+      OrderSource mail(int id, OrderVoice voice) => OrderSource(
         mailId: id,
         domain: random.nextInt(9) == 0 ? null : one(domains),
         // No two are the same but for their numbers.
@@ -63,6 +64,7 @@ void main() {
                   : null,
               items: [if (random.nextBool()) OrderItem('${random.nextInt(9)}')],
               isWhole: random.nextBool(),
+              voice: voice,
             ),
         ],
         hands: {if (random.nextInt(3) == 0) key(): one(OrderHand.values)},
@@ -86,7 +88,7 @@ void main() {
                 pile.put(mail, talkId);
               }
             case _:
-              final next = mail(id);
+              final next = mail(id, one(OrderVoice.values));
               final talk = random.nextInt(2);
               mails[id] = (next, talk);
               pile.put(next, talk);
@@ -104,6 +106,22 @@ void main() {
           reason: 'SEED=${seed + round}, step $step',
         );
         anew.close();
+        // Marks say nothing beside a script, as if their mail were not here.
+        for (final card in await pile.cards(Slices())) {
+          bool speaks(OrderMail one, OrderVoice voice) {
+            final mail = mails[int.parse(one.id)]!.$1;
+            return ordersByRule(
+              rules.firstWhere((rule) => rule.domain == card.domain),
+              null,
+              mail,
+            ).any((facts) => facts.key == card.key && facts.voice == voice);
+          }
+
+          final own = card.mails.where((mail) => !mail.isByHand);
+          if (own.any((mail) => speaks(mail, OrderVoice.script))) {
+            expect(own.any((mail) => speaks(mail, OrderVoice.marks)), isFalse);
+          }
+        }
       }
       pile.close();
     }

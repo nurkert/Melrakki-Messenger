@@ -251,7 +251,7 @@ final class VaultOrderDesk implements OrderDesk {
         };
         slices.begin();
         final byDomain = <String, List<OrderSource>>{};
-          for (final id in ids.keys) {
+        for (final id in ids.keys) {
           final mail = known.mails[id];
           if (mail?.domain case final domain? when mail!.isConfirmed) {
             if (!settled.contains(domain)) (byDomain[domain] ??= []).add(mail);

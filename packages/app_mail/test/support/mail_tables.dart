@@ -296,7 +296,8 @@ const Map<String, Map<String, MailTable>> mailTables = {
       columns: {
         'mail_id': '',
         'facts':
-            'number, status, price, things and addresses of their pictures; '
+            'number, status, price, things, the address of a picture, and '
+            'whether a script or marks in the text say it; '
             'empty if it says nothing',
       },
     ),

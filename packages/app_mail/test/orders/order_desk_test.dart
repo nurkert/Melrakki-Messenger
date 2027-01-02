@@ -571,6 +571,76 @@ void main() {
     expect(done(), (0, 0, 0), reason: 'gone, and in no card');
   });
 
+  group('marks in the text of a mail', () {
+    ShopMail marked(String subject, String status, int minute) => ShopMail(
+      subject,
+      html: page(
+        '<div itemscope itemtype="http://schema.org/Order">'
+        '<meta itemprop="orderNumber" content="1001">'
+        '<meta itemprop="price" content="1"><meta itemprop="priceCurrency" '
+        'content="EUR"><link itemprop="orderStatus" '
+        'href="http://schema.org/$status"></div>',
+      ),
+      minute: minute,
+    );
+    final marks = [
+      marked('Before', 'OrderCancelled', 0),
+      marked('Between', 'OrderReturned', 2),
+      marked('After', 'OrderProblem', 50),
+    ];
+
+    test('change nothing once a script speaks of the order, whatever comes '
+        'first', () async {
+      await desk.orders.save(rule());
+      for (var seed = 0; seed < 12; seed++) {
+        final random = Random(seed);
+        final ids = <int>[];
+        for (final mail in [
+          ...lanternOrder('1001'),
+          ...marks,
+        ]..shuffle(random)) {
+          ids.add(await shop.arrive(mail));
+          if (random.nextBool()) await cards();
+        }
+        expect(await cards(), [lantern], reason: 'seed $seed');
+        await _drop(shop, ids);
+      }
+    });
+
+    test(
+      'count alone, until the first script comes and after it goes',
+      () async {
+        await desk.orders.save(rule());
+        await arrive(marks);
+        const alone =
+            'lantern.example.com 1001 | problem | 1 EUR |  | After | Between | '
+            'Before';
+        expect(await cards(), [alone]);
+        final [card] = await desk.orders.cardsIn(await talk());
+        expect(card.mails.first.says, {OrderValue.status, OrderValue.price});
+        final ids = await arrive(lanternOrder('1001'));
+        expect(await cards(), [lantern]);
+        await _drop(shop, ids);
+        expect(await cards(), [alone]);
+      },
+    );
+
+    test('a mail with them can still be put to the card by hand', () async {
+      await desk.orders.save(rule());
+      await arrive(lanternOrder('1001'));
+      final id = await shop.arrive(marks.last);
+      final before = await stored();
+      final [card] = await desk.orders.cardsIn(await talk());
+      final undo = await desk.orders.put('$id', card);
+      expect(await cards(), [
+        lantern.replaceFirst('| Your bill', '| After (by hand) | Your bill'),
+      ]);
+      await undo();
+      expect(await cards(), [lantern]);
+      expect(await stored(), before);
+    });
+  });
+
   test('conversations that are joined have their cards together', () async {
     const hut = 'hut@platform.example.net', tea = 'tea@platform.example.net';
     final platform = rule(domain: 'platform.example.net');

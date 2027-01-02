@@ -155,7 +155,7 @@ final class PatternClassifier implements Classifier {
         : Classification(
             topic: MailTopic.order,
             reason: SubjectReason(found.word),
-            orders: [OrderFacts(found.number)],
+            orders: [OrderFacts(found.number, voice: OrderVoice.subject)],
           );
   }
 }

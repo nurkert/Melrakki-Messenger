@@ -126,6 +126,19 @@ final class OrderItem {
   String toString() => '$count x $name';
 }
 
+/// In what a mail speaks of an order.
+enum OrderVoice {
+  /// In a script for programs (JSON-LD). Only who makes the mail can write one.
+  script,
+
+  /// In marks within its text (microdata). A platform that passes on what its
+  /// users write can pass on theirs.
+  marks,
+
+  /// In its subject, which says no more than the number.
+  subject,
+}
+
 /// What one mail says about one order. All of it is the claim of its sender.
 final class OrderFacts {
   const OrderFacts(
@@ -135,8 +148,10 @@ final class OrderFacts {
     this.items = const [],
     this.moreItems = 0,
     this.isWhole = true,
+    this.voice = OrderVoice.script,
   });
 
+  final OrderVoice voice;
   final String number;
   final OrderStatus? status;
   final OrderPrice? price;

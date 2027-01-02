@@ -119,6 +119,13 @@ void main() {
         );
       }
     });
+    test('does not count beside JSON-LD in another part of the mail', () {
+      final script = ordersInHtml(page('', head: own));
+      final marks = ordersInHtml(page(item('2')));
+      expect(script.single.voice, OrderVoice.script);
+      expect(marks.single.voice, OrderVoice.marks);
+      expect(said([...marks, ...script]), '1/processing/5 EUR/');
+    });
     test('does not count beside JSON-LD that nobody can read', () {
       final broken = jsonLd('{"@context":"schema.org","@type":"Order",');
       expect(ordersInHtml(page(item('1'), head: broken)), isEmpty);

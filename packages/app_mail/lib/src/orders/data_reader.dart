@@ -53,6 +53,7 @@ List<OrderFacts> ordersInHtml(String html) {
     // No program of a shop says it in both ways and means two things. Text that
     // somebody else has written into the mail can hold marks, but no script.
     if (reader.found.isNotEmpty) return reader.found;
+    reader.voice = OrderVoice.marks;
     for (final element in found.items) {
       reader.look(reader.itemOf(element, 0), 0);
     }
@@ -130,10 +131,13 @@ Object? _json(String text) {
 
 /// One entry for each number. What speaks of the whole order counts before what
 /// speaks of a parcel or a bill. Where two of the same kind say different things
-/// about one order, nobody knows which is right, and neither counts.
+/// about one order, nobody knows which is right, and neither counts. Marks in the
+/// text count only if no script of the mail speaks.
 List<OrderFacts> combined(List<OrderFacts> all) {
   final byNumber = <String, List<OrderFacts>>{};
+  final hasScript = all.any((one) => one.voice == OrderVoice.script);
   for (final one in all) {
+    if (hasScript && one.voice == OrderVoice.marks) continue;
     (byNumber[one.key] ??= []).add(one);
   }
   T? said<T extends Object>(List<OrderFacts> some, T? Function(OrderFacts) of) {
@@ -165,6 +169,7 @@ List<OrderFacts> combined(List<OrderFacts> all) {
           items: items?.items ?? const [],
           moreItems: items?.moreItems ?? 0,
           isWhole: (items?.isWhole ?? true) && !isPartOnly,
+          voice: some.first.voice,
         );
       }(),
   ];
@@ -195,6 +200,9 @@ final class _TooMuch implements Exception {
 /// another type than it should have is as if it were not there.
 final class _DataReader {
   final found = <OrderFacts>[];
+
+  /// Of what is looked at now.
+  OrderVoice voice = OrderVoice.script;
   var _nodes = 0;
 
   void _count(int depth) {
@@ -269,6 +277,7 @@ final class _DataReader {
         items: items.$1,
         moreItems: items.$2,
         isWhole: isWhole,
+        voice: voice,
       ),
     );
   }
