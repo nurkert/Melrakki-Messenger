@@ -46,7 +46,7 @@ void main() {
       final original = talk.mails.single;
       await desk.write(
         accountId: account,
-        to: 'ben@example.net',
+        to: ['ben@example.net'],
         subject: 'Fwd: x',
         text: 'Look',
         forwards: original.id,
@@ -112,7 +112,7 @@ void main() {
       await desk.readNow();
       await desk.write(
         accountId: account,
-        to: 'cara@example.net',
+        to: ['cara@example.net'],
         subject: 'Fwd: x',
         text: 'Look',
         forwards: made.original.id,
@@ -122,7 +122,7 @@ void main() {
 
       await desk.write(
         accountId: account,
-        to: 'cara@example.net',
+        to: ['cara@example.net'],
         subject: 'Fwd: x',
         text: 'Look',
         forwards: '9999',
@@ -147,7 +147,7 @@ void main() {
     final talk = await desk.openTalk(desk.talks.single.id);
     await desk.write(
       accountId: account,
-      to: to,
+      to: [to],
       subject: 'Fwd: Plans',
       text: 'Look',
       forwards: talk.mails.single.id,

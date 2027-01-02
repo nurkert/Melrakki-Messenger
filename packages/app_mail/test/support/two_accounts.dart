@@ -36,7 +36,8 @@ final class MarkedAccount {
       'identities.address', 'identities.name', 'identities.reply_to',
       'identities.signature', 'folders.path', 'folders.server_id',
       'mails.message_id', 'mails.provider_id', 'mails.from_address',
-      'mails.from_name', 'mails.to_people', 'mails.cc_people', 'mails.subject',
+      'mails.from_name', 'mails.to_people', 'mails.cc_people',
+      'mails.blind_people', 'mails.subject',
       'mails.preview', 'mails.verdict_domain', 'heads.bytes', 'parts.name',
       'parts.content_id', 'entries.sender', 'entries.recipients',
       'pieces.data', 'links.refs', 'links.list_id', 'links.list_name',
@@ -238,6 +239,7 @@ final class MarkedAccount {
       ),
       Stream.value(Uint8List(100)..setAll(0, own)),
       SendWork(sender: 'x@example.org', recipients: ['x@example.org']),
+      blind: [MailAddress.of('${_of('mails.blind_people')}@example.net')!],
     );
     await box.conversations.joinLanes(talk.laneId, lane);
     await box.conversations.nameLane(lane, _of('topics.name'));

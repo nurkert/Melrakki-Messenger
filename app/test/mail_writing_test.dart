@@ -8,6 +8,7 @@ import 'dart:convert';
 
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/mail/mail_accounts_dialog.dart';
+import 'package:app/src/mail/mail_texts.dart';
 import 'package:app/src/mail/mail_write_dialog.dart';
 import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/start/app_controller.dart';
@@ -275,6 +276,151 @@ void main() {
       expect(find.text('Take back'), findsOneWidget);
     });
   });
+
+  group('copies', () {
+    test('several addresses are read as people write them', () {
+      for (final (text, good, bad) in [
+        ('', <String>[], <String>[]),
+        (' a@example.org ', ['a@example.org'], <String>[]),
+        (
+          'a@example.org, b@example.org;c@example.org',
+          ['a@example.org', 'b@example.org', 'c@example.org'],
+          <String>[],
+        ),
+        (
+          'a@example.org b@example.org,',
+          ['a@example.org', 'b@example.org'],
+          <String>[],
+        ),
+        (
+          'Ben Berg <ben@example.org>, "C" <c@example.org>',
+          ['ben@example.org', 'c@example.org'],
+          <String>[],
+        ),
+        ('a@example.org, ben', ['a@example.org'], ['ben']),
+        ('Ben Berg ben@example.org', <String>[], ['Ben Berg ben@example.org']),
+        ('a@b@c, <>', <String>[], ['a@b@c', '<>']),
+      ]) {
+        final read = mailAddressesIn(text);
+        expect(read.good, good, reason: text);
+        expect(read.bad, bad, reason: text);
+      }
+    });
+
+    testWidgets('a new mail has them after a press, and names a wrong one', (
+      tester,
+    ) async {
+      var desk = _desk(aliases: const []);
+      final app = await _start(tester, desk);
+      await _write(app);
+      expect(find.text('Blind copy (Bcc)'), findsNothing);
+      await _tap(app, find.text('Add copies'));
+      await tester.enterText(_field('To'), 'ben@example.org, cara@example.org');
+      await tester.enterText(_field('Copy (Cc)'), 'dora@example.org, dora');
+      await tester.enterText(_field('Blind copy (Bcc)'), 'eve@example.org');
+      await tester.enterText(_field('Subject'), 'Cheese');
+      await tester.enterText(_field('Text'), 'Hello');
+      await _tap(app, find.text('Send mail'));
+      expect(_bare('“dora” is not a mail address.'), findsOneWidget);
+      expect(desk.said, isNot(contains(startsWith('write'))));
+      // A phone closes everything meanwhile.
+      await app.lock();
+      app.mail = desk = _desk(aliases: const []);
+      await app.unlock();
+      await app.settle();
+      await _write(app);
+      await tester.enterText(_field('Copy (Cc)'), 'dora@example.org');
+      await _tap(app, find.text('Send mail'));
+      expect(
+        desk.said,
+        contains(
+          'write ben@example.org cara@example.org "Cheese" "Hello" '
+          'cc dora@example.org bcc eve@example.org',
+        ),
+      );
+      await app.until(
+        () => _bare('Blind copy to eve@example.org').evaluate().isNotEmpty,
+      );
+      // Everybody is there again.
+      await _tap(app, find.text('Take back'));
+      for (final (field, text) in [
+        ('To', 'ben@example.org'),
+        ('Blind copy (Bcc)', 'eve@example.org'),
+      ]) {
+        expect(
+          tester.widget<EditableText>(_field(field)).controller.text,
+          contains(text),
+        );
+      }
+    });
+
+    testWidgets('an answer says who gets one, and keeps it over a lock', (
+      tester,
+    ) async {
+      var desk = _desk(aliases: const []);
+      final app = await _start(tester, desk);
+      await _open(app);
+      await tester.enterText(_composer, 'Yes');
+      await app.settle();
+      await _tap(app, find.text('Add copies'));
+      await tester.enterText(_field('Blind copy (Bcc)'), 'eve@');
+      await _tap(app, find.text('Save'));
+      expect(find.text('This is not a mail address.'), findsOneWidget);
+      await tester.enterText(_field('Blind copy (Bcc)'), 'eve@example.org');
+      await _tap(app, find.text('Save'));
+      expect(_bare('Blind copy to eve@example.org'), findsOneWidget);
+      await app.lock();
+      app.mail = desk = _desk(aliases: const []);
+      await app.unlock();
+      await app.settle();
+      await _open(app);
+      expect(_bare('Blind copy to eve@example.org'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Send mail'));
+      await app.settle();
+      expect(desk.said, contains('answer "Hut" "Yes" bcc eve@example.org'));
+      // The next one goes to nobody else.
+      await tester.enterText(_composer, 'And?');
+      await app.settle();
+      expect(find.text('Add copies'), findsOneWidget);
+      await tester.enterText(_composer, '');
+      await app.settle();
+      await _tap(app, find.text('Take back'));
+      expect(_bare('Blind copy to eve@example.org'), findsOneWidget);
+    });
+  });
+
+  for (final look in _looks) {
+    testWidgets('copies look right, ${look.$1}', (tester) async {
+      final isGerman = look.$5 == 'de';
+      final app = await _start(tester, _desk(), look: look);
+      await _write(app);
+      await _tap(app, find.text(isGerman ? 'Kopien hinzufügen' : 'Add copies'));
+      await app.picture('new-copies-${look.$1}');
+      await app.run(AppAction.goBack);
+      await app.settle();
+      await _open(app);
+      await tester.enterText(
+        _composer,
+        isGerman ? 'Ja, sie ist noch da.' : 'Yes, it is.',
+      );
+      await app.settle();
+      await app.picture('answer-no-copies-${look.$1}');
+      await _tap(app, find.text(isGerman ? 'Kopien hinzufügen' : 'Add copies'));
+      await tester.enterText(
+        _field(isGerman ? 'Kopie (Cc)' : 'Copy (Cc)'),
+        'ben@example.org',
+      );
+      await tester.enterText(
+        _field(isGerman ? 'Blindkopie (Bcc)' : 'Blind copy (Bcc)'),
+        'eve@example.org',
+      );
+      await app.settle();
+      await app.picture('copies-${look.$1}');
+      await _tap(app, find.text(isGerman ? 'Speichern' : 'Save'));
+      await app.picture('answer-copies-${look.$1}');
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   group('passing on', () {
     FakeMailItem plans({

@@ -264,6 +264,7 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
         if (others.any((o) => o.address == one.address)) texts.mailPerson(one),
     ];
     final rest = mail.others.length - shown.length;
+    final blind = [for (final one in mail.bcc.take(2)) texts.mailPerson(one)];
     return [
       // That nobody has looked yet is no news of this mail, and would stand below
       // nearly each. The opened mail says it, and checks.
@@ -304,6 +305,16 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
           rest > 0
               ? texts.mailAlsoToMore(shown.join(', '), rest)
               : texts.mailAlsoTo(shown.join(', ')),
+        ),
+      // Only here: the mail itself does not say it.
+      if (blind.isNotEmpty)
+        note(
+          texts.mailBlindCopyTo(
+            mail.bcc.length > blind.length
+                ? '${blind.join(', ')} +${mail.bcc.length - blind.length}'
+                : blind.join(', '),
+          ),
+          icon: AppIcons.eyeOff,
         ),
       if (mail.isForwarded) note(texts.mailForwarded, icon: AppIcons.forward),
       ...switch (mail.sending) {
@@ -1135,6 +1146,10 @@ class _MailHeadState extends State<_MailHead> {
                       label: texts.mailToField,
                       value: people([...mail.to, ...mail.cc]),
                     ),
+                  ],
+                  if (mail.bcc.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    AppFact(label: texts.mailBccField, value: people(mail.bcc)),
                   ],
                 ],
               ),

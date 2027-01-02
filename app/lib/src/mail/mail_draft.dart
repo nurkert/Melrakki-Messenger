@@ -25,6 +25,8 @@ final class TypedMail {
     this.accountId = '',
     this.from = '',
     this.to = '',
+    this.cc = '',
+    this.bcc = '',
     this.subject = '',
     this.text = '',
     this.forwards = '',
@@ -35,7 +37,7 @@ final class TypedMail {
   /// From which account and which of its addresses. Empty while nobody has
   /// chosen.
   final String accountId, from;
-  final String to, subject, text;
+  final String to, cc, bcc, subject, text;
 
   /// The mail of [accountId], as it was at first, that is passed on.
   final String forwards;
@@ -45,12 +47,14 @@ final class TypedMail {
   final List<String> files;
   final bool isCut;
 
-  bool get isEmpty => '$to$subject$text'.isEmpty;
+  bool get isEmpty => '$to$cc$bcc$subject$text'.isEmpty;
 
   TypedMail withFiles(List<String> files) => TypedMail(
     accountId: accountId,
     from: from,
     to: to,
+    cc: cc,
+    bcc: bcc,
     subject: subject,
     text: text,
     forwards: forwards,
@@ -64,6 +68,8 @@ final class TypedMail {
       other.accountId == accountId &&
       other.from == from &&
       other.to == to &&
+      other.cc == cc &&
+      other.bcc == bcc &&
       other.subject == subject &&
       other.text == text &&
       other.forwards == forwards &&
@@ -71,7 +77,8 @@ final class TypedMail {
       other.isCut == isCut;
 
   @override
-  int get hashCode => Object.hash(accountId, from, to, subject, text, forwards);
+  int get hashCode =>
+      Object.hash(accountId, from, to, cc, bcc, subject, text, forwards);
 }
 
 /// What was typed for a new mail that nobody has sent yet. It is in the vault:
@@ -102,6 +109,8 @@ final class NewMailInput {
         accountId: of('account'),
         from: of('from'),
         to: of('to'),
+        cc: of('cc'),
+        bcc: of('bcc'),
         subject: of('subject'),
         text: of('text'),
         forwards: of('forwards'),
@@ -128,6 +137,8 @@ final class NewMailInput {
           'account': mail.accountId,
           'from': mail.from,
           'to': mail.to,
+          if (mail.cc.isNotEmpty) 'cc': mail.cc,
+          if (mail.bcc.isNotEmpty) 'bcc': mail.bcc,
           'subject': mail.subject,
           'text': mail.text,
           if (mail.forwards.isNotEmpty) 'forwards': mail.forwards,

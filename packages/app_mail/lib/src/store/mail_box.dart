@@ -1096,17 +1096,27 @@ final class MailBox {
   });
 
   /// Stores a mail of the user and has it sent. It waits only once all of it is
-  /// in the vault; whoever is stopped before has nothing to send.
+  /// in the vault; whoever is stopped before has nothing to send. That [blind] get
+  /// a copy is known here only.
   Future<({int mailId, int entryId})> send(
     NewMail mail,
     Stream<List<int>> bytes,
     SendWork work, {
+    List<MailAddress> blind = const [],
     DateTime? due,
   }) async {
     final mailId = await _write((t, changes) async {
       final [id] = await _mirror(t, changes).addMails([mail]);
       _composed.add(id);
       changes.mails.add(id);
+      if (blind.isNotEmpty) {
+        await t.update(
+          'mails',
+          {'blind_people': peopleText(blind)},
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+      }
       // Until it waits to be sent it stands nowhere.
       await _hide(t, [id]);
       return id;

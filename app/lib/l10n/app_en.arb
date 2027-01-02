@@ -5843,6 +5843,39 @@
   "mailSubjectField": "Subject",
   "mailTextField": "Text",
   "mailToMissing": "Who should get this mail? Enter an address.",
+  "mailAddressWrong": "“{text}” is not a mail address.",
+  "@mailAddressWrong": {
+    "placeholders": {
+      "text": {
+        "type": "String",
+        "example": "ben@"
+      }
+    }
+  },
+  "mailCopies": "Copies",
+  "mailCopiesAdd": "Add copies",
+  "mailCcField": "Copy (Cc)",
+  "mailCcHint": "Everybody who gets the mail sees these. Write a comma between several.",
+  "mailBccField": "Blind copy (Bcc)",
+  "mailBccHint": "Nobody else sees these, and the mail does not name them.",
+  "mailCopyTo": "Copy to {names}",
+  "@mailCopyTo": {
+    "placeholders": {
+      "names": {
+        "type": "String",
+        "example": "ben@example.org"
+      }
+    }
+  },
+  "mailBlindCopyTo": "Blind copy to {names}",
+  "@mailBlindCopyTo": {
+    "placeholders": {
+      "names": {
+        "type": "String",
+        "example": "ben@example.org"
+      }
+    }
+  },
   "mailTextMissing": "There is no text yet.",
   "mailSubjectMissing": "There is no subject. Press again to send it like this.",
   "mailAnswer": "Answer",

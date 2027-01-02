@@ -188,6 +188,7 @@ final class TalkItems {
       from: mail.from == null ? null : _contact(mail.from!),
       to: mail.to.map(_contact).toList(),
       cc: mail.cc.map(_contact).toList(),
+      bcc: mail.blind.map(_contact).toList(),
       peopleCount: mail.peopleCount,
       isOwn: filed.isOwn,
       isUnread: !filed.isOwn && !filed.flags.has(MailFlag.seen),

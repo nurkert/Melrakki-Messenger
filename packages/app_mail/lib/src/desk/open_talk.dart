@@ -6,6 +6,7 @@ import 'package:app_core/app_core.dart';
 
 import '../sender/sender_check.dart';
 import '../sending/mail_writer.dart';
+import '../sending/recipients.dart';
 import '../server/wire.dart';
 import '../store/mail_entries.dart';
 import '../store/mail_news.dart';
@@ -176,6 +177,8 @@ final class OpenTalk implements OpenMailTalk {
     String text, {
     bool toAll = false,
     String? from,
+    List<String> cc = const [],
+    List<String> bcc = const [],
     List<MailFileToSend> files = const [],
   }) => _guard(() async {
     final mail = _mail(mailId).mail;
@@ -186,10 +189,15 @@ final class OpenTalk implements OpenMailTalk {
     }
     final writer = _held.writer(from ?? _held.items.answersFrom(head));
     final author = mail.from;
+    final people = Recipients.of(
+      to: [to],
+      cc: [if (toAll) ...head.others, ...cc.map(MailContact.new)],
+      bcc: bcc,
+    );
     final draft = MailDraft(
       from: writer.contact,
-      to: [to],
-      cc: toAll ? head.others : const [],
+      to: people.to,
+      cc: people.cc,
       subject: answerSubject(mail.subject),
       text: withQuote(
         withSignature(text, writer.signature),
@@ -204,7 +212,7 @@ final class OpenTalk implements OpenMailTalk {
       references: head.references,
       files: files,
     );
-    await _desk.compose(_held, draft, text);
+    await _desk.compose(_held, draft, text, blind: people.bcc);
     await load();
     _tell();
   });

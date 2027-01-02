@@ -207,7 +207,9 @@ final class RealTimeDesk implements MailDesk {
   @override
   Future<String> write({
     required String accountId,
-    required String to,
+    required List<String> to,
+    List<String> cc = const [],
+    List<String> bcc = const [],
     required String subject,
     required String text,
     String? from,
@@ -217,6 +219,8 @@ final class RealTimeDesk implements MailDesk {
     () => _desk.write(
       accountId: accountId,
       to: to,
+      cc: cc,
+      bcc: bcc,
       subject: subject,
       text: text,
       from: from,
@@ -279,9 +283,19 @@ final class _RealTimeTalk implements OpenMailTalk {
     String text, {
     bool toAll = false,
     String? from,
+    List<String> cc = const [],
+    List<String> bcc = const [],
     List<MailFileToSend> files = const [],
   }) => _time.run(
-    () => _talk.answer(mailId, text, toAll: toAll, from: from, files: files),
+    () => _talk.answer(
+      mailId,
+      text,
+      toAll: toAll,
+      from: from,
+      cc: cc,
+      bcc: bcc,
+      files: files,
+    ),
   );
 
   @override

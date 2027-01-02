@@ -11,6 +11,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../media/chosen_files.dart';
 import 'mail_accounts_dialog.dart';
+import 'mail_copies.dart';
 import 'mail_draft.dart';
 import 'mail_files.dart';
 import 'mail_forward.dart' show Forwarded, NothingToForward;
@@ -151,7 +152,12 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
   late final _to = TextEditingController(
     text: widget.address.isEmpty ? _kept.to : widget.address,
   );
+  late final _cc = TextEditingController(text: _kept.cc);
+  late final _bcc = TextEditingController(text: _kept.bcc);
   late final _subject = TextEditingController(text: _kept.subject);
+
+  /// The fields for copies stay away until somebody wants them.
+  late bool _hasCopies = '${_kept.cc}${_kept.bcc}'.isNotEmpty;
   late final _text = TextEditingController(text: _kept.text);
 
   /// The account and its address from which it goes out.
@@ -184,7 +190,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
   @override
   void initState() {
     super.initState();
-    for (final one in [_to, _subject, _text]) {
+    for (final one in [_to, _cc, _bcc, _subject, _text]) {
       one.addListener(_keep);
     }
     waiting.addListener(_keep);
@@ -238,7 +244,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
   @override
   void dispose() {
     waiting.removeListener(_keep);
-    for (final one in [_to, _subject, _text]) {
+    for (final one in [_to, _cc, _bcc, _subject, _text]) {
       one.dispose();
     }
     _subjectFocus.dispose();
@@ -254,6 +260,8 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
     accountId: _from.$1,
     from: _from.$2,
     to: _to.text,
+    cc: _cc.text,
+    bcc: _bcc.text,
     subject: _subject.text,
     text: _text.text,
     forwards: _kept.forwards,
@@ -275,9 +283,12 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
   }
 
   Future<void> _send() async {
-    final to = mailAddressIn(_to.text);
+    final to = mailAddressesIn(_to.text);
+    final cc = mailAddressesIn(_cc.text), bcc = mailAddressesIn(_bcc.text);
     if (_isBusy || areFilesTooLarge) return;
-    if (to == null || _text.text.trim().isEmpty) {
+    if (to.good.isEmpty ||
+        [...to.bad, ...cc.bad, ...bcc.bad].isNotEmpty ||
+        _text.text.trim().isEmpty) {
       return setState(() => _isChecked = true);
     }
     if (_subject.text.trim().isEmpty && !_wasTold) {
@@ -297,7 +308,9 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
       final id = await desk.write(
         accountId: _from.$1,
         from: _from.$2,
-        to: to,
+        to: to.good,
+        cc: cc.good,
+        bcc: bcc.good,
         subject: _subject.text.trim(),
         text: _text.text.trim(),
         // Of another account nobody can mark it there.
@@ -399,14 +412,38 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
                   label: texts.mailToField,
                   controller: _to,
                   placeholder: 'ben@example.org',
-                  error: _isChecked && mailAddressIn(_to.text) == null
+                  error: !_isChecked
+                      ? null
+                      : _to.text.trim().isEmpty
                       ? texts.mailToMissing
-                      : null,
+                      : addressesProblem(texts, _to.text),
                   autofocus: _to.text.isEmpty,
                   enabled: !_isBusy,
                   keyboardType: TextInputType.emailAddress,
                   onChanged: (_) => _typed(),
                 ),
+                if (_hasCopies) ...[
+                  const SizedBox(height: 16),
+                  MailCopyFields(
+                    cc: _cc,
+                    bcc: _bcc,
+                    isChecked: _isChecked,
+                    isEnabled: !_isBusy,
+                    autofocus: '${_cc.text}${_bcc.text}'.isEmpty,
+                    onChanged: (_) => _typed(),
+                  ),
+                ] else
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: AppButton(
+                      label: texts.mailCopiesAdd,
+                      icon: AppIcon(AppIcons.plus),
+                      kind: AppButtonKind.quiet,
+                      onPressed: _isBusy
+                          ? null
+                          : () => setState(() => _hasCopies = true),
+                    ),
+                  ),
                 const SizedBox(height: 16),
                 AppTextField(
                   label: texts.mailSubjectField,

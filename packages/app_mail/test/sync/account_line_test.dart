@@ -630,7 +630,7 @@ void main() {
         );
         final id = await desk.write(
           accountId: account.id,
-          to: 'anna@example.net', //
+          to: ['anna@example.net'], //
           subject: 'Once',
           text: 'Only once',
         );
@@ -684,7 +684,7 @@ void main() {
         );
         await desk.write(
           accountId: account.id,
-          to: to,
+          to: [to],
           subject: 'Bye',
           text: 'Bye', //
         );
@@ -716,7 +716,7 @@ void main() {
       );
       final id = await desk.write(
         accountId: account.id,
-        to: 'nobody@example.org', //
+        to: ['nobody@example.org'], //
         subject: 'x',
         text: 'Words\nof mine',
       );

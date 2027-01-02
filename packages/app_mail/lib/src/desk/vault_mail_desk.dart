@@ -8,7 +8,6 @@ import 'package:app_core/app_core.dart';
 import 'package:app_mail_native/app_mail_native.dart' show askForServers;
 import 'package:meta/meta.dart';
 
-import '../content/head_reader.dart' show personOf;
 import '../content/mail_content.dart';
 import '../content/mail_reader.dart';
 import '../content/stored_content.dart';
@@ -16,6 +15,7 @@ import '../sender/key_records.dart';
 import '../sender/sender_check.dart';
 import '../sender/server_proposals.dart';
 import '../sending/mail_writer.dart';
+import '../sending/recipients.dart';
 import '../server/wire.dart';
 import '../setup/known_providers.dart';
 import '../setup/published_settings.dart';
@@ -24,6 +24,7 @@ import '../setup/server_search.dart';
 import '../store/known_servers.dart';
 import '../store/mail_box.dart';
 import '../store/mail_entries.dart';
+import '../store/mail_limits.dart';
 import '../store/mail_news.dart';
 import '../store/mail_passwords.dart';
 import '../store/mail_ports.dart';
@@ -1559,23 +1560,26 @@ final class VaultMailDesk implements MailDesk {
   static Future<Uint8List> _writeApart(MailDraft draft, String id) =>
       Isolate.run(() => writeMail(draft, messageId: id));
 
-  /// Stores a mail and has it sent once its time has come.
+  /// Stores a mail and has it sent once its time has come. [blind] get a copy and
+  /// stand nowhere in it.
   Future<int> compose(
     HeldAccount held,
     MailDraft draft,
     String own, {
+    List<MailContact> blind = const [],
     ({int mailId, MailFlags flags})? about,
   }) async {
     final sender = addressOnWire(draft.from.address);
     final recipients = <String>{
-      for (final one in [...draft.to, ...draft.cc]) ?addressOnWire(one.address),
+      for (final one in [...draft.to, ...draft.cc, ...blind])
+        addressOnWire(one.address) ??
+            (throw const MailException(MailFailure.invalidAddress)),
     };
-    if (sender == null ||
-        recipients.length !=
-            {
-              for (final one in [...draft.to, ...draft.cc]) one.address,
-            }.length) {
+    if (sender == null || recipients.isEmpty) {
       throw const MailException(MailFailure.invalidAddress);
+    }
+    if (recipients.length > MailLimits.recipients) {
+      throw const MailException(MailFailure.tooLarge);
     }
     final size = draft.files.fold(0, (all, file) => all + file.bytes.length);
     if (size > MailFileToSend.most) {
@@ -1593,6 +1597,7 @@ final class VaultMailDesk implements MailDesk {
       read.toNewMail(head: head, size: bytes.length, received: draft.written),
       Stream.value(bytes),
       SendWork(sender: sender, recipients: [...recipients], about: about),
+      blind: [for (final one in blind) ?MailAddress.of(one.address, one.name)],
       due: _now().add(undo),
     );
     if (draft.files.isEmpty) {
@@ -1607,7 +1612,9 @@ final class VaultMailDesk implements MailDesk {
   @override
   Future<String> write({
     required String accountId,
-    required String to,
+    required List<String> to,
+    List<String> cc = const [],
+    List<String> bcc = const [],
     required String subject,
     required String text,
     String? from,
@@ -1616,19 +1623,24 @@ final class VaultMailDesk implements MailDesk {
   }) => _guard(() async {
     final held = _account(accountId);
     final writer = held.writer(from);
-    final person = personOf('', to);
-    if (!person.isValid) throw const MailException(MailFailure.invalidAddress);
+    final people = Recipients.of(
+      to: to.map(MailContact.new),
+      cc: cc.map(MailContact.new),
+      bcc: bcc,
+    );
     final mailId = await compose(
       held,
       MailDraft(
         from: writer.contact,
-        to: [MailContact(person.address)],
+        to: people.to,
+        cc: people.cc,
         subject: subject,
         text: withSignature(text, writer.signature),
         written: _now(),
         files: files,
       ),
       text,
+      blind: people.bcc,
       about: switch (int.tryParse(forwards ?? '')) {
         null => null,
         final id => (mailId: id, flags: MailFlags(const [MailFlag.forwarded])),

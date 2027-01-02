@@ -16,6 +16,22 @@ String? mailAddressIn(String text) {
   return trimmed.length <= 320 && _typed.hasMatch(trimmed) ? trimmed : null;
 }
 
+/// The addresses in a field for several, with commas, semicolons or blanks
+/// between them, also as other programs copy them: `Ben <ben@example.org>`.
+/// What is none is in `bad`, as it was typed.
+({List<String> good, List<String> bad}) mailAddressesIn(String text) {
+  final good = <String>[], bad = <String>[];
+  for (final piece in text.split(RegExp('[,;\n]'))) {
+    final trimmed = piece.trim();
+    if (trimmed.isEmpty) continue;
+    final named = RegExp('<([^<>]*)>\$').firstMatch(trimmed)?.group(1);
+    final some = named == null ? trimmed.split(RegExp(r'\s+')) : [named];
+    final found = [for (final one in some) ?mailAddressIn(one)];
+    found.length == some.length ? good.addAll(found) : bad.add(trimmed);
+  }
+  return (good: good, bad: bad);
+}
+
 final _deaf = RegExp(
   r'^(?:[a-z0-9]+[._-])*(?:no|not|non|dont|do[._-]?not)[._-]?(?:answer|antwort|reply|responder?)(?:$|[._+-])',
   caseSensitive: false,

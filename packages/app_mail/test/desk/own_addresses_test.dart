@@ -124,7 +124,7 @@ void main() {
     expect(now().signature, isEmpty);
     final id = await desk.write(
       accountId: account,
-      to: 'ben@example.net',
+      to: ['ben@example.net'],
       subject: 'x',
       text: 'Hello',
     );
@@ -137,7 +137,7 @@ void main() {
     await desk.saveAlias(account, shop);
     final id = await desk.write(
       accountId: account,
-      to: 'ben@example.net',
+      to: ['ben@example.net'],
       subject: 'Order',
       text: 'Hello',
       from: 'shop@example.org',
@@ -159,7 +159,7 @@ void main() {
     await expectLater(
       desk.write(
         accountId: account,
-        to: 'ben@example.net',
+        to: ['ben@example.net'],
         subject: 'x',
         text: 'x',
         from: 'else@example.org',
@@ -225,7 +225,7 @@ void main() {
     await desk.saveAlias(account, shop);
     final id = await desk.write(
       accountId: account,
-      to: 'ben@example.net',
+      to: ['ben@example.net'],
       subject: 'Order',
       text: 'Hello',
       from: 'shop@example.org',
@@ -306,7 +306,7 @@ void main() {
       await desk.saveAlias(account, shop);
       return desk.write(
         accountId: account,
-        to: to,
+        to: [to],
         subject: 'Order',
         text: 'Hello',
         from: 'shop@example.org',

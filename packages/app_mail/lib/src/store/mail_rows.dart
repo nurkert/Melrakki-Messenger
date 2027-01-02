@@ -10,7 +10,8 @@ typedef Row = Map<String, Object?>;
 /// For `IN (SELECT value FROM json_each(?))`, whose length has no limit.
 String idList(Iterable<int> ids) => jsonEncode([...ids]);
 
-String _people(List<MailAddress> people) => jsonEncode([
+/// As it is in the columns `to_people`, `cc_people` and `blind_people`.
+String peopleText(List<MailAddress> people) => jsonEncode([
   for (final one in people) [one.address, one.name],
 ]);
 
@@ -31,8 +32,8 @@ Row rowOfMail(NewMail mail, int received) => {
   'provider_id': mail.providerId,
   'from_address': mail.from?.address,
   'from_name': mail.from?.name,
-  'to_people': _people(mail.to),
-  'cc_people': _people(mail.cc),
+  'to_people': peopleText(mail.to),
+  'cc_people': peopleText(mail.cc),
   'people_count': mail.peopleCount,
   'subject': mail.subject,
 };
@@ -109,6 +110,9 @@ StoredMail mailIn(Row row) => StoredMail(
   },
   to: _peopleIn(row['to_people']),
   cc: _peopleIn(row['cc_people']),
+  blind: row['blind_people'] == null
+      ? const []
+      : _peopleIn(row['blind_people']),
   peopleCount: row['people_count']! as int,
   subject: row['subject']! as String,
   preview: row['preview'] as String?,

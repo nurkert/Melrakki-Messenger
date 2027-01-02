@@ -542,6 +542,7 @@ final class StoredMail {
     required this.from,
     required this.to,
     required this.cc,
+    this.blind = const [],
     required this.peopleCount,
     required this.subject,
     required this.preview,
@@ -560,6 +561,9 @@ final class StoredMail {
   final MailAddress? from;
   final List<MailAddress> to;
   final List<MailAddress> cc;
+
+  /// Who got a blind copy of a mail that was written here.
+  final List<MailAddress> blind;
   final int peopleCount;
   final String subject;
 

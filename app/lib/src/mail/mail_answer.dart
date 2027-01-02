@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_mail/app_mail.dart' show isSameHouse;
@@ -11,6 +12,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../media/chosen_files.dart';
 import '../start/local_store.dart';
+import 'mail_copies.dart';
 import 'mail_draft.dart';
 import 'mail_files.dart';
 import 'mail_providers.dart';
@@ -28,10 +30,22 @@ final class MailAnswer {
   /// than [MailItem.answersFrom].
   String? from;
 
+  /// Who gets a copy besides those of the mail that is answered.
+  MailCopies copies = noCopies;
+
   /// What was sent from here: which mail it answered, whether to all, and its
   /// files. For whoever takes it back.
   final sent =
-      <String, ({String to, bool toAll, String? from, ChosenFiles? files})>{};
+      <
+        String,
+        ({
+          String to,
+          bool toAll,
+          String? from,
+          MailCopies copies,
+          ChosenFiles? files,
+        })
+      >{};
 }
 
 /// The field for answers in a conversation by mail, in its own view and beside
@@ -77,6 +91,7 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
   void initState() {
     super.initState();
     answerText.addListener(_onText);
+    _readBesides();
   }
 
   @override
@@ -120,6 +135,43 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
       ..isToAll = false;
   });
 
+  String get _besides => 'mail_answer:$filesFor';
+
+  /// A phone closes everything when somebody looks something up elsewhere. Then
+  /// nobody may be left out without a word.
+  void _keepBesides() =>
+      _store[_besides] = answer.from == null && answer.copies == noCopies
+      ? null
+      : jsonEncode({
+          'from': answer.from,
+          'cc': answer.copies.cc,
+          'bcc': answer.copies.bcc,
+        });
+
+  void _readBesides() {
+    final kept = _store[_besides];
+    if (kept == null || answer.from != null || answer.copies != noCopies) {
+      return;
+    }
+    if (jsonDecode(kept) case final Map<String, Object?> all) {
+      List<String> of(String name) => switch (all[name]) {
+        final List<Object?> some => [...some.whereType<String>()],
+        _ => const [],
+      };
+      answer
+        ..from = all['from'] as String?
+        ..copies = (cc: of('cc'), bcc: of('bcc'));
+    }
+  }
+
+  Future<void> _askForCopies() async {
+    final copies = await askForCopies(context, answer.copies);
+    if (copies == null || !mounted) return;
+    setState(() => answer.copies = copies);
+    _keepBesides();
+    answerFocus.requestFocus();
+  }
+
   /// From which the user can write in this account.
   List<String> get ownAddresses =>
       ref
@@ -132,12 +184,10 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
 
   /// Lets the user choose from which of his [addresses] it goes out.
   void _chooseFrom(List<String> addresses, Rect place) => unawaited(
-    chooseMailFrom(
-      context,
-      place,
-      addresses,
-      (i) => setState(() => answer.from = addresses[i]),
-    ),
+    chooseMailFrom(context, place, addresses, (i) {
+      setState(() => answer.from = addresses[i]);
+      _keepBesides();
+    }),
   );
 
   Future<void> sendAnswer() => _sending = _send();
@@ -160,6 +210,7 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
       // Making them ready takes a while.
       if (!mounted || !maySendMail) return;
       final toAll = answer.isToAll && answered!.others.isNotEmpty;
+      final copies = answer.copies;
       // It can have been removed since it was chosen.
       final from = ownAddresses.contains(answer.from) ? answer.from : null;
       await open.answer(
@@ -167,6 +218,8 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
         text,
         toAll: toAll,
         from: from,
+        cc: copies.cc,
+        bcc: copies.bcc,
         files: going,
       );
       if (!mounted) return;
@@ -177,13 +230,16 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
         answer
           ..target = null
           ..from = null
+          ..copies = noCopies
           ..isToAll = false;
       });
+      _keepBesides();
       if (open.mails.firstOrNull case final sent? when sent.isOwn) {
         answer.sent[sent.id] = (
           to: answered.id,
           toAll: toAll,
           from: from,
+          copies: copies,
           files: files,
         );
         onMailStored(sent);
@@ -222,7 +278,9 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
           TypedMail(
             accountId: talk.accountId,
             from: mail.from?.address ?? '',
-            to: mail.to.first.address,
+            to: addressesText(mail.to),
+            cc: addressesText(mail.cc),
+            bcc: addressesText(mail.bcc),
             subject: mail.subject,
             text: typed.trim().isEmpty ? text : '$text\n\n$typed',
             forwards: before?.forwards ?? '',
@@ -245,8 +303,10 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
           answer
             ..target = sent.to
             ..from = sent.from
+            ..copies = sent.copies
             ..isToAll = sent.toAll;
         });
+        _keepBesides();
       }
       answerText.text = now.isEmpty ? text : '$text\n\n$now';
       // Its files too, unless others have been chosen since.
@@ -308,6 +368,7 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
               answerFocus.hasFocus ||
                   answerText.text.isNotEmpty ||
                   isToAll ||
+                  answer.copies != noCopies ||
                   !isNewest ||
                   chosen != null
               ? null
@@ -326,6 +387,12 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
           onFrom: addresses.length < 2 || writesFrom == null || _isSending
               ? null
               : (place) => _chooseFrom(addresses, place),
+          copies: to == null
+              ? null
+              : copiesSaid(texts, answer.copies) ?? texts.mailCopiesAdd,
+          onCopies: to == null || _isSending
+              ? null
+              : () => unawaited(_askForCopies()),
           toAllLabel: others > 0 ? texts.mailToAll : null,
           isToAll: isToAll,
           onToAll: others > 0

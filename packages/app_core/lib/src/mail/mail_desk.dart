@@ -567,6 +567,7 @@ final class MailItem {
     this.from,
     this.to = const [],
     this.cc = const [],
+    this.bcc = const [],
     this.peopleCount = 0,
     required this.isOwn,
     this.isUnread = false,
@@ -617,6 +618,11 @@ final class MailItem {
   /// The first ones; [peopleCount] are all of both.
   final List<MailContact> to;
   final List<MailContact> cc;
+
+  /// Who got a blind copy of an own mail that was written here. They stand
+  /// nowhere in the mail, so no other program and nobody else knows of them, and
+  /// [peopleCount] is without them.
+  final List<MailContact> bcc;
   final int peopleCount;
 
   /// From the user, and not only by its own words unless [mark] says so.
@@ -864,8 +870,8 @@ abstract interface class OpenMailTalk implements OpenMails {
 
   /// Answers in the lane of [mailId]: the subject, the quote and the headers
   /// come from it. Goes to [MailItem.answersTo], [toAll] also to
-  /// [MailItem.others], and out from [MailItem.answersFrom], or from another one
-  /// of [OwnMailAccount.addresses]. Completes once the mail is safe in the vault; it is in
+  /// [MailItem.others] and [cc], without a word of it also to [bcc], and out from
+  /// [MailItem.answersFrom], or from another one of [OwnMailAccount.addresses]. Completes once the mail is safe in the vault; it is in
   /// [mails] then, and waits until [MailItem.sendsAt]. Fails with
   /// [MailFailure.tooLarge] if [files] are more than [MailFileToSend.most].
   Future<void> answer(
@@ -873,6 +879,8 @@ abstract interface class OpenMailTalk implements OpenMails {
     String text, {
     bool toAll = false,
     String? from,
+    List<String> cc = const [],
+    List<String> bcc = const [],
     List<MailFileToSend> files = const [],
   });
 
@@ -1102,7 +1110,9 @@ abstract interface class MailDesk {
     String? address,
   });
 
-  /// A new mail that begins a lane of its own. Returns the ID of its
+  /// A new mail to [to], one address at least, that begins a lane of its own.
+  /// Everybody sees who gets a copy by [cc], and nobody who gets one by [bcc].
+  /// Who stands there twice gets it once, and in sight if one of them is. Returns the ID of its
   /// conversation, where it waits like [OpenMailTalk.answer]. Goes out from
   /// [OwnMailAccount.address], or from [from], one of its addresses.
   ///
@@ -1111,7 +1121,9 @@ abstract interface class MailDesk {
   /// nothing is added.
   Future<String> write({
     required String accountId,
-    required String to,
+    required List<String> to,
+    List<String> cc = const [],
+    List<String> bcc = const [],
     required String subject,
     required String text,
     String? from,

@@ -68,7 +68,8 @@ final class FakeMailItem {
   final String lane;
   final MailContact? from;
   final List<MailContact> to;
-  final List<MailContact> others;
+  List<MailContact> others;
+  List<MailContact> bcc = const [];
   SenderMark mark;
 
   /// It lies in the folder for spam, and is still here.
@@ -423,6 +424,7 @@ final class FakeMailDesk implements MailDesk {
           : mail.from ?? (talk.kind == ConversationKind.unclear ? null : other),
       to: mail.isOwn ? [other] : mail.to,
       cc: mail.others,
+      bcc: mail.bcc,
       peopleCount: 1 + mail.others.length,
       isOwn: mail.isOwn,
       isUnread: mail.isUnread,
@@ -949,7 +951,9 @@ final class FakeMailDesk implements MailDesk {
   @override
   Future<String> write({
     required String accountId,
-    required String to,
+    required List<String> to,
+    List<String> cc = const [],
+    List<String> bcc = const [],
     required String subject,
     required String text,
     String? from,
@@ -961,19 +965,23 @@ final class FakeMailDesk implements MailDesk {
       said.add('file ${file.name} ${file.type}');
     }
     said.add(
-      'write $to "$subject" "$text"'
+      'write ${to.join(' ')} "$subject" "$text"${_copies(cc, bcc)}'
       '${from == _accountOf(accountId).address ? '' : ' from $from'}'
       '${forwards == null ? '' : ' forwards $forwards'}',
     );
     if (forwards != null) _find(forwards).$2.isForwarded = true;
-    final mail = _own(text, subject, 'new ${_next++}');
-    final known = stored.where((one) => one.address == to).firstOrNull;
+    final mail = _own(text, subject, 'new ${_next++}')
+      ..others = [
+        for (final one in [...to.skip(1), ...cc]) MailContact(one),
+      ]
+      ..bcc = [for (final one in bcc) MailContact(one)];
+    final known = stored.where((one) => one.address == to.first).firstOrNull;
     known?.mails = [mail, ...known.mails];
     final talk =
         known ??
         FakeMailTalk(
           'mail:$accountId:${_next++}',
-          to,
+          to.first,
           accountId: accountId,
           mails: [mail],
         );
@@ -1031,6 +1039,11 @@ final class FakeMailDesk implements MailDesk {
   }
 }
 
+String _copies(List<String> cc, List<String> bcc) => [
+  if (cc.isNotEmpty) ' cc ${cc.join(' ')}',
+  if (bcc.isNotEmpty) ' bcc ${bcc.join(' ')}',
+].join();
+
 final class FakeOpenTalk implements OpenMailTalk {
   FakeOpenTalk._(this._desk, this._talk);
 
@@ -1084,6 +1097,8 @@ final class FakeOpenTalk implements OpenMailTalk {
     String text, {
     bool toAll = false,
     String? from,
+    List<String> cc = const [],
+    List<String> bcc = const [],
     List<MailFileToSend> files = const [],
   }) async {
     if (_desk.sendFailure case final failure?) throw MailException(failure);
@@ -1092,13 +1107,19 @@ final class FakeOpenTalk implements OpenMailTalk {
       _desk.said.add('file ${file.name} ${file.type}');
     }
     _desk.said.add(
-      'answer "${answered.subject}" "$text"${toAll ? ' to all' : ''}'
+      'answer "${answered.subject}" "$text"${toAll ? ' to all' : ''}${_copies(cc, bcc)}'
       '${from == null ? '' : ' from $from'}',
     );
     final subject = answered.subject.startsWith('Re: ')
         ? answered.subject
         : 'Re: ${answered.subject}';
-    _talk.mails = [_desk._own(text, subject, answered.lane), ..._talk.mails];
+    final answer = _desk._own(text, subject, answered.lane)
+      ..others = [
+        if (toAll) ...answered.others,
+        for (final one in cc) MailContact(one),
+      ]
+      ..bcc = [for (final one in bcc) MailContact(one)];
+    _talk.mails = [answer, ..._talk.mails];
     _desk.tell();
     await _desk.answering?.call();
   }
