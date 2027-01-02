@@ -105,7 +105,10 @@ void main() {
       await box.folder(path);
     }
     await box.arrive(await world.folder('INBOX'), {
-      77: Letter(from: 'Bob <bob@example.net>', subject: 'Kept').toMail(1),
+      77: const Letter(
+        from: 'Bob <bob@example.net>',
+        subject: 'Kept',
+      ).toMail(1),
     });
     await world.ready();
     expect(await world.found('ladder'), ['Kept']);
