@@ -158,18 +158,15 @@ final class _DataReader {
   void _take(Map<Object?, Object?> data) {
     final types = _typesOf(data);
     if (types.contains('Order')) {
-      final price = _total(data);
-      final items = _itemsOf([
-        ..._all(data['orderedItem']),
-        ..._all(data['acceptedOffer']),
-      ]);
       _add(
         data,
         status: data['orderStatus'],
-        price: price,
-        items: items,
-        // Within a parcel or a bill it only says which order is meant.
-        isWhole: price != null || items.$1.isNotEmpty,
+        price: _total(data),
+        items: _itemsOf([
+          ..._all(data['orderedItem']),
+          ..._all(data['acceptedOffer']),
+        ]),
+        isWhole: true,
       );
     } else if (types.contains('ParcelDelivery')) {
       final items = _itemsOf(_all(data['itemShipped']));

@@ -237,8 +237,13 @@ void main() {
         '<div itemscope itemprop="a" itemtype="http://schema.org/Order">',
       );
     }
+    Object? within = order('1');
+    for (var i = 0; i < 2 * OrderLimits.depth; i++) {
+      within = [within];
+    }
     for (final html in [
       page('schema.org', head: jsonLd(deep)),
+      page('', head: jsonLd(within)),
       page(
         '',
         head: jsonLd([
