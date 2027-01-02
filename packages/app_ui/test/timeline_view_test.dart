@@ -197,6 +197,27 @@ void main() {
       }
     }
     expect(signs, greaterThan(100));
+
+    // It is seen while the list moves, and then no longer.
+    double seen() => tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.byType(AppDaySign),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+    position.jumpTo(200);
+    await tester.pumpAndSettle();
+    position.jumpTo(230);
+    await tester.pumpAndSettle();
+    expect(seen(), 1);
+    await tester.pump(AppDurations.moment);
+    await tester.pumpAndSettle();
+    expect(seen(), 0);
   });
 
   testWidgets('ends at the oldest item, also where that was looked for', (

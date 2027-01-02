@@ -307,7 +307,7 @@ void main() {
     }
 
     for (final brightness in Brightness.values) {
-      testWidgets('an own bubble goes away calmly behind it, $brightness', (
+      testWidgets('an own bubble goes away behind a hard edge, $brightness', (
         tester,
       ) async {
         const key = ValueKey('all');
@@ -374,16 +374,16 @@ void main() {
               expect(here, lessThan(0.1), reason: 'left at $y, $offset');
             }
             // A bar or a glow where no bubble is.
-            if ([for (var i = -4; i <= 4; i++) y + i]
-                .every((y) => !isBubble(y))) {
-              expect(here, lessThan(0.12), reason: 'beside it at $y, $offset');
+            if (y > covered + AppEdge.below &&
+                [for (var i = -1; i <= 1; i++) y + i]
+                    .every((y) => !isBubble(y))) {
+              expect(here, lessThan(0.02), reason: 'beside it at $y, $offset');
             }
-            if ([for (var i = -2; i <= 2; i++) y + i].every(isBubble)) {
-              expect(
-                (part(at(130, y + 1)) - here).abs(),
-                lessThan(0.09),
-                reason: 'an edge at $y, $offset',
-              );
+            // Whole right below the edge, and nearly nothing above it.
+            if (y > covered + AppEdge.below + 1 && isBubble(y - 1)) {
+              if (isBubble(y) && isBubble(y + 1)) {
+                expect(here, greaterThan(0.95), reason: 'at $y, $offset');
+              }
             }
           }
           // Where messages rest nothing lies on them.

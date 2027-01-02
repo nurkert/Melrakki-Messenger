@@ -115,7 +115,7 @@ def render():
           [f"static const {k} = (damping: {float(v['damping'])}, response: {float(v['response'])});"
            for k, v in t["springs"].items()])
     names = {"blur": "blur", "veil-light": "veilLight", "veil-dark": "veilDark",
-             "below": "below", "run": "run", "shine": "shine",
+             "below": "below", "rest": "rest", "shine": "shine",
              "bubble-blur": "bubbleBlur", "bubble-veil": "bubbleVeil"}
     group("AppEdge", "The layer behind the fixed elements at the top, and glass.",
           [f"static const double {n} = {number(str(t['edge'][k]))};" for k, n in names.items()])

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -392,9 +393,9 @@ class _AppTimelineViewState extends State<AppTimelineView>
   /// The day that the sign at the top says. Null while its label can be seen.
   final _day = ValueNotifier<String?>(null);
 
-  /// From the end of [AppTimelineView.topPadding] up to the sign. It stands
-  /// where the messages go away, so it takes nothing from them.
-  static const _signRise = 34.0;
+  /// From the end of [AppTimelineView.topPadding] up to the sign, which stands
+  /// a little below the edge where the messages go away.
+  static const _signRise = AppEdge.rest - 6;
 
   void _findDay() {
     final dayAt = widget.dayAt;
@@ -1284,7 +1285,10 @@ class _AppTimelineViewState extends State<AppTimelineView>
                 valueListenable: _day,
                 builder: (_, day, _) => day == null
                     ? const SizedBox()
-                    : Center(heightFactor: 1, child: AppDaySign(day)),
+                    : _WhileScrolling(
+                        _scroll,
+                        child: Center(heightFactor: 1, child: AppDaySign(day)),
+                      ),
               ),
             ),
           ),
@@ -2114,4 +2118,61 @@ class _FollowNewest extends ScrollPhysics {
       velocity: velocity,
     );
   }
+}
+
+/// Shows [child] while the list moves and a moment longer: whoever reads has
+/// nothing lying on the words.
+class _WhileScrolling extends StatefulWidget {
+  const _WhileScrolling(this.scroll, {required this.child});
+
+  final ScrollController scroll;
+  final Widget child;
+
+  @override
+  State<_WhileScrolling> createState() => _WhileScrollingState();
+}
+
+class _WhileScrollingState extends State<_WhileScrolling> {
+  /// Runs as long as it is shown.
+  Timer? _end;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.scroll.addListener(_onScroll);
+  }
+
+  @override
+  void didUpdateWidget(_WhileScrolling old) {
+    super.didUpdateWidget(old);
+    if (old.scroll == widget.scroll) return;
+    old.scroll.removeListener(_onScroll);
+    widget.scroll.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    widget.scroll.removeListener(_onScroll);
+    _end?.cancel();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    // The list can also move while it is laid out, when nothing may change.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      return;
+    }
+    final isNew = _end == null;
+    _end?.cancel();
+    _end = Timer(AppDurations.moment, () => setState(() => _end = null));
+    if (isNew) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedOpacity(
+    opacity: _end == null ? 0 : 1,
+    duration: AppTheme.of(context).duration(AppDurations.base),
+    child: widget.child,
+  );
 }
