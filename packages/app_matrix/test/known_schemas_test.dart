@@ -58,6 +58,11 @@ void main() {
       addTearDown(() => storage.directory.deleteSync(recursive: true));
       await (await storage.openAccount(profile: profile)).close();
       final newest = await numbersOf(storage);
+      expect(newest, {
+        for (final MapEntry(key: name, value: schema) in matrixSchemas.entries)
+          for (final MapEntry(key: statement, value: number) in schema.entries)
+            '$name: $statement': '$number',
+      });
       await storage.inspect('matrix', (db) async {
         await db.execute('PRAGMA user_version = 0');
         await db.update('box_client', {'v': '11'}, where: "k = 'version'");

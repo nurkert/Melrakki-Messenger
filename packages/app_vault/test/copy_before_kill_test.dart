@@ -139,8 +139,25 @@ void main() {
       copy(former, root);
     }
     copy(interrupted, root);
+    List<String> namesIn(Directory from, String folder) => [
+      for (final file in Directory(
+        '${from.path}/$folder',
+      ).listSync().whereType<File>())
+        if (!file.path.endsWith('-shm')) p.basename(file.path),
+    ]..sort();
     var step = 0;
+    var isSame = true;
     while (await isKilled(await start(step))) {
+      // Until it is back. What follows is a copy of its own.
+      isSame &= Directory('${root.path}/vault.before').existsSync();
+      if (isSame) {
+        final copied = namesIn(root, 'vault.before');
+        if (namesIn(root, 'vault').length <
+                namesIn(interrupted, 'vault').length ||
+            copied.length < namesIn(interrupted, 'vault.before').length) {
+          expect(copied, isNot(contains('copied.list')), reason: '$step');
+        }
+      }
       await expectWhole('$step');
       copy(interrupted, root);
       step++;

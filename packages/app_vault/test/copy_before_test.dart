@@ -585,6 +585,32 @@ void main() {
     await expectFormer();
   });
 
+  test('a lock does not wait for the rest of the copy', () async {
+    var session = await unlock(version: 1);
+    await (await session.openDatabase('chats'))
+        .execute('CREATE TABLE more AS SELECT randomblob(40000000) AS bytes');
+    await session.close();
+    final part = '${root.path}/vault.before.part';
+    session = await unlock();
+    var isOver = false;
+    final ends = expectLater(
+      session.bringForward((_, _) async => fail('locked')),
+      throwsStateError,
+    ).whenComplete(() => isOver = true);
+    // The first of them, and the only large one.
+    while (!File('$part/chats').existsSync()) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    unawaited(session.lock());
+    while (!isOver) {
+      expect(File('$part/mail').existsSync(), isFalse, reason: 'it went on');
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    await ends;
+    await session.released;
+    expect(beside(), nothingBeside);
+  });
+
   test('a phone that puts the app to sleep goes on when it wakes', () async {
     final session = await unlock();
     final begun = Completer<void>();
