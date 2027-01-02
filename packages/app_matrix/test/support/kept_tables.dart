@@ -1032,6 +1032,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'matrix_sign': 'whether chats of Matrix have a sign',
     'sender_logos': 'never here: a workplace device has no mail',
     'mail_tidy_closed': 'the same',
+    'mail_spam_closed': 'the same',
     'contacts': 'never here: a workplace device does not read the contacts',
     'contacts_chosen': 'the same',
     'contacts_refused': 'the same',
