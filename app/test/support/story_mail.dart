@@ -417,3 +417,115 @@ FakeMailDesk storyMail(
     ],
   );
 }
+
+/// A shop from which Anna has ordered twice. What its mails say about the orders
+/// stands in [layOrders].
+const ordersTalk = 'mail:one:6';
+const _ordersDomain = 'orders.lamps.example.net';
+
+FakeMailTalk storyOrders(Story story) {
+  final t = story.t;
+  final name = t('Lamp Workshop', 'Lampenwerkstatt');
+  FakeMailItem mail(
+    Duration ago,
+    String subject,
+    String text, {
+    SenderMark mark = SenderMark.none,
+  }) => FakeMailItem(
+    text,
+    subject: subject,
+    lane: subject,
+    mark: mark,
+    from: MailContact('post@$_ordersDomain', name),
+    time: storyNow.subtract(ago),
+  );
+  return FakeMailTalk(
+    ordersTalk,
+    'post@$_ordersDomain',
+    name: name,
+    mails: [
+      mail(
+        const Duration(hours: 2),
+        t('Your parcel is on its way', 'Dein Paket ist unterwegs'),
+        t('It should be with you soon.', 'Es sollte bald bei dir sein.'),
+      ),
+      mail(
+        const Duration(hours: 7),
+        t('A light for the stairs', 'Ein Licht für die Treppe'),
+        t(
+          'Three small lamps that find their way by themselves.',
+          'Drei kleine Lampen, die ihren Weg selbst finden.',
+        ),
+      ),
+      mail(
+        const Duration(days: 1, hours: 2),
+        t('Your bill for 4711', 'Deine Rechnung zu 4711'),
+        t('It is attached.', 'Sie liegt bei.'),
+      ),
+      mail(
+        const Duration(days: 1, hours: 5),
+        t('Thank you for order 4711', 'Danke für Bestellung 4711'),
+        t('We are packing it now.', 'Wir packen sie gerade ein.'),
+      ),
+      mail(
+        const Duration(days: 12),
+        t('Delivered: 4650', 'Zugestellt: 4650'),
+        t('It lies at your door.', 'Es liegt vor deiner Tür.'),
+      ),
+    ],
+  );
+}
+
+/// The orders of [talk], a suggestion for them, and with [hasRule] the cards.
+void layOrders(
+  FakeMailDesk desk,
+  FakeMailTalk talk,
+  Story story, {
+  bool hasRule = true,
+}) {
+  final t = story.t;
+  final ids = desk.orders.idsIn(talk);
+  OrderMail mail(int i) => OrderMail(
+    id: ids[i],
+    subject: talk.mails[i].subject,
+    time: talk.mails[i].time,
+    mark: talk.mails[i].mark,
+  );
+  const rule = OrderRule(
+    accountId: 'one',
+    domain: _ordersDomain,
+    readsData: true,
+  );
+  desk.orders
+    ..cards = [
+      OrderCard(
+        talkId: talk.id,
+        domain: _ordersDomain,
+        number: '4711',
+        status: OrderStatus.inTransit,
+        price: const OrderPrice('84.50', 'EUR'),
+        items: [
+          OrderItem(
+            t('Storm lantern, red', 'Sturmlaterne, rot'),
+            count: 2,
+            picture: Uri.https('img.lamps.example.net', '/lantern.jpg'),
+          ),
+          OrderItem(t('Wick, ten metres', 'Docht, zehn Meter')),
+        ],
+        mails: [mail(0), mail(2), mail(3)],
+      ),
+      OrderCard(
+        talkId: talk.id,
+        domain: _ordersDomain,
+        number: '4650',
+        status: OrderStatus.delivered,
+        price: const OrderPrice('19.90', 'EUR'),
+        items: [OrderItem(t('Reading lamp', 'Leselampe'))],
+        mails: [mail(4)],
+      ),
+    ]
+    ..suggestions = [
+      OrderSuggestion(rule: rule, mailCount: 4, newestMailId: ids.first),
+    ]
+    ..stored = [if (hasRule) rule];
+}

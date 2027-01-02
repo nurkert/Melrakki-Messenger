@@ -618,6 +618,15 @@ Each item has a test against the test mail server.
 3. **Apply:** mails with the same order number become one card with picture, item, price and status. Every original mail stays reachable.
 4. **Adjust:** conditions in plain language, plus a regex field for advanced users.
 
+**How cards for orders are made** (2027-01-02). A card is stored nowhere. It is worked out from the mails that are here, one rule for each domain, and what the user has done by hand. So the order in which mails arrive changes nothing, a mail that goes takes what it said with it, and nothing is left of a rule that was undone.
+
+- A rule holds for exactly the domain in `From`, neither for one above nor for one below, and only for `verified` mails. There is none for providers of personal mail and for the domains of the user.
+- The data is JSON-LD or microdata with `Order`, `ParcelDelivery` or `Invoice`. It is read in a run of its own after the mail, with its own limits, so a mail is shown whatever stands in it. What can be read in two ways is left out: "1.299" is no price. Links in it are not kept.
+- Without data a word for an order in the subject with a number behind it is enough. That gives the number and the mails, never a status or a price.
+- An order is its domain, its number and its conversation: a platform sends for many shops from one domain, and two of them can have the same number.
+- Status, things and price each come from the newest mail that has them. What speaks of the whole order counts before a parcel or a bill.
+- Rules stay on this device until the sharing between devices takes them.
+
 A sender can have any number of groups, such as orders, invoices and ads. A mail may belong to several, and each group has its own presentation and its own notification setting.
 
 ### Interchangeable classifiers

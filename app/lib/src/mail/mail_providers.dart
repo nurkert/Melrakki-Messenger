@@ -8,6 +8,7 @@ import 'package:app_ui/app_ui.dart' show AppDurations;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../address_book/address_book.dart';
 import '../chats/session_providers.dart';
 import 'mail_texts.dart' show readableAddress;
@@ -135,6 +136,7 @@ final class MailToast {
       joined = null,
       unsubscribed = null,
       step = null,
+      order = null,
       count = step.count,
       undo = step.takeBack,
       isOwnName = null;
@@ -143,6 +145,7 @@ final class MailToast {
       joined = null,
       unsubscribed = null,
       step = null,
+      order = null,
       count = 0,
       undo = null,
       isOwnName = null;
@@ -153,6 +156,7 @@ final class MailToast {
       failure = null,
       unsubscribed = null,
       step = null,
+      order = null,
       count = 1,
       isOwnName = null;
 
@@ -165,6 +169,7 @@ final class MailToast {
        failure = null,
        unsubscribed = null,
        step = null,
+       order = null,
        count = 0;
 
   /// [joined] is the one that was.
@@ -173,6 +178,7 @@ final class MailToast {
       failure = null,
       unsubscribed = null,
       step = null,
+      order = null,
       count = 0,
       isOwnName = null;
 
@@ -181,11 +187,25 @@ final class MailToast {
     : shelf = null,
       failure = null,
       joined = null,
+      order = null,
       count = 0,
       undo = step?.takeBack,
       isOwnName = null;
 
+  /// Something was done with the cards for orders, in the words of [order].
+  const MailToast.order(
+    String Function(AppLocalizations texts) this.order,
+    this.undo,
+  ) : shelf = null,
+      failure = null,
+      joined = null,
+      unsubscribed = null,
+      step = null,
+      count = 0,
+      isOwnName = null;
+
   final MailShelf? shelf;
+  final String Function(AppLocalizations texts)? order;
 
   /// So many mails were moved. Of [joined] whether they are one now.
   final int count;
@@ -229,6 +249,26 @@ final class MailToasts extends Notifier<MailToast?> {
 
   void unsubscribed(MailTalk talk, MailStep? step) =>
       _show(MailToast.unsubscribed(talk, step));
+
+  /// Does something with the cards for orders, and says it with [said].
+  Future<void> order(
+    Future<OrderUndo> Function(OrderDesk orders) work,
+    String Function(AppLocalizations texts) said,
+  ) async {
+    final desk = ref.read(mailDeskProvider);
+    if (desk == null) return;
+    try {
+      final back = await work(desk.orders);
+      if (ref.mounted) orderDone(said, back);
+    } on MailException catch (e) {
+      if (ref.mounted) failed(e.failure);
+    }
+  }
+
+  void orderDone(
+    String Function(AppLocalizations texts) said,
+    OrderUndo back,
+  ) => _show(MailToast.order(said, back));
 
   /// Puts away one mail or the whole conversation. What was open closes with
   /// its last mail.

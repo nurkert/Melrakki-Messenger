@@ -41,6 +41,9 @@ final class RealTimeDesk implements MailDesk {
   Iterable<String> get knownDomains => _desk.knownDomains;
 
   @override
+  late final OrderDesk orders = _Orders(_desk.orders, _time);
+
+  @override
   Future<MailProviderHint> hintFor(String address) =>
       _time.run(() => _desk.hintFor(address));
 
@@ -372,4 +375,57 @@ final class RealTime {
     unawaited(_zone.run(go));
     return result.future;
   }
+}
+
+final class _Orders implements OrderDesk {
+  const _Orders(this._orders, this._time);
+
+  final OrderDesk _orders;
+  final RealTime _time;
+
+  @override
+  Stream<void> get updates => _orders.updates;
+
+  @override
+  Future<List<OrderCard>> cardsIn(String talkId) =>
+      _time.run(() => _orders.cardsIn(talkId));
+
+  @override
+  Future<OrderSuggestion?> suggestionFor(String talkId) =>
+      _time.run(() => _orders.suggestionFor(talkId));
+
+  @override
+  Future<List<OrderRule>> rules() => _time.run(_orders.rules);
+
+  @override
+  Future<OrderPreview> preview(OrderRule rule) =>
+      _time.run(() => _orders.preview(rule));
+
+  Future<OrderUndo> _change(Future<OrderUndo> Function() work) async {
+    final back = await _time.run(work);
+    return () => _time.run(back);
+  }
+
+  @override
+  Future<OrderUndo> save(OrderRule rule) => _change(() => _orders.save(rule));
+
+  @override
+  Future<OrderUndo> remove(OrderRule rule) =>
+      _change(() => _orders.remove(rule));
+
+  @override
+  Future<OrderUndo> decline(OrderSuggestion suggestion) =>
+      _change(() => _orders.decline(suggestion));
+
+  @override
+  Future<OrderUndo> put(String mailId, OrderCard card) =>
+      _change(() => _orders.put(mailId, card));
+
+  @override
+  Future<OrderUndo> takeOut(String mailId, OrderCard card) =>
+      _change(() => _orders.takeOut(mailId, card));
+
+  @override
+  Future<OrderUndo> takeApart(OrderCard card) =>
+      _change(() => _orders.takeApart(card));
 }

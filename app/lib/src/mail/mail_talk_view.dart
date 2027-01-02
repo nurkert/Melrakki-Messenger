@@ -31,6 +31,8 @@ import 'mail_texts.dart';
 import 'mail_tile.dart';
 import 'mail_unsubscribe.dart';
 import 'mail_write_dialog.dart';
+import 'order_place.dart';
+import 'order_providers.dart';
 
 /// A conversation by mail. It looks like a chat and says at every moment that it
 /// is none: below the name, and above the field.
@@ -647,7 +649,29 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
         mail,
         onAnswer: () => _choose(mail),
         onUnread: () => _staysUnread = true,
-      );
+      )..addAll(orderWaysOut(context, ref, _orders, mail));
+
+  OrdersHere _orders = const OrdersHere();
+
+  /// From a card. An older mail is brought here first.
+  Future<void> _openMail(String id) async {
+    MailItem? find() => _open?.mails.where((mail) => mail.id == id).firstOrNull;
+    try {
+      while (find() == null && (_open?.hasOlder ?? false)) {
+        final count = _open!.mails.length;
+        await _open!.loadOlder();
+        if (!mounted || _open!.mails.length == count) break;
+      }
+    } on MailException catch (e) {
+      if (mounted) ref.read(mailToastProvider.notifier).failed(e.failure);
+      return;
+    }
+    if (!mounted) return;
+    final mail = find();
+    mail == null
+        ? ref.read(mailToastProvider.notifier).failed(MailFailure.gone)
+        : _doings.openPage(mail);
+  }
 
   String _labelOf(MailItem mail, {Map<String, String> names = const {}}) {
     final tab = _lanes.tabOf(_lanes.now.laneOf(mail.id));
@@ -663,6 +687,8 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
   @override
   Widget build(BuildContext context) {
     ref.watch(laneTabsProvider);
+    _orders =
+        ref.watch(ordersInProvider(widget.talkId)).value ?? const OrdersHere();
     final texts = AppLocalizations.of(context);
     final media = MediaQuery.of(context);
     final isNarrow = AppSplit.isNarrow(context);
@@ -1194,6 +1220,20 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
             final one? when one.id != mail.id => one,
             _ => null,
           };
+          final label = _labelOf(mail, names: names);
+          final ways = [
+            ..._waysOf(texts, mail),
+            // The lines beside the mails say nothing to a screen reader.
+            if (_lanes.now.tabs.isNotEmpty) ...[
+              (texts.mailLaneNext, AppIcons.below, () => _followLane(mail, -1)),
+              (
+                texts.mailLanePrevious,
+                AppIcons.above,
+                () => _followLane(mail, 1),
+              ),
+            ],
+          ];
+          void onMenu(Rect place) => _openMenu(mail, place);
           final origin = _lanes.hasSeveral ? MailOrigin.of(mail) : null;
           // As the name in a group.
           final startsOrigin =
@@ -1237,42 +1277,36 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
                       ),
                     ),
                   ),
-                MailItemView(
-                  key: ValueKey(mail.id),
-                  talk: talk,
+                OrderPlace(
+                  orders: _orders,
                   mail: mail,
-                  read: _read!,
-                  showsSubject: startsSubject(mail, older),
-                  isShort: isOnlyRead,
-                  answered: answered,
-                  onAnswered: answered == null
-                      ? null
-                      : () => _scroll.show(answered.id),
-                  saysMark:
-                      !startsOrigin || texts.mailMark(origin.mark) == null,
                   isFocused: _focused == mail.id,
-                  label: _labelOf(mail, names: names),
-                  ways: [
-                    ..._waysOf(texts, mail),
-                    // The lines beside the mails say nothing to a screen reader.
-                    if (_lanes.now.tabs.isNotEmpty) ...[
-                      (
-                        texts.mailLaneNext,
-                        AppIcons.below,
-                        () => _followLane(mail, -1),
-                      ),
-                      (
-                        texts.mailLanePrevious,
-                        AppIcons.above,
-                        () => _followLane(mail, 1),
-                      ),
-                    ],
-                  ],
-                  onMenu: (place) => _openMenu(mail, place),
-                  onCheck: () => _doings.check(mail),
-                  onTakeBack: () => unawaited(_takeBack(mail)),
-                  onSendAgain: ({mayRepeat = false}) =>
-                      _doings.sendAgain(mail, mayRepeat: mayRepeat),
+                  label: label,
+                  ways: ways,
+                  onMenu: onMenu,
+                  onOpen: (id) => unawaited(_openMail(id)),
+                  child: MailItemView(
+                    key: ValueKey(mail.id),
+                    talk: talk,
+                    mail: mail,
+                    read: _read!,
+                    showsSubject: startsSubject(mail, older),
+                    isShort: isOnlyRead,
+                    answered: answered,
+                    onAnswered: answered == null
+                        ? null
+                        : () => _scroll.show(answered.id),
+                    saysMark:
+                        !startsOrigin || texts.mailMark(origin.mark) == null,
+                    isFocused: _focused == mail.id,
+                    label: label,
+                    ways: ways,
+                    onMenu: onMenu,
+                    onCheck: () => _doings.check(mail),
+                    onTakeBack: () => unawaited(_takeBack(mail)),
+                    onSendAgain: ({mayRepeat = false}) =>
+                        _doings.sendAgain(mail, mayRepeat: mayRepeat),
+                  ),
                 ),
               ],
             ),

@@ -384,6 +384,7 @@ class ListToast extends ConsumerWidget {
       child: AppToast(
         text: switch (toast) {
           MailToast(:final failure?) => texts.mailFailure(failure),
+          MailToast(:final order?) => order(texts),
           MailToast(:final joined?, :final isOwnName?) =>
             isOwnName
                 ? texts.mailRenamed(shortName(joined))

@@ -6556,6 +6556,192 @@
     }
   },
   "mailTidyNever": "Do not show again",
+  "orderTitle": "Order {number}",
+  "@orderTitle": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "orderStatusProcessing": "Being prepared",
+  "orderStatusPaymentDue": "Waits for payment",
+  "orderStatusInTransit": "On its way",
+  "orderStatusPickup": "Ready to collect",
+  "orderStatusDelivered": "Delivered",
+  "orderStatusReturned": "Returned",
+  "orderStatusCancelled": "Cancelled",
+  "orderStatusProblem": "There is a problem",
+  "orderItem": "{count} × {name}",
+  "@orderItem": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "orderMoreItems": "{count, plural, =1{and 1 more} other{and {count} more}}",
+  "@orderMoreItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orderMails": "{count, plural, =1{1 mail} other{{count} mails}}",
+  "@orderMails": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orderCardOf": "Card for order {number}",
+  "@orderCardOf": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "orderPut": "Put to order {number}",
+  "@orderPut": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "orderTakeOut": "Take out of order {number}",
+  "@orderTakeOut": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "orderTakeApart": "Take the card apart",
+  "orderRule": "Rule for these cards",
+  "orderSuggest": "{count, plural, other{{count} mails from {domain} are about orders.}}",
+  "@orderSuggest": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "orderSuggestLook": "See as cards",
+  "orderSuggestNever": "Not here",
+  "orderAskTitle": "Cards for orders",
+  "orderAskText": "Mails from {domain} about the same order become one card. Every mail stays and can be opened from the card, and all of it can be taken back.",
+  "@orderAskText": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "orderAskPreview": "This is what it would be",
+  "orderMake": "Make cards",
+  "orderChange": "Change",
+  "orderFound": "{cards, plural, =0{Nothing would be found.} =1{1 order in {mails, plural, =1{1 mail} other{{mails} mails}}} other{{cards} orders in {mails} mails}}",
+  "@orderFound": {
+    "placeholders": {
+      "cards": {
+        "type": "int"
+      },
+      "mails": {
+        "type": "int"
+      }
+    }
+  },
+  "orderRulesTitle": "Cards for orders",
+  "orderRulesHint": "For which senders, and how they are found",
+  "orderRulesNone": "There is no rule yet. Three similar mails about orders from one sender, and a suggestion stands below them.",
+  "orderRuleOff": "Switched off",
+  "orderRuleOn": "Make cards",
+  "orderRuleFrom": "Only mails that are confirmed to come from exactly {domain}",
+  "@orderRuleFrom": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "orderRuleData": "Read what the mail says to programs",
+  "orderRuleDataHint": "Many shops add number, things, price and status in a form that programs can read.",
+  "orderRuleDataShort": "Reads what the mail says to programs",
+  "orderRuleWords": "Words before the number, in the subject",
+  "orderRuleWordsHint": "Several with commas between them. They find the number only.",
+  "orderRuleWordsShort": "The subject has “{words}” and a number",
+  "@orderRuleWordsShort": {
+    "placeholders": {
+      "words": {
+        "type": "String"
+      }
+    }
+  },
+  "orderRulePattern": "Pattern for the subject",
+  "orderRulePatternHint": "For those who know regular expressions. The first part in brackets is the number.",
+  "orderRulePatternWrong": "This pattern does not work, or has no part in brackets.",
+  "orderRulePatternShort": "A pattern for the subject",
+  "orderRuleEmpty": "Choose at least one way to find an order.",
+  "orderRuleRemove": "Remove the rule",
+  "orderDoneMade": "These orders are cards now",
+  "orderDoneChanged": "Rule for {domain} changed",
+  "@orderDoneChanged": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "orderDoneRemoved": "Rule for {domain} removed",
+  "@orderDoneRemoved": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "orderDoneDeclined": "No cards are proposed for {domain} any more",
+  "@orderDoneDeclined": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "orderDonePut": "Put to order {number}",
+  "@orderDonePut": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "orderDoneOut": "Taken out of order {number}",
+  "@orderDoneOut": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "orderDoneApart": "Order {number} is single mails again",
+  "@orderDoneApart": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
   "mailSelect": "Select several",
   "mailSelectEnd": "End selecting",
   "mailSelected": "{count, plural, =0{Nothing selected} other{{count} selected}}",

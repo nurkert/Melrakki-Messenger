@@ -313,6 +313,20 @@ void main() {
   );
 
   picture(
+    'mail-orders',
+    Topic.conversation,
+    'Mails about one order become one card, once you have agreed to it.',
+    places: [onPhone, onPhone.german.dark],
+    prepare: (app, story) {
+      final orders = storyOrders(story);
+      final desk = storyMail(story)..stored.add(orders);
+      layOrders(desk, orders, story);
+      app.mail = desk;
+    },
+    act: (at) => at.open(ordersTalk),
+  );
+
+  picture(
     'mail-unsubscribe',
     Topic.conversation,
     'One press unsubscribes from a newsletter, and says before who learns '
