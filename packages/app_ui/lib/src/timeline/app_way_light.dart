@@ -47,7 +47,7 @@ final class AppWayLight {
   static const narrow = 7.0;
 
   /// How much of it there is on the way in, in equal steps.
-  static const _soft = [0.95, 0.66, 0.4, 0.21, 0.09, 0.025, 0.0];
+  static const _soft = [0.8, 0.58, 0.37, 0.2, 0.09, 0.025, 0.0];
   static const _whole = [1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0];
 
   static const _steps = [0.0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 1.0];
@@ -65,6 +65,29 @@ final class AppWayLight {
         shape,
         Paint()
           ..shader = ui.Gradient.linear(Offset(from, 0), Offset(to, 0), [
+            for (final share in isSolid ? _whole : _soft)
+              color.withValues(alpha: color.a * share),
+          ], _steps),
+      )
+      ..restore();
+  }
+
+  /// The same beside something that has no shape of its own, such as a sticker:
+  /// a glow at the edge of [box], strongest in its middle.
+  void paintFree(Canvas canvas, Rect box) {
+    if (color.a == 0 || box.isEmpty) return;
+    final from = Offset(isAtRight ? box.right : box.left, box.center.dy);
+    final half = box.height * 0.42;
+    canvas
+      ..save()
+      ..clipRect(box)
+      ..translate(from.dx, from.dy)
+      ..scale(width / half, 1)
+      ..drawCircle(
+        Offset.zero,
+        half,
+        Paint()
+          ..shader = ui.Gradient.radial(Offset.zero, half, [
             for (final share in isSolid ? _whole : _soft)
               color.withValues(alpha: color.a * share),
           ], _steps),

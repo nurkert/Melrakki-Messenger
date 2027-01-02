@@ -216,7 +216,7 @@ void main() {
     );
     await app.tap(tab);
     await app.run(AppAction.showAllLanes);
-    app.content.read(aloneWayProvider.notifier).show(lenaTalk);
+    app.content.read(hiddenWaysProvider.notifier).showOnly(lenaTalk);
     await app.settle();
     expect(messages, findsNothing);
     expect(mails, findsNWidgets(2));
@@ -224,7 +224,7 @@ void main() {
     await app.run(AppAction.showAllLanes);
     expect(app.shownIds, all);
     // Only the chat: no mail is there.
-    app.content.read(aloneWayProvider.notifier).show('signal');
+    app.content.read(hiddenWaysProvider.notifier).showOnly('signal');
     await app.settle();
     expect(mails, findsNothing);
     expect(messages, findsNWidgets(2));
@@ -237,7 +237,7 @@ void main() {
     int unread() => app.mail!.talks.single.unread;
     await app.openChat('signal');
     expect(unread(), 0);
-    app.content.read(aloneWayProvider.notifier).show('signal');
+    app.content.read(hiddenWaysProvider.notifier).showOnly('signal');
     await app.settle();
     final talk = app.mail!.stored.single;
     app.mail!.arrive(talk, lenaWrote(40, isUnread: true));
@@ -265,7 +265,7 @@ void main() {
     }
 
     expect(await shownAfter(), 0);
-    app.content.read(aloneWayProvider.notifier).show('signal');
+    app.content.read(hiddenWaysProvider.notifier).showOnly('signal');
     await app.settle();
     expect(await shownAfter(), 1);
   });

@@ -197,6 +197,12 @@ class AppTimelineController {
     bool moves = false,
   }) => _view?._holdNewest(part, moves: moves);
 
+  /// Call it right before the same items get another width or height, while the
+  /// view [isAtNewest]. They glide to their new places, and the view goes on to
+  /// follow the newest one by itself: no item is built from the beginning.
+  void glide({RenderBox? Function(BuildContext item)? part}) =>
+      _view?._justGlide(part);
+
   /// Where the items stand now, to go [hold] back to it. Null before there are
   /// any.
   AppTimelinePlace? placeNow({RenderBox? Function(BuildContext item)? part}) =>
@@ -639,7 +645,8 @@ class _AppTimelineViewState extends State<AppTimelineView>
       _glide?.move(grown);
     }
     _motion.follow(widget.ids);
-    if (_goesToNewest || (_holdable?.isNotEmpty ?? false)) {
+    final isPlaced = _goesToNewest || (_holdable?.isNotEmpty ?? false);
+    if (isPlaced || _glides) {
       if (_before case final before?) {
         _before = null;
         _rows.fade();
@@ -651,6 +658,8 @@ class _AppTimelineViewState extends State<AppTimelineView>
           isRtl: Directionality.of(context) == TextDirection.rtl,
         );
       }
+    }
+    if (isPlaced) {
       return _goesToNewest ? _startAtNewest() : _keepPlace(old.ids);
     }
     if (identical(old.ids, widget.ids)) return;
@@ -685,6 +694,19 @@ class _AppTimelineViewState extends State<AppTimelineView>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _holdable = null;
       _backTo = null;
+      _forget();
+    });
+  }
+
+  bool _glides = false;
+
+  void _justGlide(RenderBox? Function(BuildContext item)? part) {
+    if (!_scroll.hasClients) return;
+    _heldPart = part;
+    _lookBefore(moves: true);
+    _glides = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _glides = false;
       _forget();
     });
   }

@@ -445,7 +445,7 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
     if (ref.watch(
           lanesProvider(_chatId).select((lanes) => !lanes.filter.isAll),
         ) ||
-        ref.watch(aloneWayProvider.select((id) => id != null)))
+        ref.watch(hiddenWaysProvider.select((ids) => ids.isNotEmpty)))
       EscapeStep.lane,
   });
 

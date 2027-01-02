@@ -864,7 +864,7 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
               corners: null,
               child: CustomPaint(
                 // Behind what is drawn, which mostly leaves its edge empty.
-                painter: AppShapePainter(corners, light: light),
+                painter: AppFreeLightPainter(corners, light),
                 child: media.builder(context, media.width(box.maxWidth)),
               ),
             ),

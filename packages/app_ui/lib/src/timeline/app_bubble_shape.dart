@@ -303,6 +303,24 @@ class AppShapePainter extends CustomPainter {
       lightWidth != old.lightWidth;
 }
 
+/// The light of a message without a bubble, behind what is drawn.
+class AppFreeLightPainter extends CustomPainter {
+  AppFreeLightPainter(this.corners, this.light) : super(repaint: corners);
+
+  final ValueListenable<BorderRadius> corners;
+  final AppWayLight? light;
+
+  @override
+  void paint(Canvas canvas, Size size) => AppShapePainter.lightIn(
+    corners,
+    light,
+  )?.paintFree(canvas, Offset.zero & size);
+
+  @override
+  bool shouldRepaint(AppFreeLightPainter old) =>
+      corners != old.corners || light != old.light;
+}
+
 /// Cuts what stands in a bubble, such as a picture, to its shape. Outside of it
 /// nothing of that can be pressed either.
 class AppShapeClipper extends CustomClipper<RRect> {

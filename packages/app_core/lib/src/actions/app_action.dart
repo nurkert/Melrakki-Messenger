@@ -32,7 +32,12 @@ enum AppAction {
   laneMenu(ActionGroup.conversation, 'alt+L', apple: 'primary+alt+Y'),
   showAllLanes(ActionGroup.conversation, 'alt+0', apple: 'primary+alt+0'),
 
-  /// Only with somebody who is reached in several ways.
+  /// Only with somebody who is reached in several ways, and so is [toggleGraph].
+  openSwitches(
+    ActionGroup.conversation,
+    'alt+shift+W',
+    apple: 'primary+alt+shift+W',
+  ),
   toggleGraph(
     ActionGroup.conversation,
     'alt+shift+G',
