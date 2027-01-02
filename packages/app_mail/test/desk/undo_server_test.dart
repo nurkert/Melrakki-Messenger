@@ -286,6 +286,8 @@ void main() {
       'the end of the queue',
       () async => (await desk.boxOf(account.id).entries()).isEmpty,
     );
+    // A reading that began before the move can still bring it for a moment.
+    await comes('the other alone', () => desk.talks.length == 1);
     // The mail that stayed is the one that was there before.
     expect(ids, contains(desk.talks.single.id));
     expect(desk.talks.single.count, 1);
