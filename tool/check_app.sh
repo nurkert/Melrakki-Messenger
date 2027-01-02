@@ -40,6 +40,7 @@ for part in $parts; do
   if [ "$part" = static ]; then
     python3 tool/generate_brand.py --check
     python3 tool/test_release_tools.py
+    python3 tool/test_dart_test.py
     python3 tool/generate_tokens.py --check
     python3 tool/generate_icons.py --check
     python3 tool/generate_scenes.py --check
@@ -72,7 +73,7 @@ for part in $parts; do
   if grep -q 'sdk: flutter' "$dir/pubspec.yaml"; then
     (cd "$dir" && flutter test --no-pub $jobs --coverage --reporter failures-only $files)
   else
-    (cd "$dir" && dart test $jobs --coverage-path=coverage/lcov.info --reporter failures-only $files)
+    (cd "$dir" && python3 ../../tool/dart_test.py dart test $jobs --coverage-path=coverage/lcov.info --reporter failures-only $files)
   fi
   # The screens with the real mail below them need the same servers. In CI the app itself is tested without them.
   if [ "$part" = app_mail ] && [ -n "${MAIL_HOST:-}" ]; then
