@@ -12,6 +12,8 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../home/chat_tile.dart';
+import '../mail/mail_at_servers.dart';
+import '../mail/mail_hit.dart';
 import '../mail/mail_providers.dart';
 import '../mail/mail_tile.dart';
 import '../shared/apart.dart';
@@ -124,8 +126,14 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
         : ref.watch(timelineProvider(openId).select((v) => v.gone));
     final hits = [
       for (final hit in view.hits)
-        if (hit.chatId != openId || !gone.contains(hit.messageId)) hit,
+        if (hit is! MessageResult ||
+            hit.hit.chatId != openId ||
+            !gone.contains(hit.hit.messageId))
+          hit,
     ];
+    final hasMail = ref.watch(
+      mailNowProvider.select((now) => now.accounts.isNotEmpty),
+    );
     final now = clockTime();
     final isLong = !SearchQuery(typed).isTooShort;
     final shown = _showsAllFor == typed
@@ -136,7 +144,11 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
         mails.isEmpty &&
         hits.isEmpty &&
         !view.isWaiting &&
-        !view.isUnavailable;
+        !view.hasMore &&
+        !view.isUnavailable &&
+        !view.isMailUnavailable;
+    bool isSomewhere(SearchReadiness readiness) =>
+        view.readiness == readiness || view.mailReadiness == readiness;
 
     Widget line(String text, {Widget? action}) => Padding(
       padding: const EdgeInsets.fromLTRB(10, 12, 10, 4),
@@ -200,9 +212,35 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
           ),
       ],
       if (hits.isNotEmpty) ...[
-        ('messages', () => AppSectionLabel(texts.searchMessages)),
-        for (final hit in hits)
-          ((hit.chatId, hit.messageId), () => _hit(texts, hit, view, now)),
+        (
+          'messages',
+          () => AppSectionLabel(
+            hasMail ? texts.searchMessagesAndMails : texts.searchMessages,
+          ),
+        ),
+        for (final item in hits)
+          (
+            item.key,
+            () => switch (item) {
+              MessageResult() => _hit(texts, item, view, now),
+              MailResult(:final hit) => MailHitTile(
+                hit: hit,
+                isNarrow: widget.isNarrow,
+                now: now,
+                isOpen:
+                    !widget.isNarrow &&
+                    view.openKey == item.key &&
+                    openId != null &&
+                    (openId == hit.talk.id ||
+                        ref
+                                .read(linesOfMailProvider)[hit.talk.id]
+                                ?.holds(openId) ==
+                            true),
+                onPressed: () =>
+                    ref.read(searchResultsProvider.notifier).open(item),
+              ),
+            },
+          ),
       ],
       if (isEmpty)
         (
@@ -213,13 +251,31 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
           ),
         ),
       if (view.isUnavailable)
-        ('unavailable', () => line(texts.searchUnavailable))
-      else if (view.readiness == SearchReadiness.preparing)
-        ('preparing', () => line(texts.searchPreparing))
-      else if (view.readiness == SearchReadiness.behind)
-        ('behind', () => line(texts.searchBehind))
-      else if (isLong && (!view.isWaiting || hits.isNotEmpty))
-        ('reach', () => line(texts.searchLocal)),
+        ('unavailable', () => line(texts.searchUnavailable)),
+      if (view.isMailUnavailable)
+        ('no mails', () => line(texts.mailSearchUnavailable)),
+      if (!view.isUnavailable || !view.isMailUnavailable)
+        if (isSomewhere(SearchReadiness.preparing))
+          (
+            'preparing',
+            () => line(
+              hasMail ? texts.searchPreparingMail : texts.searchPreparing,
+            ),
+          )
+        else if (isSomewhere(SearchReadiness.behind))
+          (
+            'behind',
+            () => line(hasMail ? texts.searchBehindMail : texts.searchBehind),
+          )
+        else if (isLong &&
+            !view.isUnavailable &&
+            (!view.isWaiting || hits.isNotEmpty))
+          (
+            'reach',
+            () => line(hasMail ? texts.searchLocalMail : texts.searchLocal),
+          ),
+      if (hasMail && isLong && !view.isWaiting && !view.hasMore)
+        ('older mails', () => const MailsAtServersRow()),
     ];
     // Clear of the layer behind the head.
     final covered =
@@ -272,10 +328,11 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
 
   Widget _hit(
     AppLocalizations texts,
-    SearchHit hit,
+    MessageResult item,
     SearchView view,
     DateTime now,
   ) {
+    final hit = item.hit;
     final chat = ref
         .read(chatsProvider)
         .where((c) => c.id == hit.chatId)
@@ -321,7 +378,7 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
       found: found,
       selected:
           !widget.isNarrow &&
-          view.openId == hit.messageId &&
+          view.openKey == item.key &&
           ref.watch(openChatProvider) == hit.chatId,
       label: texts.searchHitSpoken(
         [name, ?address].join(', '),
@@ -330,7 +387,7 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
             texts.moment(context, hit.time, now),
         text,
       ),
-      onPressed: () => ref.read(searchResultsProvider.notifier).open(hit),
+      onPressed: () => ref.read(searchResultsProvider.notifier).open(item),
     );
   }
 }

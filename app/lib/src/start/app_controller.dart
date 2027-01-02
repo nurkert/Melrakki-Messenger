@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../about/newer_dialog.dart';
 import '../browser/browser_trips.dart';
 import '../browser/system_gate.dart';
 import '../chats/bridge_bots.dart';
@@ -42,6 +43,7 @@ import 'launcher_icon.dart';
 import 'left_place.dart';
 import 'local_store.dart';
 import 'quiet.dart';
+import 'quiet_time.dart';
 import 'start_record.dart';
 import 'system_links.dart';
 import 'system_power.dart';
@@ -66,6 +68,15 @@ final class StartFailed extends AppPhase {
   const StartFailed({this.canErase = false});
 
   /// The vault has no protection, so no lock screen leads to erasing it.
+  final bool canErase;
+}
+
+/// A newer version of the app has written to the vault, and this one would not
+/// understand all of it. Nothing was opened or changed.
+final class WrittenByNewer extends AppPhase {
+  const WrittenByNewer({this.canErase = false});
+
+  /// As in [StartFailed].
   final bool canErase;
 }
 
@@ -262,6 +273,7 @@ final class AppController extends Notifier<AppPhase> {
   bool _ownsNotices = false;
   final _picture = WaitingPicture();
   final _files = WaitingFiles();
+  late final _quiet = QuietTime(ref.read(environmentProvider).uptime);
   late final _place = LeftPlace(ref.read(environmentProvider).uptime);
   late final _kept = KeptPage(
     uptime: ref.read(environmentProvider).uptime,
@@ -528,6 +540,7 @@ final class AppController extends Notifier<AppPhase> {
   /// The app came to the front or left it.
   void showed(AppLifecycleState state) {
     _record?.show(state);
+    _quiet.showed(isInFront: state == AppLifecycleState.resumed);
     switch (state) {
       case AppLifecycleState.hidden || AppLifecycleState.paused:
         _coverChange();
@@ -900,6 +913,17 @@ final class AppController extends Notifier<AppPhase> {
       }
       state = locked();
       return;
+    } on VaultIsNewer {
+      if (_isEnding) return;
+      // That the secret was right is nothing for whoever came meanwhile.
+      if (isInterrupted(environment.policy ?? _policyFor(null)) &&
+          !_ways.contains(Slot.open)) {
+        state = locked();
+        return;
+      }
+      reportEvent(AppEvent.startFailed);
+      state = WrittenByNewer(canErase: _ways.contains(Slot.open));
+      return;
     }
     final profile = await _profileIn(session);
     final policy = environment.policy ?? _policyFor(profile);
@@ -1039,6 +1063,7 @@ final class AppController extends Notifier<AppPhase> {
       await mail?.close();
       return account.close();
     }
+    mail?.tidyWhen(() => _quiet.isNow);
     _place.comeBack();
     _kept.comeBack(
       _reachesBridges(account.state) ? account.identity?.userId : null,
@@ -1051,11 +1076,13 @@ final class AppController extends Notifier<AppPhase> {
       account,
       store,
       mail: mail,
+      quiet: _quiet,
       profile: profile,
       shortcuts: _shortcuts,
       now: ref.read(environmentProvider).now,
       openLink: ref.read(environmentProvider).openLink,
       pickPicture: ref.read(environmentProvider).pickPicture,
+      newestVersion: ref.read(environmentProvider).newestVersion,
       webEngine: ref.read(environmentProvider).openWebEngine(),
       // The screen is dark at the ear and nobody touches it. Without this a
       // long message would lock the app in the middle.
@@ -1144,6 +1171,7 @@ final class AppController extends Notifier<AppPhase> {
 
   /// The person used the app.
   void used() {
+    _quiet.interrupt();
     _autoLock?.used();
     _uncoverChange();
   }
@@ -1263,6 +1291,7 @@ final class _Content {
     this._account,
     this._store, {
     required this._mail,
+    required QuietTime quiet,
     required this._player,
     required WebEngine webEngine,
     required this._profile,
@@ -1270,6 +1299,7 @@ final class _Content {
     required DateTime Function() now,
     required Future<bool> Function(Uri) openLink,
     required Future<Uint8List?> Function() pickPicture,
+    required Future<String?> Function() newestVersion,
     required SystemLinks links,
     required SystemPower power,
     required BrowserTrips trips,
@@ -1298,6 +1328,7 @@ final class _Content {
            clockProvider.overrideWithValue(now),
            openLinkProvider.overrideWithValue(openLink),
            pickPictureProvider.overrideWithValue(pickPicture),
+           newestVersionProvider.overrideWithValue(newestVersion),
            playerProvider.overrideWithValue(_player),
            webEngineProvider.overrideWithValue(webEngine),
            systemLinksProvider.overrideWithValue(links),
@@ -1332,6 +1363,8 @@ final class _Content {
     });
     // An answer from the browser counts whatever is on the screen.
     container.listen(browserSignInProvider, (_, _) {});
+    // A message was sent or has come.
+    container.listen(chatsProvider, (_, _) => quiet.interrupt());
     // How chats look counts before the list is seen for the first time.
     container.listen(
       hidesBotsProvider,

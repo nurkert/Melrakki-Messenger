@@ -366,6 +366,7 @@ void main() {
       final vault = await platformVault(
         Directory('${directory.path}/vault'),
         const BiometricPromptText(title: 'T', subtitle: 'S', cancel: 'C'),
+        known: (_) => null,
         hasKeyStore: hasKeyStore,
       );
       expect(vault.deviceKeys, hasKeyStore ?? false ? isNotNull : isNull);

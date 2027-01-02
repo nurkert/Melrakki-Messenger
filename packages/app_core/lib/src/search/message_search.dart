@@ -176,7 +176,15 @@ final class ChatReach {
   int get hashCode => Object.hash(since, isComplete, hasGap, unreadable);
 }
 
-typedef ChatHits = ({List<String> messageIds, bool hasMore});
+/// Messages of one chat with their times, the newest first.
+typedef ChatHits = ({
+  List<({String id, DateTime time})> messages,
+  bool hasMore,
+});
+
+extension ChatHitIds on ChatHits {
+  List<String> get messageIds => [for (final one in messages) one.id];
+}
 
 /// Finds messages of one account that are on this device. No server is asked.
 ///

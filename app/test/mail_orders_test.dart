@@ -7,10 +7,12 @@ import 'dart:async';
 
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/lanes/lane_choice.dart';
+import 'package:app/src/mail/mail_item_view.dart';
 import 'package:app/src/mail/mail_providers.dart';
 import 'package:app/src/mail/order_place.dart';
 import 'package:app/src/mail/order_providers.dart';
 import 'package:app/src/mail/order_rules_dialog.dart';
+import 'package:app/src/search/chat_finder.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -65,7 +67,8 @@ String _clean(String text) => text.replaceAll(RegExp('[\u2066-\u2069]'), '');
 
 /// A text without the signs around the words of somebody else.
 Finder _words(String text) => find.byWidgetPredicate(
-  (w) => w is Text && _clean(w.data ?? '').contains(text),
+  (w) =>
+      w is Text && _clean(w.data ?? w.textSpan!.toPlainText()).contains(text),
 );
 
 /// The card of an order. Those that are out of sight are not built.
@@ -205,6 +208,35 @@ void main() {
     await app.until(() => _said('It is attached.').evaluate().isNotEmpty);
   });
 
+  testWidgets('a mail that the search goes to is there itself', (tester) async {
+    final (app, _) = await _open(tester);
+    (app.phase as Unlocked).content
+        .read(chatFinderProvider.notifier)
+        .open(ordersTalk);
+    await app.settle();
+    // One is a card, and the other one a line.
+    for (final (word, subject) in [
+      ('should', 'Your parcel is on its way'),
+      ('attached', 'Your bill for 4711'),
+    ]) {
+      final itself = find.byWidgetPredicate(
+        (w) => w is MailItemView && w.mail.subject == subject,
+      );
+      expect(itself, findsNothing);
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AppFindBar),
+          matching: find.byType(EditableText),
+        ),
+        word,
+      );
+      await app.until(() => itself.evaluate().isNotEmpty);
+      expect(tester.widget<MailItemView>(itself).isCurrentHit, isTrue);
+    }
+    // The one before is a card again.
+    expect(_card('4711'), findsOneWidget);
+  });
+
   testWidgets('no picture is loaded before a press, and then once', (
     tester,
   ) async {
@@ -231,6 +263,7 @@ void main() {
             shown: open.mails,
             mail: open.mails.first,
             isFocused: true,
+            isWanted: false,
             label: 'Mail',
             ways: const [],
             onMenu: (_) {},

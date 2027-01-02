@@ -5,6 +5,8 @@ import '../chat/address_book.dart';
 import '../chat/chat.dart';
 import '../chat/pins.dart';
 import '../notices/news.dart';
+import '../search/search_query.dart';
+import 'mail_search.dart';
 import 'mail_words.dart';
 import 'order_desk.dart';
 import 'unsubscribe.dart';
@@ -926,6 +928,14 @@ abstract interface class OpenMailFolder implements OpenMails {
 
   Future<void> mark(String mailId, {required bool isRead});
 
+  /// From now on [mails] are only those with the words of [query], as far as
+  /// they are on this device. With null all of the folder again. Completes when
+  /// they are there.
+  Future<void> find(SearchQuery? query);
+
+  /// Where the words of [find] stand in a mail of [mails].
+  MailFound? foundIn(String mailId);
+
   /// Where [mailId] can go from here.
   List<MailShelf> shelvesFor(String mailId);
 
@@ -937,6 +947,10 @@ abstract interface class OpenMailFolder implements OpenMails {
 abstract interface class OpenMailTalk implements OpenMails {
   /// Null once it has no mails any more.
   MailTalk? get talk;
+
+  /// Has [mails] go back as far as [mailId], if this device has it. Says whether
+  /// it is there then. No server is asked.
+  Future<bool> reach(String mailId);
 
   /// Answers in the lane of [mailId]: the subject, the quote and the headers
   /// come from it. Goes to [MailItem.answersTo] and [cc], without a word of it
@@ -1105,6 +1119,9 @@ abstract interface class MailDesk {
   /// shown with a warning.
   Iterable<String> get knownDomains;
 
+  /// Finds single mails, in all accounts.
+  MailSearch get search;
+
   Future<void> loadMoreTalks();
 
   /// Keeps conversations at [place] of the list with these [numbers], and
@@ -1234,6 +1251,11 @@ abstract interface class MailDesk {
     String mailId, {
     bool mayRepeat = false,
   });
+
+  /// Work that is in everybody's way is only done while [isQuiet] says so: the
+  /// app is in front and nobody uses it. Without this it is never done. Nothing
+  /// that is deleted can be read or found until then either.
+  void tidyWhen(bool Function() isQuiet);
 
   /// Looks for new mail now, such as when the app comes to the front. Ends once
   /// every account has looked, or cannot.

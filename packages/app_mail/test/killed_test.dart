@@ -243,6 +243,7 @@ void main() {
       'newestHeads', 'unreadContents', 'knownDomains', 'storedAfter',
       'lost', 'looked', 'knownInSpam', 'falseFrom', 'hiddenRecipients',
       'received', 'calling',
+      'mailsWith', 'countTo', 'oldestIn', 'openIndex',
       // Only a part of what saveIdentity does.
       'setOwnAddresses',
     };

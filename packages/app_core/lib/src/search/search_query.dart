@@ -205,13 +205,19 @@ final class SearchQuery {
 
   /// What to mark in [text], in order and without overlaps. Whole letters with
   /// everything that belongs to them, and nothing unless it [matches].
-  List<TextMark> marksIn(String text) {
+  List<TextMark> marksIn(String text) => _marksIn(text, needsAll: true);
+
+  /// The same in a part of a text that was found: what is missing here stands in
+  /// another part.
+  List<TextMark> marksInPart(String text) => _marksIn(text, needsAll: false);
+
+  List<TextMark> _marksIn(String text, {required bool needsAll}) {
     final words = wordsOf(text);
     final all = <TextMark>[];
     for (final term in _terms) {
       final before = all.length;
       all.addAll(term.marksIn(words));
-      if (all.length == before) return const [];
+      if (needsAll && all.length == before) return const [];
     }
     all.sort((a, b) => a.start.compareTo(b.start));
     final result = <TextMark>[];

@@ -772,6 +772,27 @@ final class ImapSession {
     'HEADER Message-ID "${messageId.replaceAllMapped(RegExp(r'["\\]'), (m) => '\\${m[0]}')}"',
   );
 
+  /// The mails with all of [words] somewhere in them, by the rules of the server:
+  /// most look for parts of words, and in the headers too. Only those below the
+  /// UID [before], if there is one.
+  Future<List<int>> uidsWithWords(List<String> words, {int? before}) {
+    final isPlain = words.every((word) => _ascii.hasMatch(word));
+    String written(String word) => isPlain
+        ? '"${word.replaceAllMapped(RegExp(r'["\\]'), (m) => '\\${m[0]}')}"'
+        // enough_mail makes a literal of it. One holds one word, so none of them
+        // looks like the beginning of a command.
+        : '{${utf8.encode(word).length}}\n$word';
+    return _uids(
+      [
+        if (!isPlain) 'CHARSET UTF-8',
+        if (before != null) 'UID 1:${before - 1}',
+        for (final word in words) 'TEXT ${written(word)}',
+      ].join(' '),
+    );
+  }
+
+  static final _ascii = RegExp(r'^[\x20-\x7E]+$');
+
   Future<List<int>> _uids(String criteria) async {
     _searched = false;
     final found = await _run(
@@ -802,6 +823,14 @@ final class ImapSession {
           : MessageSequence.fromRange(first, last, isUidSequence: true),
       _numbers,
       changedSinceModSequence: changedSince,
+    ),
+  );
+
+  /// The mails with these [uids]. Those that are gone are missing.
+  Future<List<ToldMail>> mailsWith(List<int> uids) => _fetched(
+    (client) => client.uidFetchMessages(
+      MessageSequence.fromIds(uids, isUid: true),
+      _numbers,
     ),
   );
 

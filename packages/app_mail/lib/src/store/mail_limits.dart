@@ -14,6 +14,10 @@ abstract final class MailLimits {
 
   static const subject = 1000;
   static const preview = 300;
+
+  /// Own words of a mail that can be found. Few people write more, and programs
+  /// that do say the same again and again.
+  static const words = 10000;
   static const signature = 10000;
 
   /// 64 letters, @ and a domain of 255 as in RFC 5321. Relays write longer parts
@@ -105,6 +109,26 @@ String nameOrRefuse(String? text, int longest) =>
           ? RefusalReason.tooLong
           : RefusalReason.invalidInput,
     );
+
+/// Without letters that nobody sees and that could turn a line around. One that
+/// joins two emojis stays.
+final _unseen = RegExp(
+  '[\u00AD\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF]',
+);
+final _gaps = RegExp('[\\s\u0000-\u001F\u007F-\u009F]+');
+
+/// [text] on one line, as `MailWords` stores it.
+String searchWords(String text) {
+  final line = text
+      .replaceAll(_broken, '')
+      .replaceAll(_unseen, '')
+      .replaceAll(_gaps, ' ')
+      .trim();
+  // Not in the middle of a pair.
+  return line.length <= MailLimits.words
+      ? line
+      : line.substring(0, MailLimits.words).replaceAll(_broken, '');
+}
 
 /// Milliseconds since 1970, within what a [DateTime] and other programs know.
 int millisOf(DateTime time) =>

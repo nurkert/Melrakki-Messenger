@@ -68,5 +68,8 @@ flutter:
     # Names and search words of the emoji, from the Unicode Consortium under the
     # Unicode License v3. Written by tool/generate_emoji.py.
     - assets/emoji/
+    # The licence, and the notes of this version. Written by
+    # tool/generate_brand.py.
+    - assets/about/
     # The app icons to choose from. Written by tool/generate_app_icon.sh.
     - assets/icons/

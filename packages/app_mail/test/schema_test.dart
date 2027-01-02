@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_mail/app_mail.dart';
+import 'package:app_mail/src/store/mail_passwords.dart';
 import 'package:app_mail/src/store/mail_rows.dart';
 import 'package:app_mail/src/store/mail_steps.dart';
 import 'package:app_mail/src/talks/filing_rules.dart';
@@ -113,6 +114,24 @@ void main() {
       });
     }
     await storage.openStore();
+  });
+
+  test('the app knows the number of every file before it opens one', () async {
+    await settingsOf(storage);
+    await MailPasswords.open(storage);
+    expect(
+      storage.opened.keys,
+      unorderedEquals(['mail', 'mail_passwords', 'mail_1', 'mail_1_raw']),
+    );
+    for (final MapEntry(key: name, value: db) in storage.opened.entries) {
+      for (final MapEntry(key: number, value: newest) in mailSchema(
+        name,
+      )!.entries) {
+        expect((await db.rawQuery(number)).single.values.single, newest);
+      }
+    }
+    expect(mailSchema('mail_1_search'), isNull);
+    expect(mailSchema('matrix'), isNull);
   });
 
   test('names and numbers in the database never change', () {

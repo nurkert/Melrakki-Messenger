@@ -37,6 +37,16 @@ Future<void> emptyJournal(Database db) async {
   }
 }
 
+/// Something was deleted from [db], and copies of it can be left where rows have
+/// moved from one page to another. For whoever has no time for [deleteForGood]
+/// now: with this mark it does its work later, also if it has nothing to delete.
+Future<void> markUntidy(DatabaseExecutor db) =>
+    db.execute('PRAGMA application_id = 1');
+
+/// Whether [db] has the mark of [markUntidy], or [deleteForGood] was interrupted.
+Future<bool> isUntidy(DatabaseExecutor db) async =>
+    (await db.rawQuery('PRAGMA application_id')).single.values.single != 0;
+
 /// Runs [work], which deletes for good, and then writes [db] anew if anything
 /// was changed. SQLite overwrites a row that is deleted, but not the copies
 /// that stay in a page when its other rows move to the next one.
@@ -54,12 +64,15 @@ Future<void> deleteForGood(
   Future<Object?> number(String sql) async =>
       (await db.rawQuery(sql)).single.values.single;
   const changes = 'SELECT total_changes()';
-  final wasInterrupted = await number('PRAGMA application_id') != 0;
-  await db.execute('PRAGMA application_id = 1');
+  final wasInterrupted = await isUntidy(db);
+  await markUntidy(db);
   final before = await number(changes);
   await work();
   if (isSmall || wasInterrupted || await number(changes) != before) {
     await db.execute('VACUUM');
+    // What is new lies in the journal now, and what was deleted still in the
+    // file. So the mark goes only after this.
+    await emptyJournal(db);
   }
   await db.execute('PRAGMA application_id = 0');
   await emptyJournal(db);

@@ -341,8 +341,8 @@ abstract final class SearchText {
   }
 
   /// What the index stores: the words, and the ends of long ones, each with
-  /// spaces between them.
-  static ({String words, String parts}) index(String text) {
+  /// spaces between them. Of [rest] only the words, behind the others.
+  static ({String words, String parts}) index(String text, {String rest = ''}) {
     final words = StringBuffer();
     final parts = StringBuffer();
     for (final word in wordsOf(text)) {
@@ -355,6 +355,11 @@ abstract final class SearchText {
           ..write(part)
           ..write(' ');
       }
+    }
+    for (final word in wordsOf(rest)) {
+      words
+        ..write(word.text)
+        ..write(' ');
     }
     return (words: '$words', parts: '$parts');
   }

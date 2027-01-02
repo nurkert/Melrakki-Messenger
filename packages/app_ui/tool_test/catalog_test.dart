@@ -72,6 +72,16 @@ Widget _catalog(Brightness brightness) => AppTheme(
                 label: '',
                 onPressed: () {},
               ),
+              AppSearchHit(
+                avatar: const AppAvatar(id: 'Kim', name: 'Kim Sander'),
+                name: 'Kim Sander',
+                time: '17:30',
+                title: 'Die Hütte im Januar',
+                text: '…im Keller steht ein altes Raclette.',
+                found: const [TextRange(start: 27, end: 35)],
+                label: '',
+                onPressed: () {},
+              ),
               const SizedBox(height: 12),
               AppFindBar(
                 controller: TextEditingController(text: 'Raclette'),

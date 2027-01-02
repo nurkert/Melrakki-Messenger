@@ -60,7 +60,7 @@ def faults(files, channel, used=USED):
 
 # One name out of each group of libraries that the app is linked with: our own, the database with its
 # encryption, the vault, the crates of the Matrix encryption and of mail, and sound.
-LICENSED = ("GNU AFFERO GENERAL PUBLIC LICENSE", "SQLCipher", "OpenSSL", "libsodium", "curve25519-dalek", "mail-parser", "aws-lc-sys", "opus")
+LICENSED = ("GNU AFFERO GENERAL PUBLIC LICENSE", "SQLCipher", "OpenSSL", "libsodium", "curve25519-dalek", "mail-parser", "aws-lc-sys", "opus", "Unicode CLDR")
 
 
 def unlicensed(files):

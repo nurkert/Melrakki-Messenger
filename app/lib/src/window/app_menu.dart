@@ -121,6 +121,11 @@ const _message = [
   [AppAction.undo, AppAction.retryFailed, AppAction.takeBackFailed],
 ];
 
+/// At the top of the menu of the app, where every Mac has it.
+const _about = [
+  [AppAction.openAbout],
+];
+
 /// Possible in every state of the app. The rest of this menu is the system's.
 const _window = [
   [AppAction.closeWindow, AppAction.showWindow],
@@ -164,6 +169,7 @@ class _AppMenuState extends State<AppMenu> {
             _app,
             _conversation,
             _message,
+            _about,
           ].expand((m) => m).expand((group) => group))
             if (_registry!.canRun(action)) action,
         for (final action in _window.expand((group) => group))
@@ -248,7 +254,18 @@ class _AppMenuState extends State<AppMenu> {
         PlatformMenu(
           label: Brand.name,
           menus: [
-            provided([PlatformProvidedMenuItemType.about]),
+            // Locked, only the page of the system can say the version.
+            if (_possible.contains(AppAction.openAbout))
+              PlatformMenuItemGroup(
+                members: [
+                  PlatformMenuItem(
+                    label: texts.aboutTitle(Brand.name),
+                    onSelected: () => _run(AppAction.openAbout),
+                  ),
+                ],
+              )
+            else
+              provided([PlatformProvidedMenuItemType.about]),
             ...groups(_app),
             provided([
               PlatformProvidedMenuItemType.hide,

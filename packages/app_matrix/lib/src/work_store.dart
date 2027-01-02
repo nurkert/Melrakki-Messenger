@@ -93,7 +93,6 @@ final class WorkStore {
   });
 
   /// New ones go to the end. Their numbers are given at the merge.
-  @visibleForTesting
   static const steps = <SchemaStep>[
     _createFirst,
     _shareDrafts,
