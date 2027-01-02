@@ -2,6 +2,7 @@
 //
 // How often the conversation with a person is built for what comes. It counts
 // and measures no time.
+import 'package:app/l10n/generated/app_localizations_en.dart';
 import 'package:app/src/home/conversation_view.dart';
 import 'package:app/src/home/message_view.dart';
 import 'package:app/src/mail/mail_item_view.dart';
@@ -62,6 +63,17 @@ void main() {
       expect(mail.isUnread, isFalse);
       expect(builds[ConversationView], 1);
       expect(rows, {mail.id});
+      // Nothing is built when it has been read, so the way back to unread is
+      // there from the beginning.
+      final shown = tester.widget<MailItemView>(
+        find.byWidgetPredicate(
+          (w) => w is MailItemView && w.mail.id == mail.id,
+        ),
+      );
+      expect(
+        shown.ways.map((way) => way.$1),
+        contains(AppLocalizationsEn().menuMarkUnread),
+      );
     }
     // Read elsewhere, or filed anew: nobody sees a difference.
     await count(app, app.mail!.tell);

@@ -1397,6 +1397,15 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   var _rowsBefore = const <String, (List<Object?>, Widget)>{};
   var _rowsNow = <String, (List<Object?>, Widget)>{};
 
+  /// Whatever loads or plays only in sight looks where it is when it is built.
+  /// So only plain words are kept.
+  static bool _mayKeep(MessageRow row) =>
+      row.album.isEmpty &&
+      switch (row.message.content) {
+        TextContent(:final preview) => preview == null,
+        _ => false,
+      };
+
   Widget _kept(String key, List<Object?> from, Widget Function() build) {
     final row = switch (_rowsNow[key] ?? _rowsBefore[key]) {
       final last? when listEquals(last.$1, from) => last,
@@ -2590,7 +2599,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 (m, by) => _followWay(m.key, by),
               ),
             );
-            if (hasGap) return built[i] = withGap(build());
+            if (hasGap || !_mayKeep(row)) return built[i] = withGap(build());
             return built[i] = _kept(message.key, [
               ...common,
               row,
@@ -2671,6 +2680,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           );
           // What a thread, a poll or a search adds says too much for a comparison.
           if (!hasGap &&
+              _mayKeep(row) &&
               item.lane == null &&
               item.beside == null &&
               item.poll == null &&
