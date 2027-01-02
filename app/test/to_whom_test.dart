@@ -246,6 +246,20 @@ void main() {
     await app.settle();
     await app.tap(find.textContaining('new subject').last);
     expect(writtenFrom(t), contains(_work));
+    // It does not only say so.
+    final fields = find.descendant(
+      of: find.byType(MailWriteDialog),
+      matching: find.byType(EditableText),
+    );
+    await t.enterText(fields.at(1), 'Lunch');
+    await t.enterText(fields.at(2), 'At noon?');
+    await app.tap(find.text('Send mail'));
+    final sent = [
+      for (final talk in app.mail!.stored)
+        for (final mail in talk.mails)
+          if (mail.text == 'At noon?') (talk.accountId, mail.from?.address),
+    ];
+    expect(sent, [('two', _work)]);
   });
 
   testWidgets('the only mail, taken back, still goes from its account', (
@@ -554,7 +568,7 @@ void main() {
     await app.settle();
     await app.backToList();
     talk
-      ..older = [talk.mails.first]
+      ..beyond = [talk.mails.first]
       ..mails = [lenaWrote(50, subject: 'New'), ...talk.mails.skip(1)];
     app.mail!.tell();
     await app.openChat(lenaTalk);

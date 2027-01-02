@@ -35,6 +35,7 @@ void main() {
   ]) {
     group('$name:', () {
       late String user;
+      late MailStorage storage;
       late VaultMailDesk desk;
       late OwnMailAccount account;
       late MailBox box;
@@ -47,7 +48,7 @@ void main() {
         MailServer? through,
       }) async {
         user = someone('place');
-        final storage = await MailStorage.temporary(isPlain: true);
+        storage = await MailStorage.temporary(isPlain: true);
         addTearDown(storage.dispose);
         desk = await openDesk(storage, undo: undo, times: times);
         addTearDown(() => desk.close());
@@ -160,18 +161,15 @@ void main() {
       });
 
       test('a step that meets nothing waits, but not for ever', () async {
-        final proxy = await Fault.open({'to': proxied});
-        addTearDown(proxy.shut);
-        await begin(through: serverAt(proxy.port));
-        await proxy.change({'to': proxied, 'cutDown': 1});
-        await proxy.cut();
-        // Otherwise the last one could still try, and wait after that.
-        await comes(
-          'the end of the line',
-          () => desk.accounts.single.state != MailAccountState.online,
-        );
-        final talk = await open();
-        await talk.markRead();
+        await begin();
+        final id = (await box.allMails()).single.id;
+        // Nobody but this test tells the server anything from here on.
+        await desk.close();
+        await storage.closeAll();
+        final store = await storage.openStore();
+        addTearDown(store.close);
+        final own = await store.box(account.id);
+        await own.enqueue([(id, const FlagWork(add: MailFlags.seen))]);
         // Nobody has read that it went away.
         final other = await imap(user, at: server(kind));
         await other.select('INBOX');
@@ -179,16 +177,15 @@ void main() {
         await other.expunge(1);
         // Every pause is over at once.
         final runner = QueueRunner(
-          box,
+          own,
           () async => throw StateError('nothing is sent'),
           now: () => DateTime.utc(2000),
         );
         await runner.doNext(other);
-        expect((await box.entries()).single.state, EntryState.waiting);
-        final id = (await box.entries()).single.mailId;
-        expect(await box.placesOf(id), isEmpty);
+        expect((await own.entries()).single.state, EntryState.waiting);
+        expect(await own.placesOf(id), isEmpty);
         var turns = 1;
-        while ((await box.entries()).isNotEmpty) {
+        while ((await own.entries()).isNotEmpty) {
           expect(turns++, lessThan(10));
           await runner.doNext(other);
         }
