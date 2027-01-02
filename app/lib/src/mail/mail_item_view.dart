@@ -35,6 +35,7 @@ class MailItemView extends ConsumerStatefulWidget {
     required this.ways,
     this.saysMark = true,
     this.saysUnchecked = false,
+    this.wayColor,
     required this.onMenu,
     required this.onCheck,
     required this.onTakeBack,
@@ -76,6 +77,9 @@ class MailItemView extends ConsumerStatefulWidget {
   /// Also says that nobody has looked at the sender yet, where the mail stands
   /// beside messages of which it is known who wrote them.
   final bool saysUnchecked;
+
+  /// Of mail, where the mail stands between messages and no line says it.
+  final Color? wayColor;
   final ValueChanged<Rect> onMenu;
   final VoidCallback onCheck;
   final VoidCallback onTakeBack;
@@ -498,6 +502,7 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     final subject = texts.mailSubject(mail.subject);
     final card = AppMailCard(
       isMine: mail.isOwn,
+      way: widget.wayColor,
       subject:
           widget.showsSubject ||
               widget.isCurrentHit &&
@@ -543,12 +548,16 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
       ],
       corner: AppBubbleCorner(
         time: texts.clock(context, mail.time),
+        places: mail.isOwn ? 1 : 0,
+        keepsPlaces: mail.isOwn,
         sign: !mail.isOwn
             ? null
             : switch (mail.sending) {
                 MailSendState.waiting ||
                 MailSendState.onItsWay => AppBubbleSign.waiting,
-                MailSendState.sent => AppBubbleSign.sent,
+                // Nobody hears whether a mail was read, and a sign would only
+                // look like "not yet".
+                MailSendState.sent => null,
                 _ => AppBubbleSign.problem,
               },
       ),

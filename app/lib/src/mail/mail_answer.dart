@@ -671,7 +671,13 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
 
   /// At most [most] high. It says that it is a mail and to whom before anybody
   /// writes, and also while there is nothing yet that could be answered.
-  Widget answerField(AppLocalizations texts, {required double most}) {
+  ///
+  /// [sign] stands before the text, see `AppWaySign`.
+  Widget answerField(
+    AppLocalizations texts, {
+    required double most,
+    Widget? sign,
+  }) {
     _follow();
     final trouble = this.trouble;
     final answered = this.answered;
@@ -719,6 +725,7 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: most),
       child: AppComposer(
+        sign: sign,
         controller: answerText,
         focusNode: answerFocus,
         label: texts.mailWrite,

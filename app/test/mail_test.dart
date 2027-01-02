@@ -744,11 +744,68 @@ void main() {
       await pull(420);
       await app.until(() => desk.said.contains('refresh'));
       await tester.pump();
-      expect(find.text('Looking for new mail'), findsOneWidget);
+      // The picture says it, and a screen reader hears it.
+      expect(find.bySemanticsLabel('Looking for new mail'), findsOneWidget);
       desk.looks!.complete();
       await app.until(() => find.text('Up to date').evaluate().isNotEmpty);
       await app.until(() => find.text('Up to date').evaluate().isEmpty);
       expect(desk.said.where((one) => one == 'refresh'), hasLength(1));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('says what came of a pull', (tester) async {
+      final desk = _desk();
+      final app = await _start(tester, desk, size: phone);
+      Future<void> pull() async {
+        desk.looks = Completer();
+        final finger = await tester.startGesture(
+          tester.getCenter(find.byType(ChatList)),
+        );
+        for (var i = 0; i < 10; i++) {
+          await finger.moveBy(const Offset(0, 30));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await finger.up();
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+
+      Future<void> says(String words) async {
+        await app.until(() => find.text(words).evaluate().isNotEmpty);
+        await app.until(() => find.text(words).evaluate().isEmpty);
+      }
+
+      await pull();
+      desk.arrive(
+        desk.stored.single,
+        FakeMailItem('And the bread', time: _ago(0), isUnread: true),
+      );
+      desk.looks!.complete();
+      await says('1 new mail');
+
+      await pull();
+      desk.looks!.completeError(const MailException(MailFailure.noConnection));
+      await says(
+        'The mail server does not answer. Check your connection and try again.',
+      );
+
+      // An account that cannot look ends its look all the same.
+      final account = desk.accounts.single;
+      desk.accounts = [
+        OwnMailAccount(
+          id: account.id,
+          address: account.address,
+          name: account.name,
+          state: MailAccountState.offline,
+        ),
+      ];
+      await pull();
+      desk.looks!.complete();
+      await says('No connection. It tries again by itself.');
+
+      // Nobody waits for ever, and it is not called up to date.
+      await pull();
+      await tester.pump(AppDurations.wait);
+      await says('This takes longer. New mail comes by itself.');
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('has mail between the chats, and opens it', (tester) async {
@@ -885,12 +942,12 @@ void main() {
       final desk = _desk(mails: [FakeMailItem('Who comes?', time: _ago(3))]);
       final app = await _start(tester, desk);
       await _open(app, shows: 'Who comes?');
-      expect(desk.said, isNot(contains('source')));
+      expect(desk.sourcesRead, 0);
       await app.press('Answer');
       await tester.enterText(_composer, 'Me');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await app.until(() => find.byType(AppMailCard).evaluate().length == 2);
-      await app.until(() => desk.said.contains('source'));
+      await app.until(() => desk.sourcesRead > 0);
       expect(find.textContaining('Load mail'), findsNothing);
     });
 
@@ -1366,7 +1423,7 @@ void main() {
       final app = await _start(tester, desk);
       await _open(app, shows: 'Line 0 of');
       // What is stored is enough for that.
-      expect(desk.said, isNot(contains('source')));
+      expect(desk.sourcesRead, 0);
       expect(find.text('Show all'), findsNothing);
       expect(find.byType(AppFileRow), findsNothing);
       await tester.tap(_said('Line 0 of').last);
@@ -1478,7 +1535,7 @@ void main() {
       await _open(app);
       await app.until(() => find.text('Try again').evaluate().isNotEmpty);
       // A large one waits for a press, the two others do not.
-      expect(desk.said.where((one) => one == 'source'), hasLength(2));
+      expect(desk.sourcesRead, 2);
       desk.sourceFailure = null;
       await tester.tap(find.text('Try again').first);
       await app.until(() => find.text('Try again').evaluate().length == 1);
@@ -1591,7 +1648,7 @@ void main() {
       await tester.tap(find.text('Send mail'));
       await app.until(() => desk.said.join().contains('write'));
       // The conversation behind it reads its mails meanwhile.
-      expect(desk.said.where((one) => one != 'source'), [
+      expect(desk.said, [
         'file plan.pdf application/octet-stream',
         contains('write ben'),
       ]);

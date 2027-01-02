@@ -408,7 +408,8 @@ final class ChatActions extends Notifier<ChatToast?> {
       setKept(id, placeOf(id) == place ? null : place);
 
   /// Keeps a conversation at [place] and nowhere else, or with null in the
-  /// ordinary list. A new one comes last: nothing that was put in order moves.
+  /// ordinary list. At the end a new one comes last: nothing that was put in
+  /// order moves.
   /// Does nothing if it is so already, such as through another device.
   Future<void> setKept(String id, KeptPlace? place) async {
     final before = _spotOf(id);
@@ -448,9 +449,10 @@ final class ChatActions extends Notifier<ChatToast?> {
   /// Where a conversation was before it was moved, perhaps in several steps.
   _Spot? _moved;
 
+  /// At the top the newest message decides.
   bool canMovePin(String id, int by) {
     final spot = _spotOf(id);
-    if (spot == null) return false;
+    if (spot == null || spot.place == KeptPlace.top) return false;
     final to = spot.before.length + by;
     return to >= 0 && to < _rowsAt(spot.place).length;
   }

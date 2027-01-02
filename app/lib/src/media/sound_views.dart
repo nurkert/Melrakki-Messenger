@@ -205,6 +205,7 @@ class _VoiceViewState extends ConsumerState<VoiceView> with ShowsSound {
           time: now == null && at == Duration.zero
               ? texts.length(length ?? Duration.zero)
               : texts.playedOf(at, length),
+          longestTime: length == null ? null : texts.playedOf(length, length),
           isPlaying: isPlaying,
           isLoading: isLoading,
           progress: isLoading ? shareOf(progress) : null,

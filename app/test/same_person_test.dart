@@ -140,12 +140,12 @@ void main() {
       // Once more: only this one.
       await app.tap(tab('Matrix'));
       expect(find.byType(AppBubble), findsOneWidget);
-      expect(find.text('Only Matrix'), findsOneWidget);
+      expect(app.saidOfWays, 'Only Matrix');
       // And from there only the other one.
       await app.tap(tab('Signal'));
       expect(openId(tester), 'signal');
       expect(find.byType(AppBubble), findsOneWidget);
-      expect(find.text('Only \u2068Signal\u2069'), findsOneWidget);
+      expect(app.saidOfWays, 'Only \u2068Signal\u2069');
       await app.tap(tab('Signal'));
       expect(find.byType(AppBubble), findsNWidgets(2));
       expect(tester.takeException(), isNull);

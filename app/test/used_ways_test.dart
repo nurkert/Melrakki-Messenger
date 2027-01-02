@@ -68,48 +68,47 @@ void main() {
     return [avatar.service!, ...avatar.others];
   }
 
-  testWidgets('its sign lies on top, in the list and in the title', (
-    tester,
-  ) async {
-    final app = await open(
-      tester,
-      ['signal', 'whatsapp', 'telegram'],
-      use: {'whatsapp': 90, 'telegram': 40, 'signal': 3},
-    );
-    const order = [
-      ServiceLook.whatsapp, ServiceLook.telegram, ServiceLook.signal, //
-    ];
-    expect(signs(tester), order);
-    final badges = find.descendant(
-      of: line.first,
-      matching: find.byType(AppServiceBadge),
-    );
-    // The last one is painted above the others, and "+1" below both.
-    expect(
-      tester.widgetList<AppServiceBadge>(badges).map((badge) => badge.service),
-      [ServiceLook.telegram, ServiceLook.whatsapp],
-    );
-    expect(
-      find.descendant(of: line.first, matching: find.text('+1')),
-      findsOneWidget,
-    );
-    await app.tap(line.first);
-    final title = tester.widget<AppAvatar>(
-      find.descendant(
-        of: find.byType(AppTitlePill),
-        matching: find.byType(AppAvatar),
-      ),
-    );
-    expect([title.service, ...title.others], order);
-    // The tabs keep the order of joining.
-    expect(
-      tester
-          .widget<AppLaneTabs>(find.byType(AppLaneTabs))
-          .tabs
-          .map((t) => t.id),
-      ['signal', 'telegram', 'whatsapp'],
-    );
-  });
+  testWidgets(
+    'its part of the ring comes first, in the list and in the title',
+    (tester) async {
+      final app = await open(
+        tester,
+        ['signal', 'whatsapp', 'telegram'],
+        use: {'whatsapp': 90, 'telegram': 40, 'signal': 3},
+      );
+      const order = [
+        ServiceLook.whatsapp, ServiceLook.telegram, ServiceLook.signal, //
+      ];
+      expect(signs(tester), order);
+      // Nothing lies on the face: a ring has a part for each.
+      expect(
+        find.descendant(of: line.first, matching: find.byType(AppServiceBadge)),
+        findsNothing,
+      );
+      final ring = find.byType(AppServiceRing);
+      List<ServiceLook> partsIn(Finder place) => tester
+          .widget<AppServiceRing>(find.descendant(of: place, matching: ring))
+          .services;
+      expect(partsIn(line.first), order);
+      await app.tap(line.first);
+      final title = tester.widget<AppAvatar>(
+        find.descendant(
+          of: find.byType(AppTitlePill),
+          matching: find.byType(AppAvatar),
+        ),
+      );
+      expect([title.service, ...title.others], order);
+      expect(partsIn(find.byType(AppTitlePill)), order);
+      // The tabs keep the order of joining.
+      expect(
+        tester
+            .widget<AppLaneTabs>(find.byType(AppLaneTabs))
+            .tabs
+            .map((t) => t.id),
+        ['signal', 'telegram', 'whatsapp'],
+      );
+    },
+  );
 
   testWidgets('it stays for the day, and then only if another is clearly '
       'ahead', (tester) async {

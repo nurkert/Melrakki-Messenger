@@ -315,6 +315,10 @@ final class FakeMailDesk implements MailDesk {
 
   /// What the desk was told, in words.
   final said = <String>[];
+
+  /// How often the bytes of a mail were asked for. Not among what was [said]: a
+  /// screen does so by itself, sooner or later.
+  var sourcesRead = 0;
   String? password;
   var unsent = 0;
   var isClosed = false;
@@ -1199,7 +1203,7 @@ final class FakeOpenTalk implements OpenMailTalk {
 
   @override
   Future<Uint8List> source(String mailId) async {
-    _desk.said.add('source');
+    _desk.sourcesRead++;
     if (_desk.sourceFailure case final failure?) throw MailException(failure);
     return _desk._find(mailId).$2.raw;
   }

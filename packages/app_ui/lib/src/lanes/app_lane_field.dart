@@ -41,6 +41,7 @@ final class LaneRows extends ChangeNotifier {
 
   /// Other lanes come with the next frame. What is drawn now fades.
   void fade() {
+    _awayBefore = _away ?? 0;
     final last = _last?..keep();
     _fading = [
       for (final (drawing, share) in _fading)
@@ -48,6 +49,19 @@ final class LaneRows extends ChangeNotifier {
           (drawing..leave(last), share * motion.out),
       if (last != null) (last, 1),
     ];
+  }
+
+  /// How far the lanes are out of sight beyond the edge, from 0 to 1, as they
+  /// were drawn last, and when the rows began to move. Null before the first
+  /// time.
+  double? _away;
+  double _awayBefore = 0;
+
+  double _awayNow({required bool isAway}) {
+    final to = isAway ? 1.0 : 0.0;
+    return _away = motion.isRunning && _away != null
+        ? to + (_awayBefore - to) * motion.ahead
+        : to;
   }
 
   /// Where each lane met its tab last and the height of its bend, for one whose
@@ -316,6 +330,7 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
   /// What lies below hears of it too: scrolling begins at a symbol as well.
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (_lanes.isAway) return false;
     _isOnPin = _pinAt(position) != null;
     if (_isOnPin || _lineAt(position) != null || _chosenAt(position) != null) {
       result.add(BoxHitTestEntry(this, position));
@@ -393,6 +408,12 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
 
   @override
   void paint(PaintingContext context, Offset offset) {
+    if (_lanes.isAway) {
+      if (!isAbove) _rows.motion.settle();
+      if (_rows._awayNow(isAway: true) == 1) {
+        return _leave(context, offset);
+      }
+    }
     clock?.start();
     final canvas = context.canvas
       ..save()
@@ -425,6 +446,19 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
       if (motion.hasLeaving) motion.paintLeaving(context, offset);
     }
     clock?.stop();
+  }
+
+  /// The lanes are out of sight. Rows that go still have to be painted.
+  void _leave(PaintingContext context, Offset offset) {
+    _pins = const [];
+    _plan = null;
+    _rows
+      .._drawing = null
+      .._last = null
+      .._fading = const [];
+    if (!isAbove && _rows.motion.hasLeaving) {
+      _rows.motion.paintLeaving(context, offset);
+    }
   }
 
   /// How far somebody has scrolled since the rows began to move.
@@ -620,7 +654,7 @@ final class _Drawing {
                   .where((l) => l.lane.lane == line.lane.lane)
                   .firstOrNull
               case final before?)
-            line.place: (old._at(before.place) - _own(line.place)) * ahead,
+            line.place: (old._stood(before.place) - _own(line.place)) * ahead,
     };
   }();
 
@@ -694,8 +728,16 @@ final class _Drawing {
       ? widths.selected
       : widths.other;
 
+  /// How far all of them are on their way out beyond the edge, or back in.
+  late final double _beyond =
+      field._rows._awayNow(isAway: lanes.isAway) *
+      (lanes.start + (lanes.columns.length - 1) * lanes.gap + look.symbol);
+
   /// The middle of a place, before it is moved to whole pixels.
-  double _at(int place) => _own(place) + (_slides[place] ?? 0);
+  double _at(int place) => _stood(place) + (look.isRtl ? _beyond : -_beyond);
+
+  /// The same without [_beyond].
+  double _stood(int place) => _own(place) + (_slides[place] ?? 0);
 
   double _own(int place) {
     final from = lanes.start + place * lanes.gap;

@@ -84,6 +84,7 @@ class ComposerArea extends ConsumerStatefulWidget {
     this.tabsKey,
     this.tabsLink,
     this.way,
+    this.waySign,
     this.wayTabs,
     this.hidesTabs = false,
   });
@@ -112,6 +113,10 @@ class ComposerArea extends ConsumerStatefulWidget {
   /// The service on which the person gets what is written, where they are
   /// reached in several ways, and its colour. Null everywhere else.
   final ({String name, Color color})? way;
+
+  /// Chooses another one, where neither tabs nor lines do. It is there also where
+  /// nothing can be written.
+  final Widget? waySign;
 
   /// The ways to choose from, in place of the tabs of the lanes. They are there
   /// also where nothing can be written: another way may be open.
@@ -440,7 +445,7 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
     if (ref.watch(
           lanesProvider(_chatId).select((lanes) => !lanes.filter.isAll),
         ) ||
-        ref.watch(aloneWayProvider.select((id) => id != null)))
+        ref.watch(hiddenWaysProvider.select((ids) => ids.isNotEmpty)))
       EscapeStep.lane,
   });
 
@@ -485,6 +490,18 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
     }
   }
 
+  /// Nothing can be written on this service, but perhaps on another one.
+  Widget _besideSign(Widget said) => switch (widget.waySign) {
+    null => said,
+    final sign => Row(
+      children: [
+        AppGlass(child: sign),
+        const SizedBox(width: 8),
+        Expanded(child: said),
+      ],
+    ),
+  };
+
   @override
   Widget build(BuildContext context) {
     ref.listen(openBarsProvider, (before, now) {
@@ -495,7 +512,7 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
     final view = ref.watch(timelineProvider(_chatId));
     if (view.isOpen ? !view.state.isMember : widget.ending != null) {
       _afterwards(() => _openBars.close(_chatId));
-      final ended = _Ended(chatId: _chatId, ending: widget.ending);
+      final ended = _besideSign(_Ended(chatId: _chatId, ending: widget.ending));
       return switch (widget.wayTabs) {
         null => ended,
         final tabs => Column(
@@ -509,7 +526,9 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
       return _area(
         texts,
         _bars(const []),
-        AppNotice(icon: AppIcon(AppIcons.info), text: texts.readOnly),
+        _besideSign(
+          AppNotice(icon: AppIcon(AppIcons.info), text: texts.readOnly),
+        ),
         tabs: widget.wayTabs,
       );
     }
@@ -552,6 +571,7 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
             onPaste: actions.pasteFiles,
             child: AppComposer(
               voice: voice,
+              sign: way == null ? null : widget.waySign,
               onAttach: widget.canAttach ? actions.openAttachMenu : null,
               attachLabel: texts.attachButton,
               attachShortcut: isTouchPlatform

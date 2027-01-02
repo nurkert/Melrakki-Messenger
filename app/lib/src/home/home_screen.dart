@@ -341,7 +341,8 @@ class _ChatsState extends ConsumerState<_Chats> {
     final hidesLanes = ref.watch(
       hiddenLanesProvider.select((h) => h != null && h.chatId == openId),
     );
-    final isWayAlone = ref.watch(aloneWayProvider.select((id) => id != null));
+    final hidesWays = ref.watch(hiddenWaysProvider.select((h) => h.isNotEmpty));
+    final hasSwitches = ref.watch(openSwitchesProvider);
     final target = _target();
     final leaves = ref.watch(unsubscribeTargetProvider);
     final keptTarget = _keptTarget(target);
@@ -455,14 +456,16 @@ class _ChatsState extends ConsumerState<_Chats> {
           child: AppSplit(
             onBack: () => open.open(null),
             // In the order in which Esc lets go of them.
-            onBackInside: openBars != null
+            onBackInside: hasSwitches
+                ? ref.read(openSwitchesProvider.notifier).close
+                : openBars != null
                 ? () => ref.read(openBarsProvider.notifier).close(openBars)
                 : isFinding
                 ? ref.read(chatFinderProvider.notifier).close
                 : openId != null && hidesLanes
                 ? () => ref.read(lanesProvider(openId).notifier).showAll()
-                : isWayAlone
-                ? () => ref.read(aloneWayProvider.notifier).show(null)
+                : hidesWays
+                ? ref.read(hiddenWaysProvider.notifier).showAll
                 : null,
             list: AppGlidePage(child: ChatList(searchFocus: _searchFocus)),
             detail: openId == null

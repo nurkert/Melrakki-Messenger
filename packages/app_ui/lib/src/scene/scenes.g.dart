@@ -758,6 +758,7 @@ final mark = <MarkPart>[
       ..cubicTo(331.5, 593.03, 315.2, 589.57, 305.55, 554.8)
       ..close(),
     color: const Color(0xFF111827),
+    isEye: true,
   ),
   MarkPart(
     Path()
@@ -767,6 +768,7 @@ final mark = <MarkPart>[
       ..close(),
     color: const Color(0xFF111827),
     width: 8,
+    isEye: true,
   ),
   MarkPart(
     Path()
@@ -775,6 +777,7 @@ final mark = <MarkPart>[
       ..cubicTo(542.33, 598.95, 521.47, 603.39, 492.7, 570.65)
       ..close(),
     color: const Color(0xFF111827),
+    isEye: true,
   ),
   MarkPart(
     Path()
@@ -784,6 +787,7 @@ final mark = <MarkPart>[
       ..close(),
     color: const Color(0xFF111827),
     width: 8,
+    isEye: true,
   ),
   MarkPart(
     Path()

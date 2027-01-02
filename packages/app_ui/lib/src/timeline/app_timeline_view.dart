@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -23,6 +24,7 @@ import 'app_bubble.dart' show AppDaySign;
 import 'app_bubble_shape.dart';
 import 'app_lit.dart';
 import 'app_reach.dart';
+import 'app_writing_bubble.dart';
 import 'row_motion.dart';
 
 /// Scrolls messages with the newest at the bottom.
@@ -52,6 +54,8 @@ class AppTimelineView extends StatefulWidget {
     this.onUpDown,
     this.topPadding = 0,
     this.bottomPadding = 0,
+    this.writing,
+    this.writingInset = 0,
     this.onSeen,
   });
 
@@ -117,6 +121,11 @@ class AppTimelineView extends StatefulWidget {
   /// What floating controls cover at the edges.
   final double topPadding;
   final double bottomPadding;
+
+  /// Who is writing now. It stands below the newest item and scrolls with it, so
+  /// whoever reads further up sees nothing move.
+  final AppWriting? writing;
+  final double writingInset;
 
   /// The newest item that somebody has come to, each time it is a newer one. The
   /// number of those that arrived goes down with it.
@@ -197,6 +206,12 @@ class AppTimelineController {
     bool moves = false,
   }) => _view?._holdNewest(part, moves: moves);
 
+  /// Call it right before the same items get another width or height, while the
+  /// view [isAtNewest]. They glide to their new places, and the view goes on to
+  /// follow the newest one by itself: no item is built from the beginning.
+  void glide({RenderBox? Function(BuildContext item)? part}) =>
+      _view?._justGlide(part);
+
   /// Where the items stand now, to go [hold] back to it. Null before there are
   /// any.
   AppTimelinePlace? placeNow({RenderBox? Function(BuildContext item)? part}) =>
@@ -258,6 +273,7 @@ class _AppTimelineViewState extends State<AppTimelineView>
   late final _scroll = _Controller(
     comesBack: _comeBack,
     toOldest: _roomToOldest,
+    inFull: _allInView,
   );
 
   /// How far up the oldest item reaches the upper edge, during a layout. Flutter
@@ -392,9 +408,9 @@ class _AppTimelineViewState extends State<AppTimelineView>
   /// The day that the sign at the top says. Null while its label can be seen.
   final _day = ValueNotifier<String?>(null);
 
-  /// From the end of [AppTimelineView.topPadding] up to the sign. It stands
-  /// where the messages go away, so it takes nothing from them.
-  static const _signRise = 34.0;
+  /// From the end of [AppTimelineView.topPadding] up to the sign, which stands
+  /// a little below the edge where the messages go away.
+  static const _signRise = AppEdge.rest - 6;
 
   void _findDay() {
     final dayAt = widget.dayAt;
@@ -639,7 +655,8 @@ class _AppTimelineViewState extends State<AppTimelineView>
       _glide?.move(grown);
     }
     _motion.follow(widget.ids);
-    if (_goesToNewest || (_holdable?.isNotEmpty ?? false)) {
+    final isPlaced = _goesToNewest || (_holdable?.isNotEmpty ?? false);
+    if (isPlaced || _glides) {
       if (_before case final before?) {
         _before = null;
         _rows.fade();
@@ -651,6 +668,8 @@ class _AppTimelineViewState extends State<AppTimelineView>
           isRtl: Directionality.of(context) == TextDirection.rtl,
         );
       }
+    }
+    if (isPlaced) {
       return _goesToNewest ? _startAtNewest() : _keepPlace(old.ids);
     }
     if (identical(old.ids, widget.ids)) return;
@@ -685,6 +704,19 @@ class _AppTimelineViewState extends State<AppTimelineView>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _holdable = null;
       _backTo = null;
+      _forget();
+    });
+  }
+
+  bool _glides = false;
+
+  void _justGlide(RenderBox? Function(BuildContext item)? part) {
+    if (!_scroll.hasClients) return;
+    _heldPart = part;
+    _lookBefore(moves: true);
+    _glides = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _glides = false;
       _forget();
     });
   }
@@ -856,19 +888,30 @@ class _AppTimelineViewState extends State<AppTimelineView>
   /// can be seen if there is room for them.
   double _heldAt(double pixels) {
     final to = pixels + _grownBelowPart();
+    final kept = _allInView(to);
+    if (kept == null) return to;
+    _glide?.move(kept - to);
+    return kept;
+  }
+
+  /// The place closest to [pixels] at which all items can be seen. Null if that
+  /// is not wanted now, or there is no room for them.
+  double? _allInView(double pixels) {
     final center = _center.currentContext?.findRenderObject();
     final viewport = center?.parent;
-    if (!_showsAll || center is! RenderSliver || viewport is! RenderViewport) {
-      return to;
+    if (!_isHolding ||
+        !_showsAll ||
+        center is! RenderSliver ||
+        viewport is! RenderViewport) {
+      return null;
     }
     final above = center.geometry?.scrollExtent ?? 0;
     final below = viewport.childBefore(center)?.geometry?.scrollExtent ?? 0;
     final room =
         viewport.size.height * (1 - viewport.anchor) - widget.topPadding;
-    if (above + below > room) return to;
-    final kept = to.clamp(above - room, -below).toDouble();
-    _glide?.move(kept - to);
-    return kept;
+    return above + below > room
+        ? null
+        : pixels.clamp(above - room, -below).toDouble();
   }
 
   /// Called in the layout: how much the held item grew below its part.
@@ -1129,7 +1172,7 @@ class _AppTimelineViewState extends State<AppTimelineView>
                 id: id,
                 row: lanes.rowAt(index),
                 rows: _rows,
-                inset: lanes.inset,
+                inset: lanes.room,
                 child: switch (lanes.look) {
                   final look? => AppLaneFade(
                     look: look,
@@ -1164,7 +1207,7 @@ class _AppTimelineViewState extends State<AppTimelineView>
     // For a screen reader, at the symbols of the lanes. Nothing of it is seen or
     // takes a press.
     if (isAbove)
-      if (widget.lanes case final lanes? when _isPlaced)
+      if (widget.lanes case final lanes? when _isPlaced && !lanes.isAway)
         for (final (i, spoken) in lanes.spoken.indexed)
           PositionedDirectional(
             start: lanes.start + lanes.gap * (i - 0.5),
@@ -1240,6 +1283,13 @@ class _AppTimelineViewState extends State<AppTimelineView>
                     ),
                     slivers: [
                       SliverToBoxAdapter(child: SizedBox(height: bottom)),
+                      SliverToBoxAdapter(
+                        child: AppWritingBubble(
+                          writing: widget.writing,
+                          inset:
+                              widget.writingInset + (widget.lanes?.room ?? 0),
+                        ),
+                      ),
                       // Laid out away from the fixed point, so the order is
                       // the other way round.
                       _Messages(
@@ -1275,16 +1325,22 @@ class _AppTimelineViewState extends State<AppTimelineView>
           Positioned(top: 0, left: 0, right: 0, child: edge),
         ..._lanes(isAbove: true),
         if (widget.dayAt != null)
-          PositionedDirectional(
+          // It goes along when the lanes come or go.
+          AnimatedPositionedDirectional(
+            duration: theme.duration(AppDurations.base),
+            curve: Curves.easeOutCubic,
             top: widget.topPadding - _signRise,
-            start: 20 + (widget.lanes?.inset ?? 0),
+            start: 20 + (widget.lanes?.room ?? 0),
             end: 20,
             child: IgnorePointer(
               child: ValueListenableBuilder(
                 valueListenable: _day,
                 builder: (_, day, _) => day == null
                     ? const SizedBox()
-                    : Center(heightFactor: 1, child: AppDaySign(day)),
+                    : _WhileScrolling(
+                        _scroll,
+                        child: Center(heightFactor: 1, child: AppDaySign(day)),
+                      ),
               ),
             ),
           ),
@@ -1974,10 +2030,15 @@ class _Glide extends ScrollActivity {
 }
 
 class _Controller extends ScrollController {
-  _Controller({required this.comesBack, required this.toOldest});
+  _Controller({
+    required this.comesBack,
+    required this.toOldest,
+    required this.inFull,
+  });
 
   final ValueGetter<bool> comesBack;
   final ValueGetter<double?> toOldest;
+  final double? Function(double pixels) inFull;
 
   @override
   ScrollPosition createScrollPosition(
@@ -1990,6 +2051,7 @@ class _Controller extends ScrollController {
     oldPosition: oldPosition,
     comesBack: comesBack,
     toOldest: toOldest,
+    inFull: inFull,
   );
 }
 
@@ -2000,17 +2062,29 @@ class _Position extends ScrollPositionWithSingleContext {
     required super.oldPosition,
     required this.comesBack,
     required this.toOldest,
+    required this.inFull,
   });
 
   final ValueGetter<bool> comesBack;
   final ValueGetter<double?> toOldest;
+  final double? Function(double pixels) inFull;
 
   @override
-  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) =>
-      super.applyContentDimensions(minScrollExtent, switch (toOldest()) {
+  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
+    final isDone = super.applyContentDimensions(
+      minScrollExtent,
+      switch (toOldest()) {
         final end? when end < maxScrollExtent => math.max(minScrollExtent, end),
         _ => maxScrollExtent,
-      });
+      },
+    );
+    // At first the list only guesses how high its items are, and where few are
+    // left, its ends are the same once it knows.
+    final to = inFull(pixels);
+    if (to == null || (to - pixels).abs() < 0.5) return isDone;
+    correctPixels(to);
+    return false;
+  }
 
   ScrollMetrics? _corrected;
 
@@ -2114,4 +2188,61 @@ class _FollowNewest extends ScrollPhysics {
       velocity: velocity,
     );
   }
+}
+
+/// Shows [child] while the list moves and a moment longer: whoever reads has
+/// nothing lying on the words.
+class _WhileScrolling extends StatefulWidget {
+  const _WhileScrolling(this.scroll, {required this.child});
+
+  final ScrollController scroll;
+  final Widget child;
+
+  @override
+  State<_WhileScrolling> createState() => _WhileScrollingState();
+}
+
+class _WhileScrollingState extends State<_WhileScrolling> {
+  /// Runs as long as it is shown.
+  Timer? _end;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.scroll.addListener(_onScroll);
+  }
+
+  @override
+  void didUpdateWidget(_WhileScrolling old) {
+    super.didUpdateWidget(old);
+    if (old.scroll == widget.scroll) return;
+    old.scroll.removeListener(_onScroll);
+    widget.scroll.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    widget.scroll.removeListener(_onScroll);
+    _end?.cancel();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    // The list can also move while it is laid out, when nothing may change.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      return;
+    }
+    final isNew = _end == null;
+    _end?.cancel();
+    _end = Timer(AppDurations.moment, () => setState(() => _end = null));
+    if (isNew) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedOpacity(
+    opacity: _end == null ? 0 : 1,
+    duration: AppTheme.of(context).duration(AppDurations.base),
+    child: widget.child,
+  );
 }

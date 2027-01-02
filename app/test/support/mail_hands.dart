@@ -108,7 +108,7 @@ final class MailHands {
       .._chats = chats
       .._keys = keys
       .._oneClick = oneClick;
-    await hands._begin(await AppTester.create(tester));
+    await hands._begin(await AppTester.create(tester, readsMailsApart: true));
     await hands.app.createVault();
     await hands._start();
     return hands;
@@ -251,7 +251,9 @@ final class MailHands {
     await tester.pumpWidget(const SizedBox());
     before.container!.dispose();
     before.container = null;
-    await _begin(await AppTester.create(tester, at: before.root));
+    await _begin(
+      await AppTester.create(tester, at: before.root, readsMailsApart: true),
+    );
     app.openKeys = before.openKeys;
     await _start();
   }

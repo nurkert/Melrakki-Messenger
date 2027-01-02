@@ -362,6 +362,16 @@ final mailsBesideProvider = Provider.family<List<MailTalk>, String>((
       const [];
 });
 
+/// The one line for the person of a chat, as at the top of their conversation.
+/// Null if they are here in no other way.
+final personLineProvider = Provider.family<Chat?, String>((ref, chatId) {
+  final ways = ref.watch(waysProvider(chatId));
+  return ref
+      .watch(joinedPeopleProvider)
+      .join(ways, mails: ref.watch(mailsBesideProvider(chatId)))
+      .firstOrNull;
+});
+
 /// The chats whose messages stand in the open conversation as well, because they
 /// are with the same person. Null without any.
 final waysBesideProvider =
@@ -388,21 +398,84 @@ final class WaysBeside extends Notifier<({String chatId, Set<String> ids})?> {
   }
 }
 
-/// The ID of the open chat, or of a conversation by mail with the same person,
-/// if only this way to them is shown, and not all in one conversation. All are back as soon as another chat is opened.
-final aloneWayProvider = NotifierProvider<AloneWay, String?>(AloneWay.new);
+/// The ways to the person of the open chat whose messages are hidden: the IDs of
+/// chats and of conversations by mail. Empty shows all. Whatever hides one does
+/// it here, a switch as well as a line.
+final hiddenWaysProvider = NotifierProvider<HiddenWays, Set<String>>(
+  HiddenWays.new,
+);
 
-final class AloneWay extends Notifier<String?> {
+final class HiddenWays extends Notifier<Set<String>> {
   @override
-  String? build() {
+  Set<String> build() {
     ref.listen(openChatProvider, (_, open) {
-      if (open != state) state = null;
+      if (state.isEmpty) return;
+      // Somebody else is open, or nobody.
+      if (open == null || !_all.containsAll(state)) {
+        state = const {};
+      } else {
+        show(open);
+      }
     });
-    return null;
+    // The way that the field writes to is never hidden.
+    ref.listen(mailWayProvider, (_, mail) {
+      if (mail ?? ref.read(openChatProvider) case final way?) show(way);
+    });
+    return const {};
   }
 
-  /// Null shows all.
-  void show(String? chatId) => state = chatId;
+  @override
+  bool updateShouldNotify(Set<String> previous, Set<String> next) =>
+      previous.length != next.length || !previous.containsAll(next);
+
+  /// All ways to the person of the open chat.
+  Set<String> get _all => switch (ref.read(openChatProvider)) {
+    null => const {},
+    final open => {
+      for (final chat in ref.read(waysProvider(open))) chat.id,
+      for (final talk in ref.read(mailsBesideProvider(open))) talk.id,
+    },
+  };
+
+  void showAll() => state = const {};
+  void showOnly(String id) => state = _all.difference({id});
+
+  /// Something leads into [id], so it is shown from now on.
+  void show(String id) {
+    if (state.contains(id)) state = state.difference({id});
+  }
+
+  /// False if it is the last one: that stays.
+  bool hide(String id) {
+    final next = {...state, id};
+    if (next.containsAll(_all)) return false;
+    state = next;
+    return true;
+  }
+}
+
+/// Whether the ways of the open chat lie open below their button, as switches.
+final openSwitchesProvider = NotifierProvider<OpenSwitches, bool>(
+  OpenSwitches.new,
+);
+
+final class OpenSwitches extends Notifier<bool> {
+  @override
+  bool build() {
+    ref.listen(openChatProvider, (last, open) {
+      // To hide the way that the field writes to opens another one.
+      if (open == null ||
+          !ref.read(waysProvider(open)).any((chat) => chat.id == last)) {
+        state = false;
+      }
+    });
+    return false;
+  }
+
+  void toggle() => state = !state;
+  void close() {
+    if (ref.mounted) state = false;
+  }
 }
 
 /// The conversation by mail to which the field of the open chat writes, because
@@ -490,6 +563,13 @@ final class KeptRow {
 
   String get id => rowId(row);
 
+  /// When something was last said in it.
+  DateTime? get time => switch (row) {
+    final Chat chat => chat.lastTime,
+    final MailTalk talk => talk.newest.time,
+    _ => null,
+  };
+
   /// Whether it is or stands for the conversation [id].
   bool holds(String? id) => switch (row) {
     final Chat chat => chat.holds(id),
@@ -503,8 +583,8 @@ String rowId(Object row) => switch (row) {
   _ => throw ArgumentError.value(row),
 };
 
-/// What the user keeps at a place, chats and mail in one order, that of the
-/// user.
+/// What the user keeps at a place, chats and mail in one order: at the top the
+/// one with the newest message first, at the end that of the user.
 final keptRowsProvider = Provider.family<List<KeptRow>, KeptPlace>((
   ref,
   place,
@@ -519,14 +599,27 @@ final keptRowsProvider = Provider.family<List<KeptRow>, KeptPlace>((
     return KeptRow(line, keptAs: id, number: number);
   }
 
-  return [
+  final rows = [
     for (final chat in ref.watch(_presentChatsProvider))
       if (chat.kept == place) rowOf(chat),
     for (final talk in ref.watch(mailTalksProvider))
       if (talk.kept == place &&
           !ref.watch(linesOfMailProvider).containsKey(talk.id))
         KeptRow(talk, keptAs: talk.id, number: talk.orderAt(place)!),
-  ]..sort((a, b) => compareKept((a.number, a.keptAs), (b.number, b.keptAs)));
+  ];
+  int byNumber(KeptRow a, KeptRow b) =>
+      compareKept((a.number, a.keptAs), (b.number, b.keptAs));
+  return rows..sort(
+    (a, b) => switch ((place, a.time, b.time)) {
+      (KeptPlace.end, _, _) || (_, null, null) => byNumber(a, b),
+      (_, null, _) => 1,
+      (_, _, null) => -1,
+      (_, final one?, final other?) => switch (other.compareTo(one)) {
+        0 => byNumber(a, b),
+        final newer => newer,
+      },
+    },
+  );
 });
 
 /// The conversations by mail that stand between the ordinary chats.
@@ -539,7 +632,7 @@ final listedMailProvider = Provider<List<MailTalk>>(
   ],
 );
 
-/// The chats that the user keeps at the top, in the order of the user.
+/// The chats that the user keeps at the top, the newest first.
 final pinnedChatsProvider = Provider<List<Chat>>(
   (ref) => _keptChats(ref, KeptPlace.top),
 );

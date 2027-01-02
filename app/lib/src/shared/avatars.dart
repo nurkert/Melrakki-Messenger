@@ -23,6 +23,7 @@ class ChatAvatar extends ConsumerWidget {
     this.id = '',
     this.size = 40,
     this.isEnd = false,
+    this.showsServices = true,
   });
 
   final Chat? chat;
@@ -34,12 +35,16 @@ class ChatAvatar extends ConsumerWidget {
   /// See [AppAvatar.isEnd].
   final bool isEnd;
 
+  /// Not where it stands for the person alone, such as beside what they read.
+  final bool showsServices;
+
   /// The name without the marks around each part, which are no initials.
   static String _letters(String name) =>
       name.replaceAll(RegExp('[\u2068\u2069]'), '');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!showsServices) return _picture(context, const []);
     final ways = chat?.joined ?? const [];
     final hasMail = chat?.mails.isNotEmpty ?? false;
     if (ways.length > 1) ref.watch(usedWaysProvider);

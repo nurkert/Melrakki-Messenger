@@ -13,7 +13,6 @@ import 'package:app/src/mail/mail_talk_view.dart';
 import 'package:app/src/mail/person_mail_field.dart';
 import 'package:app/src/media/voice_field.dart';
 import 'package:app_core/app_core.dart';
-import 'package:app_mail/src/view/mail_view.dart' show viewContent;
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -24,12 +23,6 @@ import 'support/fake_mail.dart';
 import 'support/person_mail.dart';
 
 void main() {
-  // Here and not in an isolate, which could still read when a test ends.
-  setUp(
-    () => otherMailReader = (raw, known) async => viewContent(raw, [...known]),
-  );
-  tearDown(() => otherMailReader = null);
-
   final en = AppLocalizationsEn();
   const address = '\u2068$lenaMail\u2069';
   final mailField = find.byType(PersonMailField);
@@ -444,7 +437,7 @@ void main() {
     expect(mailsOut(app), ['By the keyboard']);
     // Only the mails, and all again.
     await app.run(AppAction.highlightLane);
-    expect(app.content.read(aloneWayProvider), lenaTalk);
+    expect(app.content.read(hiddenWaysProvider), {'signal'});
     await app.run(AppAction.showAllLanes);
     // To the newest one, which is the own mail, and its menu with Enter.
     await app.run(AppAction.previousMessage);
@@ -495,7 +488,7 @@ void main() {
         switch (random.nextInt(4)) {
           case 0:
             // Shown alone, the others have no line.
-            if (app.content.read(aloneWayProvider) != null) {
+            if (app.content.read(hiddenWaysProvider).isNotEmpty) {
               await app.run(AppAction.showAllLanes);
             }
             await press(app, ['signal', 'matrix', lenaTalk][random.nextInt(3)]);

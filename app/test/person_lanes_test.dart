@@ -336,7 +336,7 @@ void main() {
     app.account.openFailures.clear();
     await app.tap(find.text('Try again').first);
     expect(_list(tester).ids, ['whatsapp-1']);
-    await app.tap(find.text('Show all'));
+    await app.run(AppAction.showAllLanes);
     expect(_list(tester).ids, ['signal-2', 'whatsapp-1']);
   });
 
@@ -348,26 +348,26 @@ void main() {
 
     testWidgets('who is writing', (tester) async {
       final app = await two(tester);
-      Finder title(String text) => find.descendant(
-        of: find.byType(AppTitlePill),
+      // The service stands beside the orb.
+      Finder bubble(String text) => find.descendant(
+        of: find.byType(AppWritingBubble),
         matching: find.textContaining(text),
       );
       final there = app.account.timelines['signal']!;
       final here = app.account.timelines['whatsapp']!;
       there.typing = [Person(_contact('signal'), 'Lena')];
       await app.settle();
-      expect(title('writing …'), findsOneWidget);
-      expect(title('Signal'), findsOneWidget);
-      expect(title('WhatsApp'), findsNothing);
+      expect(bubble('Signal'), findsOneWidget);
+      expect(bubble('WhatsApp'), findsNothing);
       here.typing = [Person(_contact('whatsapp'), 'Lena')];
       await app.settle();
-      expect(title('WhatsApp'), findsOneWidget);
+      expect(bubble('WhatsApp'), findsOneWidget);
       there.typing = const [];
       await app.settle();
-      expect(title('Signal'), findsNothing);
+      expect(bubble('Signal'), findsNothing);
       here.typing = const [];
       await app.settle();
-      expect(title('writing …'), findsNothing);
+      expect(find.byType(AppWritingBubble).hitTestable(), findsNothing);
     });
 
     testWidgets('what is pinned', (tester) async {
@@ -611,8 +611,11 @@ void main() {
     // Its own lanes now, and the way back above them.
     expect(_tabs(tester).tabs.map((tab) => tab.name).first, 'Conversation');
     expect(_tabs(tester).tabs, hasLength(2));
-    expect(find.text('Only Matrix'), findsOneWidget);
-    await app.tap(find.text('Show all'));
+    expect(
+      tester.widget<AppWayFoldButton>(find.byType(AppWayFoldButton)).hint,
+      contains('Only'),
+    );
+    await app.run(AppAction.showAllLanes);
     expect(_tabs(tester).tabs.map((tab) => tab.id), ['matrix', 'signal']);
     expect(_list(tester).ids, hasLength(5));
   });
@@ -677,9 +680,20 @@ void main() {
     );
     expect(title.service, ServiceLook.whatsapp);
     expect(title.others, hasLength(4));
+    // Both accounts of one service are one part of the ring.
     expect(
-      find.descendant(of: find.byType(AppTitlePill), matching: find.text('+3')),
-      findsOneWidget,
+      tester
+          .widget<AppServiceRing>(
+            find.descendant(
+              of: find.byType(AppTitlePill),
+              matching: find.byType(AppServiceRing),
+            ),
+          )
+          .services,
+      [
+        ServiceLook.whatsapp, ServiceLook.signal, //
+        ServiceLook.telegram, ServiceLook.instagram,
+      ],
     );
   });
 
@@ -732,7 +746,11 @@ void main() {
         expect(tester.takeException(), isNull);
         await app.tap(_tab('WhatsApp'));
         expect(tester.takeException(), isNull);
-        expect(find.byType(AppLaneBar), findsOneWidget);
+        expect(find.byType(AppLaneBar), findsNothing);
+        expect(
+          tester.widget<AppWayFoldButton>(find.byType(AppWayFoldButton)).only,
+          isNotNull,
+        );
       },
     );
   }

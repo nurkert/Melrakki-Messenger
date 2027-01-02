@@ -2782,8 +2782,8 @@
   },
   "mailOlder": "Show older mails",
   "actionPinChat": "Keep the chat at the top or not",
-  "actionPinnedChatForward": "Move a chat at the top or the end forward",
-  "actionPinnedChatBack": "Move a chat at the top or the end back",
+  "actionPinnedChatForward": "Move a chat at the end forward",
+  "actionPinnedChatBack": "Move a chat at the end back",
   "otherWordsPinChat": "pin unpin pinned favourite",
   "@otherWordsPinChat": {
     "description": "Never shown. What people type into the command palette when they look for the commands about chats at the top; the words of other programs, in all their forms."
@@ -3842,6 +3842,8 @@
     }
   },
   "actionShowAllLanes": "Show all threads",
+  "actionToggleGraph": "Show or hide the lines of the services",
+  "actionOpenSwitches": "Choose which services are shown",
   "actionToggleLane": "Show or hide tab {number}",
   "@actionToggleLane": {
     "placeholders": {
@@ -3910,14 +3912,6 @@
   "laneAllShown": "Everything is shown again",
   "laneLast": "The last one that is shown stays.",
   "laneMainInUse": "There is still something in the field for the conversation. Send it or delete it first.",
-  "laneSeenBy": "{name} has read up to here",
-  "@laneSeenBy": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "laneHintTap": "Tap again: {lane}",
   "@laneHintTap": {
     "placeholders": {
@@ -6043,6 +6037,7 @@
   "pullRelease": "Let go to look for new mail",
   "pullLooks": "Looking for new mail",
   "pullDone": "Up to date",
+  "pullFailed": "This takes longer. New mail comes by itself.",
   "mailAnswerThis": "Answer this mail",
   "mailForward": "Forward",
   "mailForwardTitle": "Forward mail",
@@ -7204,6 +7199,35 @@
   },
   "waysLabel": "Ways to this person",
   "wayMenu": "Menu of the service",
+  "waysSwitches": "What is shown",
+  "waysLines": "Lines",
+  "waysOnlyHold": "Hold for only one",
+  "waysOnlyClick": "Right-click for only one",
+  "wayShown": "shown",
+  "waysOff": "Not shown: {ways}",
+  "@waysOff": {
+    "placeholders": {
+      "ways": {
+        "type": "String"
+      }
+    }
+  },
+  "wayInUse": "There is still something in the field for {way}. Send it or delete it first.",
+  "@wayInUse": {
+    "placeholders": {
+      "way": {
+        "type": "String"
+      }
+    }
+  },
+  "wayChosen": "Where the text goes: {way}",
+  "@wayChosen": {
+    "placeholders": {
+      "way": {
+        "type": "String"
+      }
+    }
+  },
   "wayField": "Message on {way}",
   "@wayField": {
     "placeholders": {
@@ -7229,14 +7253,6 @@
     }
   },
   "wayOnlyThis": "Only this service",
-  "waysHidden": "{count, plural, =1{1 other service hidden} other{{count} other services hidden}}",
-  "@waysHidden": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "wayOlder": "Older messages on {way}",
   "@wayOlder": {
     "placeholders": {

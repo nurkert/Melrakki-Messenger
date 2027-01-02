@@ -1289,7 +1289,14 @@ void main() {
                 mark: 'bearbeitet, noch nicht gesendet',
                 onMark: () {},
                 time: 'Wird gesendet, 42 %',
-                sign: AppBubbleSign.waiting,
+                sign: mine ? AppBubbleSign.sent : null,
+                places: AppReaders.most,
+                keepsPlaces: mine,
+                readHere: AppReadHere(
+                  [for (var i = 0; i < 9; i++) AppReader('$i', 'Person $i')],
+                  names: 'Gelesen',
+                  onPressed: () {},
+                ),
               ),
               onMenu: (_) {},
               onReply: () {},
@@ -1309,15 +1316,6 @@ void main() {
                       onPressed: () {},
                     ),
                 ],
-              ),
-              readers: AppReaders(
-                isBefore: mine,
-                people: [
-                  for (var i = 0; i < 9; i++) (id: '$i', name: 'Person $i'),
-                ],
-                label: 'Gelesen',
-                names: 'Gelesen',
-                onPressed: () {},
               ),
             ),
         ],
@@ -1415,6 +1413,45 @@ void main() {
         count: 120,
         label: 'Angeheftet',
         onPressed: () {},
+      ),
+      'way sign': (_) => AppWaySign(
+        icon: AppIcons.signal,
+        color: AppColors.light.signal,
+        label: 'Wohin der Text geht: Signal',
+        onPressed: (_) {},
+      ),
+      'way switches': (_) => SizedBox(
+        height: 500,
+        child: AppWayFold(
+          isOpen: true,
+          label: 'Was zu sehen ist',
+          hint: 'Halten für nur einen',
+          onClose: () {},
+          switches: [
+            for (final isOn in [true, false])
+              AppWaySwitch(
+                icon: AppIcons.signal,
+                name: 'Ein Dienst mit einem sehr langen Namen',
+                detail: 'EinSehrLangesWortOhneLeerzeichenDasNichtPasst' * 2,
+                color: AppColors.light.signal,
+                isOn: isOn,
+                count: isOn ? 0 : 120,
+                label: 'Signal',
+                onPressed: () {},
+                onOnly: () {},
+                onlyLabel: 'Nur dieser',
+              ),
+          ],
+        ),
+      ),
+      'way button': (_) => AppWayFoldButton(
+        isOpen: false,
+        isPartial: true,
+        label: 'Was zu sehen ist',
+        hint: 'Auswählen',
+        onPressed: () {},
+        onHold: () {},
+        holdLabel: 'Linien',
       ),
       'person': (_) => Column(
         children: [

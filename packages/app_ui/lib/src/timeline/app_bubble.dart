@@ -14,17 +14,18 @@ import '../input/app_text_input.dart' show isTouchPlatform;
 import '../lanes/app_lane_gutter.dart';
 import '../lanes/lane_colors.dart';
 import '../layers/app_overlap.dart';
+import '../people/app_readers.dart';
 import '../reactions/app_reactions.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 import '../touch/app_haptics.dart';
 import '../touch/app_swipe_to_reply.dart';
-import 'app_beside.dart';
 import 'app_bubble_corner.dart';
 import 'app_bubble_shape.dart';
 import 'app_formatted_text.dart';
 import 'app_lit.dart';
 import 'app_own_ground.dart';
+import 'app_way_light.dart';
 
 /// A part of a text that can be pressed.
 @immutable
@@ -130,6 +131,7 @@ class AppBubble extends StatefulWidget {
     this.sender,
     this.lane,
     this.tint,
+    this.way,
     this.isFirst = true,
     this.joinsAbove = false,
     this.joinsBelow = false,
@@ -140,7 +142,6 @@ class AppBubble extends StatefulWidget {
     this.card,
     this.corner = const AppBubbleCorner(),
     this.isInGroup = false,
-    this.readers,
     this.reactions,
     this.gapAbove = 0,
     this.footer,
@@ -172,6 +173,26 @@ class AppBubble extends StatefulWidget {
   /// The colour of the lane beside it, of which its ground has a trace.
   final Color? tint;
 
+  /// The colour of the service it came through, where that is said by a light at
+  /// its outer edge, see [AppWayLight]. Part of [semanticLabel].
+  final Color? way;
+
+  AppWayLight? _lightOf(BuildContext context) {
+    final way = this.way;
+    if (way == null) return null;
+    final theme = AppTheme.of(context);
+    return AppWayLight.on(
+      theme,
+      way,
+      grounds: isQuiet || (media?.isBare ?? false)
+          ? [theme.colors.window]
+          : isMine
+          ? theme.ownGroundsOf(tint)
+          : [theme.colors.bubbleTheirs],
+      isAtRight: isMine == (Directionality.of(context) == TextDirection.ltr),
+    );
+  }
+
   /// Whether the message before it belongs to another block. The first one points
   /// to its writer, at its upper corner.
   final bool isFirst;
@@ -200,9 +221,6 @@ class AppBubble extends StatefulWidget {
   /// Whether more than one person writes to the user here. Their messages may be
   /// a little wider then.
   final bool isInGroup;
-
-  /// Who has read up to here, at the free side. They take what the bubble leaves.
-  final Widget? readers;
 
   /// Lies on the lower edge.
   final Widget? reactions;
@@ -437,6 +455,28 @@ class _AppBubbleState extends State<AppBubble> {
     ).contains(at);
   }
 
+  /// Whether a finger [at] this point of the screen means who has read it. Their
+  /// pictures are small, so the corner around them counts too.
+  bool _isAtReaders(Offset at) {
+    RenderBox? found;
+    void visit(Element element) {
+      if (element.widget is AppReaders) {
+        found = element.findRenderObject() as RenderBox?;
+      }
+      if (found == null) element.visitChildElements(visit);
+    }
+
+    _look.currentContext?.visitChildElements(visit);
+    final box = found;
+    if (box == null || !box.hasSize) return false;
+    final pictures = box.localToGlobal(Offset.zero) & box.size;
+    return Rect.fromCenter(
+      center: pictures.center,
+      width: math.max(pictures.width, AppControlSizes.touch),
+      height: AppControlSizes.touch,
+    ).contains(at);
+  }
+
   void _setMouse(bool value) {
     if (_hasMouse != value) setState(() => _hasMouse = value);
   }
@@ -465,6 +505,7 @@ class _AppBubbleState extends State<AppBubble> {
       joinsAbove: widget.joinsAbove,
       joinsBelow: widget.joinsBelow,
       isFirst: widget.isFirst,
+      light: widget._lightOf(context),
       child: AppBubbleLook(widget, corners: _shape, senderKey: _sender),
     );
     Widget bubble = Padding(
@@ -527,6 +568,15 @@ class _AppBubbleState extends State<AppBubble> {
                 ..gestureSettings = settings
                 ..onTap = onSender,
             ),
+          // The pictures themselves take a mouse, see [AppReaders].
+          if (isTouchPlatform)
+            if (widget.corner.readers?.onPressed case final onReaders?)
+              _ReadersTap: GestureRecognizerFactoryWithHandlers<_ReadersTap>(
+                () => _ReadersTap(_isAtReaders),
+                (tap) => tap
+                  ..gestureSettings = settings
+                  ..onTap = onReaders,
+              ),
         },
         child: bubble,
       ),
@@ -595,21 +645,19 @@ class _AppBubbleState extends State<AppBubble> {
                 (widget.isInGroup && !isMine ? 0.87 : 0.78);
             final widest = math.max(0, math.min(math.min(share, room), 460));
             final isRight = isMine == _isLtr(context);
-            final beside = AppBeside(
-              bubble: isTouchPlatform
+            final within = ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: widest.toDouble()),
+              child: isTouchPlatform
                   ? AppOverlap(below: AppBubble._reach, child: spoken)
                   : spoken,
-              widest: widest.toDouble(),
-              readers: widget.readers,
-              isFlipped: isRight,
             );
             // A finger never brings the tools.
-            if (isTouchPlatform || widget.tools.isEmpty) return beside;
+            if (isTouchPlatform || widget.tools.isEmpty) return within;
             return Row(
               mainAxisSize: MainAxisSize.min,
               textDirection: isRight ? TextDirection.rtl : TextDirection.ltr,
               children: [
-                Flexible(child: beside),
+                Flexible(child: within),
                 ?shownTools(),
               ],
             );
@@ -651,6 +699,10 @@ class _SenderTap extends TapGestureRecognizer {
   @override
   bool isPointerAllowed(PointerDownEvent event) =>
       _isAt(event.position) && super.isPointerAllowed(event);
+}
+
+class _ReadersTap extends _SenderTap {
+  _ReadersTap(super.isAt);
 }
 
 /// What an [AppBubble] looks like, without anything that can be done with it.
@@ -758,8 +810,17 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
         : tint == null
         ? colors.bubbleTheirs
         : theme.laneTrace(tint, on: colors.bubbleTheirs);
+    final light = widget.bubble._lightOf(context);
+    // A picture would cover the one on the ground.
+    final isCovered = media?.isFlush ?? false;
     Widget onGround(Widget child) => hasOwnGround
-        ? AppOwnGround(corners: corners, lane: tint, child: child)
+        ? AppOwnGround(
+            corners: corners,
+            lane: tint,
+            light: light,
+            showsLight: !isCovered,
+            child: child,
+          )
         : child;
     final quiet = hasOwnGround
         ? theme.ownMuted
@@ -830,7 +891,11 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
             AppLit(
               // It has the shape that is drawn.
               corners: null,
-              child: media.builder(context, media.width(box.maxWidth)),
+              child: CustomPaint(
+                // Behind what is drawn, which mostly leaves its edge empty.
+                painter: AppFreeLightPainter(corners, light),
+                child: media.builder(context, media.width(box.maxWidth)),
+              ),
             ),
             // It has no ground of its own.
             if (corner != null)
@@ -839,6 +904,7 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
                 child: ExcludeSemantics(
                   child: AppCornerText(
                     widget.bubble.corner,
+                    isAlone: true,
                     color: colors.textMuted,
                   ),
                 ),
@@ -854,12 +920,21 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
         CustomPaint(
           painter: ground == null
               ? null
-              : AppShapePainter(corners, color: ground),
+              : AppShapePainter(
+                  corners,
+                  color: ground,
+                  light: light,
+                  lightWidth: isCovered ? 0 : AppWayLight.width,
+                ),
           // A white picture ends somewhere too.
-          foregroundPainter: isAlone && name == null
+          foregroundPainter: isCovered
               ? AppShapePainter(
                   corners,
-                  border: Border.all(color: colors.separator),
+                  border: isAlone && name == null
+                      ? Border.all(color: colors.separator)
+                      : null,
+                  light: light,
+                  lightWidth: AppWayLight.narrow,
                 )
               : null,
           child: ClipRRect(
@@ -1031,6 +1106,7 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
                 corners,
                 color: ground,
                 border: isQuiet ? Border.all(color: colors.separator) : null,
+                light: light,
               ),
         child: Padding(
           padding: isPlain
@@ -1070,7 +1146,11 @@ class _OnPicture extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          child: AppCornerText(corner, color: theme.colors.onColor),
+          child: AppCornerText(
+            corner,
+            color: theme.colors.onColor,
+            isAlone: true,
+          ),
         ),
       ),
     );

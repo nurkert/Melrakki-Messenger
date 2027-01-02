@@ -597,27 +597,45 @@ void main() {
     },
   );
 
+  Future<void> joinMira(AppTester app, Story story) async {
+    story.addMiraElsewhere();
+    app.mail = FakeMailDesk(
+      now: () => storyNow,
+      talks: [storyMailOfMira(story)],
+    );
+    await app.account.joins.join([
+      mira,
+      '@signal_mira:example.org',
+      mailContact(miraMail),
+    ]);
+  }
+
   picture(
     'one-person',
     Topic.people,
-    'Somebody you reach in several ways is one conversation, mail among them, '
-        'with a line for each. The field says what you write, and where.',
+    'Somebody you reach in several ways is one conversation, mail among them. '
+        'A light at the edge says through what each message came, and the field '
+        'where yours goes.',
     places: [onPhone],
-    prepare: (app, story) async {
-      story.addMiraElsewhere();
-      app.mail = FakeMailDesk(
-        now: () => storyNow,
-        talks: [storyMailOfMira(story)],
-      );
-      await app.account.joins.join([
-        mira,
-        '@signal_mira:example.org',
-        mailContact(miraMail),
-      ]);
-    },
+    prepare: joinMira,
     act: (at) async {
       await at.open(Story.miraElsewhere);
       await at.app.pictures();
+    },
+  );
+
+  picture(
+    'one-person-ways',
+    Topic.people,
+    'One button unfolds into what you want to see: any of the services, and a '
+        'line for each.',
+    places: [onPhone],
+    prepare: joinMira,
+    act: (at) async {
+      await at.open(Story.miraElsewhere);
+      await at.app.pictures();
+      await at.run(AppAction.toggleGraph);
+      await at.run(AppAction.openSwitches);
     },
   );
 
@@ -886,7 +904,7 @@ void main() {
     'compare-devices',
     Topic.safety,
     'A new device is confirmed by comparing seven pictures.',
-    places: [onPhone, onPhone.dark],
+    places: [onPhone],
     prepare: (app, story) =>
         story.account.ownIdentity.status = const IdentityStatus(
           state: IdentityState.unconfirmed,
