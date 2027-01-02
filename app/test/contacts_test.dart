@@ -573,6 +573,8 @@ void main() {
       signalId,
     });
     expect(store()['bridge_numbers'], contains('+4915550100200'));
+    // The line of both reads the picture of the contact once more.
+    await app.pictures();
   }, variant: onIPhone);
 
   testWidgets('what a bridge has said waits in the vault, and goes with the '
