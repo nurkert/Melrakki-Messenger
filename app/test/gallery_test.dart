@@ -85,6 +85,24 @@ void main() {
   );
 
   picture(
+    'pulled-list',
+    Topic.chats,
+    'Pull the list down to look for mail, and the fox behind it wakes up.',
+    places: [onPhone, onPhone.dark],
+    prepare: (app, story) => app.mail = storyMail(story),
+    act: (at) async {
+      final finger = await at.tester.startGesture(
+        at.tester.getCenter(find.byType(ChatList)),
+      );
+      for (var i = 0; i < 9; i++) {
+        await finger.moveBy(const Offset(0, 20));
+        await at.tester.pump(const Duration(milliseconds: 16));
+      }
+      await at.settle();
+    },
+  );
+
+  picture(
     'conversation',
     Topic.conversation,
     'The evening before a trip, with everything a group needs in one place.',

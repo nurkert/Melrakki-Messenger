@@ -363,7 +363,7 @@ abstract final class PolarStrip {
           (0.28 + 0.3 * fold + 0.42 * rays * rays) *
           (0.55 + 0.5 / gathered);
       // Its head leans a little, each part its own way, as seen from below.
-      final lean = 0.05 * math.sin(a * 0.8 - t * 0.6 + number);
+      final lean = 0.028 * math.sin(a * 0.8 - t * 0.6 + number);
       for (final (way, color, part) in _rows) {
         final y = foot - height * (1 - way);
         _places[place++] = sky.left + (x + lean * (1 - way)) * sky.width;
