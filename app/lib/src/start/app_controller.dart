@@ -80,6 +80,35 @@ final class WrittenByNewer extends AppPhase {
   final bool canErase;
 }
 
+/// The files of the vault take the steps of a new version. Nothing can be used
+/// meanwhile, and nothing connects.
+final class BringingForward extends AppPhase {
+  const BringingForward();
+}
+
+/// The app ended while they took them, and the copy from before could not be
+/// put back. Nothing was opened.
+final class CopyLeft extends AppPhase {
+  const CopyLeft({required this.isDamaged, this.canErase = false});
+
+  /// Neither the copy nor the vault can be read. Erasing is the only way on.
+  final bool isDamaged;
+
+  /// As in [StartFailed].
+  final bool canErase;
+}
+
+/// They have not taken them, or the copy from before is still there. The vault
+/// is open, but nothing in it can be used.
+final class NotBroughtForward extends AppPhase {
+  const NotBroughtForward(this.failure, {this.isProtected = true});
+
+  final VaultNotForward failure;
+
+  /// If not, there is nothing to lock.
+  final bool isProtected;
+}
+
 /// The vault has no protection, and the app has ended several times in a row
 /// without being asked. If opening is what ends it, nobody would ever see that
 /// this is said above the chats. So it waits for a press.
@@ -840,6 +869,18 @@ final class AppController extends Notifier<AppPhase> {
     state = const FirstStart();
   }
 
+  /// After [CopyLeft], where somebody has shown the right secret.
+  Future<void> eraseDamaged() async {
+    if (_ways.contains(Slot.open)) return eraseUnprotected();
+    state = const Starting();
+    try {
+      await erase();
+    } catch (_) {
+      // There it can be tried again.
+      state = Locked(_ways, wasOpen: true);
+    }
+  }
+
   /// Where there is no lock screen on which it could be tried again.
   Future<void> eraseUnprotected() async {
     await _close();
@@ -913,7 +954,8 @@ final class AppController extends Notifier<AppPhase> {
       }
       state = locked();
       return;
-    } on VaultIsNewer {
+    } on Exception catch (error) {
+      if (error is! VaultIsNewer && error is! CopyNotPutBack) rethrow;
       if (_isEnding) return;
       // That the secret was right is nothing for whoever came meanwhile.
       if (isInterrupted(environment.policy ?? _policyFor(null)) &&
@@ -922,7 +964,10 @@ final class AppController extends Notifier<AppPhase> {
         return;
       }
       reportEvent(AppEvent.startFailed);
-      state = WrittenByNewer(canErase: _ways.contains(Slot.open));
+      final canErase = _ways.contains(Slot.open);
+      state = error is CopyNotPutBack
+          ? CopyLeft(isDamaged: error.isDamaged, canErase: canErase)
+          : WrittenByNewer(canErase: canErase);
       return;
     }
     final profile = await _profileIn(session);
@@ -995,6 +1040,47 @@ final class AppController extends Notifier<AppPhase> {
       ref.read(environmentProvider).suspendsInBackground ??
       (Platform.isAndroid || Platform.isIOS);
 
+  /// What a person has said after [NotBroughtForward]. Counts once.
+  ({bool isAsked, bool withoutCopy}) _forward = _byItself;
+  static const _byItself = (isAsked: false, withoutCopy: false);
+
+  /// Tries again after [NotBroughtForward]. With [withoutCopy] the files take
+  /// their steps without one, and nobody could take that back.
+  Future<void> bringForwardAgain({bool withoutCopy = false}) {
+    _forward = (isAsked: true, withoutCopy: withoutCopy);
+    return openAgain();
+  }
+
+  /// False if this is not the time to go on: something is said then, or a lock
+  /// or the way into the background was faster.
+  Future<bool> _bringForward(
+    VaultSession session,
+    DeviceProfile profile,
+    bool Function() isOvertaken,
+  ) async {
+    final (:isAsked, :withoutCopy) = _forward;
+    _forward = _byItself;
+    state = const BringingForward();
+    // A phone that goes dark would lock in the middle.
+    unawaited(DeviceHelp.stayAwake(on: true));
+    try {
+      await session.bringForward(
+        (behind, open) =>
+            ref.read(environmentProvider).bringForward(profile, behind, open),
+        isAsked: isAsked,
+        withoutCopy: withoutCopy,
+      );
+      return !isOvertaken();
+    } on VaultNotForward catch (failure) {
+      if (isOvertaken()) return false;
+      reportEvent(AppEvent.startFailed);
+      state = NotBroughtForward(failure, isProtected: session.isProtected);
+      return false;
+    } finally {
+      unawaited(DeviceHelp.stayAwake(on: false));
+    }
+  }
+
   /// Tries again after [AccountNotOpened].
   Future<void> openAgain() async {
     // A press that arrives together with the lock.
@@ -1022,6 +1108,13 @@ final class AppController extends Notifier<AppPhase> {
       final database = await session.openDatabase(VaultSession.mainDatabase);
       // Before anything else: nothing may be stored that it forbids.
       profile = _profile ??= await ProfileStore.read(database);
+      // Before anything that could connect: until this is done the vault hands
+      // out no other file.
+      if (session.needsForward &&
+          (isOvertaken() ||
+              !await _bringForward(session, profile, isOvertaken))) {
+        return;
+      }
       store = await LocalStore.open(database);
       // Locked again, the first ones hold.
       if (!isOvertaken()) await _shortcuts.open(database);

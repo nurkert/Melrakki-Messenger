@@ -7,6 +7,7 @@ library;
 import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
+import 'package:app_core/stored.dart';
 import 'package:app_mail/app_mail.dart';
 import 'package:app_mail/src/store/mail_passwords.dart';
 import 'package:app_mail/src/store/mail_rows.dart';
@@ -132,6 +133,76 @@ void main() {
     }
     expect(mailSchema('mail_1_search'), isNull);
     expect(mailSchema('matrix'), isNull);
+  });
+
+  test(
+    'the mark of a copy stays, and stops whoever does not expect it',
+    () async {
+      await storage.inspect(mailMarked, (db) async {
+        await db.execute('PRAGMA user_version = $markOfCopy');
+        await bringMailForward(mailMarked, db);
+        final [row] = await db.rawQuery('PRAGMA user_version');
+        expect(row.values.single, MailSteps.accounts.length + markOfCopy);
+      });
+      await expectLater(
+        storage.openStore(),
+        failsWith(AccountFailure.startFailed),
+      );
+    },
+  );
+
+  test('the steps alone bring every file to this version', () async {
+    final schemas = <String, List<Object?>>{};
+    Future<Map<String, Object?>> numbers() async => {
+      for (final name in ['mail', 'mail_passwords', 'mail_1', 'mail_1_raw'])
+        name: await storage.inspect(
+          name,
+          (db) async =>
+              (await db.rawQuery('PRAGMA user_version')).single.values.single,
+        ),
+    };
+    Future<void> see() async {
+      for (final name in ['mail', 'mail_passwords', 'mail_1', 'mail_1_raw']) {
+        (schemas[name] ??= []).add(
+          await storage.inspect(
+            name,
+            (db) async => [
+              for (final row in await db.query(
+                'sqlite_master',
+                columns: ['name'],
+                orderBy: 'name',
+              ))
+                row['name'],
+            ].join(' '),
+          ),
+        );
+      }
+    }
+
+    await settingsOf(storage);
+    await MailPasswords.open(storage);
+    await storage.closeAll();
+    final newest = await numbers();
+    await see();
+    await storage.inspect('mail_1', (db) => asOfVersion(db, 3));
+    // These two have only ever had the steps of a new file.
+    for (final name in ['mail_passwords', 'mail_1_raw']) {
+      await storage.delete(name);
+    }
+    for (final name in newest.keys) {
+      await storage.inspect(name, (db) => bringMailForward(name, db));
+    }
+    expect(await numbers(), newest);
+    await see();
+    for (final MapEntry(key: name, value: seen) in schemas.entries) {
+      expect(seen.first, seen.last, reason: name);
+    }
+    expect(
+      () => storage.inspect('mail_1_search', (db) async {
+        await bringMailForward('mail_1_search', db);
+      }),
+      throwsArgumentError,
+    );
   });
 
   test('names and numbers in the database never change', () {

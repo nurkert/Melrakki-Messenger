@@ -35,6 +35,31 @@ void _restrict(String path, int rights) {
   }
 }
 
+/// What systems put into folders: the views of Finder and Explorer, and files
+/// that were deleted while they were open.
+final ofTheSystem = RegExp(
+  r'^(\.DS_Store|\._.*|\.directory|\.nfs.*|\.fuse_hidden.*|desktop\.ini|Thumbs\.db)$',
+  caseSensitive: false,
+);
+
+/// ENOSPC and EDQUOT, ERROR_HANDLE_DISK_FULL and ERROR_DISK_FULL.
+bool isDiskFull(FileSystemException error) =>
+    (Platform.isWindows ? const {39, 112} : const {28, 69, 122}).contains(
+      error.osError?.errorCode,
+    );
+
+/// Windows refuses to rename or delete while a scanner looks into a folder.
+Future<void> patiently(Future<void> Function() step) async {
+  for (var tries = Platform.isWindows ? 20 : 1; ; tries--) {
+    try {
+      return await step();
+    } on FileSystemException {
+      if (tries <= 1) rethrow;
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+  }
+}
+
 /// Brings the names in [folder] onto the disk, for the case that the power
 /// fails. Files are brought there by whoever writes them. Windows has nothing
 /// like it.

@@ -85,6 +85,15 @@ final class FileStore {
     int budget = standardBudget,
     int pictureBudget = PictureShelf.standardBudget,
   }) async {
+    await bringForward(db);
+    final store = FileStore._(db, budget, PictureShelf(db, pictureBudget));
+    await store.pictures.look();
+    store._clean();
+    return store;
+  }
+
+  /// The steps of the file up to [version].
+  static Future<void> bringForward(Database db) async {
     final found =
         (await db.rawQuery('PRAGMA user_version')).single.values.single! as int;
     if (found > version) {
@@ -129,10 +138,6 @@ final class FileStore {
         await t.execute('PRAGMA user_version = 2');
       });
     }
-    final store = FileStore._(db, budget, PictureShelf(db, pictureBudget));
-    await store.pictures.look();
-    store._clean();
-    return store;
   }
 
   static const _where =

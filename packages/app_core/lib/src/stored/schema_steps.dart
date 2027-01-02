@@ -7,13 +7,36 @@ import '../chat/account.dart';
 /// changed: databases exist that have taken it already.
 typedef SchemaStep = Future<void> Function(Transaction t);
 
+/// Added to the number of a database while there is a copy from before its
+/// steps that counts. Every version of the app that does not know of such
+/// copies takes the database for one of a newer version and leaves it alone.
+/// Otherwise it would go on using what is put back later. Never changed: other
+/// versions have to recognise it.
+const markOfCopy = 1 << 20;
+
+/// The disk was full in the middle of a step, which has changed nothing then.
+final class NoRoomForStep implements Exception {
+  const NoRoomForStep();
+
+  @override
+  String toString() => 'NoRoomForStep';
+}
+
 /// Brings a database to the version `steps.length`, all in one transaction.
 /// Throws [AccountFailure.startFailed] for a newer one and changes nothing in
 /// it. If the newer app was killed, SQLite may still move its journal into the
 /// file when the database closes: other bytes, the same content.
-Future<void> takeSteps(Database db, List<SchemaStep> steps) async {
-  final version =
+///
+/// With [isCopied] it may have the [markOfCopy], and keeps it.
+Future<void> takeSteps(
+  Database db,
+  List<SchemaStep> steps, {
+  bool isCopied = false,
+}) async {
+  final found =
       (await db.rawQuery('PRAGMA user_version')).single.values.single! as int;
+  final mark = isCopied && found >= markOfCopy ? markOfCopy : 0;
+  final version = found - mark;
   // No version of ours is negative. Such a file is not one to work on.
   if (version < 0 || version > steps.length) {
     throw const AccountException(AccountFailure.startFailed);
@@ -23,7 +46,7 @@ Future<void> takeSteps(Database db, List<SchemaStep> steps) async {
     for (final step in steps.skip(version)) {
       await step(t);
     }
-    await t.execute('PRAGMA user_version = ${steps.length}');
+    await t.execute('PRAGMA user_version = ${mark + steps.length}');
   });
 }
 
