@@ -121,6 +121,13 @@ Future<void> _write(AppTester app) async {
   expect(find.byType(MailWriteDialog), findsOneWidget);
 }
 
+Future<void> _closeAll(AppTester app) async {
+  while (find.byType(AppDialog).evaluate().isNotEmpty) {
+    await app.run(AppAction.goBack);
+    await app.settle();
+  }
+}
+
 Finder _field(String label) => find.descendant(
   of: find.byWidgetPredicate((w) => w is AppTextField && w.label == label),
   matching: find.byType(EditableText),
@@ -317,6 +324,10 @@ void main() {
       await _write(app);
       expect(find.text('Blind copy (Bcc)'), findsNothing);
       await _tap(app, find.text('Add copies'));
+      expect(
+        tester.widget<EditableText>(_field('Copy (Cc)')).focusNode.hasFocus,
+        isTrue,
+      );
       await tester.enterText(_field('To'), 'ben@example.org, cara@example.org');
       await tester.enterText(_field('Copy (Cc)'), 'dora@example.org, dora');
       await tester.enterText(_field('Blind copy (Bcc)'), 'eve@example.org');
@@ -398,8 +409,7 @@ void main() {
       await _write(app);
       await _tap(app, find.text(isGerman ? 'Kopien hinzufügen' : 'Add copies'));
       await app.picture('new-copies-${look.$1}');
-      await app.run(AppAction.goBack);
-      await app.settle();
+      await _closeAll(app);
       await _open(app);
       await tester.enterText(
         _composer,
@@ -425,6 +435,12 @@ void main() {
   }
 
   group('passing on', () {
+    /// The mail itself stands behind the page, with the same file.
+    Finder inPage(String words) => find.descendant(
+      of: find.byType(MailWriteDialog),
+      matching: find.textContaining(words),
+    );
+
     FakeMailItem plans({
       Map<String, List<int>> files = const {},
       Uint8List? raw,
@@ -480,7 +496,7 @@ void main() {
         'From: Lea Lindner <lea@example.net>\nDate: 2026-12-24 09:05 UTC\n'
         'Subject: Plans\n\nFriday at nine',
       );
-      expect(find.textContaining('plan.pdf'), findsOneWidget);
+      expect(inPage('plan.pdf'), findsOneWidget);
       await _tap(app, find.text('Send mail'));
       expect(find.textContaining('Who should get this mail?'), findsOneWidget);
       expect(desk.said, isNot(contains(startsWith('write'))));
@@ -519,8 +535,8 @@ void main() {
         await _open(app);
         await forward(app, 'Friday at nine');
         await tester.enterText(_field('Text'), 'Look at this');
-        await _tap(app, find.bySemanticsLabel(RegExp('a.txt')).last);
-        expect(find.textContaining('a.txt'), findsNothing);
+        await _tap(app, find.bySemanticsLabel(RegExp('^Remove.*a.txt')));
+        expect(inPage('a.txt'), findsNothing);
         await app.run(AppAction.goBack);
         await app.settle();
         await forward(app, 'Another one');
@@ -529,8 +545,8 @@ void main() {
         await app.settle();
         await forward(app, 'Friday at nine');
         expect(text(tester, 'Text'), 'Look at this');
-        expect(find.textContaining('b.txt'), findsOneWidget);
-        expect(find.textContaining('a.txt'), findsNothing);
+        expect(inPage('b.txt'), findsOneWidget);
+        expect(inPage('a.txt'), findsNothing);
         // A new mail is another one.
         await app.run(AppAction.goBack);
         await app.settle();
@@ -571,7 +587,7 @@ void main() {
       expect(text(tester, 'To'), 'ben@example.org');
       expect(text(tester, 'Subject'), 'Fwd: Plans');
       expect(text(tester, 'Text'), 'Look at this');
-      expect(find.textContaining('plan.txt'), findsOneWidget);
+      expect(inPage('plan.txt'), findsOneWidget);
     });
 
     testWidgets('one that nobody can open says what to do', (tester) async {
@@ -725,10 +741,7 @@ void main() {
       await _tap(app, _bare('shop@example.org').last);
       await app.picture('alias-${look.$1}');
       expect(tester.takeException(), isNull);
-      while (find.byType(AppDialog).evaluate().isNotEmpty) {
-        await app.run(AppAction.goBack);
-        await app.settle();
-      }
+      await _closeAll(app);
       await _open(app);
       await tester.enterText(_composer, 'Yes, it is.');
       await app.settle();

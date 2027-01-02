@@ -173,7 +173,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
         : (accounts.first.id, accounts.first.address);
   }
 
-  final _subjectFocus = FocusNode();
+  final _subjectFocus = FocusNode(), _copiesFocus = FocusNode();
   bool _isChecked = false;
   bool _isBusy = false;
 
@@ -248,6 +248,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
       one.dispose();
     }
     _subjectFocus.dispose();
+    _copiesFocus.dispose();
     super.dispose();
   }
 
@@ -429,7 +430,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
                     bcc: _bcc,
                     isChecked: _isChecked,
                     isEnabled: !_isBusy,
-                    autofocus: '${_cc.text}${_bcc.text}'.isEmpty,
+                    focusNode: _copiesFocus,
                     onChanged: (_) => _typed(),
                   ),
                 ] else
@@ -441,7 +442,13 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
                       kind: AppButtonKind.quiet,
                       onPressed: _isBusy
                           ? null
-                          : () => setState(() => _hasCopies = true),
+                          : () {
+                              setState(() => _hasCopies = true);
+                              // It is there with the next frame.
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (mounted) _copiesFocus.requestFocus();
+                              });
+                            },
                     ),
                   ),
                 const SizedBox(height: 16),

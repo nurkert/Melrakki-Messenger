@@ -43,6 +43,7 @@ class MailCopyFields extends StatelessWidget {
     required this.bcc,
     required this.isChecked,
     this.isEnabled = true,
+    this.focusNode,
     this.autofocus = false,
     this.onChanged,
   });
@@ -52,6 +53,9 @@ class MailCopyFields extends StatelessWidget {
   /// What is wrong is said.
   final bool isChecked;
   final bool isEnabled;
+
+  /// Of the first one.
+  final FocusNode? focusNode;
   final bool autofocus;
   final ValueChanged<String>? onChanged;
 
@@ -62,10 +66,12 @@ class MailCopyFields extends StatelessWidget {
       String label,
       String hint,
       TextEditingController controller, {
+      FocusNode? focusNode,
       bool autofocus = false,
     }) => AppTextField(
       label: label,
       controller: controller,
+      focusNode: focusNode,
       hint: hint,
       error: isChecked ? addressesProblem(texts, controller.text) : null,
       autofocus: autofocus,
@@ -76,7 +82,13 @@ class MailCopyFields extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        field(texts.mailCcField, texts.mailCcHint, cc, autofocus: autofocus),
+        field(
+          texts.mailCcField,
+          texts.mailCcHint,
+          cc,
+          focusNode: focusNode,
+          autofocus: autofocus,
+        ),
         const SizedBox(height: 16),
         field(texts.mailBccField, texts.mailBccHint, bcc),
       ],
