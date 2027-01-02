@@ -25,12 +25,6 @@ import 'support/fake_mail.dart';
 import 'support/person_mail.dart';
 
 void main() {
-  // Here and not in an isolate, which could still read when a test ends.
-  setUp(
-    () => otherMailReader = (raw, known) async => viewContent(raw, [...known]),
-  );
-  tearDown(() => otherMailReader = null);
-
   final en = AppLocalizationsEn();
   final mails = find.byType(MailItemView);
   final messages = find.byType(MessageView);

@@ -13,7 +13,6 @@ import 'package:app/src/mail/mail_talk_view.dart';
 import 'package:app/src/mail/person_mail_field.dart';
 import 'package:app/src/media/voice_field.dart';
 import 'package:app_core/app_core.dart';
-import 'package:app_mail/src/view/mail_view.dart' show viewContent;
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -24,12 +23,6 @@ import 'support/fake_mail.dart';
 import 'support/person_mail.dart';
 
 void main() {
-  // Here and not in an isolate, which could still read when a test ends.
-  setUp(
-    () => otherMailReader = (raw, known) async => viewContent(raw, [...known]),
-  );
-  tearDown(() => otherMailReader = null);
-
   final en = AppLocalizationsEn();
   const address = '\u2068$lenaMail\u2069';
   final mailField = find.byType(PersonMailField);
