@@ -450,7 +450,7 @@ test('beside the downloads stands what macOS and Android refuse', async ({ page 
     await expect(mac.locator('.about')).toBeVisible();
     // Whoever jumps from link to link hears it as well.
     await expect(mac.locator('a').first()).toHaveAccessibleDescription(new RegExp(apple));
-    expect(await mac.locator('.about a').getAttribute('href')).toMatch(new RegExp(`/blob/v0\\.0\\.9/docs/releases/0\\.0\\.9\\.md${steps}$`));
+    expect(await mac.locator('.about a').getAttribute('href')).toMatch(new RegExp(`/blob/preview-v0\\.0\\.9/docs/releases/preview-0\\.0\\.9\\.md${steps}$`));
     await expect(page.locator('#sys > li').nth(3).locator('a').first()).toHaveAccessibleDescription(new RegExp(android));
   }
   // Nothing to refuse without a download.
