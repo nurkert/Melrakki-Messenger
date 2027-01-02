@@ -214,6 +214,10 @@ final class ImapSession {
   ({String path, int uidValidity})? _selected;
   final _greeted = Completer<void>();
   final _news = StreamController<void>.broadcast();
+
+  /// A mail came to the open folder, or went, after it was opened. The server
+  /// says that once, with any answer, and not again when somebody waits for it.
+  var _isStale = false;
   final _told = <ToldMail>[];
   final _gone = <UidRange>[];
   bool _signingIn = false, _idling = false, _searched = false;
@@ -379,10 +383,14 @@ final class ImapSession {
         }
         _gone.add((ends.first!, ends.last!));
       }
+      _isStale = true;
       _isNews();
       return true;
     }
-    if (_place.hasMatch(line)) _isNews();
+    if (_place.hasMatch(line)) {
+      _isStale = true;
+      _isNews();
+    }
     if (_fetch.firstMatch(line) case final found?) {
       // enough_mail leaves out in silence what it cannot read, and changes
       // single line feeds in the bytes of a mail. So it does not get these.
@@ -718,6 +726,7 @@ final class ImapSession {
     );
     _forgetTold();
     _selected = (path: path, uidValidity: validity);
+    _isStale = false;
     _keeps = {for (final name in box.permanentMessageFlags) name.toLowerCase()};
     _reaches = next;
     return opened;
@@ -930,10 +939,12 @@ final class ImapSession {
   }
 
   /// Waits until the server tells something, until [stop], or at most
-  /// [longest]. Nothing else can run meanwhile. A server that refuses it ends
+  /// [longest]. Not at all if it has told since the folder was opened that a mail
+  /// came or went. Nothing else can run meanwhile. A server that refuses it ends
   /// the connection as [MailProblem.refused].
   Future<void> idle(Duration longest, {Future<void>? stop}) async {
     if (_idling || _socket.isBusy) throw StateError('one command at a time');
+    if (_isStale) return;
     _idling = true;
     final enough = Completer<void>();
     void end() {
