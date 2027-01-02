@@ -3,6 +3,7 @@
 // The list of the app over a real desk: whatever the user joins, separates,
 // keeps at a place or throws away, every conversation by mail is one row of it.
 
+import 'package:app/src/address_book/address_book.dart';
 import 'package:app/src/chats/partings.dart';
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/mail/mail_providers.dart';
@@ -26,6 +27,9 @@ void main() {
           final container = ProviderContainer(
             overrides: [
               mailDeskProvider.overrideWithValue(world.desk),
+              bookedPeopleProvider.overrideWithValue(
+                BookedPeople(AddressBook.none, joined: JoinedPeople.none),
+              ),
               openChatProvider.overrideWithBuild((_, _) => null),
               quietOpenProvider.overrideWithBuild((_, _) => false),
               awayChatsProvider.overrideWithValue(const <String>{}),

@@ -653,7 +653,7 @@ void main() {
     expect(labels, {
       'Delete',
       'Mark as read', 'Unmute', 'Remove from the top', 'Move forward', //
-      'Keep at the end', 'Move to quiet chats', 'About this chat',
+      'Keep at the end', 'Move to quiet chats', 'Rename', 'About this chat',
     });
     tester.binding.performSemanticsAction(
       SemanticsActionEvent(

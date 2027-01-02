@@ -3,6 +3,7 @@
 // Nothing but the user changes where a text goes, whatever happens around it.
 import 'dart:math' as math;
 
+import 'package:app/src/address_book/address_book.dart';
 import 'package:app/src/chats/drafts.dart';
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/chats/timeline_controller.dart';
@@ -191,6 +192,9 @@ void main() {
         accountProvider.overrideWithValue(account),
         localStoreProvider.overrideWithValue(await LocalStore.open(database)),
         waitingFilesProvider.overrideWithValue(WaitingFiles()),
+        bookedPeopleProvider.overrideWithValue(
+          BookedPeople(AddressBook.none, joined: JoinedPeople.none),
+        ),
         playerProvider.overrideWithValue(AppPlayer()),
       ],
     );
