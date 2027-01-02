@@ -651,7 +651,8 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
         onUnread: () => _staysUnread = true,
       )..addAll(orderWaysOut(context, ref, _orders, mail));
 
-  OrdersHere _orders = const OrdersHere();
+  OrdersHere _orders = OrdersHere();
+  static final _noOrders = OrdersHere();
 
   /// From a card. An older mail is brought here first.
   Future<void> _openMail(String id) async {
@@ -687,8 +688,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
   @override
   Widget build(BuildContext context) {
     ref.watch(laneTabsProvider);
-    _orders =
-        ref.watch(ordersInProvider(widget.talkId)).value ?? const OrdersHere();
+    _orders = ref.watch(ordersInProvider(widget.talkId)).value ?? _noOrders;
     final texts = AppLocalizations.of(context);
     final media = MediaQuery.of(context);
     final isNarrow = AppSplit.isNarrow(context);
@@ -1279,6 +1279,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
                   ),
                 OrderPlace(
                   orders: _orders,
+                  shown: mails,
                   mail: mail,
                   isFocused: _focused == mail.id,
                   label: label,

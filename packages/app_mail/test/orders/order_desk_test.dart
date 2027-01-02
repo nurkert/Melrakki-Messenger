@@ -516,6 +516,99 @@ void main() {
     },
   );
 
+  test('one new mail, or one rule, costs only what it touches', () async {
+    await fillShop(shop, 400);
+    await storage.opened['mail_1']!.execute(
+      "UPDATE mails SET verdict = 'verified', verdict_reasons = '[]', "
+      "verdict_covered = '[]', verdict_at = 0, verdict_asked_for = 0, "
+      'check_due = NULL',
+    );
+    await arrive([
+      for (var i = 0; i < 5; i++)
+        ShopMail(
+          'Bestellung 7700$i',
+          from: 'Lantern Shop <orders@other.example.com>',
+          minute: 900 + i,
+        ),
+    ]);
+    await desk.orders.save(rule(words: ['order']));
+    final work = desk.orders.work;
+    var before = (0, 0, 0);
+
+    /// Mails read, mails judged and cards made since the last time.
+    (int, int, int) done() {
+      final (read, judged, made) = before;
+      before = (work.read, work.judged, work.made);
+      return (work.read - read, work.judged - judged, work.made - made);
+    }
+
+    expect(await cards(), hasLength(134));
+    expect(done(), (405, 400, 134));
+    expect(await cards(), hasLength(134));
+    expect(done(), (0, 0, 0), reason: 'nothing has changed');
+
+    final id = await shop.arrive(
+      const ShopMail('Your order 10007 is on its way', minute: 999),
+    );
+    expect((await cards()).first, contains('10007'));
+    expect(done(), (1, 1, 1), reason: 'one new mail');
+
+    final other = rule(domain: 'other.example.com', words: ['bestellung']);
+    final undo = await desk.orders.save(other);
+    expect(await cards(), hasLength(139));
+    expect(done(), (0, 5, 5), reason: 'a rule for five of them');
+    await undo();
+    expect(await cards(), hasLength(134));
+    expect(done(), (0, 0, 0), reason: 'the rule goes');
+
+    final card = (await desk.orders.cardsIn(await talk()))
+        .firstWhere((card) => card.number == '10007');
+    await desk.orders.takeOut('$id', card);
+    await cards();
+    expect(done(), (1, 1, 1), reason: 'taken out');
+    await _drop(shop, [id]);
+    expect(await cards(), hasLength(134));
+    expect(done(), (0, 0, 0), reason: 'gone, and in no card');
+  });
+
+  test('conversations that are joined have their cards together', () async {
+    const hut = 'hut@platform.example.net', tea = 'tea@platform.example.net';
+    final platform = rule(domain: 'platform.example.net');
+    await arrive([
+      ...lanternOrder('1001', from: 'Hut <$hut>').take(1),
+      ...lanternOrder('1001', from: 'Tea <$tea>').skip(1),
+    ]);
+    await desk.orders.save(platform);
+    Future<int> previewed() async =>
+        (await desk.orders.preview(platform)).cardCount;
+    final apart = [...await cards(hut), ...await cards(tea)];
+    expect(apart, hasLength(2));
+    expect(await previewed(), 2);
+    final undo = await desk.joinTalks([await talk(hut), await talk(tea)]);
+    for (final address in [hut, tea]) {
+      final [card] = await desk.orders.cardsIn(await talk(address));
+      expect(card.mails, hasLength(3));
+    }
+    expect(await previewed(), 1);
+    await undo();
+    expect([...await cards(hut), ...await cards(tea)], apart);
+    expect(await previewed(), 2);
+  });
+
+  test('each value of a card says from which mail it is', () async {
+    await arrive(lanternOrder('1001'));
+    await desk.orders.save(rule());
+    final [card] = await desk.orders.cardsIn(await talk());
+    expect(
+      {for (final mail in card.mails) mail.subject: mail.says},
+      {
+        'Your bill': isEmpty,
+        'A parcel for you': {OrderValue.status},
+        'Thank you for your order 1001': {OrderValue.items, OrderValue.price},
+      },
+    );
+  });
+
   test(
     'it is all there after a restart, and fails once it is closed',
     () async {

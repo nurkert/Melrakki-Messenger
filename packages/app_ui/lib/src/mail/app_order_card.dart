@@ -25,6 +25,9 @@ typedef AppOrderMail = ({
 
   /// What has to be said about its sender.
   String? doubt,
+
+  /// What the card has from it.
+  String? says,
   VoidCallback onOpen,
 });
 
@@ -310,7 +313,8 @@ class _MailList extends StatelessWidget {
             ),
           ),
           if (card.isOpen)
-            for (final (:subject, :time, :doubt, :onOpen) in card.mails)
+            for (final (:subject, :time, :doubt, :says, :onOpen)
+                in card.mails)
               AppPressable(
                 onPressed: onOpen,
                 radius: AppRadii.s,
@@ -334,6 +338,7 @@ class _MailList extends StatelessWidget {
                           style: small,
                         ),
                         Text([time, ?doubt].join(' · '), style: quiet),
+                        if (says != null) Text(says, style: quiet),
                       ],
                     ),
                   ),

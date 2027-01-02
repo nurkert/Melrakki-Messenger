@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/lanes/lane_choice.dart';
 import 'package:app/src/mail/mail_providers.dart';
 import 'package:app/src/mail/order_place.dart';
 import 'package:app/src/mail/order_providers.dart';
@@ -77,6 +78,13 @@ Finder _card(String number) => find.ancestor(
 Finder _line(String subject) =>
     find.descendant(of: find.byType(AppOrderLine), matching: _words(subject));
 
+Finder _tab(String address) => find.descendant(
+  of: find.byType(AppLaneTabs),
+  matching: find.byWidgetPredicate(
+    (w) => w is AppPressable && (w.label ?? '').contains('$address@'),
+  ),
+);
+
 Finder _button(String label) =>
     find.byWidgetPredicate((w) => w is AppButton && w.label == label);
 
@@ -141,11 +149,55 @@ void main() {
     }
     expect(inCard(_words('Thank you for order 4711')), findsNothing);
     await press(app, tester, inCard(_words('3 mails')));
+    // And from which of them each thing is.
+    expect(inCard(_words('From here: status')), findsOneWidget);
+    expect(inCard(_words('From here: things, price')), findsOneWidget);
     await press(app, tester, inCard(_words('Thank you for order 4711')));
     await app.until(
       () => _said('We are packing it now.').evaluate().isNotEmpty,
     );
   });
+
+  testWidgets(
+    'with one address shown, a card stands at its newest mail there',
+    (tester) async {
+      final (app, _) = await _open(
+        tester,
+        change: (talk) {
+          // What is on its way is said from another address, twice.
+          for (final i in [0, 1]) {
+            final mail = talk.mails[i];
+            talk.mails[i] = FakeMailItem(
+              mail.text,
+              subject: mail.subject,
+              lane: mail.lane,
+              from: const MailContact(
+                'parcels@orders.lamps.example.net',
+                'Lamps',
+              ),
+              time: mail.time,
+            );
+          }
+          talk.addresses = [
+            'post@orders.lamps.example.net',
+            'parcels@orders.lamps.example.net',
+          ];
+        },
+      );
+      expect(_line('Your bill for 4711'), findsOneWidget);
+      expect(_card('4711'), findsOneWidget);
+      final content = (app.phase as Unlocked).content;
+      content.read(laneTabsProvider.notifier).set(isOn: true);
+      await app.settle();
+      await press(app, tester, _tab('post'));
+      expect(_line('Your bill for 4711'), findsNothing);
+      expect(_card('4711'), findsOneWidget);
+      expect(_line('Thank you for order 4711'), findsOneWidget);
+      await press(app, tester, _tab('parcels'));
+      expect(_card('4711'), findsOneWidget);
+      expect(find.byType(AppOrderLine), findsNothing);
+    },
+  );
 
   testWidgets('an older mail is a line that opens it', (tester) async {
     final (app, _) = await _open(tester);
@@ -176,6 +228,7 @@ void main() {
         child: Center(
           child: OrderPlace(
             orders: OrdersHere(cards: cards),
+            shown: open.mails,
             mail: open.mails.first,
             isFocused: true,
             label: 'Mail',

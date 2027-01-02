@@ -11,6 +11,7 @@ import '../orders/order_cards.dart';
 import '../orders/order_limits.dart';
 import '../talks/filing_rules.dart';
 import '../talks/mail_conversations.dart' show BoxRead, BoxWrite;
+import 'mail_limits.dart' show timeOf;
 import 'mail_rows.dart';
 import 'mail_values.dart';
 
@@ -91,54 +92,68 @@ final class MailOrders {
       "WHERE c.talk_id $talk AND c.kind = '${ConversationKind.person.name}' "
       'AND f.state = ${FiledState.shown} AND f.is_own = 0 AND m.was_sent = 0';
 
-  /// The newest mails of the conversation [talkId], which has to be the number
-  /// that the list shows.
-  Future<List<OrderSource>> inTalk(int talkId) => _read(
-    (db) => _sources(
-      db,
-      'SELECT m.*, c.talk_id ${_shown('= ?')} '
-      'ORDER BY m.received_at DESC, m.id DESC LIMIT ?',
-      [talkId, OrderLimits.mails],
-    ),
-  );
-
-  /// The newest mails that were confirmed and come from [domain], in all
-  /// conversations.
-  Future<List<OrderSource>> from(String domain) => _read((db) async {
-    final names = {domain, MailDomain.of(domain).unicode ?? domain};
-    return [
-      for (final one in await _sources(
-        db,
-        'SELECT m.*, c.talk_id ${_shown('IS NOT NULL')} '
-        "AND m.verdict = 'verified' AND (${[for (final _ in names) 'substr(lower(m.from_address), ?) = ?'].join(' OR ')}) "
-        'ORDER BY m.received_at DESC, m.id DESC LIMIT ?',
-        [
-          for (final name in names) ...[-name.length - 1, '@$name'],
-          OrderLimits.mails,
-        ],
-      ))
-        if (one.domain == domain) one,
-    ];
+  /// The number that the list shows for the conversation [id]. Null if it is gone
+  /// or is not with one sender.
+  Future<int?> talkOf(int id) => _read((db) async {
+    final rows = await db.query(
+      'conversations',
+      columns: ['talk_id'],
+      where: 'id = ? AND kind = ?',
+      whereArgs: [id, ConversationKind.person.name],
+    );
+    return rows.firstOrNull?['talk_id'] as int?;
   });
 
-  Future<List<OrderSource>> _sources(
-    Database db,
-    String query,
-    List<Object?> values,
-  ) async {
-    final rows = await db.rawQuery(query, values);
-    final ids = idList(rows.map((row) => row['id']! as int));
-    final facts = {
-      for (final row in await db.rawQuery(
-        'SELECT * FROM order_facts WHERE facts IS NOT NULL AND mail_id $_in',
-        [ids],
-      ))
-        row['mail_id']! as int: factsIn(row['facts']! as String),
-    };
+  /// The newest mails of the conversation [talkId], which has to be one of
+  /// [talkOf].
+  Future<Map<int, int>> idsIn(int talkId) => _ids(_shown('= ?'), [talkId]);
+
+  /// The newest mails that were confirmed and may come from [domain], in all
+  /// conversations.
+  Future<Map<int, int>> idsFrom(String domain) {
+    final names = {domain, MailDomain.of(domain).unicode ?? domain};
+    return _ids(
+      "${_shown('IS NOT NULL')} AND m.verdict = 'verified' AND (${[for (final _ in names) 'substr(lower(m.from_address), ?) = ?'].join(' OR ')})",
+      [
+        for (final name in names) ...[-name.length - 1, '@$name'],
+      ],
+    );
+  }
+
+  /// Each with its conversation, in one piece: a row for each would take longer to
+  /// hand over than to find.
+  Future<Map<int, int>> _ids(String from, List<Object?> values) =>
+      _read((db) async {
+        final [row] = await db.rawQuery(
+          'SELECT json_group_object(id, talk_id) AS ids FROM (SELECT m.id, '
+          'c.talk_id $from '
+          'ORDER BY m.received_at DESC, m.id DESC LIMIT ${OrderLimits.mails})',
+          values,
+        );
+        return {
+          for (final MapEntry(:key, :value) in (jsonDecode(
+            row['ids']! as String,
+          ) as Map<String, Object?>).entries)
+            int.parse(key): value! as int,
+        };
+      });
+
+  /// Those of [ids] that a conversation shows. Only what an order needs of them.
+  Future<List<OrderSource>> mails(
+    Iterable<int> ids,
+    Map<String, String?> domains,
+  ) => _read((db) async {
+    final list = idList(ids);
+    final rows = await db.rawQuery(
+      'SELECT m.id, m.received_at, m.message_id, m.from_address, m.subject, '
+      'm.verdict, o.facts ${_shown('IS NOT NULL').replaceFirst('WHERE', 'LEFT JOIN order_facts o ON o.mail_id = m.id WHERE')} '
+      'AND m.id $_in',
+      [list],
+    );
     final hands = <int, Map<OrderKey, OrderHand>>{};
     for (final row in await db.rawQuery(
       'SELECT * FROM order_hands WHERE mail_id $_in',
-      [ids],
+      [list],
     )) {
       final hand = OrderHand.values.asNameMap()[row['hand']];
       if (hand == null) continue;
@@ -150,21 +165,30 @@ final class MailOrders {
     }
     return [
       for (final row in rows)
-        if (mailIn(row) case final mail)
-          OrderSource(
-            mailId: mail.id,
-            talkId: row['talk_id']! as int,
-            domain: domainOf(mail.from?.address),
-            subject: mail.subject,
-            received: mail.received,
-            mark: mail.senderMark,
-            isConfirmed: mail.verdict?.result == VerdictResult.verified,
-            facts: facts[mail.id] ?? const [],
-            hands: hands[mail.id] ?? const {},
-            messageId: mail.messageId,
-          ),
+        OrderSource(
+          mailId: row['id']! as int,
+          domain: switch (row['from_address']) {
+            final String address => domains.putIfAbsent(
+              address,
+              () => domainOf(address),
+            ),
+            _ => null,
+          },
+          subject: row['subject']! as String,
+          received: timeOf(row['received_at']! as int),
+          mark: switch (row['verdict']) {
+            null => SenderMark.notChecked,
+            'verified' => SenderMark.none,
+            'failed' => SenderMark.isFalse,
+            _ => SenderMark.notConfirmed,
+          },
+          isConfirmed: row['verdict'] == VerdictResult.verified.name,
+          facts: factsIn(row['facts'] as String?),
+          hands: hands[row['id']] ?? const {},
+          messageId: row['message_id'] as String?,
+        ),
     ];
-  }
+  });
 
   // Rules
 
@@ -283,4 +307,9 @@ final class OrdersBefore {
   const OrdersBefore._(this._rows);
 
   final List<_Before> _rows;
+
+  /// The mails that the change was about.
+  Iterable<int> get mails => [
+    for (final (table: _, :key, row: _) in _rows) ?key['mail_id'] as int?,
+  ];
 }

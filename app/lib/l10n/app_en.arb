@@ -6599,6 +6599,17 @@
       }
     }
   },
+  "orderSays": "From here: {values}",
+  "@orderSays": {
+    "placeholders": {
+      "values": {
+        "type": "String"
+      }
+    }
+  },
+  "orderValueStatus": "status",
+  "orderValueItems": "things",
+  "orderValuePrice": "price",
   "orderCardOf": "Card for order {number}",
   "@orderCardOf": {
     "placeholders": {

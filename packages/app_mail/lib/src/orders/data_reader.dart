@@ -41,20 +41,19 @@ List<OrderFacts> ordersInMail(Uint8List raw) => switch (readContent(raw)) {
 List<OrderFacts> ordersInHtml(String html) {
   if (html.length > OrderLimits.html || !namesData(html)) return const [];
   try {
-    final document = parseBounded(html).document;
+    final found = _pieces(parseBounded(html).document);
     final reader = _DataReader();
-    var pieces = 0;
-    for (final script in document.getElementsByTagName('script')) {
-      final type = (script.attributes['type'] ?? '').trim().toLowerCase();
-      if (!type.startsWith('application/ld+json')) continue;
-      if (++pieces > OrderLimits.pieces) break;
+    for (final script in found.scripts) {
       final text = script.text;
-      if (text.length > OrderLimits.json) continue;
-      reader.look(_json(text), 0);
+      final data = text.length > OrderLimits.json ? null : _json(text);
+      // Nobody knows what it would say against the rest.
+      if (data == null && namesData(text)) return const [];
+      reader.look(data, 0);
     }
-    for (final element in document.querySelectorAll('[itemscope]')) {
-      // One within another comes with that.
-      if (element.attributes.containsKey('itemprop')) continue;
+    // No program of a shop says it in both ways and means two things. Text that
+    // somebody else has written into the mail can hold marks, but no script.
+    if (reader.found.isNotEmpty) return reader.found;
+    for (final element in found.items) {
       reader.look(reader.itemOf(element, 0), 0);
     }
     return reader.found;
@@ -64,6 +63,55 @@ List<OrderFacts> ordersInHtml(String html) {
     // Markup beyond what anybody writes.
     return const [];
   }
+}
+
+/// What marks the beginning of an older mail, in the names that programs give
+/// it. With the first ones everything behind it belongs to that.
+const _olderFollows = {'divrplyfwdmsg', 'appendonsend', 'outlookmessageheader'};
+const _older = {
+  'gmail_quote', 'gmail_quote_container', 'gmail_extra', 'yahoo_quoted', //
+  'moz-cite-prefix', 'moz-forward-container', 'protonmail_quote',
+  'tutanota_quote', 'zmail_extra', 'mail-quote',
+};
+const _quotes = {'blockquote', 'q', 'cite'};
+
+Set<String> _namesOf(Element element) => {
+  for (final name in ['class', 'id'])
+    ...(element.attributes[name] ?? '').toLowerCase().split(RegExp(r'\s+')),
+};
+
+bool _isQuote(Element element) =>
+    _quotes.contains(element.localName) ||
+    _namesOf(element).any(_older.contains);
+
+/// The JSON-LD and the outermost items of microdata, without those in what the
+/// mail only quotes.
+({List<Element> scripts, List<Element> items}) _pieces(Document document) {
+  final scripts = <Element>[], items = <Element>[];
+  var isOver = false;
+  void go(Element element, {required bool isInItem}) {
+    if (isOver || _isQuote(element)) return;
+    if (_namesOf(element).any(_olderFollows.contains)) {
+      isOver = true;
+      return;
+    }
+    if (element.localName == 'script') {
+      final type = (element.attributes['type'] ?? '').trim().toLowerCase();
+      if (type.startsWith('application/ld+json') &&
+          scripts.length < OrderLimits.pieces) {
+        scripts.add(element);
+      }
+      return;
+    }
+    final isItem = element.attributes.containsKey('itemscope');
+    if (isItem && !isInItem) items.add(element);
+    for (final child in element.children) {
+      go(child, isInItem: isInItem || isItem);
+    }
+  }
+
+  if (document.documentElement case final root?) go(root, isInItem: false);
+  return (scripts: scripts, items: items);
 }
 
 /// Some programs wrap it as if old browsers could read it. Nothing else that is
@@ -81,30 +129,45 @@ Object? _json(String text) {
 }
 
 /// One entry for each number. What speaks of the whole order counts before what
-/// speaks of a parcel or a bill, then what stands first.
+/// speaks of a parcel or a bill. Where two of the same kind say different things
+/// about one order, nobody knows which is right, and neither counts.
 List<OrderFacts> combined(List<OrderFacts> all) {
-  final result = <String, OrderFacts>{};
-  for (final one in [
-    ...all.where((one) => one.isWhole),
-    ...all.where((one) => !one.isWhole),
-  ]) {
-    final before = result[one.key];
-    if (before == null) {
-      if (result.length < OrderLimits.orders) result[one.key] = one;
-      continue;
-    }
-    final takesItems = before.items.isEmpty && one.items.isNotEmpty;
-    final takesPrice = before.price == null && one.price != null;
-    result[one.key] = OrderFacts(
-      before.number,
-      status: before.status ?? one.status,
-      price: before.price ?? one.price,
-      items: takesItems ? one.items : before.items,
-      moreItems: takesItems ? one.moreItems : before.moreItems,
-      isWhole: before.isWhole && (one.isWhole || !takesItems && !takesPrice),
-    );
+  final byNumber = <String, List<OrderFacts>>{};
+  for (final one in all) {
+    (byNumber[one.key] ??= []).add(one);
   }
-  return [...result.values];
+  T? said<T extends Object>(List<OrderFacts> some, T? Function(OrderFacts) of) {
+    for (final isWhole in [true, false]) {
+      final values = {
+        for (final one in some)
+          if (one.isWhole == isWhole) ?of(one),
+      };
+      if (values.isNotEmpty) return values.length == 1 ? values.single : null;
+    }
+    return null;
+  }
+
+  return [
+    for (final some in byNumber.values.take(OrderLimits.orders))
+      () {
+        OrderFacts? withItems(bool isWhole) => some
+            .where((one) => one.isWhole == isWhole && one.items.isNotEmpty)
+            .firstOrNull;
+        final items = withItems(true) ?? withItems(false);
+        final price = said(some, (one) => one.price);
+        final isPartOnly = price == null
+            ? false
+            : !some.any((one) => one.isWhole && one.price != null);
+        return OrderFacts(
+          some.first.number,
+          status: said(some, (one) => one.status),
+          price: price,
+          items: items?.items ?? const [],
+          moreItems: items?.moreItems ?? 0,
+          isWhole: (items?.isWhole ?? true) && !isPartOnly,
+        );
+      }(),
+  ];
 }
 
 final _number = RegExp(r'^#? ?[A-Za-z0-9][A-Za-z0-9 ._/#-]*$');
@@ -196,7 +259,7 @@ final class _DataReader {
     (List<OrderItem>, int) items = (const [], 0),
     required bool isWhole,
   }) {
-    final number = orderNumberOf(_text(order['orderNumber']));
+    final number = orderNumberOf(_text(_only(order['orderNumber'])));
     if (number == null) return;
     found.add(
       OrderFacts(
@@ -227,6 +290,13 @@ final class _DataReader {
   static Object? _first(Object? value) =>
       value is List ? value.firstOrNull : value;
 
+  /// Null where it is said twice and not the same: somebody else may have added
+  /// the second one.
+  static Object? _only(Object? value) => switch (value) {
+    final List<Object?> many when many.any((one) => one != many.first) => null,
+    _ => _first(value),
+  };
+
   static String? _text(Object? value) => switch (_first(value)) {
     final String text when text.length <= 10000 => text,
     final int number => '$number',
@@ -237,7 +307,7 @@ final class _DataReader {
   };
 
   static OrderStatus? _statusOf(Object? said) {
-    final text = _text(said);
+    final text = _text(_only(said));
     if (text == null || text.length > 200) return null;
     final name = _lastPart(text);
     return OrderStatus.values
@@ -246,14 +316,14 @@ final class _DataReader {
   }
 
   static OrderPrice? _total(Map<Object?, Object?> data) {
-    OrderPrice? within(Object? value) => switch (_first(value)) {
+    OrderPrice? within(Object? value) => switch (_only(value)) {
       final Map<Object?, Object?> one => OrderPrice.parse(
         _first(one['price'] ?? one['value']),
         _first(
           one['priceCurrency'] ?? one['currency'] ?? data['priceCurrency'],
         ),
       ),
-      final plain => OrderPrice.parse(plain, _first(data['priceCurrency'])),
+      final plain => OrderPrice.parse(plain, _only(data['priceCurrency'])),
     };
     return within(data['price']) ??
         within(data['priceSpecification']) ??
@@ -284,7 +354,10 @@ final class _DataReader {
           count: _countOf(
             one['orderQuantity'] ?? one['eligibleQuantity'] ?? one['quantity'],
           ),
-          picture: _pictureOf(thing['image'] ?? one['image']),
+          // Only the first one is ever shown.
+          picture: items.any((item) => item.picture != null)
+              ? null
+              : _pictureOf(thing['image'] ?? one['image']),
         ),
       );
     }
@@ -330,6 +403,7 @@ final class _DataReader {
       for (final child in parent.children) {
         final name = child.attributes['itemprop'];
         final isItem = child.attributes.containsKey('itemscope');
+        if (_isQuote(child)) continue;
         if (name != null && name.length < 200) {
           final value = isItem ? itemOf(child, depth + 1) : _valueOf(child);
           for (final one in name.split(RegExp(r'\s+')).take(5)) {

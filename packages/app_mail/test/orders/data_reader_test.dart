@@ -105,6 +105,64 @@ void main() {
     );
   });
 
+  group('microdata that somebody else has written into the mail:', () {
+    String item(String number, {String status = 'OrderProblem'}) =>
+        '<div itemscope itemtype="http://schema.org/Order">'
+        '<meta itemprop="orderNumber" content="$number">'
+        '<link itemprop="orderStatus" href="http://schema.org/$status"></div>';
+    final own = jsonLd(order('1', status: 'OrderProcessing', price: 5));
+    test('does not count beside JSON-LD, whatever order it names', () {
+      for (final number in ['1', '2']) {
+        expect(
+          said(ordersInHtml(page('<p>${item(number)}</p>', head: own))),
+          '1/processing/5 EUR/',
+        );
+      }
+    });
+    test('does not count beside JSON-LD that nobody can read', () {
+      final broken = jsonLd('{"@context":"schema.org","@type":"Order",');
+      expect(ordersInHtml(page(item('1'), head: broken)), isEmpty);
+    });
+    test('does not count in what is quoted', () {
+      for (final (before, after) in [
+        ('<blockquote>', '</blockquote>'),
+        ('<blockquote type="cite"><div><p>', '</p></div></blockquote>'),
+        ('<div class="x gmail_quote">', '</div>'),
+        ('<div id="divRplyFwdMsg">From</div><div>', '</div>'),
+        ('<q>', '</q>'),
+      ]) {
+        final html = page('${item('7')}$before${item('1')}$own$after');
+        expect(said(ordersInHtml(html)), '7/problem/null/', reason: before);
+      }
+    });
+    test('cannot change an item around it', () {
+      for (final (before, after, expected) in [
+        ('<blockquote>', '</blockquote>', '1/delivered/null/'),
+        // Said twice, and nobody knows which is right.
+        ('<p>', '</p>', '1/null/null/'),
+      ]) {
+        final html = page(
+          '<div itemscope itemtype="http://schema.org/Order">'
+          '<meta itemprop="orderNumber" content="1">'
+          '<link itemprop="orderStatus" href="http://schema.org/OrderDelivered">'
+          '$before<link itemprop="orderStatus" '
+          'href="http://schema.org/OrderProblem">$after</div>',
+        );
+        expect(said(ordersInHtml(html)), expected);
+      }
+    });
+    test('two items that say different things of one order say nothing', () {
+      expect(
+        said(
+          ordersInHtml(
+            page('${item('1')}${item('1', status: 'OrderDelivered')}'),
+          ),
+        ),
+        '1/null/null/',
+      );
+    });
+  });
+
   test('several orders in one mail stay apart, and not more than ten', () {
     expect(
       inData([
@@ -112,7 +170,7 @@ void main() {
         order('2', price: 6),
         order('1', price: 7, status: 'OrderCancelled'),
       ]),
-      '1/cancelled/5 EUR/; 2/null/6 EUR/',
+      '1/cancelled/null/; 2/null/6 EUR/',
     );
     final many = ordersInHtml(
       page('', head: jsonLd([for (var i = 1; i < 90; i++) order('$i')])),
@@ -122,7 +180,8 @@ void main() {
 
   group('wrong in some way:', () {
     for (final (name, data, expected) in <(String, Object?, String)>[
-      ('a number that is a list', order([1, 2]), '1/null/null/'),
+      ('two numbers for one order', order([1, 2]), ''),
+      ('the same number twice', order([1, 1]), '1/null/null/'),
       ('a number that is a map', order({'a': 1}), ''),
       ('no number', order(null), ''),
       ('a placeholder', order('{{order.number}}'), ''),
@@ -199,6 +258,28 @@ void main() {
     ]) {
       expect(of(bad), isNull, reason: '$bad');
     }
+  });
+
+  test('only the first picture of an order is kept', () {
+    final facts = ordersInHtml(
+      page(
+        '',
+        head: jsonLd(
+          order(
+            '1',
+            offers: [
+              offer('A'),
+              for (final name in ['B', 'C'])
+                offer(name, image: 'https://img.example.net/$name'),
+            ],
+          ),
+        ),
+      ),
+    ).single;
+    expect(
+      [for (final item in facts.items) '${item.picture}'],
+      ['null', 'https://img.example.net/B', 'null'],
+    );
   });
 
   test('a name is cleaned and cut', () {

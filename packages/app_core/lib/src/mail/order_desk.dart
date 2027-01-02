@@ -70,6 +70,7 @@ final class OrderMail {
     required this.time,
     this.mark = SenderMark.none,
     this.isByHand = false,
+    this.says = const {},
   });
 
   /// As [MailItem.id].
@@ -80,7 +81,13 @@ final class OrderMail {
 
   /// The user has put it here. Nothing on the card comes from it.
   final bool isByHand;
+
+  /// What stands on the card because of this mail.
+  final Set<OrderValue> says;
 }
+
+/// The values of a card that come from one mail each.
+enum OrderValue { status, items, price }
 
 /// An order, put together from the mails about it. It is worked out each time
 /// and stored nowhere.

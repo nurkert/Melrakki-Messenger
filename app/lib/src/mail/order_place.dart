@@ -21,13 +21,14 @@ import 'order_rules_dialog.dart';
 import 'order_texts.dart';
 
 /// The place of [mail] in its conversation. Where it is the newest one of an
-/// order, the card stands there; an older one is a quiet line, because the card
+/// order that is shown, the card stands there; an older one is a quiet line, because the card
 /// says what it said. All others are as they were, with a suggestion below the
 /// one that it is about.
 class OrderPlace extends StatelessWidget {
   const OrderPlace({
     super.key,
     required this.orders,
+    required this.shown,
     required this.mail,
     required this.isFocused,
     required this.label,
@@ -38,6 +39,9 @@ class OrderPlace extends StatelessWidget {
   });
 
   final OrdersHere orders;
+
+  /// The mails around [mail], with it.
+  final List<MailItem> shown;
   final MailItem mail;
   final bool isFocused;
   final String label;
@@ -50,7 +54,7 @@ class OrderPlace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cards = orders.at(mail.id);
+    final cards = orders.at(mail.id, shown);
     final texts = AppLocalizations.of(context);
     if (cards.isNotEmpty) {
       return Column(
@@ -196,6 +200,7 @@ class _CardState extends ConsumerState<_Card> {
             subject: texts.mailSubject(one.subject),
             time: texts.moment(context, one.time, now),
             doubt: texts.mailMark(one.mark),
+            says: texts.orderSaysOf(one),
             onOpen: () => onOpen(one.id),
           ),
       ],

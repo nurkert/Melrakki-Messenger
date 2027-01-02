@@ -5,6 +5,7 @@ import 'package:app_core/app_core.dart';
 
 import 'order_pattern.dart';
 import 'order_subjects.dart';
+import 'slices.dart';
 
 /// What the user has done with a mail by hand. The names are in the database.
 enum OrderHand {
@@ -26,7 +27,6 @@ typedef OrderKey = ({String domain, String key});
 final class OrderSource {
   const OrderSource({
     required this.mailId,
-    required this.talkId,
     required this.domain,
     required this.subject,
     required this.received,
@@ -38,9 +38,6 @@ final class OrderSource {
   });
 
   final int mailId;
-
-  /// The conversation as the list shows it.
-  final int talkId;
 
   /// In `From`, in small letters. Null if it has none that can be compared.
   final String? domain;
@@ -55,93 +52,222 @@ final class OrderSource {
   final String? messageId;
 }
 
-/// A card and the conversation in which it is.
-typedef PlacedCard = ({
-  int talkId,
-  String domain,
-  String number,
-  OrderStatus? status,
-  OrderPrice? price,
-  List<OrderItem> items,
-  int moreItems,
-  List<({OrderSource mail, bool isByHand})> mails,
-});
-
-/// What [rule] finds in [mail]. Nothing in one that is not confirmed, or that is
-/// from any other domain, whatever it says. [pattern] is that of the rule.
-List<OrderFacts> ordersByRule(
-  OrderRule rule,
-  OrderPattern? pattern,
-  OrderSource mail,
-) {
-  if (!rule.isOn || !mail.isConfirmed || mail.domain != rule.domain) {
-    return const [];
-  }
-  if (rule.readsData && mail.facts.isNotEmpty) return mail.facts;
-  final number =
-      pattern?.numberIn(mail.subject) ?? numberBehind(mail.subject, rule.words);
-  return number == null ? const [] : [OrderFacts(number)];
+/// How much was done, for tests: the time that it takes says little about that.
+final class OrderWork {
+  /// Mails that were read from the vault, that a rule looked at, and cards that
+  /// were put together.
+  var read = 0, judged = 0, made = 0;
 }
 
-/// Puts the cards together. The same mails give the same cards, in whatever
-/// order they came and are handed in.
-List<PlacedCard> orderCards(
-  Iterable<OrderRule> rules,
-  Iterable<OrderSource> mails,
-) {
-  final byDomain = {
-    for (final rule in rules)
-      rule.domain: (
-        rule: rule,
-        pattern: switch (rule.pattern) {
-          null => null,
-          final source => OrderPattern.of(source),
-        },
-      ),
+typedef _Place = (int talkId, OrderKey order);
+
+/// The mails of one order, the newest first.
+final class _Order {
+  final own = <(OrderSource, OrderFacts)>[];
+  final added = <OrderSource>[];
+
+  /// Mails that say that the card was taken apart.
+  final apart = <int>{};
+}
+
+typedef _Made = ({_Place place, OrderCard card, OrderSource newest});
+
+/// Mails, and the cards that come of them. A mail that comes, goes or is another
+/// one now touches only the orders that it belongs to, and a rule only the mails
+/// of its domain. What comes out is the same as if all had been put in anew, in
+/// whatever order.
+final class OrderPile {
+  OrderPile(this._nameOf, [OrderWork? work]) : _work = work ?? OrderWork();
+
+  /// The ID of a conversation as the interface has it.
+  final String Function(int talkId) _nameOf;
+  final OrderWork _work;
+
+  final _rules = <String, ({OrderRule rule, OrderPattern? pattern})>{};
+  final _mails = <int, ({OrderSource mail, int talkId})>{};
+  final _placesOf = <int, Set<_Place>>{};
+  final _orders = <_Place, _Order>{};
+  final _touched = <_Place>{};
+  var _cards = <_Made>[];
+
+  Iterable<int> get mailIds => _mails.keys;
+
+  /// Whether just this is here, in this conversation.
+  bool has(OrderSource mail, int talkId) => switch (_mails[mail.mailId]) {
+    null => false,
+    final one => one.talkId == talkId && identical(one.mail, mail),
   };
-  final own = <(int, OrderKey), List<(OrderSource, OrderFacts)>>{};
-  final added = <(int, OrderKey), List<OrderSource>>{};
-  final apart = <(int, OrderKey)>{};
-  for (final mail in mails) {
+
+  /// Returns the mails that have to be put in once more, see [put].
+  List<({OrderSource mail, int talkId})> setRules(Iterable<OrderRule> rules) {
+    final next = {for (final rule in rules) rule.domain: rule};
+    final changed = {
+      for (final domain in {...next.keys, ..._rules.keys})
+        if (next[domain] != _rules[domain]?.rule) domain,
+    };
+    if (changed.isEmpty) return const [];
+    for (final domain in changed) {
+      _rules.remove(domain)?.pattern?.dispose();
+      if (next[domain] case final rule?) {
+        _rules[domain] = (
+          rule: rule,
+          pattern: switch (rule.pattern) {
+            null => null,
+            final source => OrderPattern.of(source),
+          },
+        );
+      }
+    }
+    return [
+      for (final one in _mails.values)
+        if (changed.contains(one.mail.domain)) one,
+    ];
+  }
+
+  /// In the place of what was here of this mail. [talkId] is the conversation as
+  /// the list shows it.
+  void put(OrderSource mail, int talkId) {
+    remove(mail.mailId);
+    _mails[mail.mailId] = (mail: mail, talkId: talkId);
+    final places = <_Place>{};
+    _Order at(OrderKey order) {
+      final place = (talkId, order);
+      places.add(place);
+      _touched.add(place);
+      return _orders[place] ??= _Order();
+    }
+
     final found = <OrderKey>{};
-    if (byDomain[mail.domain] case (:final rule, :final pattern)) {
+    if (_rules[mail.domain] case (:final rule, :final pattern)) {
+      _work.judged++;
       for (final facts in ordersByRule(rule, pattern, mail)) {
         final order = (domain: rule.domain, key: facts.key);
-        final place = (mail.talkId, order);
         if (!found.add(order)) continue;
-        switch (mail.hands[order]) {
-          case OrderHand.out:
-            continue;
-          case OrderHand.apart:
-            apart.add(place);
-          case OrderHand.into || null:
-            break;
-        }
-        (own[place] ??= []).add((mail, facts));
+        final hand = mail.hands[order];
+        if (hand == OrderHand.out) continue;
+        final all = at(order);
+        if (hand == OrderHand.apart) all.apart.add(mail.mailId);
+        _insert(all.own, (mail, facts), _newestFirst);
       }
     }
     for (final MapEntry(key: order, value: hand) in mail.hands.entries) {
       if (hand == OrderHand.into && !found.contains(order)) {
-        (added[(mail.talkId, order)] ??= []).add(mail);
+        _insert(at(order).added, mail, _compare);
       }
     }
+    if (places.isNotEmpty) _placesOf[mail.mailId] = places;
   }
-  for (final (rule: _, :pattern) in byDomain.values) {
-    pattern?.dispose();
+
+  void remove(int mailId) {
+    _mails.remove(mailId);
+    for (final place in _placesOf.remove(mailId) ?? const <_Place>{}) {
+      _touched.add(place);
+      _orders[place]!
+        ..own.removeWhere((one) => one.$1.mailId == mailId)
+        ..added.removeWhere((one) => one.mailId == mailId)
+        ..apart.remove(mailId);
+    }
   }
-  final cards = [
-    for (final MapEntry(key: place, value: some) in own.entries)
-      if (!apart.contains(place))
-        _card(place, some..sort(_newestFirst), added[place] ?? const []),
-  ];
-  return cards..sort((a, b) {
-    final one = a.mails.firstWhere((mail) => !mail.isByHand).mail;
-    final other = b.mails.firstWhere((mail) => !mail.isByHand).mail;
-    final byMail = _compare(one, other);
-    return byMail != 0
-        ? byMail
-        : '${a.domain} ${a.number}'.compareTo('${b.domain} ${b.number}');
-  });
+
+  /// Puts the cards together that something has touched, and returns all, the
+  /// one with the newest mail first.
+  Future<List<OrderCard>> cards(Slices slices) async {
+    // Nothing is half done if something else is put in between.
+    final touched = {..._touched};
+    _touched.clear();
+    if (touched.isEmpty) return [for (final one in _cards) one.card];
+    final next = <_Made>[];
+    for (final place in touched) {
+      final order = _orders[place]!;
+      if (order.own.isEmpty) {
+        if (order.added.isEmpty) _orders.remove(place);
+      } else if (order.apart.isEmpty) {
+        _work.made++;
+        next.add(_card(place, order));
+      }
+      if (slices.rest() case final Future<void> pause) await pause;
+    }
+    _cards = [
+      for (final one in _cards)
+        if (!touched.contains(one.place)) one,
+    ];
+    for (final one in next) {
+      _insert(_cards, one, _byNewest);
+      if (slices.rest() case final Future<void> pause) await pause;
+    }
+    return [for (final one in _cards) one.card];
+  }
+
+  void close() => setRules(const []);
+
+  _Made _card(_Place place, _Order order) {
+    final _Order(:own, :added) = order;
+    // What speaks of the whole order counts before a parcel or a bill.
+    (OrderSource, OrderFacts)? newest(bool Function(OrderFacts) has) =>
+        own.where((one) => one.$2.isWhole && has(one.$2)).firstOrNull ??
+        own.where((one) => has(one.$2)).firstOrNull;
+    final status = own.where((one) => one.$2.status != null).firstOrNull;
+    final items = newest((one) => one.items.isNotEmpty);
+    final price = newest((one) => one.price != null);
+    OrderMail shown(OrderSource mail, {bool isByHand = false}) => OrderMail(
+      id: '${mail.mailId}',
+      subject: mail.subject,
+      time: mail.received,
+      mark: mail.mark,
+      isByHand: isByHand,
+      says: isByHand
+          ? const {}
+          : {
+              if (status?.$1 == mail) OrderValue.status,
+              if (items?.$1 == mail) OrderValue.items,
+              if (price?.$1 == mail) OrderValue.price,
+            },
+    );
+    final mails = <OrderMail>[];
+    var next = 0;
+    for (final (mail, _) in own) {
+      while (next < added.length && _compare(added[next], mail) < 0) {
+        mails.add(shown(added[next++], isByHand: true));
+      }
+      mails.add(shown(mail));
+    }
+    for (final mail in added.skip(next)) {
+      mails.add(shown(mail, isByHand: true));
+    }
+    return (
+      place: place,
+      newest: own.first.$1,
+      card: OrderCard(
+        talkId: _nameOf(place.$1),
+        domain: place.$2.domain,
+        number: own.first.$2.number,
+        status: status?.$2.status,
+        price: price?.$2.price,
+        items: items?.$2.items ?? const [],
+        moreItems: items?.$2.moreItems ?? 0,
+        mails: mails,
+      ),
+    );
+  }
+}
+
+/// Where it belongs in [all], which is in its order.
+void _insert<T>(List<T> all, T one, int Function(T a, T b) compare) {
+  var (first, last) = (0, all.length);
+  while (first < last) {
+    final middle = (first + last) ~/ 2;
+    compare(all[middle], one) <= 0 ? first = middle + 1 : last = middle;
+  }
+  all.insert(first, one);
+}
+
+int _byNewest(_Made a, _Made b) {
+  final byMail = _compare(a.newest, b.newest);
+  return byMail != 0
+      ? byMail
+      : '${a.card.domain} ${a.card.number}'.compareTo(
+          '${b.card.domain} ${b.card.number}',
+        );
 }
 
 int _newestFirst((OrderSource, OrderFacts) a, (OrderSource, OrderFacts) b) {
@@ -160,30 +286,20 @@ int _compare(OrderSource a, OrderSource b) {
   return byId != 0 ? byId : b.subject.compareTo(a.subject);
 }
 
-PlacedCard _card(
-  (int, OrderKey) place,
-  List<(OrderSource, OrderFacts)> own,
-  List<OrderSource> added,
+/// What [rule] finds in [mail]. Nothing in one that is not confirmed, or that is
+/// from any other domain, whatever it says. [pattern] is that of the rule.
+List<OrderFacts> ordersByRule(
+  OrderRule rule,
+  OrderPattern? pattern,
+  OrderSource mail,
 ) {
-  final facts = [for (final (_, one) in own) one];
-  // What speaks of the whole order counts before a parcel or a bill.
-  OrderFacts? newest(bool Function(OrderFacts) has) =>
-      facts.where((one) => one.isWhole && has(one)).firstOrNull ??
-      facts.where(has).firstOrNull;
-  final items = newest((one) => one.items.isNotEmpty);
-  return (
-    talkId: place.$1,
-    domain: place.$2.domain,
-    number: facts.first.number,
-    status: facts.map((one) => one.status).nonNulls.firstOrNull,
-    price: newest((one) => one.price != null)?.price,
-    items: items?.items ?? const [],
-    moreItems: items?.moreItems ?? 0,
-    mails: [
-      for (final (mail, _) in own) (mail: mail, isByHand: false),
-      for (final mail in added) (mail: mail, isByHand: true),
-    ]..sort((a, b) => _compare(a.mail, b.mail)),
-  );
+  if (!rule.isOn || !mail.isConfirmed || mail.domain != rule.domain) {
+    return const [];
+  }
+  if (rule.readsData && mail.facts.isNotEmpty) return mail.facts;
+  final number =
+      pattern?.numberIn(mail.subject) ?? numberBehind(mail.subject, rule.words);
+  return number == null ? const [] : [OrderFacts(number)];
 }
 
 // How the facts of a mail are stored.

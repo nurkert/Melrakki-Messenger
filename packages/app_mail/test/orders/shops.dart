@@ -106,7 +106,7 @@ final class ShopBox {
       ++_uid: readHeadOnly(head)!
           .toNewMail(head: head, size: raw.length, received: received),
     });
-    final id = (await box.allMails(limit: 200)).last.id;
+    final id = (await box.storedAfter(inbox, 0)).last;
     await box.saveRaw(id, Stream.value(raw));
     if (isRead) await AccountLine.readContent(box, id, raw);
     await check(id, mail.verdict);
@@ -136,3 +136,19 @@ String cardText(OrderCard card) => [
   for (final mail in card.mails)
     '${mail.subject}${mail.isByHand ? ' (by hand)' : ''}',
 ].join(' | ');
+
+/// So many mails of one shop at once, [each] of them about one order. They are
+/// confirmed and were read.
+Future<void> fillShop(ShopBox shop, int count, {int each = 3}) async {
+  await shop.box.arrive(shop.inbox, {
+    for (var i = 0; i < count; i++)
+      100000 + i: readHeadOnly(_inOrder(i, each).head)!.toNewMail(
+        head: _inOrder(i, each).head,
+        size: 2000,
+        received: _inOrder(i, each).received,
+      ),
+  });
+}
+
+ShopMail _inOrder(int i, int each) =>
+    ShopMail('Your order ${10000 + i ~/ each} part ${i % each}', minute: i);

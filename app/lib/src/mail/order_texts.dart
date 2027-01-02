@@ -61,6 +61,21 @@ extension OrderTexts on AppLocalizations {
     );
   }
 
+  /// What the card has from [mail]. Null if nothing.
+  String? orderSaysOf(OrderMail mail) => mail.says.isEmpty
+      ? null
+      : orderSays(
+          [
+            for (final value in OrderValue.values)
+              if (mail.says.contains(value))
+                switch (value) {
+                  OrderValue.status => orderValueStatus,
+                  OrderValue.items => orderValueItems,
+                  OrderValue.price => orderValuePrice,
+                },
+          ].join(', '),
+        );
+
   /// How a rule finds orders, each way in a sentence.
   List<String> orderWays(OrderRule rule) => [
     if (rule.readsData) orderRuleDataShort,

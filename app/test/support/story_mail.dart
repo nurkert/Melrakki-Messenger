@@ -485,11 +485,12 @@ void layOrders(
 }) {
   final t = story.t;
   final ids = desk.orders.idsIn(talk);
-  OrderMail mail(int i) => OrderMail(
+  OrderMail mail(int i, [Set<OrderValue> says = const {}]) => OrderMail(
     id: ids[i],
     subject: talk.mails[i].subject,
     time: talk.mails[i].time,
     mark: talk.mails[i].mark,
+    says: says,
   );
   const rule = OrderRule(
     accountId: 'one',
@@ -512,7 +513,11 @@ void layOrders(
           ),
           OrderItem(t('Wick, ten metres', 'Docht, zehn Meter')),
         ],
-        mails: [mail(0), mail(2), mail(3)],
+        mails: [
+          mail(0, {OrderValue.status}),
+          mail(2),
+          mail(3, {OrderValue.items, OrderValue.price}),
+        ],
       ),
       OrderCard(
         talkId: talk.id,
@@ -521,7 +526,9 @@ void layOrders(
         status: OrderStatus.delivered,
         price: const OrderPrice('19.90', 'EUR'),
         items: [OrderItem(t('Reading lamp', 'Leselampe'))],
-        mails: [mail(4)],
+        mails: [
+          mail(4, {...OrderValue.values}),
+        ],
       ),
     ]
     ..suggestions = [

@@ -2,32 +2,56 @@
 import 'dart:async';
 
 import 'package:app_core/app_core.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'mail_providers.dart';
 
-/// The orders of one conversation, as they are now.
-@immutable
+/// The orders of one conversation, as they are now, and where they stand among
+/// the mails that are shown.
 final class OrdersHere {
-  const OrdersHere({this.cards = const [], this.suggestion});
+  OrdersHere({this.cards = const [], this.suggestion});
 
   final List<OrderCard> cards;
   final OrderSuggestion? suggestion;
 
-  /// The cards that stand at the mail [id].
-  List<OrderCard> at(String id) => [
-    for (final card in cards)
-      if (card.newest.id == id) card,
-  ];
+  /// By the mails that belong to them, in the order of [cards].
+  late final _own = _byMail(isByHand: false);
+  late final _added = _byMail(isByHand: true);
+
+  Map<String, List<OrderCard>> _byMail({required bool isByHand}) {
+    final result = <String, List<OrderCard>>{};
+    for (final card in cards) {
+      for (final mail in card.mails) {
+        if (mail.isByHand == isByHand) (result[mail.id] ??= []).add(card);
+      }
+    }
+    return result;
+  }
+
+  List<MailItem>? _shown;
+  var _places = const <String, List<OrderCard>>{};
+
+  /// The cards that stand at the mail [id] of [shown]: each at its newest one
+  /// that is among them. With only one address shown that can be an older one.
+  List<OrderCard> at(String id, List<MailItem> shown) {
+    if (!identical(shown, _shown)) {
+      _shown = shown;
+      final ids = {for (final mail in shown) mail.id};
+      _places = {};
+      for (final card in cards) {
+        final place = card.mails
+            .where((mail) => !mail.isByHand && ids.contains(mail.id))
+            .firstOrNull;
+        if (place != null) (_places[place.id] ??= []).add(card);
+      }
+    }
+    return _places[id] ?? const [];
+  }
 
   /// The cards to which the mail [id] belongs. [isByHand] are those to which the
   /// user has put it.
-  List<OrderCard> of(String id, {bool isByHand = false}) => [
-    for (final card in cards)
-      if (card.mails.any((mail) => mail.id == id && mail.isByHand == isByHand))
-        card,
-  ];
+  List<OrderCard> of(String id, {bool isByHand = false}) =>
+      (isByHand ? _added : _own)[id] ?? const [];
 }
 
 /// Worked out anew with each change of the mails. Nothing of it where there is
