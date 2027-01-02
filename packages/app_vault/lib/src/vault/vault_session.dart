@@ -10,12 +10,50 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../database/encrypted_database.dart';
 import '../database/free_space.dart';
+import '../database/key_change.dart';
 import '../keys/device_key_holder.dart';
 import '../keys/key_slots.dart';
 import '../keys/new_recovery_key.dart';
 import '../keys/slot.dart';
 import '../lock/auto_lock.dart';
 import '../search/encrypted_search_index.dart';
+import 'copy_before.dart';
+import 'file_system.dart';
+import 'newer_vault.dart';
+import 'protection.dart';
+
+/// What [VaultSession.bringForward] has to do.
+@internal
+final class Forward {
+  Forward({
+    required this.sodium,
+    required this.copy,
+    required this.known,
+    required this.behind,
+    required this.copied,
+  });
+
+  /// For a vault in which nothing is behind.
+  Forward.nothing(SodiumSumo sodium, Directory vault)
+    : this(
+        sodium: sodium,
+        copy: CopyBefore(vault),
+        known: const {},
+        behind: const {},
+        copied: const {},
+      );
+
+  final SodiumSumo sodium;
+  final CopyBefore copy;
+  final Map<String, KnownSchema> known;
+  Set<String> behind;
+
+  /// With those that are [behind].
+  final Set<String> copied;
+
+  /// What makes the copy now.
+  KeyChange? copying;
+}
 
 /// The open vault. Owns the vault key and every open database, so that
 /// [close] can take both away.
@@ -26,6 +64,7 @@ final class VaultSession implements LockTarget {
     required this._slots,
     required this._deviceKeys,
     required this._cost,
+    required this._forward,
     this.isProtected = true,
   });
 
@@ -44,6 +83,7 @@ final class VaultSession implements LockTarget {
   final KeySlots _slots;
   final DeviceKeyHolder? _deviceKeys;
   final PassphraseCost _cost;
+  final Forward _forward;
 
   final _databases = <String, Future<Database>>{};
   final _unfinishedWork = <Future<void> Function()>[];
@@ -86,8 +126,13 @@ final class VaultSession implements LockTarget {
 
   /// Opens a database file of this vault, or returns the open one. After
   /// [suspend] and [resume] it must be fetched again.
+  ///
+  /// Throws until [bringForward] is done, but for the [mainDatabase]. Without
+  /// these files nobody has a token or a password, so nothing can connect while
+  /// there is a copy that could be put back.
   Future<Database> openDatabase(String name) async {
     _requireOpen();
+    if (name != mainDatabase) _requireForward();
     return await (_databases[name] ??= _open(name));
   }
 
@@ -106,6 +151,7 @@ final class VaultSession implements LockTarget {
   /// is closed.
   Future<Database> replaceDatabase(String name) {
     _requireOpen();
+    _requireForward();
     if (name == mainDatabase) throw ArgumentError('it cannot be made again');
     final old = _databases[name];
     // With its own copy of the key from the start: a lock waits for that.
@@ -132,6 +178,7 @@ final class VaultSession implements LockTarget {
   /// there is none.
   Future<void> deleteDatabase(String name) {
     _requireOpen();
+    _requireForward();
     if (name == mainDatabase) throw ArgumentError('the vault needs it');
     final old = _databases.remove(name);
     // A lock waits for the file to be closed, as it waits for a copy of the key.
@@ -147,6 +194,186 @@ final class VaultSession implements LockTarget {
     for (final end in ['', '-wal', '-shm', '-journal']) {
       final file = File('$path$end');
       if (file.existsSync()) await file.delete();
+    }
+  }
+
+  /// Whether databases have to take steps before this version can use them, or
+  /// the copy from before such steps is still there.
+  bool get needsForward =>
+      _forward.behind.isNotEmpty || _forward.copy.leavesSomething;
+
+  /// Brings the databases that are behind to this version. To be called before
+  /// any other than the [mainDatabase] is opened.
+  ///
+  /// All of them are copied first. Then [steps] gets the names of those that are
+  /// behind and a way to open the ones that were copied. **It must not connect
+  /// to anything.** Afterwards the copy is deleted.
+  ///
+  /// Throws [VaultNotForward] with what is the case now. It can be called again
+  /// then. A person who asks for that sets [isAsked]; by itself it is tried only
+  /// [CopyBefore.mostTries] times if the app ends in the middle.
+  ///
+  /// With [withoutCopy] nothing is copied and no steps run here: whoever opens
+  /// a database has it take them, and if one fails, nothing can be put back.
+  ///
+  /// A lock or a suspension in the middle makes it fail with a [StateError], and
+  /// then the next call begins anew.
+  Future<void> bringForward(
+    Future<void> Function(
+      Set<String> behind,
+      Future<Database> Function(String name) open,
+    )
+    steps, {
+    bool isAsked = false,
+    bool withoutCopy = false,
+  }) => _forwarding ??= _bringForward(
+    steps,
+    isAsked: isAsked,
+    withoutCopy: withoutCopy,
+  ).whenComplete(() => _forwarding = null);
+  Future<void>? _forwarding;
+
+  Future<void> _bringForward(
+    Future<void> Function(Set<String>, Future<Database> Function(String))
+    steps, {
+    required bool isAsked,
+    required bool withoutCopy,
+  }) async {
+    _requireOpen();
+    final copy = _forward.copy;
+    final behind = _forward.behind;
+    if (behind.isNotEmpty) {
+      // From a try in this session that did not come to its end.
+      if (copy.counts) await _putBack();
+      if (isAsked) copy.tries = 0;
+      if (!withoutCopy) {
+        final tries = copy.tries;
+        if (tries >= CopyBefore.mostTries) {
+          throw const VaultNotForward(NotForward.givenUp);
+        }
+        // Making the copy may end the app as well.
+        copy.tries = tries + 1;
+        try {
+          await _copyBefore();
+        } catch (_) {
+          copy.tries = tries;
+          rethrow;
+        }
+        try {
+          await steps({...behind}, _openCopied);
+          await _requireSteps(behind);
+          _requireOpen();
+        } catch (_) {
+          if (!isOpen) {
+            // That was no fault of the steps.
+            copy.tries = tries;
+            throw StateError('the vault is closed');
+          }
+          await _putBack();
+          throw const VaultNotForward(NotForward.putBack);
+        }
+      }
+      // Whatever happens now, they are done.
+      _forward.behind = const {};
+    }
+    try {
+      await copy.drop();
+    } on FileSystemException {
+      throw const VaultNotForward(NotForward.copyStays);
+    }
+    copy.tries = 0;
+  }
+
+  Future<Database> _openCopied(String name) async {
+    _requireOpen();
+    if (!_forward.copied.contains(name)) throw ArgumentError('not copied');
+    return await (_databases[name] ??= _open(name));
+  }
+
+  Future<void> _requireSteps(Set<String> behind) async {
+    for (final name in behind) {
+      final db = await _openCopied(name);
+      for (final MapEntry(key: statement, value: newest)
+          in _forward.known[name]!.entries) {
+        final rows = await db.rawQuery(statement);
+        if (rows.isEmpty) continue;
+        if ((int.tryParse('${rows.first.values.first}') ?? 0) < newest) {
+          throw StateError('$name has not taken its steps');
+        }
+      }
+    }
+  }
+
+  Future<void> _copyBefore() async {
+    final copy = _forward.copy;
+    final names = [..._forward.copied]..sort();
+    var size = 0;
+    for (final name in names) {
+      for (final end in ['', '-wal']) {
+        final file = File('${p.join(directory.path, name)}$end');
+        if (file.existsSync()) size += file.lengthSync();
+      }
+    }
+    int? missing() {
+      final free = freeSpace();
+      return free == null || free >= size ? null : size - free;
+    }
+
+    if (missing() case final missing?) {
+      throw VaultNotForward(NotForward.noRoom, missing: missing);
+    }
+    final change = _forward.copying = KeyChange(_forward.sodium);
+    try {
+      final to = await copy.begin();
+      await _withKey(
+        (key) => _withKey(
+          (same) => change.copy(
+            from: directory,
+            to: to,
+            names: names,
+            oldKey: key,
+            newKey: same,
+          ),
+        ),
+      );
+      _requireOpen();
+      copy.finish();
+    } catch (error) {
+      // What a full disk has taken comes back before it is asked for.
+      try {
+        await copy.drop();
+      } on FileSystemException {
+        // The next try deletes it first.
+      }
+      if (!isOpen) throw StateError('the vault is closed');
+      final isFull = switch (error) {
+        KeyNotChanged(:final failure) => failure == ProtectionFailure.diskFull,
+        FileSystemException() => isDiskFull(error),
+        _ => false,
+      };
+      throw VaultNotForward(
+        isFull ? NotForward.noRoom : NotForward.notCopied,
+        missing: isFull ? missing() : null,
+      );
+    } finally {
+      _forward.copying = null;
+      change.dispose();
+    }
+  }
+
+  /// Also closes the files. One that does not close keeps its place, and so
+  /// does everything else then.
+  Future<void> _putBack() async {
+    try {
+      await Future.wait([
+        for (final name in _forward.copied)
+          if (_databases.remove(name) case final open?)
+            _ignoring(open.then(EncryptedDatabase.close)),
+      ]).timeout(const Duration(seconds: 30));
+      await _filesClosed.timeout(const Duration(seconds: 30));
+      await _forward.copy.putBack();
+    } on Exception {
+      throw const VaultNotForward(NotForward.unfinished);
     }
   }
 
@@ -235,6 +462,7 @@ final class VaultSession implements LockTarget {
   }
 
   Future<void> _close() async {
+    _forward.copying?.stop();
     await _limited([for (final finish in _unfinishedWork) Future.sync(finish)]);
     _filesClosed = Future.wait([
       _filesClosed,
@@ -242,7 +470,11 @@ final class VaultSession implements LockTarget {
         _ignoring(database.then(EncryptedDatabase.close)),
     ]);
     _databases.clear();
-    await _limited([_filesClosed]);
+    await _limited([_filesClosed, ?_forwarding]);
+  }
+
+  void _requireForward() {
+    if (needsForward) throw StateError('the steps are not done');
   }
 
   void _requireOpen() {

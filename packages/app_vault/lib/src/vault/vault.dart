@@ -19,6 +19,7 @@ import '../keys/slot.dart';
 import '../keys/slot_store.dart';
 import '../lock/auto_lock.dart';
 import 'backup_exclusion.dart';
+import 'copy_before.dart';
 import 'file_system.dart';
 import 'newer_vault.dart';
 import 'profile_store.dart';
@@ -35,6 +36,14 @@ final class TooManyAttempts implements Exception {
   @override
   String toString() => 'TooManyAttempts(${wait.inSeconds} s)';
 }
+
+/// Which databases are copied before those that are behind take their steps, of
+/// all that are there and known. They have to fit together if the copy is put
+/// back. What is not among them cannot be opened until the steps are done.
+typedef CopiedBefore = Set<String> Function(
+  Set<String> behind,
+  Set<String> all,
+);
 
 /// The vault on this device: creating, opening and erasing it.
 ///
@@ -67,6 +76,7 @@ final class Vault {
     this.openKeys,
     this.cost = PassphraseCost.standard,
     this.known = _knowsNone,
+    this.copied = onlyBehind,
     DateTime Function()? now,
   }) : _allSlots = slots,
        _claim = VaultClaim(File('${directory.path}.lock')),
@@ -89,6 +99,10 @@ final class Vault {
   /// before it opens anything if one of them knows more.
   final KnownSchema? Function(String name) known;
   static KnownSchema? _knowsNone(String name) => null;
+
+  /// See [VaultSession.bringForward].
+  final CopiedBefore copied;
+  static Set<String> onlyBehind(Set<String> behind, Set<String> all) => behind;
 
   final SodiumSumo _sodium;
   final SlotStore _allSlots;
@@ -120,6 +134,8 @@ final class Vault {
   Directory get _next => Directory('${directory.path}.next');
   Directory get _ready => Directory('${directory.path}.ready');
   Directory get _previous => Directory('${directory.path}.previous');
+
+  late final _before = CopyBefore(directory);
 
   /// Whether an old copy of the vault or its key is still there, because it
   /// could not be deleted. [isCreated] tries again.
@@ -510,6 +526,8 @@ final class Vault {
     if (session == null || !session.isOpen) {
       throw StateError('the vault is closed');
     }
+    // The new vault would be made of databases that may still be put back.
+    if (session.needsForward) throw StateError('the steps are not done');
     return session;
   }
 
@@ -562,6 +580,8 @@ final class Vault {
         onTimeout: () => throw const KeyNotChanged(ProtectionFailure.busy),
       );
       await revoked;
+      // It would have the old key.
+      await _before.drop();
       await _dropNext();
       await _dropPrevious();
       await prepare?.call(oldKey);
@@ -632,11 +652,10 @@ final class Vault {
     KeyNotChanged(:final failure, :final database) => (failure, database),
     SlotNotOpened() ||
     KeyStoreUnavailable() => (ProtectionFailure.keyRefused, null),
-    // ENOSPC and EDQUOT, ERROR_HANDLE_DISK_FULL and ERROR_DISK_FULL.
-    FileSystemException(:final osError?)
-        when (Platform.isWindows ? const {39, 112} : const {28, 69, 122})
-            .contains(osError.errorCode) =>
-      (ProtectionFailure.diskFull, null),
+    FileSystemException() when isDiskFull(error) => (
+      ProtectionFailure.diskFull,
+      null,
+    ),
     _ => (ProtectionFailure.failed, null),
   };
 
@@ -648,7 +667,7 @@ final class Vault {
     ]..sort();
     return [
       for (final name in names)
-        if (!_ofTheSystem.hasMatch(name) &&
+        if (!ofTheSystem.hasMatch(name) &&
             !name.endsWith('.slot') &&
             !name.endsWith('.slot.new') &&
             name != AttemptLimiter.fileName &&
@@ -658,13 +677,6 @@ final class Vault {
   }
 
   static final _journal = RegExp(r'-(wal|shm|journal)$');
-
-  /// What systems put into folders: the views of Finder and Explorer, and files
-  /// that were deleted while they were open.
-  static final _ofTheSystem = RegExp(
-    r'^(\.DS_Store|\._.*|\.directory|\.nfs.*|\.fuse_hidden.*|desktop\.ini|Thumbs\.db)$',
-    caseSensitive: false,
-  );
 
   /// Whether [_ready] has slots and every database of the vault in [before].
   /// It always has after the end of a process. After a loss of power it may
@@ -718,22 +730,10 @@ final class Vault {
     if (await directory.exists()) {
       // It would be from an earlier change that has long been finished.
       if (await _previous.exists()) await _previous.delete(recursive: true);
-      await _patiently(() => directory.rename(_previous.path));
+      await patiently(() => directory.rename(_previous.path));
     }
-    await _patiently(() => _ready.rename(directory.path));
+    await patiently(() => _ready.rename(directory.path));
     flushFolder(directory.parent);
-  }
-
-  /// Windows refuses while a scanner looks into the folder.
-  static Future<void> _patiently(Future<void> Function() step) async {
-    for (var tries = Platform.isWindows ? 20 : 1; ; tries--) {
-      try {
-        return await step();
-      } on FileSystemException {
-        if (tries <= 1) rethrow;
-        await Future<void>.delayed(const Duration(milliseconds: 250));
-      }
-    }
   }
 
   /// After a failure in [_change]. True if the old vault is the one that counts.
@@ -839,6 +839,8 @@ final class Vault {
         () async {
           if (await folder.exists()) await folder.delete(recursive: true);
         },
+      // After the session, which may be making the copy.
+      _before.erase,
     ]) {
       try {
         await step();
@@ -867,8 +869,9 @@ final class Vault {
       key.dispose();
       throw missing; // Erased meanwhile.
     }
+    final _Found found;
     try {
-      if (await _isNewer(key)) throw const VaultIsNewer();
+      found = await _inTurn(() => _lookInto(key));
     } catch (_) {
       key.dispose();
       rethrow;
@@ -877,7 +880,7 @@ final class Vault {
       key.dispose();
       throw missing;
     }
-    final session = _open(key, isProtected: protected);
+    final session = _open(key, isProtected: protected, found: found);
     // A vault from before there was a mark, or one whose keyring was closed.
     // Nobody waits for the key store.
     if (protected && !_triedToMark) {
@@ -891,15 +894,29 @@ final class Vault {
 
   /// All databases first. If each were only looked at when it is opened, the
   /// ones before it would already have taken the steps of this version.
-  Future<bool> _isNewer(SecureKey key) => _inTurn(() async {
+  Future<_Found> _lookInto(SecureKey key) async {
+    // The app ended while the databases took their steps. Before the look: the
+    // version that is here now may be the one from before those steps.
+    if (_before.counts) {
+      if (!await allOpen(_sodium, _before.folder, key, _before.names)) {
+        throw const CopyNotPutBack();
+      }
+      try {
+        await _before.putBack();
+      } on FileSystemException {
+        throw const CopyNotPutBack();
+      }
+    }
     final known = <String, KnownSchema>{};
     await for (final entry in directory.list()) {
       final name = p.basename(entry.path);
       if (this.known(name) case final schema?) known[name] = schema;
     }
-    return known.isNotEmpty &&
-        await isFromNewerApp(_sodium, directory, key, known);
-  });
+    if (known.isEmpty) return _foundNothing;
+    final look = await lookInto(_sodium, directory, key, known);
+    if (look.isNewer) throw const VaultIsNewer();
+    return (known: known, behind: look.behind);
+  }
 
   Future<void> _resetLimiter() async {
     try {
@@ -922,7 +939,11 @@ final class Vault {
     return result;
   }
 
-  VaultSession _open(SecureKey key, {required bool isProtected}) {
+  VaultSession _open(
+    SecureKey key, {
+    required bool isProtected,
+    _Found found = _foundNothing,
+  }) {
     if (_session?.isClosed == false) {
       key.dispose();
       throw StateError('the vault is open already');
@@ -934,6 +955,23 @@ final class Vault {
       deviceKeys: deviceKeys,
       cost: cost,
       isProtected: isProtected,
+      forward: Forward(
+        sodium: _sodium,
+        copy: _before,
+        known: found.known,
+        behind: found.behind,
+        copied: found.behind.isEmpty
+            ? const {}
+            : {
+                ...found.behind,
+                ...copied(found.behind, found.known.keys.toSet()),
+              },
+      ),
     );
   }
 }
+
+/// The databases that this version knows something of, and those of them that
+/// have to take steps.
+typedef _Found = ({Map<String, KnownSchema> known, Set<String> behind});
+const _Found _foundNothing = (known: {}, behind: {});

@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_vault/app_vault.dart';
+import 'package:app_vault/src/vault/vault_session.dart' show Forward;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium_sumo.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -565,6 +566,7 @@ void main() {
         slots: KeySlots(sodium, RevocableSlotStore(FileSlotStore(directory))),
         deviceKeys: null,
         cost: PassphraseCost.minimum,
+        forward: Forward.nothing(sodium, directory),
       );
       await session.openDatabase(VaultSession.mainDatabase);
       expect(alive, hasLength(1));
@@ -590,6 +592,7 @@ void main() {
         slots: KeySlots(sodium, RevocableSlotStore(FileSlotStore(directory))),
         deviceKeys: null,
         cost: PassphraseCost.minimum,
+        forward: Forward.nothing(sodium, directory),
       );
       final db = await session.openDatabase(VaultSession.mainDatabase);
       // The statement waits inside SQLite until this test releases the file.
