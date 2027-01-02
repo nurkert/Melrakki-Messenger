@@ -10,6 +10,7 @@ abstract final class MailSteps {
     _createAccounts,
     _createOwnAddresses,
     _createKnownServers,
+    _createAnswered,
   ];
 
   /// A file for each account.
@@ -73,6 +74,19 @@ abstract final class MailSteps {
       'in_port INTEGER NOT NULL, in_security TEXT NOT NULL, in_user TEXT, '
       'out_host TEXT NOT NULL, out_port INTEGER NOT NULL, '
       'out_security TEXT NOT NULL, out_user TEXT)',
+    );
+  }
+
+  /// What the user has said about servers that check senders, and whether there
+  /// are verdicts from before the last change of whom he trusts.
+  static Future<void> _createAnswered(Transaction t) async {
+    await t.execute(
+      'ALTER TABLE accounts ADD COLUMN answered_servers TEXT NOT NULL '
+      "DEFAULT '[]'",
+    );
+    await t.execute(
+      'ALTER TABLE accounts ADD COLUMN has_old_verdicts INTEGER NOT NULL '
+      'DEFAULT 0',
     );
   }
 

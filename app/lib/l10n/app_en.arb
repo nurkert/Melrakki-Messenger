@@ -6146,6 +6146,11 @@
   },
   "mailOwn": "Your mail",
   "mailCopy": "Copy text",
+  "mailFileMail": "Mail",
+  "mailFileInvitation": "Invitation",
+  "mailFileOutlook": "Packed by Outlook",
+  "mailFileOutlookText": "Outlook has packed the files of this mail so that only Outlook can unpack them. Ask the sender to send them once more in another way.",
+  "mailAttachedText": "This mail came as a file in another one. Nobody has checked who wrote it.",
   "mailFileMissing": "This file could not be opened.",
   "mailNews": "New mails",
   "mailNotHere": "Not loaded. {reason}",
@@ -6530,6 +6535,59 @@
   "mailsNameHint": "It stands beside your address in the mails you send.",
   "mailsNameNone": "None",
   "mailsChangePassword": "Change the password",
+  "mailSignature": "Signature",
+  "mailSignatureHint": "It stands below each mail you write from this account. Leave it empty for none.",
+  "mailSignatureNone": "None",
+  "mailKeys": "Check senders when mail arrives",
+  "mailKeysText": "This device asks the domain of the sender for that. The domain can learn when the mail came, but not when you read it.",
+  "mailChecker": "Who checks senders",
+  "mailCheckerNote": "Who should check senders?",
+  "mailCheckerAsks": "{server} looks at every mail for {address} and notes in it whether the sender is real. Should its notes count here?",
+  "@mailCheckerAsks": {
+    "placeholders": {
+      "server": {
+        "type": "String",
+        "example": "mx.example.org"
+      },
+      "address": {
+        "type": "String",
+        "example": "anna@example.org"
+      }
+    }
+  },
+  "mailCheckerCounts": "{server} looks at every mail for {address} and notes in it whether the sender is real. Its notes count here because you agreed.",
+  "@mailCheckerCounts": {
+    "placeholders": {
+      "server": {
+        "type": "String",
+        "example": "mx.example.org"
+      },
+      "address": {
+        "type": "String",
+        "example": "anna@example.org"
+      }
+    }
+  },
+  "mailCheckerOwn": "This name belongs to your mail provider.",
+  "mailCheckerForeign": "This is another name than that of your mail server, {host}. Providers often use several.",
+  "@mailCheckerForeign": {
+    "placeholders": {
+      "host": {
+        "type": "String",
+        "example": "imap.example.org"
+      }
+    }
+  },
+  "mailCheckerForeignAsks": "If you do not know it, ask your provider, or say no.",
+  "mailCheckerIfYes": "If yes, many honest mails lose the note “Sender not confirmed”. You then rely on this server: if it takes a false sender for real, you do not see it here.",
+  "mailCheckerIfNo": "If no, only this device checks, as it does now. You can change your answer on the page of the account.",
+  "mailCheckerWithout": "Without them only this device checks. Many honest mails then say “Sender not confirmed”.",
+  "mailCheckerYes": "Yes, they count",
+  "mailCheckerNo": "No",
+  "mailCheckerLater": "Later",
+  "mailCheckerStop": "Let them count no more",
+  "mailCheckerOpen": "Not decided yet",
+  "mailCheckerNone": "Only this device",
   "mailFailDomain": "There is no domain with this name. Check the address for a typing error.",
   "mailFailPorts": "No mail server answers. Some networks, such as in hotels and offices, block mail. Try another network, such as that of your phone.",
   "mailFailOffline": "There is no connection to the internet. Check it and try again.",

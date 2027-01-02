@@ -247,6 +247,22 @@ bool _beginsFrom(List<int> bytes, int at) =>
     at + 5 <= bytes.length &&
     ascii.decode(bytes.sublist(at, at + 5), allowInvalid: true) == 'From ';
 
+/// What programs know as the beginning of a signature (RFC 3676, section 4.3).
+String _below(String signature) => '\n\n-- \n$signature';
+
+/// [text] with [signature] below it, if there is one.
+String withSignature(String text, String signature) =>
+    signature.isEmpty ? text : '${text.trimRight()}${_below(signature)}';
+
+/// What was given to [withSignature] as its text. One that is not [signature]
+/// stays: it may be words of the user.
+String withoutSignature(String text, String signature) {
+  final end = _below(signature);
+  return signature.isNotEmpty && text.endsWith(end)
+      ? text.substring(0, text.length - end.length)
+      : text;
+}
+
 /// `Re: ` in front of [subject], unless one is there, in any of the ways that
 /// are common.
 String answerSubject(String subject) =>

@@ -518,6 +518,12 @@ void main() {
       await comes(
         'online again',
         () => desk.accounts.single.state == MailAccountState.online,
+        state: () {
+          final OwnMailAccount(:state, :problem) = desk.accounts.single;
+          return '${state.name}, problem ${problem?.name}, waits for '
+              // None is held if its files could not be opened.
+              '${desk.held.firstOrNull?.line.inboxWaitsFor ?? 'its files'}';
+        },
       );
       await staysSo(() => again.length, 0, time: const Duration(seconds: 1));
       expect(told, hasLength(count));
@@ -551,7 +557,16 @@ void main() {
     );
     MailTalk? from(String address) =>
         desk.talks.where((talk) => talk.address == address).firstOrNull;
-    await comes('confirmed', () => from('anna@example.org')?.logo != null);
+    // Before its text is here the mail rests, which allows a logo as well, and
+    // takes it away again for the moment in which the sender is looked at.
+    await comes(
+      'confirmed',
+      () => switch (from('anna@example.org')) {
+        final talk? when talk.logo != null =>
+          talk.newest.mark == SenderMark.none,
+        _ => false,
+      },
+    );
     await comes(
       'looked at',
       () =>

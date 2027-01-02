@@ -13,6 +13,7 @@ import '../chats/chat_actions.dart';
 import '../chats/partings.dart';
 import '../chats/session_providers.dart';
 import '../identity/identity_note.dart';
+import '../mail/mail_checker.dart';
 import '../mail/mail_providers.dart';
 import '../mail/mail_selection.dart';
 import '../mail/mail_spam_note.dart';
@@ -258,6 +259,7 @@ class _ChatListState extends ConsumerState<ChatList> {
           if (!isSearching) const ProtectNotes(),
           if (!isSearching) const NoticesNote(),
           if (!isSearching && !isSelecting) const MailSpamNote(),
+          if (!isSearching && !isSelecting) const MailCheckerNote(),
           if (!isSearching && !isSelecting) const MailTidyNote(),
         ],
       ),

@@ -214,7 +214,11 @@ void main() {
         await db.execute('DROP TABLE own_addresses');
         await db.execute('DROP TABLE filed_with');
         await db.execute('DROP TABLE known_servers');
-        await db.execute('ALTER TABLE accounts DROP COLUMN out_user_name');
+        for (final column in [
+          'out_user_name', 'answered_servers', 'has_old_verdicts', //
+        ]) {
+          await db.execute('ALTER TABLE accounts DROP COLUMN $column');
+        }
         await db.execute('PRAGMA user_version = 1');
       });
     }

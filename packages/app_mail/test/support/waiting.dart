@@ -6,12 +6,17 @@ import 'package:test/test.dart';
 /// The same as in app_matrix, whose tests need Flutter.
 ///
 /// Waits until [isSo], however busy the computer is. The end is only there for
-/// a test with a fault, which would wait for ever.
-Future<void> comes(String what, FutureOr<bool> Function() isSo) async {
+/// a test with a fault, which would wait for ever. [state] says then how things
+/// are.
+Future<void> comes(
+  String what,
+  FutureOr<bool> Function() isSo, {
+  String Function()? state,
+}) async {
   final watch = Stopwatch()..start();
   while (!await isSo()) {
     if (watch.elapsed > const Duration(seconds: 30)) {
-      fail('It never came: $what');
+      fail('It never came: $what${state == null ? '' : '\n${state()}'}');
     }
     await Future<void>.delayed(const Duration(milliseconds: 5));
   }

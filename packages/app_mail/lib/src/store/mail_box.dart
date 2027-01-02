@@ -352,23 +352,25 @@ final class MailBox {
     for (final one in await identities()) one.address,
   };
 
-  Future<T> _read<T>(Future<T> Function(Database db) work) => guarded(() {
+  /// What is going on in the database, also what only reads: several questions at
+  /// once (`Database.batch`) are a transaction that keeps others from writing.
+  final _running = <Future<void>>{};
+
+  Future<T> _read<T>(Future<T> Function(Database db) work) {
+    final step = _whileOpen(work);
+    final end = step.then<void>((_) {}, onError: (_) {});
+    _running.add(end);
+    unawaited(end.whenComplete(() => _running.remove(end)));
+    return step;
+  }
+
+  /// The same for what also waits for the network. The end does not wait for it.
+  Future<T> _whileOpen<T>(Future<T> Function(Database db) work) => guarded(() {
     if (_isClosed) throw const AccountException(AccountFailure.wrongState);
     return work(_db);
   });
 
-  /// Steps that are being written.
-  final _writing = <Future<void>>{};
-
-  Future<T> _write<T>(Future<T> Function(Transaction t, Changes changes) work) {
-    final step = _writeNow(work);
-    final end = step.then<void>((_) {}, onError: (_) {});
-    _writing.add(end);
-    unawaited(end.whenComplete(() => _writing.remove(end)));
-    return step;
-  }
-
-  Future<T> _writeNow<T>(
+  Future<T> _write<T>(
     Future<T> Function(Transaction t, Changes changes) work,
   ) => _read((db) async {
     final changes = Changes();
@@ -874,7 +876,7 @@ final class MailBox {
     Stream<List<int>> bytes, {
     required bool isOnlyCopy,
     bool isSame = false,
-  }) => _read((db) async {
+  }) => _whileOpen((db) async {
     final rows = await db.query(
       'heads',
       where: 'mail_id = ?',
@@ -894,7 +896,7 @@ final class MailBox {
   /// Stores one part of a mail that is too large to be loaded whole, as it came
   /// from the server.
   Future<void> savePart(int mailId, String path, Stream<List<int>> bytes) =>
-      _read((db) async {
+      _whileOpen((db) async {
         if (nameOrRefuse(path, 400) == RawStore.wholeMail) refuse();
         await _requireMail(db, mailId);
         await _saveBytes(mailId, path, bytes);
@@ -1463,13 +1465,14 @@ final class MailBox {
     if (!changes.isEmpty) _tell(changes.of(accountId));
   });
 
-  /// Nothing more is read or written. Ends after what is being written: until
-  /// then the file belongs to that step, and whoever opens it again is refused.
+  /// Nothing more is read or written. Ends after what is going on: until then the
+  /// file can belong to that step, and whoever opens it again is refused. Bytes
+  /// that still come from the network are not waited for.
   /// The databases are closed by their owner, who need not wait for this.
   @internal
   Future<void> close() async {
     _isClosed = true;
-    await Future.wait([_raw.close(), ..._writing]);
+    await Future.wait([_raw.close(), ..._running]);
   }
 
   @visibleForTesting

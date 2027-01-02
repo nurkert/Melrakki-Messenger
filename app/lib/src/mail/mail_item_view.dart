@@ -14,6 +14,7 @@ import '../media/attachment_texts.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
 import '../shared/failure_text.dart';
+import 'mail_attached.dart';
 import 'mail_origin.dart';
 import 'mail_parts.dart';
 import 'mail_providers.dart';
@@ -485,7 +486,8 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
                       )
                     : null),
       files: [
-        for (final file in files) MailFileRow(file, raw: now!.raw),
+        for (final file in files)
+          MailFileRow(file, raw: now!.raw, isSpam: mail.isSpam),
         if (isShort && (mail.fileCount ?? 0) > 0)
           _FileCount(texts.mailFileCount(mail.fileCount!)),
       ],
@@ -598,12 +600,24 @@ List<MailFile> _filesOf(ReadMailNow? now) => switch (now?.viewed.mail) {
   _ => const [],
 };
 
-/// A file of the mail with the bytes [raw]. A press hands it out.
+/// A file of the mail with the bytes [raw]. A press hands it out, and opens one
+/// that is a mail itself. [depth] is how many of those were opened with it.
 class MailFileRow extends ConsumerStatefulWidget {
-  const MailFileRow(this.file, {super.key, required this.raw});
+  const MailFileRow(
+    this.file, {
+    super.key,
+    required this.raw,
+    this.depth = 1,
+    this.isSpam = false,
+  });
 
   final MailFile file;
   final Uint8List raw;
+  final int depth;
+  final bool isSpam;
+
+  bool get isOpened =>
+      file.kind == FileKind.mail && depth <= ContentLimits.mails;
 
   @override
   ConsumerState<MailFileRow> createState() => _MailFileRowState();
@@ -612,6 +626,27 @@ class MailFileRow extends ConsumerStatefulWidget {
 class _MailFileRowState extends ConsumerState<MailFileRow> {
   /// What became of it.
   String? _said;
+
+  Future<void> _openMail(BuildContext row) async {
+    final MailFileRow(:file, :raw, :depth, :isSpam) = widget;
+    final Uint8List bytes;
+    try {
+      bytes = await readFile(raw, file);
+    } on Exception {
+      if (mounted) {
+        setState(() => _said = AppLocalizations.of(context).mailFileMissing);
+      }
+      return;
+    }
+    if (!mounted) return;
+    await openAttachedMail(
+      context,
+      bytes,
+      depth: depth,
+      isSpam: isSpam,
+      onSave: () => unawaited(_open(row)),
+    );
+  }
 
   Future<void> _open(BuildContext row) async {
     final MailFileRow(:file, :raw) = widget;
@@ -681,11 +716,26 @@ class _MailFileRowState extends ConsumerState<MailFileRow> {
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
     final file = widget.file;
-    final name = file.name.isEmpty ? texts.attachmentNameless : file.name;
+    final size = texts.fileSize(file.decodedSize);
+    final kind = switch (file.kind) {
+      FileKind.mail => texts.mailFileMail,
+      FileKind.invitation => texts.mailFileInvitation,
+      FileKind.outlook => texts.mailFileOutlook,
+      _ => null,
+    };
+    final name = file.name.isNotEmpty
+        ? file.name
+        : kind ?? texts.attachmentNameless;
+    final about = kind == null || kind == name ? size : '$kind · $size';
+    final warning = [
+      if (file.hasOddName) texts.mailFileOddName,
+      if (file.kind == FileKind.outlook) texts.mailFileOutlookText,
+    ];
     return Builder(
       builder: (row) => AppPressable(
-        onPressed: () => unawaited(_open(row)),
-        label: texts.mailFileRow(name, texts.fileSize(file.decodedSize)),
+        onPressed: () =>
+            unawaited(widget.isOpened ? _openMail(row) : _open(row)),
+        label: [texts.mailFileRow(name, about), ...warning].join(' '),
         radius: AppRadii.m,
         shrinks: false,
         builder: (context, state) => AppFileRow(
@@ -695,8 +745,8 @@ class _MailFileRowState extends ConsumerState<MailFileRow> {
             _ => AppIcons.file,
           },
           name: name,
-          text: _said ?? texts.fileSize(file.decodedSize),
-          warning: file.hasOddName ? texts.mailFileOddName : null,
+          text: _said ?? about,
+          warning: warning.isEmpty ? null : warning.join(' '),
         ),
       ),
     );
@@ -889,7 +939,7 @@ class _MailBodyState extends ConsumerState<_MailBody> {
         for (final file in _filesOf(now))
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: MailFileRow(file, raw: now.raw),
+            child: MailFileRow(file, raw: now.raw, isSpam: mail.isSpam),
           ),
       ],
       above: [

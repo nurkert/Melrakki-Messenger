@@ -88,6 +88,21 @@ final class RealTimeDesk implements MailDesk {
       _time.run(() => _desk.renewPassword(accountId, password));
 
   @override
+  Future<void> sign(String accountId, String signature) =>
+      _time.run(() => _desk.sign(accountId, signature));
+
+  @override
+  Future<void> askForKeys(String accountId, {required bool isOn}) =>
+      _time.run(() => _desk.askForKeys(accountId, isOn: isOn));
+
+  @override
+  Future<void> answerChecker(
+    String accountId,
+    String server,
+    CheckerAnswer answer,
+  ) => _time.run(() => _desk.answerChecker(accountId, server, answer));
+
+  @override
   Future<void> removeAccount(String accountId) =>
       _time.run(() => _desk.removeAccount(accountId));
 

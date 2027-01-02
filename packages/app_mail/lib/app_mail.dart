@@ -13,7 +13,7 @@ export 'src/desk/vault_mail_desk.dart' show VaultMailDesk;
 export 'src/sender/key_records.dart';
 export 'src/sender/sender_check.dart';
 export 'src/sender/sender_limits.dart';
-export 'src/sender/server_proposals.dart' hide proposeServer;
+export 'src/sender/server_proposals.dart' show ServerProposal;
 export 'src/store/mail_box.dart';
 export 'src/store/mail_checks.dart';
 export 'src/store/mail_entries.dart';

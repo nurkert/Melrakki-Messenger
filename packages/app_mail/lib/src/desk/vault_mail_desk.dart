@@ -14,6 +14,7 @@ import '../content/mail_reader.dart';
 import '../content/stored_content.dart';
 import '../sender/key_records.dart';
 import '../sender/sender_check.dart';
+import '../sender/server_proposals.dart';
 import '../sending/mail_writer.dart';
 import '../server/wire.dart';
 import '../setup/known_providers.dart';
@@ -44,13 +45,14 @@ import 'talk_items.dart';
 
 /// An account that is open.
 final class HeldAccount {
-  HeldAccount(this.account, this.box, this.line, this.check)
+  HeldAccount(this.account, this.box, this.line, this.check, this._store)
     : items = TalkItems(account.id, box);
 
   MailAccount account;
   final MailBox box;
   final AccountLine line;
   final SenderCheck check;
+  final MailStore _store;
   final TalkItems items;
 
   /// The mails that came into the inbox since the desk was opened and are still
@@ -62,6 +64,117 @@ final class HeldAccount {
 
   /// Mails in spam whose sender was looked at since the desk was opened.
   final lookedInSpam = <int>{};
+
+  /// The server that the user can be asked to trust, as it was found last.
+  ServerProposal? proposal;
+  DateTime? _soughtAt;
+  static const _seeksEvery = Duration(hours: 1);
+
+  /// Looks for [proposal] in the mails that are here, at most once in an hour.
+  /// With few mails each new one can make the difference. Returns whether it is
+  /// another one now.
+  Future<bool> seekChecker(DateTime now, {bool isNew = false}) async {
+    if (isNew) _soughtAt = null;
+    if (_soughtAt case final at?
+        when now.difference(at) < _seeksEvery && !now.isBefore(at)) {
+      return false;
+    }
+    final found = await check.proposal();
+    final heads = await box.checks.newestHeads(limit: fewestMails);
+    final hasEnough = heads.length == fewestMails;
+    _soughtAt = hasEnough ? now : null;
+    final isOther = found?.server != proposal?.server;
+    proposal = found;
+    return isOther;
+  }
+
+  void forgetProposal() {
+    proposal = null;
+    _soughtAt = null;
+  }
+
+  /// What the user can be told and asked about it, see [OwnMailAccount.checker].
+  MailChecker? checkerAt(DateTime now) {
+    final host = account.incoming.host;
+    if (account.trustedServers.firstOrNull case final server?) {
+      return MailChecker(
+        server.name,
+        isOfProvider: isOfProvider(server.name, host),
+        isTrusted: true,
+      );
+    }
+    final found = proposal;
+    if (found == null) return null;
+    final name = found.server.name;
+    final until = account.answeredServers[name];
+    return MailChecker(
+      name,
+      isOfProvider: found.isOfProvider,
+      asks: until == null
+          ? !account.answeredServers.containsKey(name)
+          : !now.isBefore(until),
+    );
+  }
+
+  /// Of the identity from which everything is written here.
+  String get signature => _identity?.signature ?? '';
+  MailIdentity? _identity;
+
+  Future<void> readIdentity() async => _identity = (await box.identities())
+      .where((one) => one.isDefault)
+      .firstOrNull;
+
+  Future<void> sign(String signature) async {
+    final known = _identity;
+    await box.saveIdentity(
+      MailIdentity(
+        id: known?.id ?? '',
+        address: known?.address ?? account.address,
+        name: known?.name ?? account.name,
+        answersTo: known?.answersTo,
+        signature: signature,
+        isDefault: true,
+      ),
+    );
+    await readIdentity();
+  }
+
+  Future<void> _saving = Future.value();
+
+  /// Changes the account as it is then: several changes can come at once.
+  Future<void> save(MailAccount Function(MailAccount now) change) {
+    final saved = _saving.then((_) async {
+      final next = change(account);
+      await _store.saveAccount(next);
+      account = next;
+    });
+    _saving = saved.onError((_, _) {});
+    return saved;
+  }
+
+  /// Lets go of what was found out when other servers were trusted, see
+  /// [MailAccount.hasOldVerdicts], and has the mails looked at again.
+  late final forgetOld = InTurn(_forgetOld);
+
+  Future<void> _forgetOld() async {
+    if (!account.hasOldVerdicts) return;
+    final trusted = account.trustedServers;
+    try {
+      await box.checks.forgetVerdicts();
+      lookedInSpam.clear();
+      await box.checks.wakeResting();
+      await save(
+        (now) => SenderCheck.trustsSame(now.trustedServers, trusted)
+            ? now.withoutOldVerdicts()
+            : now,
+      );
+    } on AccountException {
+      // The vault closes, or the account goes. Otherwise it is done when the
+      // account opens again.
+      return;
+    }
+    line.checkAgain();
+  }
 
   /// Has the sender of a mail looked at, and loads all of it if that is needed.
   Future<void> look(int mailId, CheckOccasion occasion) async {
@@ -236,6 +349,9 @@ final class VaultMailDesk implements MailDesk {
         problem: held.line.problem,
         isFirstSync: held.line.isFirstSync,
         settings: _settingsOf(held.account),
+        signature: held.signature,
+        asksForKeys: held.account.checksSenders,
+        checker: held.checkerAt(_now()),
       ),
     for (final account in _broken)
       OwnMailAccount(
@@ -277,12 +393,18 @@ final class VaultMailDesk implements MailDesk {
           );
           unawaited(_tellNews());
         },
+        beforeChecks: () async {
+          if (await held.seekChecker(_now())) _tell();
+        },
         times: _times,
         now: _now,
         oldest: _oldest,
       ),
       check,
+      _store,
     );
+    await held.readIdentity();
+    unawaited(held.forgetOld());
     return _held[account.id] = held;
   }
 
@@ -904,31 +1026,84 @@ final class VaultMailDesk implements MailDesk {
     if (password == null) throw const MailException(MailFailure.wrongPassword);
     final names = await _signIn(before.address, settings, password);
     // It can have gone, or have another name, meanwhile.
-    final account = _account(accountId).account.movedTo(
-      incoming: settings.incoming,
-      outgoing: settings.outgoing,
-      userName: names.incoming,
-      outgoingUserName: names.outgoing == names.incoming
-          ? null
-          : names.outgoing,
-      sentCopy: _copyAt(settings.incoming),
-      keepsTrust:
-          before.incoming.host == settings.incoming.host ||
-          isSameOwner(before.incoming.host, settings.incoming.host),
+    final after = _account(accountId);
+    await after.save(
+      (now) => now.movedTo(
+        incoming: settings.incoming,
+        outgoing: settings.outgoing,
+        userName: names.incoming,
+        outgoingUserName: names.outgoing == names.incoming
+            ? null
+            : names.outgoing,
+        sentCopy: _copyAt(settings.incoming),
+        keepsTrust:
+            before.incoming.host == settings.incoming.host ||
+            isSameOwner(before.incoming.host, settings.incoming.host),
+      ),
     );
-    await _store.saveAccount(account);
-    held.account = account;
-    await _remember(account.address, settings, names);
+    after.forgetProposal();
+    unawaited(after.forgetOld());
+    await _remember(before.address, settings, names);
     held.line.reconnect();
     _tell();
   });
 
   @override
   Future<void> rename(String accountId, String name) => _guard(() async {
+    await _account(accountId).save((now) => now.renamed(name));
+    _tell();
+  });
+
+  @override
+  Future<void> sign(String accountId, String signature) => _guard(() async {
+    await _account(accountId).sign(signature.replaceAll('\r\n', '\n').trim());
+    _tell();
+  });
+
+  @override
+  Future<void> askForKeys(String accountId, {required bool isOn}) =>
+      _guard(() async {
+        final held = _account(accountId);
+        if (held.account.checksSenders == isOn) return;
+        await held.save((now) => now.checking(asks: isOn));
+        _tell();
+        // What has come in the last days is still just arriving.
+        if (!isOn) return;
+        await held.box.checks.wakeResting();
+        held.line.checkAgain();
+      });
+
+  /// How long "later" is. Long enough not to be in the way.
+  static const _later = Duration(days: 7);
+
+  @override
+  Future<void> answerChecker(
+    String accountId,
+    String server,
+    CheckerAnswer answer,
+  ) => _guard(() async {
     final held = _account(accountId);
-    final account = held.account.renamed(name);
-    await _store.saveAccount(account);
-    held.account = account;
+    final checker = held.checkerAt(_now());
+    if (checker?.server != server) {
+      throw const MailException(MailFailure.gone);
+    }
+    if (checker!.isTrusted && answer != CheckerAnswer.no) return;
+    final proposed = held.proposal?.server;
+    await held.save(
+      (now) => switch (answer) {
+        CheckerAnswer.yes => now.trusting(proposed!),
+        CheckerAnswer.no => now.withoutTrustIn(server),
+        // Who has said no is not asked again.
+        CheckerAnswer.later when !checker.asks => now,
+        CheckerAnswer.later => now.withoutTrustIn(
+          server,
+          until: _now().add(_later),
+        ),
+      },
+    );
+    // So that the way back to it is there at once.
+    if (checker.isTrusted) await held.seekChecker(_now(), isNew: true);
+    unawaited(held.forgetOld());
     _tell();
   });
 
@@ -1321,7 +1496,7 @@ final class VaultMailDesk implements MailDesk {
         from: MailContact(held.account.address, held.account.name),
         to: [MailContact(person.address)],
         subject: subject,
-        text: text,
+        text: withSignature(text, held.signature),
         written: _now(),
         files: files,
       ),
@@ -1363,10 +1538,11 @@ final class VaultMailDesk implements MailDesk {
           }
           rethrow;
         }
-        return withoutQuote(switch (read) {
+        final words = withoutQuote(switch (read) {
           MailContent(:final plain?) => plain,
           _ => '',
         });
+        return withoutSignature(words, held.signature);
       });
 
   @override

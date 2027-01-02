@@ -25,6 +25,9 @@ const _afterDays = 'after the days, with the mail';
 /// See `KnownServers.most`.
 const mostDomains = 100;
 
+/// See `MailLimits.trustedServers`.
+const mostAnswers = 20;
+
 /// By the kind of database.
 const Map<String, Map<String, MailTable>> mailTables = {
   'mail': {
@@ -48,6 +51,10 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'sign_in': 'password or in the browser; not the password',
         'sent_copy': 'who stores sent mails',
         'trusted_servers': 'whose word on senders counts, and where it stands',
+        'answered_servers':
+            'those the user does not trust, and until when nobody asks; goes '
+            'with a yes, at another provider, or for $mostAnswers newer ones',
+        'has_old_verdicts': 'what was found out with others has to go first',
         'checks_senders': 'whether by itself when a mail arrives',
         'is_leaving': 'is being removed, and nobody sees it',
       },
