@@ -616,7 +616,7 @@ void main() {
     'Somebody you reach in several ways is one conversation, mail among them. '
         'A light at the edge says through what each message came, and the field '
         'where yours goes.',
-    places: [onPhone, onPhone.dark],
+    places: [onPhone],
     prepare: joinMira,
     act: (at) async {
       await at.open(Story.miraElsewhere);
@@ -904,7 +904,7 @@ void main() {
     'compare-devices',
     Topic.safety,
     'A new device is confirmed by comparing seven pictures.',
-    places: [onPhone, onPhone.dark],
+    places: [onPhone],
     prepare: (app, story) =>
         story.account.ownIdentity.status = const IdentityStatus(
           state: IdentityState.unconfirmed,

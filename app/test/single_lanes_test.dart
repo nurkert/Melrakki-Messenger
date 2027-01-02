@@ -165,11 +165,16 @@ void main() {
     description: 'bubble "$text"',
   );
 
+  /// Where the bubbles go away at the top.
+  double clearOf(WidgetTester tester) =>
+      tester.widget<AppTimelineView>(find.byType(AppTimelineView)).topPadding;
+
   /// Everything that can be read now, by its words.
   Map<String, double> places(WidgetTester tester) => {
     for (final element in find.byType(AppBubble).evaluate())
       if (AppBubble.placeBelow(element.findAncestorStateOfType()!.context)
-          case final place? when place.bottom > 110 && place.top < 600)
+          case final place?
+          when place.bottom > clearOf(tester) && place.top < 600)
         (element.widget as AppBubble).text: place.top,
   };
   String? laneIn(String text) =>
