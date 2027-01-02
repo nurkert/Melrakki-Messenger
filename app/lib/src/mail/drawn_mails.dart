@@ -17,6 +17,7 @@ bool looksAlike(MailItem a, MailItem b) =>
         a.from == b.from &&
         listEquals(a.to, b.to) &&
         listEquals(a.cc, b.cc) &&
+        listEquals(a.bcc, b.bcc) &&
         a.peopleCount == b.peopleCount &&
         a.isOwn == b.isOwn &&
         a.mark == b.mark &&
@@ -25,6 +26,8 @@ bool looksAlike(MailItem a, MailItem b) =>
         a.passedBy == b.passedBy &&
         a.mayCheck == b.mayCheck &&
         a.answersTo == b.answersTo &&
+        // Not drawn, but an answer begins with it.
+        a.answersFrom == b.answersFrom &&
         listEquals(a.others, b.others) &&
         a.fileCount == b.fileCount &&
         a.sending == b.sending &&
@@ -32,6 +35,7 @@ bool looksAlike(MailItem a, MailItem b) =>
         a.sendsAt == b.sendsAt &&
         a.subscription == b.subscription &&
         a.isSpam == b.isSpam &&
+        a.isForwarded == b.isForwarded &&
         a.messageId == b.messageId &&
         a.answeredId == b.answeredId;
 
@@ -93,6 +97,7 @@ final class DrawnTalk {
       other.talk.ownName == talk.ownName &&
       other.talk.claimedName == talk.claimedName &&
       other.talk.entry == talk.entry &&
+      other.talk.isInDoubt == talk.isInDoubt &&
       other.talk.logo == talk.logo &&
       other.talk.subscription == talk.subscription;
 

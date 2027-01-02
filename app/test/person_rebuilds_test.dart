@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
 import 'support/fake_account.dart';
+import 'support/fake_mail.dart';
 import 'support/person_mail.dart';
 
 void main() {
@@ -118,6 +119,51 @@ void main() {
           .mark,
       SenderMark.notConfirmed,
     );
+  });
+
+  testWidgets('a row that stays says and answers what its mail is now', (
+    tester,
+  ) async {
+    final en = AppLocalizationsEn();
+    const work = 'anna@work.example';
+    final app = await openPerson(
+      tester,
+      size: phone,
+      before: (app) => app.mail!.accounts = const [
+        OwnMailAccount(
+          id: 'one',
+          address: ownMail,
+          state: MailAccountState.online,
+          aliases: [OwnMailAddress(id: 'a', address: work)],
+        ),
+      ],
+    );
+    await app.openChat('signal');
+    await app.settle();
+    final [newest, _] = app.mail!.stored.first.mails;
+    expect(find.text(en.mailForwarded), findsNothing);
+    newest.isForwarded = true;
+    app.mail!.tell();
+    await app.settle();
+    expect(find.text(en.mailForwarded), findsOneWidget);
+    newest
+      ..answersTo = const MailContact('lena@other.example')
+      ..to = const [MailContact(work)];
+    app.mail!.tell();
+    await app.settle();
+    // By the way that the row itself has.
+    final row = tester.widget<MailItemView>(
+      find
+          .byWidgetPredicate(
+            (w) => w is MailItemView && w.mail.subject == newest.subject,
+          )
+          .last,
+    );
+    row.ways.firstWhere((way) => way.$1 == en.mailAnswerThis).$3();
+    await app.settle();
+    final bar = tester.widget<AppMailBar>(find.byType(AppMailBar));
+    expect(bar.to, contains('lena@other.example'));
+    expect(bar.from, contains(work));
   });
 
   testWidgets('while somebody reads further up, what is new is counted', (

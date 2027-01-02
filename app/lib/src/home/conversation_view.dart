@@ -26,12 +26,13 @@ import '../lanes/lane_tabs.dart';
 import '../lanes/lane_texts.dart';
 import '../lanes/lanes_controller.dart';
 import '../lanes/way_lanes.dart';
+import '../mail/begun_text.dart' show begunWords;
 import '../mail/drawn_mails.dart';
 import '../mail/mail_doings.dart';
 import '../mail/mail_item_view.dart';
 import '../mail/mail_origin.dart';
 import '../mail/mail_part.dart';
-import '../mail/mail_providers.dart' show mailDraftName, mailNowProvider;
+import '../mail/mail_providers.dart' show mailNowProvider;
 import '../mail/mail_texts.dart';
 import '../mail/mail_write_dialog.dart';
 import '../mail/person_mail_field.dart';
@@ -509,7 +510,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     _hasLostMail = false;
     final wasBegun = last != null
         // Of a removed account nothing is stored any more.
-        ? wasLost || (store[mailDraftName(last)] ?? '').trim().isNotEmpty
+        ? wasLost || begunWords(store, last).isNotEmpty
         : _text.text.trim().isNotEmpty;
     unawaited(
       SemanticsService.sendAnnouncement(
@@ -1862,7 +1863,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             AppContextMenuEntry(
               texts.mailNewTo,
               AppIcons.mail,
-              () => unawaited(writeMail(context, ref, address: talk.address)),
+              () => unawaited(writeMail(context, ref, to: talk)),
             ),
           AppContextMenuEntry(
             texts.samePerson,
@@ -2752,6 +2753,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           ? () => _answerMail(talkId, mail)
           : null,
       AppAction.copyMessage: doings == null ? null : () => doings.copy(mail),
+      AppAction.forward: doings == null || !isOut
+          ? null
+          : () => doings.forward(mail),
       AppAction.openAttachment: doings == null
           ? null
           : () => doings.openPage(mail),
@@ -2768,7 +2772,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         AppAction.editLastMessage,
         AppAction.pinMessage,
         AppAction.messageDetails,
-        AppAction.forward,
       ])
         action: null,
     };

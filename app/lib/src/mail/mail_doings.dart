@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
+import 'mail_forward.dart';
 import 'mail_item_view.dart';
 import 'mail_origin.dart';
 import 'mail_providers.dart';
@@ -56,6 +57,9 @@ final class MailDoings {
   void explain(MailItem mail) =>
       explainSender(context, mail, () => check(mail));
 
+  void forward(MailItem mail) =>
+      unawaited(forwardMail(context, ref, talk, mail, read));
+
   void copy(MailItem mail) => unawaited(
     _try(() async {
       final now = await read.of(mail.id);
@@ -89,6 +93,7 @@ final class MailDoings {
     return [
       if (isOut && mail.answersTo != null)
         (texts.mailAnswerThis, AppIcons.reply, onAnswer),
+      if (isOut) (texts.mailForward, AppIcons.forward, () => forward(mail)),
       (texts.mailOpen, AppIcons.open, () => openPage(mail)),
       (texts.mailCopy, AppIcons.copy, () => copy(mail)),
       if (!mail.isOwn && !(isUnread ?? mail.isUnread))
