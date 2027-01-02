@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -632,7 +633,9 @@ final class MailBox {
   /// Has to be called with what the server says when a folder is opened, before
   /// any [FolderNews]. With another UIDVALIDITY than before all UIDs of the
   /// folder are void, and this is true: it has to be read again from the
-  /// beginning. The mails stay meanwhile, and are recognised when they come.
+  /// beginning. The mails stay meanwhile, and are recognised when they come. What
+  /// waits for the server finds them in the same way, see
+  /// [MailEntry.isByContent].
   Future<bool> openFolder(int folderId, int uidValidity) =>
       _write((t, changes) async {
         checkUid(uidValidity);
@@ -644,6 +647,17 @@ final class MailBox {
         );
         if (rows.isEmpty) refuse(RefusalReason.notFound);
         if (rows.single['uid_validity'] == uidValidity) return false;
+        // What was decided about a number here is about the mail itself now.
+        if (rows.single['uid_validity'] != null) {
+          await t.rawUpdate(
+            'UPDATE entries SET by_content = 1, places = NULL '
+            "WHERE kind IN ('${EntryKind.flags}', '${EntryKind.move}') "
+            "AND state IN ('waiting', 'unknown') AND places IS NOT NULL "
+            'AND EXISTS (SELECT 1 FROM json_each(places) p '
+            r"WHERE json_extract(p.value, '$[0]') = ?)",
+            [folderId],
+          );
+        }
         await _mirror(t, changes).forgetPlaces(folderId);
         await t.update(
           'folders',
@@ -1078,7 +1092,7 @@ final class MailBox {
       }
       await _requireMail(t, mailId);
       if (!await _hasFolders(t, work)) refuse(RefusalReason.notFound);
-      ids.add(await _addEntry(t, mailId, work, due ?? _now()));
+      ids.add(await _addDecided(t, mailId, work, due ?? _now()));
     }
     told.entries.addAll(ids);
     await _mirror(t, told).showWithEntries({
@@ -1103,12 +1117,34 @@ final class MailBox {
     return found['n'] == folders.length;
   }
 
+  /// The same for what the user has decided about the mail where it is now.
+  static Future<int> _addDecided(
+    Transaction t,
+    int mailId,
+    EntryWork work,
+    DateTime due, {
+    bool isByContent = false,
+  }) async => _addEntry(
+    t,
+    mailId,
+    work,
+    due,
+    isByContent: isByContent,
+    places: isByContent
+        ? null
+        : [
+            for (final place in await _placesOf(t, mailId))
+              if (work is! MoveWork || place.folderId == work.from) place,
+          ],
+  );
+
   static Future<int> _addEntry(
     Transaction t,
     int mailId,
     EntryWork work,
     DateTime due, {
     bool isByContent = false,
+    List<MailPlace>? places,
   }) => t.insert('entries', {
     'mail_id': mailId,
     ...rowOfWork(work),
@@ -1116,6 +1152,7 @@ final class MailBox {
     'due_at': millisOf(due),
     'tries': 0,
     'by_content': isByContent ? 1 : 0,
+    'places': places == null ? null : placesText(places),
   });
 
   /// Stores a mail of the user and has it sent. It waits only once all of it is
@@ -1221,7 +1258,10 @@ final class MailBox {
       );
       if (count == 0) await _refuseEntry(t, id);
       final [row] = await t.query('entries', where: 'id = ?', whereArgs: [id]);
-      final places = await _placesOf(t, row['mail_id']! as int);
+      final places = _stillThere(
+        row,
+        await _placesOf(t, row['mail_id']! as int),
+      );
       final text = placesText(places);
       await t.update(
         'entries',
@@ -1234,6 +1274,56 @@ final class MailBox {
     changes.entries.addAll(ids);
     return begun;
   });
+
+  /// Those of [now], where the mail is, that the entry [row] is about.
+  static List<MailPlace> _stillThere(Row row, List<MailPlace> now) {
+    final isSearched = row['most'] != null || row['by_content'] == 1;
+    // Of an older version nobody has written down where it was.
+    if (isSearched || row['places'] == null) return now;
+    final decided = {
+      for (final place in entryIn(row).places)
+        (place.folderId, place.uidValidity, place.uid),
+    };
+    return [
+      for (final place in now)
+        if (decided.contains((place.folderId, place.uidValidity, place.uid)))
+          place,
+    ];
+  }
+
+  /// The mail [mailId] was moved from here, so what waits behind that is about
+  /// its new place in [news] as well.
+  static Future<void> _followMove(
+    Transaction t,
+    int mailId,
+    int id,
+    List<FolderNews> news,
+  ) async {
+    final arrived = [
+      for (final one in news)
+        for (final mail in one.arrived)
+          if (mail case ArrivedCopy(mailId: final moved) when moved == mailId)
+            [one.folderId, one.uidValidity, mail.uid, mail.flags.bits],
+    ];
+    if (arrived.isEmpty) return;
+    for (final row in await t.query(
+      'entries',
+      where:
+          "mail_id = ? AND id > ? AND state = 'waiting' AND kind = ? "
+          'AND places IS NOT NULL',
+      whereArgs: [mailId, id, EntryKind.flags],
+    )) {
+      final places = jsonDecode(row['places']! as String) as List<Object?>;
+      await t.update(
+        'entries',
+        {
+          'places': jsonEncode([...places, ...arrived]),
+        },
+        where: 'id = ?',
+        whereArgs: [row['id']],
+      );
+    }
+  }
 
   static Future<Never> _refuseEntry(Transaction t, int id) async {
     final rows = await t.query('entries', where: 'id = ?', whereArgs: [id]);
@@ -1263,6 +1353,9 @@ final class MailBox {
     final marked = <int>{};
     switch (end) {
       case EntryDone(:final next):
+        if (row['kind'] == EntryKind.move) {
+          await _followMove(t, mailId, id, end.news);
+        }
         if (entryIn(row).work case SendWork(:final about?)) {
           if (await _markAbout(t, about, _now()) case final id?) {
             changes.entries.add(id);
@@ -1333,7 +1426,7 @@ final class MailBox {
     final MoveWork(:add, :remove) = back.work as MoveWork;
     if (add.bits | remove.bits != 0) {
       changes.entries.add(
-        await _addEntry(
+        await _addDecided(
           t,
           back.mailId,
           FlagWork(add: add, remove: remove),
@@ -1355,7 +1448,7 @@ final class MailBox {
     final places = await _placesOf(t, mailId);
     return places.every((place) => place.flags + flags == place.flags)
         ? null
-        : await _addEntry(t, mailId, FlagWork(add: flags), now);
+        : await _addDecided(t, mailId, FlagWork(add: flags), now);
   }
 
   static Future<void> _failWithoutFolder(Transaction t, int id) =>
