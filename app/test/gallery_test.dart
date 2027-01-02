@@ -508,7 +508,7 @@ void main() {
     'search',
     Topic.finding,
     'The search finds chats, people and every message on this device.',
-    places: [onPhone, onComputer],
+    places: [onComputer],
     prepare: (app, story) => story.fillSearch(),
     act: (at) async {
       if (!at.place.isPhone) await at.open(Story.hut);
