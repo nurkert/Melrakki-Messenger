@@ -542,7 +542,10 @@ final class BridgedChats implements ServiceChats {
     final registry = _registry;
     final by = madeBy(room.id);
     if (registry == null || by == null) return null;
-    final said = room.getState(EventTypes.RoomTopic);
+    final said = registry.ownOf(by).contains(user)
+        // That of a private chat names the other one, and never the user.
+        ? null
+        : room.getState(EventTypes.RoomTopic);
     // The server of whoever invites can put any sender into what comes with an
     // invitation.
     final topic = said is Event

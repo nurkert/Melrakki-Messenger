@@ -137,6 +137,34 @@ void main() {
     expect(people.carriedIn([chat]), isEmpty);
   });
 
+  test('it can be taken away while an older chat has the former user', () {
+    final stored = {
+      '1': (name: 'Lena', of: {'@old:x'}),
+    };
+    JoinedPeople people() => JoinedPeople(const {}, names: _names(stored));
+    final chats = [
+      _chat('!1', person: '@new:x', formerIds: ['@old:x']),
+      _chat('!2', person: '@old:x'),
+    ];
+    void name(String? name) {
+      for (final MapEntry(:key, :value)
+          in people().names
+              .changed(people().namedBy(chats.first), name, newId: () => '2')
+              .entries) {
+        value == null ? stored.remove(key) : stored[key] = value;
+      }
+    }
+
+    List<String?> shown() => [
+      for (final one in people().called(chats)) one.givenName,
+    ];
+    expect(shown(), ['Lena', 'Lena']);
+    name('Mira');
+    expect(shown(), ['Mira', 'Mira']);
+    name(null);
+    expect(shown(), [null, null]);
+  });
+
   test('which name a joined person has', () {
     JoinedPeople people(Map<String, GivenName> names) => JoinedPeople({
       'p': JoinedPeople.valueOf(['a', 'x']),

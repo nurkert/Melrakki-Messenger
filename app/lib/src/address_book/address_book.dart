@@ -193,9 +193,42 @@ final class AddressBookKeeper extends Notifier<BookState?> {
     if (!entries.any((entry) => entry.name.isNotEmpty)) return false;
     if (!state!.isOn) _useNumbers();
     _numbers?.ask();
+    final before = state!.book;
     state = state!._with(isOn: true, access: BookAccess.granted);
     _take(entries);
+    _follow(before);
     return true;
+  }
+
+  /// An entry in a file has no ID that stays: with one number more it is another
+  /// one. What the user has said of those in [before] goes on with the entry of
+  /// the same name that has a number or an address of it, or else with the only
+  /// one of that name. Where that is not sure nothing is guessed, and it waits
+  /// for a file with the entry as it was.
+  void _follow(AddressBook before) {
+    final now = state!.book;
+    final next = <String, String?>{};
+    List<BookEntry> called(AddressBook book, BookEntry entry) => [
+      for (final one in book.entries)
+        if (comparableName(one.name) == comparableName(entry.name)) one,
+    ];
+    for (final MapEntry(key: contact, value: id) in state!.chosen.entries) {
+      final old = before[id];
+      if (old == null || now[id] != null) continue;
+      final same = called(now, old);
+      final alike = [
+        for (final one in same)
+          if (one.numbers.any(old.numbers.contains) ||
+              one.addresses.any(old.addresses.contains))
+            one,
+      ];
+      if (alike.length == 1) {
+        next[contact] = alike.single.id;
+      } else if (same.length == 1 && called(before, old).length == 1) {
+        next[contact] = same.single.id;
+      }
+    }
+    if (next.isNotEmpty) _note(next);
   }
 
   /// Deletes the copy and what the user has said about its entries. Who was
