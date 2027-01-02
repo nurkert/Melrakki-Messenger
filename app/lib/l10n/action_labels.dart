@@ -86,6 +86,7 @@ extension ActionLabels on AppLocalizations {
     AppAction.openWorkplaceChats => actionOpenWorkplaceChats,
     AppAction.eraseDevice => actionEraseDevice,
     AppAction.protect => actionProtect,
+    AppAction.openAbout => actionOpenAbout,
     AppAction.openShortcuts => actionOpenShortcuts,
     AppAction.closeWindow => actionCloseWindow,
     AppAction.minimizeWindow => actionMinimizeWindow,
@@ -101,6 +102,7 @@ extension ActionLabels on AppLocalizations {
     AppAction.pinnedChatForward ||
     AppAction.pinnedChatBack => otherWordsPinChat,
     AppAction.openMailFolders => otherWordsMailFolders,
+    AppAction.openAbout => otherWordsAbout,
     _ => null,
   };
 

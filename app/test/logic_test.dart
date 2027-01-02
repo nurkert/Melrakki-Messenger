@@ -475,6 +475,16 @@ void main() {
     expect(printed, isEmpty);
   });
 
+  test('a language that nobody has translated falls back to English', () {
+    Locale chosen(List<Locale> wanted) =>
+        basicLocaleListResolution(wanted, AppLocalizations.supportedLocales);
+    expect(chosen(const [Locale('fr')]), const Locale('en'));
+    expect(
+      chosen(const [Locale('fr'), Locale('de', 'AT')]),
+      const Locale('de'),
+    );
+  });
+
   for (final locale in AppLocalizations.supportedLocales) {
     test('has words for everything in $locale', () {
       final texts = lookupAppLocalizations(locale);

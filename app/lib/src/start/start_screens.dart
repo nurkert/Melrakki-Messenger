@@ -85,6 +85,27 @@ class StartFailedScreen extends StatelessWidget {
   }
 }
 
+/// The vault belongs to a newer version than this one.
+class NewerVaultScreen extends StatelessWidget {
+  const NewerVaultScreen({super.key, required this.onRetry, this.onErase});
+
+  final VoidCallback onRetry;
+
+  /// Null where the lock screen leads there.
+  final Future<void> Function()? onErase;
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = AppLocalizations.of(context);
+    return _Trouble(
+      title: texts.newerVaultTitle,
+      text: texts.newerVaultText(Brand.shortName, Brand.version),
+      onRetry: onRetry,
+      below: [if (onErase case final onErase?) EraseWay(onErase: onErase)],
+    );
+  }
+}
+
 /// Nothing could be kept safe here. Asks for nothing.
 class UnsafeScreen extends StatelessWidget {
   const UnsafeScreen({

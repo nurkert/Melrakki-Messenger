@@ -11,6 +11,7 @@ import 'package:sodium/sodium_sumo.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../vault/protection.dart';
+import 'key_literal.dart';
 
 /// A database was not copied. Contains no text of SQLite, which could be a
 /// statement with a key.
@@ -163,13 +164,8 @@ final class KeyChange {
       if (db.select('PRAGMA cipher_version').isEmpty) {
         throw const KeyNotChanged(ProtectionFailure.failed);
       }
-      final literal = key.runUnlockedSync(
-        (bytes) =>
-            [for (final byte in bytes) byte.toRadixString(16).padLeft(2, '0')]
-                .join(),
-      );
       db
-        ..execute('PRAGMA key = "x\'$literal\'"')
+        ..execute('PRAGMA key = "${keyLiteral(key)}"')
         ..execute('PRAGMA temp_store = MEMORY')
         ..select('SELECT count(*) FROM sqlite_master');
       return db;

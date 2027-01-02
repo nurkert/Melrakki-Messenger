@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:convert';
-import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:app_vault/app_vault.dart'
@@ -8,6 +7,7 @@ import 'package:app_vault/app_vault.dart'
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 
+import '../about/this_build.dart';
 import '../brand.g.dart';
 import '../shared/clock.dart';
 import 'device_check.dart';
@@ -326,10 +326,8 @@ final class StartRecord {
     DateTime? openedAt,
     List<String> errors = const [],
   }) => [
-    '${Brand.name} ${Brand.version}',
+    ...ThisBuild.describe(),
     what,
-    'System: ${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
-    'Processor: ${Abi.current()}',
     if (openedAt?.toUtc().toIso8601String() case final time?)
       'Open since: ${time.substring(0, 16).replaceFirst('T', ' ')} UTC',
     for (final error in errors) 'Fault: $error',

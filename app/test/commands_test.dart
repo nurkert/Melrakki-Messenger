@@ -480,12 +480,14 @@ void main() {
       await app.tap(recorder(AppAction.muteChat));
       await _keys(app, LogicalKeyboardKey.backspace);
       expect(keymap(app).comboFor(AppAction.muteChat), isNull);
-      expect(find.text('none'), findsOneWidget);
+      final row = find.byKey(const ValueKey(AppAction.muteChat));
+      // Others may have none from the start.
+      expect(
+        find.descendant(of: row, matching: find.text('none')),
+        findsOneWidget,
+      );
       await app.tap(
-        find.descendant(
-          of: find.byKey(const ValueKey(AppAction.muteChat)),
-          matching: find.byType(AppIconButton),
-        ),
+        find.descendant(of: row, matching: find.byType(AppIconButton)),
       );
       expect(keymap(app).comboFor(AppAction.muteChat), first);
 

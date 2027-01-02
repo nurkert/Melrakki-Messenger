@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../about/about_dialog.dart';
 import '../address_book/contacts_dialog.dart';
 import '../brand.g.dart';
 import '../chats/session_providers.dart';
@@ -267,6 +268,7 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                     ),
                   ),
                 ),
+              const AboutRow(),
             ],
           ),
         ),

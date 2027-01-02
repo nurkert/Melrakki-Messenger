@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../about/newer_dialog.dart';
 import '../browser/browser_trips.dart';
 import '../browser/system_gate.dart';
 import '../chats/bridge_bots.dart';
@@ -67,6 +68,15 @@ final class StartFailed extends AppPhase {
   const StartFailed({this.canErase = false});
 
   /// The vault has no protection, so no lock screen leads to erasing it.
+  final bool canErase;
+}
+
+/// A newer version of the app has written to the vault, and this one would not
+/// understand all of it. Nothing was opened or changed.
+final class WrittenByNewer extends AppPhase {
+  const WrittenByNewer({this.canErase = false});
+
+  /// As in [StartFailed].
   final bool canErase;
 }
 
@@ -903,6 +913,17 @@ final class AppController extends Notifier<AppPhase> {
       }
       state = locked();
       return;
+    } on VaultIsNewer {
+      if (_isEnding) return;
+      // That the secret was right is nothing for whoever came meanwhile.
+      if (isInterrupted(environment.policy ?? _policyFor(null)) &&
+          !_ways.contains(Slot.open)) {
+        state = locked();
+        return;
+      }
+      reportEvent(AppEvent.startFailed);
+      state = WrittenByNewer(canErase: _ways.contains(Slot.open));
+      return;
     }
     final profile = await _profileIn(session);
     final policy = environment.policy ?? _policyFor(profile);
@@ -1061,6 +1082,7 @@ final class AppController extends Notifier<AppPhase> {
       now: ref.read(environmentProvider).now,
       openLink: ref.read(environmentProvider).openLink,
       pickPicture: ref.read(environmentProvider).pickPicture,
+      newestVersion: ref.read(environmentProvider).newestVersion,
       webEngine: ref.read(environmentProvider).openWebEngine(),
       // The screen is dark at the ear and nobody touches it. Without this a
       // long message would lock the app in the middle.
@@ -1277,6 +1299,7 @@ final class _Content {
     required DateTime Function() now,
     required Future<bool> Function(Uri) openLink,
     required Future<Uint8List?> Function() pickPicture,
+    required Future<String?> Function() newestVersion,
     required SystemLinks links,
     required SystemPower power,
     required BrowserTrips trips,
@@ -1305,6 +1328,7 @@ final class _Content {
            clockProvider.overrideWithValue(now),
            openLinkProvider.overrideWithValue(openLink),
            pickPictureProvider.overrideWithValue(pickPicture),
+           newestVersionProvider.overrideWithValue(newestVersion),
            playerProvider.overrideWithValue(_player),
            webEngineProvider.overrideWithValue(webEngine),
            systemLinksProvider.overrideWithValue(links),
