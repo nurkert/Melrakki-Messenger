@@ -19,6 +19,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:sqflite_common/sqlite_api.dart' show Database;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../about/newer_version.dart';
 import '../brand.g.dart';
 import '../browser/browser_trips.dart';
 import '../mail/sender_logos.dart' show drawnLogo;
@@ -49,6 +50,7 @@ final class AppEnvironment {
     this.pickPicture = _pickPicture,
     this.openPlayer = AppPlayer.new,
     this.openWebEngine = SystemWebEngine.new,
+    this.newestVersion = _newestVersion,
     this.links,
     this.browserGate,
     this.files = const SystemFiles(),
@@ -99,6 +101,9 @@ final class AppEnvironment {
   /// The same, for the pages on which one signs in to a service.
   final WebEngine Function() openWebEngine;
 
+  /// Asks for the newest version of the app, after a press.
+  final Future<String?> Function() newestVersion;
+
   /// Null listens to the system.
   final SystemLinks? links;
   final SystemFiles files;
@@ -136,7 +141,7 @@ final class AppEnvironment {
       ServicesBinding.instance.exitApplication(AppExitType.required);
 
   static Future<Vault> _openVault(BiometricPromptText prompt) async =>
-      platformVault(await vaultDirectory(), prompt);
+      platformVault(await vaultDirectory(), prompt, known: knownSchema);
 
   static Future<StartRecord> _startRecord() async =>
       StartRecord((await vaultDirectory()).parent);
@@ -148,6 +153,8 @@ final class AppEnvironment {
       return false;
     }
   }
+
+  static Future<String?> _newestVersion() => const NewerVersion().newest();
 
   static Future<Uint8List?> _pickPicture() async {
     final XFile? file;
@@ -196,13 +203,28 @@ final class AppEnvironment {
     OpenSearchIndex openSearchIndex,
   ) => MatrixAccount.open(
     profile: profile,
-    openDatabase: openDatabase,
+    openDatabase: (name) => _openKnown(openDatabase, name),
     openSearchIndex: openSearchIndex,
     preparePicture: redrawnProfile,
     loadProfiles: loadBridgeProfiles,
     loadLibrary: loadEncryptionLibrary,
     uptime: timeSinceBoot,
   );
+}
+
+/// What this version of the app knows of the database file [name] of the vault.
+/// Null for an index of the search, that of messages and those of mail: each is
+/// made again when it is another one.
+KnownSchema? knownSchema(String name) => name == VaultSession.mainDatabase
+    // Its tables have had no number so far.
+    ? const {schemaVersion: 0}
+    : matrixSchemas[name] ?? mailSchema(name);
+
+/// A file that [knownSchema] forgets would be opened although a newer version of
+/// the app has written it.
+Future<Database> _openKnown(OpenDatabase open, String name) {
+  assert(knownSchema(name) != null, 'nothing is known of $name');
+  return open(name);
 }
 
 /// The files of the vault in which mail is kept.
@@ -212,7 +234,7 @@ final class _MailFiles implements MailDatabases {
   final VaultSession _session;
 
   @override
-  Future<Database> open(String name) => _session.openDatabase(name);
+  Future<Database> open(String name) => _openKnown(_session.openDatabase, name);
 
   @override
   int? freeSpace() => _session.freeSpace();

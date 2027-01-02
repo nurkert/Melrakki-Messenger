@@ -17,6 +17,7 @@ Future<Vault> testVault(
   TestDeviceKeys? deviceKeys,
   TestDeviceKeys? openKeys,
   DateTime Function()? now,
+  KnownSchema? Function(String name)? known,
 }) async => Vault(
   sodium: await SodiumSumoInit.init(),
   directory: directory,
@@ -25,6 +26,7 @@ Future<Vault> testVault(
   openKeys: openKeys == null ? null : OpenKeys(system: openKeys),
   cost: PassphraseCost.minimum,
   now: now ?? DateTime.now,
+  known: known ?? (_) => null,
 );
 
 /// Stands for a key store with biometrics, in memory.

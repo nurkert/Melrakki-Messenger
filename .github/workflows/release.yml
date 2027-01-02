@@ -112,7 +112,7 @@ jobs:
       - &become
         name: Become the release
         run: python3 tool/prepare_release.py "$TAG"
-      - run: cd app && flutter build linux --release
+      - run: cd app && flutter build linux --release --dart-define=COMMIT=$GITHUB_SHA
       - run: python3 tool/check_native.py app/build/linux/*/release/bundle
       - run: sh tool/check_no_invented_web.sh app/build/linux/*/release/bundle
       - name: Build the package, and a newer one for the update
@@ -134,7 +134,7 @@ jobs:
           other=stable
           [ "$CHANNEL" != stable ] || other=preview
           python3 tool/generate_brand.py --channel "$other"
-          (cd app && flutter build linux --release)
+          (cd app && flutter build linux --release --dart-define=COMMIT=$GITHUB_SHA)
           python3 packaging/linux/build_deb.py app/build/linux/*/release/bundle other --channel "$other"
       - name: Run both side by side
         if: matrix.runner == 'ubuntu-24.04'
@@ -157,7 +157,7 @@ jobs:
       - *rust
       - *become
       # For both processors in one file: nobody has to know which one they have.
-      - run: cd app && flutter build macos --release
+      - run: cd app && flutter build macos --release --dart-define=COMMIT=$GITHUB_SHA
       - run: python3 tool/check_native.py app/build/macos/Build/Products/Release/app.app
       - run: sh tool/check_no_invented_web.sh app/build/macos/Build/Products/Release/app.app
       - run: python3 packaging/macos/build_dmg.py app/build/macos/Build/Products/Release/app.app out --channel "$CHANNEL"
@@ -217,7 +217,7 @@ jobs:
       # The project has no key for Android yet, and none may lie here. The build makes
       # one for this run, which is gone afterwards; the notes say what follows from it.
       - run: rm -f ~/.android/debug.keystore
-      - run: cd app && flutter build apk --release
+      - run: cd app && flutter build apk --release --dart-define=COMMIT=$GITHUB_SHA
       - run: python3 tool/check_native.py app/build/app/outputs/flutter-apk/app-release.apk
       - run: python3 tool/check_channel.py app/build/app/outputs/flutter-apk/app-release.apk --channel "$CHANNEL"
       - run: mkdir out && cp app/build/app/outputs/flutter-apk/app-release.apk "out/${PACKAGE}_${VERSION}_android.apk"

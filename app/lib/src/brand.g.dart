@@ -10,4 +10,5 @@ abstract final class Brand {
   static const provider = 'matrix.org';
   static const otherIcons = ['awake'];
   static const version = '0.1.0';
+  static const build = '1';
 }

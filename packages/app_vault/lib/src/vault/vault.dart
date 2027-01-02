@@ -20,6 +20,7 @@ import '../keys/slot_store.dart';
 import '../lock/auto_lock.dart';
 import 'backup_exclusion.dart';
 import 'file_system.dart';
+import 'newer_vault.dart';
 import 'profile_store.dart';
 import 'protection.dart';
 import 'vault_claim.dart';
@@ -65,6 +66,7 @@ final class Vault {
     this.deviceKeys,
     this.openKeys,
     this.cost = PassphraseCost.standard,
+    this.known = _knowsNone,
     DateTime Function()? now,
   }) : _allSlots = slots,
        _claim = VaultClaim(File('${directory.path}.lock')),
@@ -81,6 +83,13 @@ final class Vault {
   final OpenKeys? openKeys;
 
   final PassphraseCost cost;
+
+  /// What this version of the app knows of the database with a name, or null if
+  /// it does not care who has written it. Every way in throws [VaultIsNewer]
+  /// before it opens anything if one of them knows more.
+  final KnownSchema? Function(String name) known;
+  static KnownSchema? _knowsNone(String name) => null;
+
   final SodiumSumo _sodium;
   final SlotStore _allSlots;
   final VaultClaim _claim;
@@ -858,6 +867,16 @@ final class Vault {
       key.dispose();
       throw missing; // Erased meanwhile.
     }
+    try {
+      if (await _isNewer(key)) throw const VaultIsNewer();
+    } catch (_) {
+      key.dispose();
+      rethrow;
+    }
+    if (_store != store) {
+      key.dispose();
+      throw missing;
+    }
     final session = _open(key, isProtected: protected);
     // A vault from before there was a mark, or one whose keyring was closed.
     // Nobody waits for the key store.
@@ -869,6 +888,18 @@ final class Vault {
   }
 
   bool _triedToMark = false;
+
+  /// All databases first. If each were only looked at when it is opened, the
+  /// ones before it would already have taken the steps of this version.
+  Future<bool> _isNewer(SecureKey key) => _inTurn(() async {
+    final known = <String, KnownSchema>{};
+    await for (final entry in directory.list()) {
+      final name = p.basename(entry.path);
+      if (this.known(name) case final schema?) known[name] = schema;
+    }
+    return known.isNotEmpty &&
+        await isFromNewerApp(_sodium, directory, key, known);
+  });
 
   Future<void> _resetLimiter() async {
     try {

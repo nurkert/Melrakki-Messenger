@@ -24,6 +24,7 @@ void main() {
         AppAction.openWorkplaceChats,
         AppAction.eraseDevice,
         AppAction.protect,
+        AppAction.openAbout,
         // The menu of the system has it.
         AppAction.quit,
         AppAction.showWindow,
