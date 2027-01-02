@@ -104,6 +104,45 @@ void main() {
     expect(account!.chats.single.isEncrypted, isTrue);
   });
 
+  test('reads how a message is formatted, also after a change', () async {
+    Map<String, Object?> both(String body, String html) => {
+      'msgtype': 'm.text',
+      'body': body,
+      'format': 'org.matrix.custom.html',
+      'formatted_body': html,
+    };
+    final first = event(
+      'm.room.message',
+      both('**one**', '<b>one</b>'),
+      sender: '@bob:example.test',
+    );
+    final timeline = await chat(
+      state: [member('@bob:example.test', name: 'Bob')],
+      timeline: [first],
+    );
+    TextContent shown() =>
+        timeline.state.messages.single.content as TextContent;
+    expect((shown().text, shown().words), ('**one**', 'one'));
+    final changed = timeline.states.firstWhere(
+      (state) => state.messages.single.edit != null,
+    );
+    server.pushRoom(
+      timeline: [
+        event('m.room.message', {
+          ...both('* *two*', '* <i>two</i>'),
+          'm.new_content': both('*two*', '<i>two</i>'),
+          'm.relates_to': {
+            'rel_type': 'm.replace',
+            'event_id': first['event_id'],
+          },
+        }, sender: '@bob:example.test'),
+      ],
+    );
+    await changed;
+    expect((shown().text, shown().words), ('*two*', 'two'));
+    expect(shown().formatted!.blocks, hasLength(1));
+  });
+
   test('tells members with the same name apart', () async {
     final timeline = await chat(
       state: [

@@ -784,6 +784,8 @@ Whether a picture or a sticker of others loads by itself follows the stricter of
 
 **Location** sends one position after a tap, exact or as an area of about one kilometre, and shows coordinates with "Open in maps". Coordinates can also be typed; that is sent as a place and not as where somebody is. No map tiles are loaded, and live location is not in version 1.
 
+**Formatted messages** (2027-01-02) are read from `formatted_body` with the parser `html`, which comes with the SDK, and become the same blocks as a mail: a list says what is allowed, and there is no block for a script, a style or a picture from elsewhere. Size, depth and the number of elements are bounded before and while it is parsed. What cannot be read, or hides a word behind a spoiler, is shown as its plain text. Messages that are written here still go out as plain text.
+
 **Link previews** are fetched by nobody but the device of the sender, after a press on a button that names the site, and travel inside the message. No homeserver and no receiver fetches one. In encrypted chats they are off by default, for showing and for adding. A message with a link that goes out without a preview carries an empty list, which asks other apps and bridges not to fetch one either. The list stands under the name of the proposal MSC4095 and under the older one, because Element, Beeper and the bridges read only that.
 
 **Ignoring a user** and **reporting a message** to the server admin are part of stage 1a.
