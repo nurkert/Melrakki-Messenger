@@ -12,6 +12,7 @@ import '../chats/session_providers.dart';
 import '../scheduled/scheduled_providers.dart' show hasScheduledNoteProvider;
 import '../services/services_providers.dart' show servicesNoteProvider;
 import 'mail_avatar.dart';
+import 'mail_checker.dart';
 import 'mail_providers.dart';
 import 'mail_spam_note.dart' show knownInSpamProvider;
 import 'mail_texts.dart';
@@ -328,6 +329,7 @@ class MailTidyNote extends ConsumerWidget {
     if (ref.watch(mailTidyClosedProvider) ||
         // One thing after the other.
         (ref.watch(knownInSpamProvider).value?.isNotEmpty ?? false) ||
+        ref.watch(askedCheckerProvider) != null ||
         ref.watch(hasScheduledNoteProvider) ||
         ref.watch(servicesNoteProvider) != null) {
       return const SizedBox();

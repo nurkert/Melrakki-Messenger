@@ -207,6 +207,12 @@ Row rowOfAccount(MailAccount account) => {
     for (final server in account.trustedServers)
       [server.name, server.receivedAbove],
   ]),
+  'answered_servers': jsonEncode([
+    for (final MapEntry(key: name, value: until)
+        in account.answeredServers.entries)
+      [name, if (until != null) millisOf(until)],
+  ]),
+  'has_old_verdicts': account.hasOldVerdicts ? 1 : 0,
   'checks_senders': account.checksSenders ? 1 : 0,
 };
 
@@ -234,6 +240,16 @@ MailAccount accountIn(Row row) {
         if (server case [final String name, final int above])
           TrustedServer(name, receivedAbove: above),
     ],
+    answeredServers: {
+      for (final server
+          in jsonDecode(row['answered_servers']! as String) as List<Object?>)
+        ...switch (server) {
+          [final String name] => {name: null},
+          [final String name, final int until] => {name: timeOf(until)},
+          _ => const {},
+        },
+    },
+    hasOldVerdicts: row['has_old_verdicts'] == 1,
     checksSenders: row['checks_senders'] == 1,
   );
 }

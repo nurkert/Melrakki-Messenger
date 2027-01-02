@@ -3,6 +3,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import '../content/body_reader.dart' show readHeadOnly;
+import '../setup/known_providers.dart';
 import '../store/mail_values.dart';
 import '../talks/filing_rules.dart';
 import 'provider_word.dart';
@@ -30,19 +31,41 @@ final class ServerProposal {
   final int mails;
 }
 
+/// Whether the [name] of a server belongs to the owner of [host], or is one that
+/// this provider uses as far as the app knows.
+bool isOfProvider(String name, String host) {
+  final owner = ownerOf('x@$name');
+  if (owner == null) return false;
+  if (owner == ownerOf('x@$host')) return true;
+  final provider = KnownProvider.ofServer(host);
+  return provider != null &&
+      (provider.domains.contains(owner) ||
+          identical(KnownProvider.ofReceiver(name), provider));
+}
+
 /// How one mail was marked.
-typedef _Sighting = ({String? server, int above, bool isTwice, String? owner});
+typedef _Sighting = ({
+  String? server,
+
+  /// It says something by which a sender can be confirmed.
+  bool isOfUse,
+  int above,
+  bool isTwice,
+  String? owner,
+});
 
 /// Mails that are needed before anything is proposed, and of how many owners of
 /// domains.
-const _mails = 10, _owners = 5;
+const fewestMails = 10, _owners = 5;
 
 /// What the user can be asked about, from the header blocks of the newest mails
 /// of the account. [host] is the server from which its mails are read.
 ///
 /// The one server that is proposed marks nine of ten mails, and in none of them
 /// its name stands twice. A server that leaves out some mails, or that keeps
-/// what a sender has written under its name, would confirm forged ones.
+/// what a sender has written under its name, would confirm forged ones. In half
+/// of them at least it says something by which a sender can be confirmed:
+/// otherwise the question would be for nothing.
 Future<ServerProposal?> proposeServer(List<Uint8List> heads, String host) {
   final sent = TransferableTypedData.fromList(heads);
   final sizes = [for (final head in heads) head.length];
@@ -57,6 +80,9 @@ Future<ServerProposal?> proposeServer(List<Uint8List> heads, String host) {
     return _choose(seen, host);
   });
 }
+
+/// The user reads the name in a question, so it has no words of its own.
+final _name = RegExp(r'^[a-z0-9_]([a-z0-9._-]*[a-z0-9])?$');
 
 _Sighting? _look(Uint8List raw) {
   final head = readHeadOnly(raw);
@@ -79,7 +105,13 @@ _Sighting? _look(Uint8List raw) {
     }
   }
   return (
-    server: first?.server,
+    server: switch (first?.server) {
+      final name? when name.length <= 255 && _name.hasMatch(name) => name,
+      _ => null,
+    },
+    isOfUse:
+        first != null &&
+        first.results.any((one) => {'dkim', 'dmarc'}.contains(one.method)),
     above: above,
     isTwice: isTwice,
     owner: switch (head.sender) {
@@ -95,8 +127,9 @@ ServerProposal? _choose(List<_Sighting> seen, String host) {
     if (one.server case final server?) (names[server] ??= []).add(one);
   }
   for (final MapEntry(key: name, value: all) in names.entries) {
-    if (all.length < _mails || all.length * 10 < seen.length * 9) continue;
+    if (all.length < fewestMails || all.length * 10 < seen.length * 9) continue;
     if (all.any((one) => one.isTwice)) continue;
+    if (all.where((one) => one.isOfUse).length * 2 < all.length) continue;
     // The highest place at which it stands in mails of several senders. A forged
     // one can only stand lower.
     final places = {for (final one in all) one.above}.toList()..sort();
@@ -106,10 +139,9 @@ ServerProposal? _choose(List<_Sighting> seen, String host) {
           if (one.above <= above) ?one.owner,
       };
       if (owners.length < _owners) continue;
-      final provider = ownerOf('x@$host');
       return ServerProposal(
         server: TrustedServer(name, receivedAbove: above),
-        isOfProvider: provider != null && ownerOf('x@$name') == provider,
+        isOfProvider: isOfProvider(name, host),
         seen: all.length,
         mails: seen.length,
       );

@@ -146,7 +146,18 @@ final class MailChecks {
     }
   }
 
-  /// The same for [ids] within a step.
+  /// The newest mails that rest without a verdict are looked at again: now there
+  /// is a word that says something about them without asking anybody.
+  Future<void> wakeResting({int most = 2000}) => _write(
+    (t, _) => t.rawUpdate(
+      'UPDATE mails SET check_due = 0 WHERE id IN (SELECT id FROM mails '
+      'WHERE verdict IS NULL AND check_due IS NULL AND was_sent = 0 '
+      'AND is_hidden = 0 ORDER BY received_at DESC, id DESC LIMIT ?)',
+      [most],
+    ),
+  );
+
+  /// The same as [forgetVerdicts] for [ids] within a step.
   static Future<void> forgetIn(
     Transaction t,
     Changes changes,
@@ -350,8 +361,11 @@ final class MailChecks {
     (db) async => [
       for (final row in await db.rawQuery(
         'SELECT h.bytes FROM mails m JOIN heads h ON h.mail_id = m.id '
-        'WHERE m.id IN (SELECT id FROM mails WHERE is_hidden = 0 '
-        'AND was_sent = 0 ORDER BY id DESC LIMIT ?)',
+        // What the user has sent from elsewhere has passed no such server.
+        'WHERE m.id IN (SELECT m.id FROM mails m '
+        'LEFT JOIN filed f ON f.mail_id = m.id WHERE m.is_hidden = 0 '
+        'AND m.was_sent = 0 AND coalesce(f.is_own, 0) = 0 '
+        'ORDER BY m.received_at DESC, m.id DESC LIMIT ?)',
         [limit.clamp(1, MailLimits.page)],
       ))
         row['bytes']! as Uint8List,

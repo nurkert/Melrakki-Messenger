@@ -546,6 +546,9 @@ final class FakeMailDesk implements MailDesk {
     String? name,
     MailSettings? settings,
     MailAccountState? state,
+    MailChecker? checker,
+    bool? asksForKeys,
+    String? signature,
   }) {
     accounts = [
       for (final one in accounts)
@@ -557,6 +560,9 @@ final class FakeMailDesk implements MailDesk {
                 name: name ?? one.name,
                 state: state ?? one.state,
                 settings: settings ?? one.settings,
+                checker: checker ?? one.checker,
+                asksForKeys: asksForKeys ?? one.asksForKeys,
+                signature: signature ?? one.signature,
               ),
     ];
     tell();
@@ -588,6 +594,40 @@ final class FakeMailDesk implements MailDesk {
     said.add('call $name');
     _change(accountId, name: name);
   }
+
+  @override
+  Future<void> sign(String accountId, String signature) async {
+    said.add('sign $signature');
+    _change(accountId, signature: signature);
+  }
+
+  @override
+  Future<void> askForKeys(String accountId, {required bool isOn}) async {
+    said.add('ask for keys: $isOn');
+    _change(accountId, asksForKeys: isOn);
+  }
+
+  @override
+  Future<void> answerChecker(
+    String accountId,
+    String server,
+    CheckerAnswer answer,
+  ) async {
+    said.add('${answer.name} to $server');
+    if (answerFailure case final failure?) throw MailException(failure);
+    final before = accounts.firstWhere((one) => one.id == accountId).checker!;
+    _change(
+      accountId,
+      checker: MailChecker(
+        server,
+        isOfProvider: before.isOfProvider,
+        isTrusted: answer == CheckerAnswer.yes,
+      ),
+    );
+  }
+
+  /// What the next answer about a checker fails with.
+  MailFailure? answerFailure;
 
   @override
   Future<void> removeAccount(String accountId) async {

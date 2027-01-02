@@ -94,15 +94,18 @@ final class SharingApp {
   SharingNote get note =>
       SharingNote.fromJson(client.trust.own(OwnNote.sharing));
 
-  Future<SharingStatus> shows(bool Function(SharingStatus status) matches) =>
-      until(
-        sharing.statuses,
-        () => sharing.status,
-        matches,
-        describe: (s) =>
-            '${s.state.name}, full ${s.full}, newer ${s.newer}, '
-            'unreadable ${s.unreadable}, recoverable ${s.isRecoverable}',
-      );
+  Future<SharingStatus> shows(
+    bool Function(SharingStatus status) matches,
+  ) => until(
+    sharing.statuses,
+    () => sharing.status,
+    matches,
+    describe: (s) =>
+        '${s.state.name}, full ${s.full}, newer ${s.newer}, '
+        'unreadable ${s.unreadable}, recoverable ${s.isRecoverable}, '
+        'recovery keys ${client.recoveryKeyIds}, '
+        'entry ${client.accountData.keys.where((t) => t.contains('secret_storage'))}',
+  );
   Future<SharingStatus> reaches(SharingState state) =>
       shows((s) => s.state == state);
 
