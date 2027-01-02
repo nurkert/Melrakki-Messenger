@@ -511,6 +511,111 @@ void main() {
     expect(inside(tester).read(addressBookProvider)!.isOn, isFalse);
   }, variant: onIPhone);
 
+  /// Somebody whom WhatsApp knows by an ID of its own, and the bridge by their
+  /// number.
+  const inner = '@whatsapp_lid-91827364551234:example.test';
+  Future<AppTester> openInner(WidgetTester tester, {bool isOn = true}) async {
+    final app = await AppTester.create(tester);
+    await app.createVault();
+    app.account = FakeAccount(
+      chats: [
+        chat(
+          'wa',
+          people: ['🌊'],
+          contactId: inner,
+          bridge: at('whatsapp', 'WhatsApp', ownNumber: ownNumber),
+          last: message('from WhatsApp', sender: inner),
+        ),
+        // With newer messages, and not the same person.
+        chat('matrix', people: ['Mira'], contactId: '@mira:example.test'),
+        ...chats().where((chat) => chat.id == 'signal'),
+      ],
+    )..numbers.said = {inner: '+4915550100200'};
+    await app.start();
+    await app.unlock();
+    await app.settle();
+    if (isOn) {
+      await inside(tester).read(addressBookProvider.notifier).turnOn();
+      await app.settle();
+    }
+    return app;
+  }
+
+  testWidgets('a bridge names the number of somebody whose ID is none', (
+    tester,
+  ) async {
+    final app = await openInner(tester, isOn: false);
+    LocalStore store() => inside(tester).read(localStoreProvider);
+    // Nobody is asked as long as the switch is off.
+    expect(app.account.numbers.asked, 0);
+    expect(named(app, 'wa').number, isNull);
+    expect(named(app, 'wa').people, ['🌊']);
+
+    await inside(tester).read(addressBookProvider.notifier).turnOn();
+    await app.settle();
+    expect(app.account.numbers.asked, 1);
+    expect(named(app, 'wa').entry!.id, 'lena');
+    await app.until(() => named(app, 'wa').pictureId != null);
+    final names = tester
+        .widgetList<AppConversationTile>(find.byType(AppConversationTile))
+        .map((tile) => tile.name);
+    expect(names, ['Lena Brandt', 'Mira', 'Lena Brandt']);
+
+    // The other service comes first, and nothing is joined by itself.
+    await openPerson(app, 'wa');
+    final proposed = tester.widgetList<WayToChoose>(find.byType(WayToChoose));
+    expect(proposed.map((way) => way.chat.id), contains('signal'));
+    expect(proposed.map((way) => way.chat.id), isNot(contains('matrix')));
+    expect(app.account.joins.now.all, isEmpty);
+    await app.press(en.joinPerson);
+    expect(app.account.joins.now.all.single.contacts.toSet(), {
+      inner,
+      signalId,
+    });
+    expect(store()['bridge_numbers'], contains('+4915550100200'));
+  }, variant: onIPhone);
+
+  testWidgets('what a bridge has said waits in the vault, and goes with the '
+      'switch', (tester) async {
+    final app = await openInner(tester);
+    LocalStore store() => inside(tester).read(localStoreProvider);
+    await app.lock();
+    // Nobody answers after this start.
+    contacts.holds = Completer<void>().future;
+    app.account.numbers.said = const {};
+    await app.unlock();
+    expect(named(app, 'wa').entry!.id, 'lena');
+    contacts.holds = null;
+    await whole(
+      app,
+      inside(tester).read(addressBookProvider.notifier).turnOff(),
+    );
+    await app.settle();
+    expect(store()['bridge_numbers'], isNull);
+    expect(named(app, 'wa').number, isNull);
+    expect(named(app, 'wa').entry, isNull);
+  }, variant: onIPhone);
+
+  testWidgets('access that is taken back takes the numbers of bridges along', (
+    tester,
+  ) async {
+    final app = await openInner(tester);
+    final store = inside(tester).read(localStoreProvider);
+    expect(store['bridge_numbers'], isNotNull);
+    contacts.access = 'permanentlyDenied';
+    await refresh(app);
+    await app.settle();
+    expect(store['bridge_numbers'], isNull);
+    expect(named(app, 'wa').number, isNull);
+    final asked = app.account.numbers.asked;
+    await refresh(app);
+    expect(app.account.numbers.asked, asked);
+    contacts.access = 'granted';
+    await refresh(app);
+    await app.settle();
+    expect(named(app, 'wa').entry!.id, 'lena');
+  }, variant: onIPhone);
+
   testWidgets('a no is said once, and not asked again', (tester) async {
     contacts.answer = 'permanentlyDenied';
     final app = await open(tester, isOn: false);
