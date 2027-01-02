@@ -6883,5 +6883,6 @@
         "type": "String"
       }
     }
-  }
+  },
+  "mailFolderLocal": "Only mails on this device were searched."
 }

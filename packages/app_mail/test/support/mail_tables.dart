@@ -190,13 +190,12 @@ const Map<String, Map<String, MailTable>> mailTables = {
       columns: {'number': 'which change is the last', 'mail_id': ''},
     ),
     'search_index': (
-      why: 'for which index the notes are, and whether to write it anew',
+      why: 'for which index the notes are',
       goes: 'with the index',
       goesAtWork: 'with the index',
       columns: {
         'id': 'random',
-        'untidy_since': 'when mails were deleted',
-        'rewritten_at': '',
+        'rewritten_at': 'when the files were written anew after a deletion',
       },
     ),
     'links': (

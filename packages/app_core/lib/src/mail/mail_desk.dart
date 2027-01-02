@@ -1081,6 +1081,11 @@ abstract interface class MailDesk {
     bool mayRepeat = false,
   });
 
+  /// Work that is in everybody's way is only done while [isQuiet] says so: the
+  /// app is in front and nobody uses it. Without this it is never done. Nothing
+  /// that is deleted can be read or found until then either.
+  void tidyWhen(bool Function() isQuiet);
+
   /// Looks for new mail now, such as when the app comes to the front. Ends once
   /// every account has looked, or cannot.
   Future<void> refresh();

@@ -230,7 +230,9 @@ final class OpenFolder implements OpenMailFolder {
     _shelves = shelves;
     _found = lines;
     _hasMoreHere = hasMore;
-    hasOlder = info != null && (hasMore || _held.line.hasOlder(_id));
+    // Nobody asked the server by looking for something here.
+    hasOlder =
+        info != null && (hasMore || query == null && _held.line.hasOlder(_id));
   }
 
   SearchQuery? _query;

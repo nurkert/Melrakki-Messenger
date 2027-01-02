@@ -15,6 +15,7 @@ import 'package:test/test.dart';
 
 import '../support/mail_storage.dart';
 import '../support/search_world.dart';
+import '../support/waiting.dart';
 
 /// Another one goes through other mails: `SEED=7 dart test test/search`.
 final _seed = int.parse(Platform.environment['SEED'] ?? '20270102');
@@ -61,7 +62,11 @@ final class _Marks {
   }
 }
 
-const _atOnce = WordTimes(quiet: Duration.zero, often: Duration.zero);
+const _atOnce = WordTimes(
+  quiet: Duration.zero,
+  often: Duration.zero,
+  look: Duration(milliseconds: 20),
+);
 
 void main() {
   late _Marks marks;
@@ -247,30 +252,74 @@ void main() {
     await later.close();
   });
 
-  for (final (name, small, isSoon) in [
-    ('a small file is written anew soon', 50 << 20, true),
-    ('a large one once a day', 1, false),
-  ]) {
-    test(name, () async {
-      final world = await begin(
-        await MailStorage.temporary(isPlain: true),
-        times: WordTimes(quiet: Duration.zero, small: small),
-      );
-      final mails = await fill(world, 10);
-      await world.ready();
-      await world.delete({mails[0]!});
-      await world.ready();
-      // The first time nobody waits for a day.
-      await world.tidy();
-      await world.delete({mails[1]!});
-      await world.ready();
-      if (isSoon) {
-        await world.tidy();
-      } else {
-        // Whoever is ready has looked whether it is time.
-        expect((await world.box().words.untidy()).since, isNotNull);
-      }
-      expect(await world.hits(marks.of(1)[2]), isEmpty);
-    });
+  /// A mail is deleted, and the index knows it.
+  Future<SearchWorld> deleted(WordTimes times, {bool isQuiet = true}) async {
+    final world = await begin(
+      await MailStorage.temporary(isPlain: true),
+      times: times,
+    );
+    world.isQuiet = isQuiet;
+    final mails = await fill(world, 20);
+    await world.ready();
+    await world.delete({mails[0]!});
+    await world.ready();
+    return world;
   }
+
+  /// For as long as it would be done many times over, it is not.
+  Future<void> waits(SearchWorld world) => staysSo(
+    () => world.storage.opened['mail_1']!.rawQuery('PRAGMA application_id'),
+    completion([
+      {'application_id': 1},
+    ]),
+    time: const Duration(milliseconds: 300),
+  );
+
+  const soon = Duration(milliseconds: 10);
+
+  test('the files are written anew only while nobody uses the app', () async {
+    final world = await deleted(
+      const WordTimes(quiet: Duration.zero, look: soon),
+      isQuiet: false,
+    );
+    await waits(world);
+    world.isQuiet = true;
+    await world.tidy();
+  });
+
+  test('not before a minute without anything new', () async {
+    final world = await deleted(const WordTimes(look: soon));
+    await waits(world);
+    world.ahead = const Duration(seconds: 61);
+    await world.tidy();
+  });
+
+  test('a large file once a day, the first time at once', () async {
+    final world = await deleted(
+      const WordTimes(quiet: Duration.zero, small: 1, look: soon),
+    );
+    await world.tidy();
+    await world.delete({2});
+    await world.ready();
+    await waits(world);
+    world.ahead = const Duration(days: 1, minutes: 1);
+    await world.tidy();
+  });
+
+  test('not without room on the disk, and never a huge one', () async {
+    final world = await deleted(
+      const WordTimes(quiet: Duration.zero, look: soon),
+      isQuiet: false,
+    );
+    for (final free in [null, 200 << 20]) {
+      world.storage.free = free;
+      world.isQuiet = true;
+      await waits(world);
+      world.isQuiet = false;
+    }
+    final huge = await deleted(
+      const WordTimes(quiet: Duration.zero, look: soon, most: 1),
+    );
+    await waits(huge);
+  });
 }

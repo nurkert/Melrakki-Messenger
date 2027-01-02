@@ -47,11 +47,20 @@ final class SearchWorld {
   }
 
   /// Without a password it asks no server.
-  Future<void> open() async => desk = await VaultMailDesk.open(
-    databases: storage,
-    profile: const PersonalProfile(),
-    wordTimes: times,
-  );
+  Future<void> open() async => desk =
+      await VaultMailDesk.open(
+          databases: storage,
+          profile: const PersonalProfile(),
+          wordTimes: times,
+          now: () => DateTime.now().add(ahead),
+        )
+        ..tidyWhen(() => isQuiet);
+
+  /// Nobody uses the app.
+  bool isQuiet = true;
+
+  /// How far the clock of the desk is ahead.
+  Duration ahead = Duration.zero;
 
   Future<void> close() async {
     await desk.close();
@@ -134,7 +143,7 @@ final class SearchWorld {
   /// The files were written anew since mails were deleted.
   Future<void> tidy([int account = 0]) => comes(
     'the files are written anew',
-    () async => (await box(account).words.untidy()).since == null,
+    () async => !await box(account).words.hasCopies(),
   );
 
   Future<List<MailHit>> hits(String text) async =>

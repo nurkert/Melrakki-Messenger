@@ -166,7 +166,7 @@ void main() {
         await open.find(SearchQuery('plum'));
         expect([for (final mail in open.mails) mail.subject], [subject]);
         expect(open.foundIn(open.mails.single.id)!.subjectMarks, hasLength(1));
-        expect(open.hasOlder && open.mails.length > 1, isFalse);
+        expect(open.hasOlder, isFalse, reason: 'no server is asked');
         await open.find(null);
         expect(open.mails, hasLength(2));
         expect(open.foundIn(open.mails.first.id), isNull);
@@ -207,6 +207,27 @@ void main() {
     expect(await inTalk(talkOf('kim@b.example')), ['$other', '$one']);
     await back();
     expect(await inTalk(talkOf('kim@b.example')), ['$other']);
+  });
+
+  test('one of very many addresses finds the same', () async {
+    await begin();
+    final ids = <String>[];
+    for (var i = 0; i < 30; i++) {
+      ids.add(
+        '${await world.mail('T$i', words: i.isEven ? 'plum' : 'pear', from: 'Shop <info$i@example.com>')}',
+      );
+      await world.mail('O$i', words: 'plum', from: 'P$i <p$i@other.example>');
+    }
+    await world.ready();
+    await world.desk.readNow();
+    final talk = world.desk.talks.firstWhere((one) => one.addresses.length > 9);
+    final found = await world.search.findIn(talk.id, SearchQuery('plum'));
+    expect(
+      [for (final one in found.mails) one.id],
+      [for (var i = 28; i >= 0; i -= 2) ids[i]],
+    );
+    final reach = await world.search.reachOf(talk.id);
+    expect(reach.since, found.mails.last.time);
   });
 
   test('pages of several accounts have every mail once, by time', () async {

@@ -8,6 +8,7 @@ import '../desk/talk_items.dart';
 import '../desk/vault_mail_desk.dart' show HeldAccount;
 import '../store/mail_news.dart';
 import '../store/mail_values.dart';
+import '../store/mail_words.dart';
 import '../talks/conversation_values.dart';
 import 'found_at_servers.dart';
 import 'found_words.dart';
@@ -22,7 +23,7 @@ final class VaultMailSearch implements MailSearch {
     this._held, {
     required this._isClosed,
     required this._talks,
-    required this._now,
+    required this._world,
     required this._times,
   });
 
@@ -30,7 +31,7 @@ final class VaultMailSearch implements MailSearch {
 
   /// The conversations that the list has loaded.
   final List<MailTalk> Function() _talks;
-  final DateTime Function() _now;
+  final WordWorld _world;
   final WordTimes _times;
   final bool Function() _isClosed;
   final _feeds = <String, WordFeed>{};
@@ -57,7 +58,7 @@ final class VaultMailSearch implements MailSearch {
 
   /// The words of [held] can be found from now on.
   void begin(HeldAccount held, Future<SearchIndex> Function() open) {
-    _feeds[held.account.id] = WordFeed(held.box, open, _tell, _now, _times)
+    _feeds[held.account.id] = WordFeed(held.box, open, _tell, _world, _times)
       ..start();
     _tell();
   }
@@ -268,12 +269,8 @@ final class VaultMailSearch implements MailSearch {
     if (query.isEmpty) return nothing;
     return _with(accountId, nothing, (index) async {
       final words = held.box.words;
-      final matches = <SearchMatch>[
-        for (final place in await words.placesOf(talk))
-          ...await index.find(query, senderId: '$place', limit: _most + 1),
-      ]..sort((a, b) => b.position.compareTo(a.position));
+      final (:matches, :shown) = await _matchesIn(index, held, talk, query);
       final ids = [for (final match in matches.take(_most)) _idOf(match)];
-      final shown = await words.shownInTalk(talk, ids);
       // Of the others the index is right: it has seen them since they changed.
       final due = await words.dueAmong(ids);
       final right = due.isEmpty
@@ -290,6 +287,49 @@ final class VaultMailSearch implements MailSearch {
       );
     });
   });
+
+  /// So many addresses of one conversation are asked for one by one. Of more it
+  /// is faster to look through all that is found.
+  static const _mostPlaces = 8;
+
+  /// What the index finds in a conversation, the newest first and at most one
+  /// more than [_most], and when the mails of it came that show there.
+  Future<({List<SearchMatch> matches, Map<int, DateTime> shown})> _matchesIn(
+    SearchIndex index,
+    HeldAccount held,
+    int talk,
+    SearchQuery query,
+  ) async {
+    final words = held.box.words;
+    final places = await words.placesOf(talk);
+    if (places.length <= _mostPlaces) {
+      final matches = <SearchMatch>[
+        for (final place in places)
+          ...await index.find(
+            query,
+            senderId: MailWords.placeOf(place),
+            limit: _most + 1,
+          ),
+      ]..sort((a, b) => b.position.compareTo(a.position));
+      return (
+        matches: matches,
+        shown: await words.shownInTalk(talk, matches.take(_most).map(_idOf)),
+      );
+    }
+    final matches = <SearchMatch>[];
+    final shown = <int, DateTime>{};
+    var end = _start;
+    while (matches.length <= _most && !_isClosed()) {
+      final some = await index.find(query, before: end, limit: _portion);
+      if (some.isEmpty) break;
+      final here = await words.shownInTalk(talk, some.map(_idOf));
+      shown.addAll(here);
+      matches.addAll(some.where((one) => here.containsKey(_idOf(one))));
+      end = some.last.position;
+      if (some.length < _portion) break;
+    }
+    return (matches: matches, shown: shown);
+  }
 
   @override
   Future<ChatReach> reachOf(String talkId) => _guard(() async {

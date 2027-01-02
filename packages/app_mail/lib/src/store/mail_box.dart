@@ -1376,6 +1376,7 @@ final class MailBox {
     Set<int> mails,
   ) async {
     if (mails.isEmpty) return;
+    await markUntidy(t);
     await Filing(t, changes, _own).remove(mails);
     for (final table in ['words', 'written_to', 'parts', 'heads', 'mails']) {
       await t.rawDelete(

@@ -42,6 +42,7 @@ import 'launcher_icon.dart';
 import 'left_place.dart';
 import 'local_store.dart';
 import 'quiet.dart';
+import 'quiet_time.dart';
 import 'start_record.dart';
 import 'system_links.dart';
 import 'system_power.dart';
@@ -262,6 +263,7 @@ final class AppController extends Notifier<AppPhase> {
   bool _ownsNotices = false;
   final _picture = WaitingPicture();
   final _files = WaitingFiles();
+  late final _quiet = QuietTime(ref.read(environmentProvider).uptime);
   late final _place = LeftPlace(ref.read(environmentProvider).uptime);
   late final _kept = KeptPage(
     uptime: ref.read(environmentProvider).uptime,
@@ -528,6 +530,7 @@ final class AppController extends Notifier<AppPhase> {
   /// The app came to the front or left it.
   void showed(AppLifecycleState state) {
     _record?.show(state);
+    _quiet.showed(isInFront: state == AppLifecycleState.resumed);
     switch (state) {
       case AppLifecycleState.hidden || AppLifecycleState.paused:
         _coverChange();
@@ -1039,6 +1042,7 @@ final class AppController extends Notifier<AppPhase> {
       await mail?.close();
       return account.close();
     }
+    mail?.tidyWhen(() => _quiet.isNow);
     _place.comeBack();
     _kept.comeBack(
       _reachesBridges(account.state) ? account.identity?.userId : null,
@@ -1051,6 +1055,7 @@ final class AppController extends Notifier<AppPhase> {
       account,
       store,
       mail: mail,
+      quiet: _quiet,
       profile: profile,
       shortcuts: _shortcuts,
       now: ref.read(environmentProvider).now,
@@ -1144,6 +1149,7 @@ final class AppController extends Notifier<AppPhase> {
 
   /// The person used the app.
   void used() {
+    _quiet.interrupt();
     _autoLock?.used();
     _uncoverChange();
   }
@@ -1263,6 +1269,7 @@ final class _Content {
     this._account,
     this._store, {
     required this._mail,
+    required QuietTime quiet,
     required this._player,
     required WebEngine webEngine,
     required this._profile,
@@ -1332,6 +1339,8 @@ final class _Content {
     });
     // An answer from the browser counts whatever is on the screen.
     container.listen(browserSignInProvider, (_, _) {});
+    // A message was sent or has come.
+    container.listen(chatsProvider, (_, _) => quiet.interrupt());
     // How chats look counts before the list is seen for the first time.
     container.listen(
       hidesBotsProvider,

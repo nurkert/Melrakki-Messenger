@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'dart:math';
 
 import 'package:app_core/app_core.dart';
+import 'package:app_core/stored.dart';
 import 'package:meta/meta.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -161,6 +162,7 @@ final class EncryptedSearchIndex implements SearchIndex {
             if (row != null) delete(row.id);
           }
           hasRemoved = deleted.isNotEmpty;
+          if (hasRemoved) await markUntidy(t);
           final wanted = <int>[];
           final changed = <(SearchDocument, int, String)>[];
           for (final (i, document) in put.indexed) {
@@ -418,10 +420,16 @@ final class EncryptedSearchIndex implements SearchIndex {
   });
 
   @override
-  Future<void> rewrite() => _guarded(() async {
-    await _db.execute('VACUUM');
-    await _db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+  Future<int> size() => _guarded(() async {
+    final [row] = await _db.rawQuery(
+      'SELECT page_count * page_size AS n '
+      'FROM pragma_page_count(), pragma_page_size()',
+    );
+    return row['n']! as int;
   });
+
+  @override
+  Future<void> rewrite() => _guarded(() => deleteForGood(_db, () async {}));
 
   @override
   Future<List<SearchMatch>> find(

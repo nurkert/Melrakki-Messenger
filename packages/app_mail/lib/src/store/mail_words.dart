@@ -131,44 +131,38 @@ final class MailWords {
     ]),
   );
 
-  /// Mails were deleted. What the files have said of them leaves the journal at
-  /// once, where it would stay for a while, and the files with [rewrite].
-  Future<void> noteGone(DateTime now) => _read((db) async {
-    await db.rawUpdate(
-      'UPDATE search_index SET untidy_since = coalesce(untidy_since, ?)',
-      [millisOf(now)],
-    );
+  /// The index has let go of mails that were deleted. What the files have said of
+  /// them leaves the journal at once, where it would stay for a while, and the
+  /// files with [rewrite].
+  Future<void> noteGone() => _read((db) async {
+    await markUntidy(db);
     await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
   });
 
-  /// Since when copies of deleted mails can be in the files, when these were
-  /// written anew for the last time, and how large this one is.
-  Future<({DateTime? since, DateTime? last, int size})> untidy() =>
-      _read((db) async {
-        final row = (await db.query('search_index')).firstOrNull;
-        final [size] = await db.rawQuery(
-          'SELECT page_count * page_size AS n '
-          'FROM pragma_page_count(), pragma_page_size()',
-        );
-        DateTime? at(String name) => switch (row?[name]) {
-          final int millis => timeOf(millis),
-          _ => null,
-        };
-        return (
-          since: at('untidy_since'),
-          last: at('rewritten_at'),
-          size: size['n']! as int,
-        );
-      });
+  Future<bool> hasCopies() => _read(isUntidy);
 
-  /// Writes this file anew. Whoever is stopped before the note is taken back
-  /// does it once more.
+  /// When the files were written anew for the last time, and how many bytes this
+  /// one has.
+  Future<({DateTime? last, int size})> written() => _read((db) async {
+    final row = (await db.query('search_index')).firstOrNull;
+    final [size] = await db.rawQuery(
+      'SELECT page_count * page_size AS n '
+      'FROM pragma_page_count(), pragma_page_size()',
+    );
+    return (
+      last: switch (row?['rewritten_at']) {
+        final int millis => timeOf(millis),
+        _ => null,
+      },
+      size: size['n']! as int,
+    );
+  });
+
+  /// Writes this file anew, see [deleteForGood]. Whoever is stopped leaves the
+  /// file as it was, with its mark.
   Future<void> rewrite(DateTime now) => _read((db) async {
-    await deleteForGood(db, () async {}, isSmall: true);
-    await db.update('search_index', {
-      'untidy_since': null,
-      'rewritten_at': millisOf(now),
-    });
+    await db.update('search_index', {'rewritten_at': millisOf(now)});
+    await deleteForGood(db, () async {});
   });
 
   /// Those of [mails] that are here.

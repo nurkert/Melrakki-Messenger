@@ -421,9 +421,18 @@ final class VaultMailDesk implements MailDesk {
     _held,
     isClosed: () => _isClosed,
     talks: () => talks,
-    now: _now,
+    world: (
+      now: _now,
+      isQuiet: () => !_isClosed && (_isQuiet?.call() ?? false),
+      freeSpace: _store.freeSpace,
+    ),
     times: _wordTimes,
   );
+
+  bool Function()? _isQuiet;
+
+  @override
+  void tidyWhen(bool Function() isQuiet) => _isQuiet = isQuiet;
 
   void _tell() {
     // An account can have its connection back.

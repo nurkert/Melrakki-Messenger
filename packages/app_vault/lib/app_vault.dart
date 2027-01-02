@@ -4,6 +4,7 @@
 library;
 
 export 'src/database/encrypted_database.dart';
+export 'src/database/free_space.dart';
 export 'src/keys/attempt_limiter.dart';
 export 'src/keys/device_key_holder.dart';
 export 'src/keys/key_slots.dart';

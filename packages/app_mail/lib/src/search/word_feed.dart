@@ -11,22 +11,46 @@ import '../view/mail_view.dart';
 import 'found_words.dart';
 
 /// When the files of an account are written anew after mails were deleted, see
-/// `SearchIndex.rewrite`.
+/// `SearchIndex.rewrite`. What was deleted is out of all tables at once; copies
+/// that are left within a page lie in files that are encrypted. So this can wait
+/// until it is in nobody's way: no database of the vault answers meanwhile.
 final class WordTimes {
   const WordTimes({
     this.quiet = const Duration(minutes: 1),
     this.often = const Duration(days: 1),
-    this.small = 50 << 20,
+    this.small = 20 << 20,
+    this.most,
+    this.look = const Duration(seconds: 20),
   });
 
-  /// So long after the last deletion, because more mostly follow.
+  /// So long nothing was stored before it. The app says when nobody uses it.
   final Duration quiet;
 
-  /// Not more often where the file of the mails has more than [small] bytes: it
+  /// Not more often where both files together have more than [small] bytes: it
   /// takes about one second for each 150 MB.
   final Duration often;
   final int small;
+
+  /// Larger ones stay as they are: a copy of the file is made in memory, and a
+  /// lock would have to wait for too long.
+  final int? most;
+  int get largest =>
+      most ?? (Platform.isIOS || Platform.isAndroid ? 100 << 20 : 300 << 20);
+
+  /// How often to see whether it can be done now.
+  final Duration look;
 }
+
+/// What a [WordFeed] has to know of the world around it.
+typedef WordWorld = ({
+  DateTime Function() now,
+
+  /// Nobody uses the app, and it is in front.
+  bool Function() isQuiet,
+
+  /// Null if nobody knows.
+  int? Function() freeSpace,
+});
 
 /// Keeps the search index of one account in step with its mails.
 ///
@@ -34,7 +58,7 @@ final class WordTimes {
 /// is written first and the notes are taken back afterwards. Whoever is stopped
 /// in between does the same again, which changes nothing.
 final class WordFeed {
-  WordFeed(this._box, this._open, this._tell, this._now, this._times);
+  WordFeed(this._box, this._open, this._tell, this._world, this._times);
 
   /// So many mails at once. All databases share one isolate, and nobody should
   /// wait for this.
@@ -55,7 +79,7 @@ final class WordFeed {
   final MailBox _box;
   final Future<SearchIndex> Function() _open;
   final void Function() _tell;
-  final DateTime Function() _now;
+  final WordWorld _world;
   final WordTimes _times;
 
   SearchStatus status = const SearchStatus(SearchReadiness.preparing);
@@ -77,13 +101,15 @@ final class WordFeed {
   /// Something about a mail was stored.
   void wake() {
     _hasNews = true;
+    _changed = _world.now();
     _wakeUp?.call();
   }
 
   /// A search has found the index damaged.
   void repair() {
     _isDamaged = true;
-    wake();
+    _hasNews = true;
+    _wakeUp?.call();
   }
 
   /// A lock does not wait longer: what still runs then finds the files closed,
@@ -171,26 +197,49 @@ final class WordFeed {
     }
   }
 
-  /// Writes the files anew if it is time for that, or says how long that is. Null
-  /// if there is nothing to do.
+  /// When something was stored last.
+  DateTime? _changed;
+
+  /// Writes the files anew if that is in nobody's way now, or says when to look
+  /// again. Null if there is nothing to do.
   Future<Duration?> _tidy(SearchIndex index) async {
-    final (:since, :last, :size) = await _box.words.untidy();
-    if (since == null) return null;
-    final now = _now();
-    var due = since.add(_times.quiet);
-    if (last != null && size > _times.small) {
-      final next = last.add(_times.often);
-      if (next.isAfter(due)) due = next;
+    final words = _box.words;
+    if (!await words.hasCopies()) return null;
+    final now = _world.now();
+    final (:last, :size) = await words.written();
+    final both = size + await index.size();
+    if (both > _times.largest) return null;
+    bool isOver(DateTime? since, Duration time) {
+      if (since == null) return true;
+      final gone = now.difference(since);
+      // A clock that was set back does not hold it up.
+      return gone >= time || gone.isNegative;
     }
-    // A clock that was ahead does not hold it up for long.
-    final left = due.difference(now);
-    if (left > Duration.zero && left <= _times.often + _times.quiet) {
-      return left;
+
+    final free = _world.freeSpace();
+    if (_isStopped ||
+        !_world.isQuiet() ||
+        !isOver(_changed, _times.quiet) ||
+        both > _times.small && !isOver(last, _times.often) ||
+        // It needs as much again, and others need some too.
+        free == null ||
+        free < 2 * both + _spare) {
+      return _times.look;
     }
-    await index.rewrite();
-    await _box.words.rewrite(now);
-    return null;
+    try {
+      await index.rewrite();
+      if (_isStopped || !_world.isQuiet()) return _times.look;
+      await words.rewrite(now);
+      return null;
+    } on SearchIndexException catch (error) {
+      if (error.failure != SearchIndexFailure.failed) rethrow;
+      // The files are as they were, and so is the mark.
+      return _longestRetry;
+    }
   }
+
+  /// Stays free in any case.
+  static const _spare = 200 << 20;
 
   /// A full disk, for example. What is noted stays.
   Duration _afterFailure() {
@@ -253,7 +302,7 @@ final class WordFeed {
       ],
       [for (final id in gone) itemOf(id)],
     );
-    if (gone.isNotEmpty) await words.noteGone(_now());
+    if (gone.isNotEmpty) await words.noteGone();
     await words.finish(due.keys);
     _waiting = max(0, _waiting - due.length);
     return true;

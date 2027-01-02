@@ -2645,5 +2645,6 @@
   "mailsOlderFailed": "{address}: {problem}",
   "mailFolderSearch": "Diesen Ordner durchsuchen",
   "mailFolderNothing": "Keine Mail auf diesem Gerät passt dazu.",
-  "findLoadingMail": "Ältere Nachrichten und Mails werden geladen, bisher bis {date}."
+  "findLoadingMail": "Ältere Nachrichten und Mails werden geladen, bisher bis {date}.",
+  "mailFolderLocal": "Durchsucht wurden nur die Mails auf diesem Gerät."
 }

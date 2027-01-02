@@ -79,10 +79,14 @@ abstract interface class SearchIndex {
     bool Function(String place) knows,
   );
 
-  /// Writes the file of the database anew. Before that a copy of what was removed
-  /// can be left where rows have moved from one page to another. Nobody can use
-  /// any database of the vault meanwhile, and a large file takes seconds.
+  /// Writes the file of the database anew if something was removed since the last
+  /// time: a copy of it can be left where rows have moved from one page to
+  /// another. Nobody can use any database of the vault meanwhile, and a large file
+  /// takes seconds.
   Future<void> rewrite();
+
+  /// Bytes of the file.
+  Future<int> size();
 
   /// The newest first, at most [limit], and only those before the position
   /// [before]. Nothing of [withoutSenders].

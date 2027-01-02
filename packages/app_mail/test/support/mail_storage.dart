@@ -51,6 +51,11 @@ base class MailStorage implements MailDatabases, MailSecrets {
         return open(name);
       });
 
+  int? free = 1 << 40;
+
+  @override
+  int? freeSpace() => free;
+
   Future<Database> openFile(String path) async {
     final db = isPlain
         ? PlainDatabase(await _openPlain(path))

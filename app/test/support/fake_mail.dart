@@ -949,6 +949,9 @@ final class FakeMailDesk implements MailDesk {
   }
 
   @override
+  void tidyWhen(bool Function() isQuiet) {}
+
+  @override
   Future<void> refresh() async {
     said.add('refresh');
     await looks?.future;

@@ -11,6 +11,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
 import '../shared/failure_text.dart';
+import 'mail_hit.dart';
 import 'mail_item_view.dart';
 import 'mail_providers.dart';
 import 'mail_texts.dart';
@@ -98,6 +99,7 @@ class _MailFoldersDialogState extends ConsumerState<MailFoldersDialog> {
   @override
   void dispose() {
     _leave();
+    _searched.dispose();
     super.dispose();
   }
 
@@ -111,7 +113,27 @@ class _MailFoldersDialogState extends ConsumerState<MailFoldersDialog> {
     }
   }
 
+  /// What is looked for in the open folder.
+  final _searched = TextEditingController();
+  Timer? _typing;
+
+  bool get _isSearching => !SearchQuery(_searched.text).isTooShort;
+
+  void _search(String text) {
+    _typing?.cancel();
+    _typing = Timer(AppDurations.typing, () async {
+      try {
+        await _open?.find(SearchQuery(text));
+      } on MailException catch (error) {
+        if (mounted) setState(() => _olderFailure = error.failure);
+      }
+    });
+    setState(() => _olderFailure = null);
+  }
+
   void _leave() {
+    _typing?.cancel();
+    _searched.clear();
     unawaited(_updates?.cancel());
     unawaited(_open?.close());
     _updates = null;
@@ -413,7 +435,23 @@ class _MailFoldersDialogState extends ConsumerState<MailFoldersDialog> {
       child: Stack(
         fit: StackFit.passthrough,
         children: [
-          _mails(texts, folder),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_open != null && (_open!.mails.isNotEmpty || _isSearching))
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+                  child: AppSearchField(
+                    controller: _searched,
+                    label: texts.mailFolderSearch,
+                    clearLabel: texts.searchClear,
+                    touch: isTouchPlatform,
+                    onChanged: _search,
+                  ),
+                ),
+              Expanded(child: _mails(texts, folder)),
+            ],
+          ),
           // The list behind this says it too, but nobody sees that now.
           const Positioned(
             left: 14,
@@ -458,12 +496,15 @@ class _MailFoldersDialogState extends ConsumerState<MailFoldersDialog> {
       return alone(
         open.problem != null
             ? notice(open.problem!, () => unawaited(open.read()))
-            : open.isReading || open.hasOlder && _olderFailure == null
+            : open.isReading && !_isSearching ||
+                  open.hasOlder && !_isSearching && _olderFailure == null
             ? spinner()
             : Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                 child: Text(
-                  texts.mailFolderEmpty,
+                  _isSearching
+                      ? texts.mailFolderNothing
+                      : texts.mailFolderEmpty,
                   style: theme.text(
                     AppTextSizes.body,
                     color: theme.colors.textMuted,
@@ -486,6 +527,19 @@ class _MailFoldersDialogState extends ConsumerState<MailFoldersDialog> {
         }
         if (_olderFailure case final failure?) {
           return notice(failure, () => unawaited(_loadOlder()));
+        }
+        // What only the server has is not looked through by itself.
+        if (_isSearching && !open.hasOlder) {
+          return Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              texts.mailFolderLocal,
+              style: theme.text(
+                AppTextSizes.small,
+                color: theme.colors.textMuted,
+              ),
+            ),
+          );
         }
         if (!open.hasOlder || hasNotice) return const SizedBox();
         scheduleMicrotask(_loadOlder);
@@ -539,16 +593,37 @@ class _MailFoldersDialogState extends ConsumerState<MailFoldersDialog> {
           () => unawaited(_move(mail, shelf)),
         ),
     ];
+    final avatar = AppAvatar(
+      id: (person?.address ?? '').toLowerCase(),
+      // Without the signs around a name, which are no letters.
+      name: person == null
+          ? name
+          : realName(person.name) ?? readableAddress(person.address),
+      icon: person == null ? AppIcons.warning : null,
+    );
+    if (_open!.foundIn(mail.id) case final hit?) {
+      final (:text, :found) = mailHitLine(texts, mail, hit);
+      return AppSearchHit(
+        key: ValueKey(mail.id),
+        avatar: avatar,
+        name: name,
+        address: address == name ? null : address,
+        time: texts.listTime(context, mail.time, now),
+        text: text,
+        found: found,
+        label: texts.searchHitSpoken(
+          name,
+          address ?? texts.mailService,
+          texts.listTimeSpoken(mail.time, now) ??
+              texts.moment(context, mail.time, now),
+          text,
+        ),
+        onPressed: () => setState(() => _mail = mail),
+      );
+    }
     return AppConversationTile(
       key: ValueKey(mail.id),
-      avatar: AppAvatar(
-        id: (person?.address ?? '').toLowerCase(),
-        // Without the signs around a name, which are no letters.
-        name: person == null
-            ? name
-            : realName(person.name) ?? readableAddress(person.address),
-        icon: person == null ? AppIcons.warning : null,
-      ),
+      avatar: avatar,
       name: name,
       address: address == name ? null : address,
       preview: texts.mailLine(mail, sender: person?.name ?? ''),

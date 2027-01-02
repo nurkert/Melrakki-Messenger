@@ -236,6 +236,7 @@ void main() {
       'candidates', 'alike', 'due', 'toCheck', 'hasWrittenTo', 'oddNames',
       'newestHeads', 'unreadContents', 'knownDomains', 'storedAfter',
       'lost', 'looked', 'knownInSpam', 'falseFrom',
+      'mailsWith', 'countTo', 'oldestIn', 'openIndex',
       // Only a part of what saveIdentity does.
       'setOwnAddresses',
     };

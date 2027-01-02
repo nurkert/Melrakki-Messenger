@@ -175,6 +175,9 @@ final class MailStore {
     return _boxes[accountId] ??= _openBox(accountId, number);
   });
 
+  /// See [MailDatabases.freeSpace].
+  int? freeSpace() => _databases.freeSpace();
+
   /// The words of the mails of an account. Whoever opens it closes it before the
   /// account is removed.
   Future<SearchIndex> openIndex(String accountId) => _run(() async {

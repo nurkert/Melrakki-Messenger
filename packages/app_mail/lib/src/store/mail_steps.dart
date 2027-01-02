@@ -562,12 +562,10 @@ abstract final class MailSteps {
       'CREATE TABLE words (mail_id INTEGER PRIMARY KEY REFERENCES mails (id), '
       'text TEXT NOT NULL)',
     );
-    // For which index the notes are: another one knows nothing yet. Since when
-    // mails were deleted that can have left a copy in a page, and when both
+    // For which index the notes are: another one knows nothing yet. And when both
     // files were written anew for the last time.
     await t.execute(
-      'CREATE TABLE search_index (id TEXT NOT NULL, untidy_since INTEGER, '
-      'rewritten_at INTEGER)',
+      'CREATE TABLE search_index (id TEXT NOT NULL, rewritten_at INTEGER)',
     );
     // A mail that changes again gets a new number, so that whoever has looked at
     // it meanwhile takes away the old one only.

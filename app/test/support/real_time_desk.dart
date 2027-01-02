@@ -228,6 +228,9 @@ final class RealTimeDesk implements MailDesk {
   Future<void> refresh() => _time.run(_desk.refresh);
 
   @override
+  void tidyWhen(bool Function() isQuiet) => _desk.tidyWhen(isQuiet);
+
+  @override
   Future<void> close() => _time.run(_desk.close);
 }
 
