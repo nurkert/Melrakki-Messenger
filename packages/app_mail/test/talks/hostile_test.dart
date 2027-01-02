@@ -274,6 +274,37 @@ void main() {
     expect(forged.isOwn, isFalse);
   });
 
+  test('false mails are found by the address that they name', () async {
+    await arrive([
+      const Letter(id: 'b@x', subject: 'bob'),
+      const Letter(from: 'Bob@EXAMPLE.net', subject: 'forged'),
+      const Letter(from: 'eve@example.net', subject: 'of somebody else'),
+      const Letter(from: 'bob@example.net', subject: 'forged again'),
+    ]);
+    Future<List<int>?> falseOf(String address) async =>
+        (await box.conversations.falseFrom([address]))?.mails;
+    expect(await falseOf('bob@example.net'), isNull);
+    final failed = SenderVerdict(VerdictResult.failed, checked: start);
+    for (final id in [2, 3, 4]) {
+      await box.saveVerdict(id, failed);
+    }
+    expect(await falseOf('bob@example.net'), [4, 2]);
+    expect(await falseOf('BOB@example.net'), [4, 2]);
+    expect(await falseOf('somebody@example.net'), isNull);
+    // They count nowhere with the person, and come back with another verdict.
+    Future<int> unread() async =>
+        (await conversationsOf(box))
+            .firstWhere((one) => one.key == 'bob@example.net')
+            .unread;
+    expect(await unread(), 1);
+    await box.saveVerdict(
+      4,
+      SenderVerdict(VerdictResult.unverified, checked: start),
+    );
+    expect(await falseOf('bob@example.net'), [2]);
+    expect(await unread(), 2);
+  });
+
   test('one ID in thousands of mails joins no two people', () async {
     for (var part = 0; part < 5; part++) {
       await arrive([

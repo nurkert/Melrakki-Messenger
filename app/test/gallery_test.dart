@@ -583,14 +583,25 @@ void main() {
   picture(
     'one-person',
     Topic.people,
-    'Somebody you reach in several ways is one conversation, with a line for '
-        'each service. The tab says where you write.',
+    'Somebody you reach in several ways is one conversation, mail among them, '
+        'with a line for each. The field says what you write, and where.',
     places: [onPhone],
     prepare: (app, story) async {
       story.addMiraElsewhere();
-      await app.account.joins.join([mira, '@signal_mira:example.org']);
+      app.mail = FakeMailDesk(
+        now: () => storyNow,
+        talks: [storyMailOfMira(story)],
+      );
+      await app.account.joins.join([
+        mira,
+        '@signal_mira:example.org',
+        mailContact(miraMail),
+      ]);
     },
-    act: (at) => at.open(Story.miraElsewhere),
+    act: (at) async {
+      await at.open(Story.miraElsewhere);
+      await at.app.pictures();
+    },
   );
 
   picture(

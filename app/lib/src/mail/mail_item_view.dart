@@ -33,6 +33,7 @@ class MailItemView extends ConsumerStatefulWidget {
     required this.label,
     required this.ways,
     this.saysMark = true,
+    this.saysUnchecked = false,
     required this.onMenu,
     required this.onCheck,
     required this.onTakeBack,
@@ -63,6 +64,10 @@ class MailItemView extends ConsumerStatefulWidget {
 
   /// False if the line above it says already what is known about the sender.
   final bool saysMark;
+
+  /// Also says that nobody has looked at the sender yet, where the mail stands
+  /// beside messages of which it is known who wrote them.
+  final bool saysUnchecked;
   final ValueChanged<Rect> onMenu;
   final VoidCallback onCheck;
   final VoidCallback onTakeBack;
@@ -264,7 +269,8 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
       if (texts.mailMark(mail.mark) case final said?
           when widget.saysMark &&
               (mail.mark == SenderMark.isFalse ||
-                  mail.mark == SenderMark.notConfirmed))
+                  mail.mark == SenderMark.notConfirmed ||
+                  widget.saysUnchecked))
         note(
           said,
           icon: mail.mark == SenderMark.isFalse

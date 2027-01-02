@@ -6,6 +6,7 @@ import 'package:app_ui/app_ui.dart' show AppDurations;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'mail_answer.dart';
 import 'mail_providers.dart';
 
 /// The mails of one conversation, beside the chats with the same person.
@@ -87,6 +88,9 @@ final class MailPart extends Notifier<MailPartView> {
 
   bool _isReading = false;
 
+  /// What the user answers here, also while the field writes to another way.
+  final answer = MailAnswer();
+
   @override
   MailPartView build() {
     // Another vault, or none yet.
@@ -138,7 +142,12 @@ final class MailPart extends Notifier<MailPartView> {
       if (!ref.mounted || !identical(_open, open)) return;
       state = MailPartView(
         talk: open!.talk ?? state.talk,
-        mails: open.mails,
+        // The store files these elsewhere. If one is still here while it does,
+        // or a verdict has just changed, nobody sees it beside messages.
+        mails: [
+          for (final mail in open.mails)
+            if (mail.mayStandWithPerson) mail,
+        ],
         hasOlder: open.hasOlder,
         open: open,
         read: read,

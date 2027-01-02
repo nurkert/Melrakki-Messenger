@@ -198,13 +198,14 @@ final class NoticeKeeper {
       final known = _news[id] ?? const <String>{};
       _note(id, {
         for (final mail in unread)
-          if (known.contains(mail.id) ||
-              arrived.contains(mail.id) &&
-                  id != _watched &&
-                  !_mutedMails.contains(id) &&
-                  !_beside.contains(id) &&
-                  _isNews(mail.time, news.arrival))
-            mail.id,
+          if (mail.mayStandWithPerson)
+            if (known.contains(mail.id) ||
+                arrived.contains(mail.id) &&
+                    id != _watched &&
+                    !_mutedMails.contains(id) &&
+                    !_beside.contains(id) &&
+                    _isNews(mail.time, news.arrival))
+              mail.id,
       });
     }
     _update();

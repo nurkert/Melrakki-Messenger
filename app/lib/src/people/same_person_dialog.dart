@@ -154,6 +154,7 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
 
   Future<void> _join(Chat chat, List<String> others) async {
     final toasts = ref.read(chatToastProvider.notifier);
+    final turn = ref.read(toastTurnsProvider).begin();
     Future<void> Function()? undo;
     final isDone = await _run(
       () async => undo = await ref.read(accountProvider).joins.join([
@@ -162,13 +163,17 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
       ]),
     );
     if (!isDone || !mounted) return;
-    toasts.show(ChatToast(ChatNote.joined, chat: chat, onAction: undo));
+    toasts.show(
+      ChatToast(ChatNote.joined, chat: chat, onAction: undo),
+      turn: turn,
+    );
     ref.read(soughtChatProvider.notifier).seek(chat.id);
     Navigator.pop(context);
   }
 
   Future<void> _separate(Chat shown, List<String> contacts) async {
     final toasts = ref.read(chatToastProvider.notifier);
+    final turn = ref.read(toastTurnsProvider).begin();
     Future<void> Function()? undo;
     final isDone = await _run(
       () async => undo = await ref
@@ -177,7 +182,10 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
           .separate(contacts.first, along: contacts.skip(1)),
     );
     if (isDone) {
-      toasts.show(ChatToast(ChatNote.separated, chat: shown, onAction: undo));
+      toasts.show(
+        ChatToast(ChatNote.separated, chat: shown, onAction: undo),
+        turn: turn,
+      );
     }
   }
 

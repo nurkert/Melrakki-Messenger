@@ -336,10 +336,13 @@ final class Chat {
       joined.any((chat) => chat.id == id) ||
       mails.any((talk) => talk.id == id);
 
-  /// The one with the newest mail.
-  MailTalk? get newestMail => mails.isEmpty
-      ? null
-      : mails.reduce((a, b) => b.newest.time.isAfter(a.newest.time) ? b : a);
+  /// The one with the newest mail that may speak for the person.
+  MailTalk? get newestMail => mails
+      .where((talk) => talk.newest.mayStandWithPerson)
+      .fold(
+        null,
+        (a, b) => a == null || b.newest.time.isAfter(a.newest.time) ? b : a,
+      );
 
   /// Whether a mail is the last that happened here.
   bool get isNewestMail => switch ((newestMail, lastMessage)) {
@@ -355,7 +358,13 @@ final class Chat {
   /// Mails that nobody has read. Like [unread] none of somebody who is muted.
   int get unreadMails => notices == ChatNotices.none
       ? 0
-      : mails.fold(0, (sum, talk) => sum + talk.unread);
+      : mails.fold(
+          0,
+          (sum, talk) =>
+              sum +
+              talk.unread -
+              (talk.newest.isUnread && !talk.newest.mayStandWithPerson ? 1 : 0),
+        );
 
   /// Whether a message needs the name of its sender. In a chat with one person
   /// it does not, unless somebody else wrote it, who has left since, or a bot,

@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:app_core/app_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../mail/mail_providers.dart' show mailDraftName;
 import '../shared/clock.dart';
 import 'session_providers.dart';
 
@@ -175,11 +176,17 @@ final class UsedWays extends Notifier<Map<String, List<String>>> {
   String toOpen(Chat line) {
     if (line.joined.isEmpty) return line.id;
     final open = ref.read(openChatProvider);
-    if (line.holds(open)) return open!;
+    if (line.holds(open)) return ref.read(mailWayProvider) ?? open!;
     final drafts = ref.read(draftsProvider);
     final ways = sorted(line.joined);
     final begun = ways.where((way) => drafts.hasNew(way.id)).firstOrNull;
     if (begun != null) return begun.id;
+    final store = ref.read(localStoreProvider);
+    for (final talk in line.mails) {
+      if ((store[mailDraftName(talk.id)] ?? '').trim().isNotEmpty) {
+        return talk.id;
+      }
+    }
     final newest = line.joined.firstWhere(
       (way) => way.id == line.id,
       orElse: () => line.joined.first,

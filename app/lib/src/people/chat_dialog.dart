@@ -38,6 +38,7 @@ import 'chat_rename_dialog.dart';
 import 'contact_dialog.dart';
 import 'member_pages.dart';
 import 'people_chooser.dart';
+import 'person_mail.dart';
 import 'picture_dialog.dart';
 import 'same_person_dialog.dart';
 
@@ -820,6 +821,19 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                   final ways => ways.join(', '),
                 },
                 onPressed: () => unawaited(openSamePerson(context, chat.id)),
+              ),
+            for (final one
+                in ref.watch(falseMailsProvider(chat.id)).value ??
+                    const <FalseMails>[])
+              AppRow(
+                icon: AppIcons.warning,
+                title: texts.falseMails(one.mailIds.length),
+                text: texts.falseMailsText,
+                onPressed: () {
+                  final jump = ref.read(jumpProvider.notifier);
+                  Navigator.pop(context);
+                  jump.open(one.talkId, messageId: one.mailIds.first);
+                },
               ),
             AppRow(
               icon: AppIcons.group,

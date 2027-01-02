@@ -17,6 +17,31 @@ bool canJoinWithChat(MailTalk talk) =>
     talk.subscription == null &&
     !isOfService(talk.address);
 
+/// Mails that say they come from the person of a chat and do not, by the ID of
+/// the chat. They stand nowhere in the conversation; this is the way to them.
+final falseMailsProvider = FutureProvider.autoDispose
+    .family<List<FalseMails>, String>((ref, chatId) async {
+      final addresses = {
+        for (final talk in ref.watch(mailsBesideProvider(chatId)))
+          ...talk.addresses.followedBy([talk.address]),
+      };
+      final accounts = ref.watch(mailNowProvider).accounts;
+      final desk = ref.watch(mailDeskProvider);
+      if (addresses.isEmpty || desk == null) return const [];
+      final found = <FalseMails>[];
+      for (final account in accounts) {
+        try {
+          if (await desk.falseMailsFrom(account.id, addresses)
+              case final one?) {
+            found.add(one);
+          }
+        } on MailException {
+          // The account was removed meanwhile.
+        }
+      }
+      return found;
+    });
+
 /// The conversations by mail with people whom the user has joined, also those
 /// that are so old that the list has not loaded them yet.
 final personMailsProvider = NotifierProvider<PersonMails, List<MailTalk>>(
