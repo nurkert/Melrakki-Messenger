@@ -744,7 +744,8 @@ void main() {
       await pull(420);
       await app.until(() => desk.said.contains('refresh'));
       await tester.pump();
-      expect(find.text('Looking for new mail'), findsOneWidget);
+      // The picture says it, and a screen reader hears it.
+      expect(find.bySemanticsLabel('Looking for new mail'), findsOneWidget);
       desk.looks!.complete();
       await app.until(() => find.text('Up to date').evaluate().isNotEmpty);
       await app.until(() => find.text('Up to date').evaluate().isEmpty);

@@ -246,10 +246,16 @@ void main() {
         await finger.moveBy(const Offset(0, 30));
         await tester.pump(const Duration(milliseconds: 16));
       }
-      expect(said('Let go to look for new mail'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Let go to look for new mail'),
+        findsOneWidget,
+      );
       await finger.up();
       await hands.comes('the second', () => hands.row('Ben')!.unread == 2);
-      await hands.hides('Looking for new mail');
+      await hands.comes(
+        'the end of the look',
+        () => find.bySemanticsLabel('Looking for new mail').evaluate().isEmpty,
+      );
     },
     variant: touch,
     skip: noServers != null,

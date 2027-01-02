@@ -168,13 +168,16 @@ class _AppPullState extends State<AppPull> with SingleTickerProviderStateMixin {
 
   void _onPointerUp(PointerEvent _) {
     _fingers = math.max(0, _fingers - 1);
-    if (_fingers > 0) return;
+    // The finger can go up after all of this has gone.
+    if (_fingers > 0 || !mounted) return;
     _goToRoom();
     _restSoon();
   }
 
-  void _goToRoom() =>
-      _all.send(_room, _roomGoal, atOnce: AppTheme.of(context).reduceMotion);
+  void _goToRoom() {
+    _all.send(_room, _roomGoal, atOnce: AppTheme.of(context).reduceMotion);
+    _hold._room.value = _room.value;
+  }
 
   bool _onScroll(ScrollNotification note) {
     if (note.depth != 0 ||
@@ -191,6 +194,7 @@ class _AppPullState extends State<AppPull> with SingleTickerProviderStateMixin {
       return false;
     }
     if (note is ScrollUpdateNotification && note.dragDetails != null) {
+      _hold._speed = null;
       if (past > 0 && (_step == _Step.rests || _step == _Step.isDone)) _pull();
       if (_step == _Step.pulls) _arm(_room.value + past);
       return false;
@@ -256,7 +260,13 @@ class _AppPullState extends State<AppPull> with SingleTickerProviderStateMixin {
       final past = math.max(0.0, position.minScrollExtent - position.pixels);
       _step = _Step.looks;
       if (past > 0) {
-        final speed = -_hold._speed;
+        // That of the list, which has given way beyond the point.
+        final speed =
+            -(_hold._speed ?? 0) *
+            _PullPhysics._part(
+              position,
+              math.max(0, _room.value + past - _hold._reach),
+            );
         position.jumpTo(position.minScrollExtent);
         _room
           ..value += past
@@ -321,8 +331,18 @@ class _AppPullState extends State<AppPull> with SingleTickerProviderStateMixin {
   }
 
   void _close() {
+    _all.send(_words, 0);
+    if (AppTheme.of(context).reduceMotion) {
+      // First it fades, then the list is where it was.
+      _all.send(_light, 0);
+      _end = Timer(AppDurations.grow, _shut);
+    } else {
+      _shut();
+    }
+  }
+
+  void _shut() {
     _roomGoal = 0;
-    _all.send(_words, 0, atOnce: _isQuiet);
     if (_fingers == 0) _goToRoom();
     _restSoon();
   }
@@ -524,8 +544,9 @@ class AppPullHold {
   bool _isOn = false;
   double _reach = AppPull.reach;
 
-  /// Of the list, when the finger let go.
-  double _speed = 0;
+  /// Of the finger when it let go, until the next one. The list asks again for
+  /// its way while it is already going back.
+  double? _speed;
 
   /// For the list. It follows the finger exactly until letting go counts, and
   /// gives way less and less beyond that.
@@ -595,7 +616,7 @@ class _PullPhysics extends BouncingScrollPhysics {
     ScrollMetrics position,
     double velocity,
   ) {
-    hold._speed = velocity;
+    hold._speed ??= velocity;
     return super.createBallisticSimulation(position, velocity);
   }
 }
