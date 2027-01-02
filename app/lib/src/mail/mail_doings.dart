@@ -87,6 +87,7 @@ final class MailDoings {
     MailItem mail, {
     required VoidCallback onAnswer,
     required VoidCallback onUnread,
+    bool? isUnread,
   }) {
     final isOut = mail.sending == MailSendState.sent;
     return [
@@ -95,7 +96,7 @@ final class MailDoings {
       if (isOut) (texts.mailForward, AppIcons.forward, () => forward(mail)),
       (texts.mailOpen, AppIcons.open, () => openPage(mail)),
       (texts.mailCopy, AppIcons.copy, () => copy(mail)),
-      if (!mail.isOwn && !mail.isUnread)
+      if (!mail.isOwn && !(isUnread ?? mail.isUnread))
         (
           texts.menuMarkUnread,
           AppIcons.unread,
