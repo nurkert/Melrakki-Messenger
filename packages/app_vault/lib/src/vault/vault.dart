@@ -10,6 +10,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../database/encrypted_database.dart';
 import '../database/key_change.dart';
+import '../database/whole_files.dart';
 import '../keys/attempt_limiter.dart';
 import '../keys/device_key_holder.dart';
 import '../keys/key_slots.dart';
@@ -898,24 +899,55 @@ final class Vault {
     // The app ended while the databases took their steps. Before the look: the
     // version that is here now may be the one from before those steps.
     if (_before.counts) {
-      if (!await allOpen(_sodium, _before.folder, key, _before.names)) {
-        throw const CopyNotPutBack();
-      }
       try {
-        await _before.putBack();
+        if (!_before.isIncomplete &&
+            await areWhole(_sodium, _before.folder, key, _before.names())) {
+          await _before.putBack();
+        } else {
+          await _goWithoutCopy(key);
+        }
       } on FileSystemException {
         throw const CopyNotPutBack();
       }
     }
+    final known = await _knownFiles();
+    if (known.isEmpty) return _foundNothing;
+    final look = await lookInto(_sodium, directory, key, known);
+    if (look.isNewer) throw const VaultIsNewer();
+    return (known: known, behind: look.behind);
+  }
+
+  Future<Map<String, KnownSchema>> _knownFiles() async {
     final known = <String, KnownSchema>{};
     await for (final entry in directory.list()) {
       final name = p.basename(entry.path);
       if (this.known(name) case final schema?) known[name] = schema;
     }
-    if (known.isEmpty) return _foundNothing;
-    final look = await lookInto(_sodium, directory, key, known);
-    if (look.isNewer) throw const VaultIsNewer();
-    return (known: known, behind: look.behind);
+    return known;
+  }
+
+  /// The copy cannot be read. It is not needed if the vault itself is whole:
+  /// nothing has connected since it was made, and each database takes its steps
+  /// in transactions, so they go on from wherever each of them is.
+  ///
+  /// That does not hold once somebody has begun to put the copy back. Then a
+  /// database may have lost its journal, and with it its last changes, which no
+  /// check would notice.
+  Future<void> _goWithoutCopy(SecureKey key) async {
+    final known = await _knownFiles();
+    // The copy is left to the version that has made it.
+    if ((await lookInto(_sodium, directory, key, known)).isNewer) {
+      throw const VaultIsNewer();
+    }
+    final names = _before.names().toSet();
+    if (!_before.isUntouched ||
+        !await areWhole(_sodium, directory, key, {
+          ...names,
+          ...copied(names.intersection(known.keys.toSet()), known.keys.toSet()),
+        })) {
+      throw const CopyNotPutBack(isDamaged: true);
+    }
+    await _before.drop();
   }
 
   Future<void> _resetLimiter() async {

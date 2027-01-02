@@ -26,7 +26,9 @@ class StartTrouble extends StatelessWidget {
 
   final String title;
   final String text;
-  final VoidCallback onRetry;
+
+  /// Null where trying again does not help.
+  final VoidCallback? onRetry;
   final List<Widget> children;
   final List<Widget> below;
 
@@ -40,10 +42,12 @@ class StartTrouble extends StatelessWidget {
         title: title,
         text: text,
         children: children,
-        button: AppSheetButton(
-          label: AppLocalizations.of(context).tryAgain,
-          onPressed: onRetry,
-        ),
+        button: onRetry == null
+            ? null
+            : AppSheetButton(
+                label: AppLocalizations.of(context).tryAgain,
+                onPressed: onRetry,
+              ),
         below: below,
       ),
     ],

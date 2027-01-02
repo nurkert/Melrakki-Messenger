@@ -184,6 +184,67 @@ void main() {
     await expectArrives(former);
   });
 
+  for (final isVaultWhole in [true, false]) {
+    testWidgets('a copy that cannot be read '
+        '${isVaultWhole ? 'is not needed' : 'beside a damaged file says so'}', (
+      tester,
+    ) async {
+      final former = await create(tester);
+      // An end in the middle, made by hand.
+      await tester.runAsync(() async {
+        final ended = Directory('${former.app.root.path}/ended');
+        final vault = await former.app.vaultAlone();
+        final session = await vault.unlockWithPassphrase(testPassphrase);
+        try {
+          await session.bringForward((behind, open) async {
+            await _steps(const PersonalProfile(), behind, open);
+            ended.createSync();
+            for (final name in ['vault', 'vault.before']) {
+              await Process.run('cp', [
+                '-R', '${former.app.root.path}/$name', ended.path, //
+              ]);
+            }
+            throw const FormatException('invented');
+          });
+        } on VaultNotForward {
+          // It is put back here, but not in what was taken away.
+        }
+        await session.close();
+        await vault.release();
+        for (final name in ['vault', 'vault.before']) {
+          final place = Directory('${former.app.root.path}/$name');
+          if (place.existsSync()) place.deleteSync(recursive: true);
+          Directory('${ended.path}/$name').renameSync(place.path);
+        }
+        for (final name in [
+          'vault.before/matrix',
+          if (!isVaultWhole) 'vault/mail_1',
+        ]) {
+          final file = File('${former.app.root.path}/$name');
+          final bytes = file.readAsBytesSync()..fillRange(100, 400, 7);
+          file.writeAsBytesSync(bytes);
+        }
+      });
+      expect(former.hasCopy, isTrue);
+      final app = former.app;
+      await app.start();
+      await type(app);
+      if (isVaultWhole) return expectArrives(former);
+      await app.until(() => app.phase is CopyLeft);
+      expect(find.text('The data on this device is damaged'), findsOneWidget);
+      expect(find.text('Try again'), findsNothing);
+      await expectSilence(former);
+      expect(former.hasCopy, isTrue);
+
+      await app.tap(find.text('Erase everything'));
+      await tester.enterText(find.byType(EditableText), 'ERASE');
+      await app.settle();
+      await app.tap(find.widgetWithText(AppButton, 'Erase everything').last);
+      await app.until(() => app.phase is FirstStart);
+      expect(former.hasCopy, isFalse);
+    });
+  }
+
   testWidgets('a fault in the mail puts the chats back as well', (
     tester,
   ) async {

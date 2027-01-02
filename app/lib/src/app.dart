@@ -254,6 +254,14 @@ class _PhasesState extends ConsumerState<_Phases> {
             key: ValueKey('bringing forward'),
             child: BringingForwardScreen(),
           ),
+          CopyLeft(:final isDamaged, :final canErase) => AppStage(
+            key: const ValueKey('copy left'),
+            child: CopyLeftScreen(
+              isDamaged: isDamaged,
+              onRetry: _start,
+              onErase: isDamaged || canErase ? controller.eraseDamaged : null,
+            ),
+          ),
           NotBroughtForward(:final failure, :final isProtected) => AppStage(
             key: const ValueKey('not forward'),
             child: NotForwardScreen(

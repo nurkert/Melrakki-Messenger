@@ -24,7 +24,7 @@ export 'src/lock/time_since_boot.dart';
 export 'src/search/encrypted_search_index.dart';
 export 'src/vault/backup_exclusion.dart';
 export 'src/vault/copy_before.dart' hide CopyBefore;
-export 'src/vault/newer_vault.dart' hide Look, allOpen, lookInto;
+export 'src/vault/newer_vault.dart' hide Look, lookInto;
 export 'src/vault/platform_vault.dart';
 export 'src/vault/profile_store.dart';
 export 'src/vault/protection.dart';

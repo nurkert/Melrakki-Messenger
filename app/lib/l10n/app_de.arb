@@ -62,6 +62,8 @@
   "givenUpText": "{appName} wurde zweimal beendet, während es geändert hat, wie etwas gespeichert ist. Alles ist wieder so wie vorher, und nichts ist verloren. Versuche es noch einmal, oder installiere die vorige Version, bis es eine neuere gibt.",
   "unfinishedTitle": "Noch ist nicht alles wieder an seinem Platz",
   "unfinishedText": "Etwas ist schiefgegangen, während {appName} geändert hat, wie etwas gespeichert ist, und dieses Gerät ließ die Kopie von vorher nicht zurücklegen. Nichts ist verloren. Starte das Gerät neu und öffne {appName} wieder.",
+  "bothDamagedTitle": "Die Daten auf diesem Gerät sind beschädigt",
+  "bothDamagedText": "{appName} wurde beendet, während es geändert hat, wie etwas gespeichert ist. Jetzt lassen sich weder die gespeicherten Daten noch die Kopie von vorher vollständig lesen. Ein neuer Versuch hilft nicht, und es wurde nichts verändert oder gelöscht. Um {appName} hier wieder zu benutzen, lösche alles und richte es neu ein. Was deine Server haben, kommt nach der Anmeldung zurück; für verschlüsselte Nachrichten brauchst du den Wiederherstellungsschlüssel deines Matrix-Kontos.",
   "copyStaysTitle": "Die Kopie von vorher ist noch da",
   "copyStaysText": "{appName} ist bereit, aber dieses Gerät lässt die Kopie von vorher nicht löschen. Bis sie weg ist, verbindet sich {appName} mit nichts. Starte das Gerät neu und versuche es noch einmal.",
   "withoutCopyWay": "Ohne Kopie weitermachen",

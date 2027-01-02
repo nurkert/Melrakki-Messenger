@@ -45,15 +45,6 @@ Future<Look> lookInto(
   Map<String, KnownSchema> known,
 ) => _look(sodium, key, folder.path, known);
 
-/// Whether each of [names] in [folder] opens with [key].
-Future<bool> allOpen(
-  SodiumSumo sodium,
-  Directory folder,
-  SecureKey key,
-  List<String> names,
-) =>
-    _tryAll(sodium, key, [for (final name in names) p.join(folder.path, name)]);
-
 // Apart, so that nothing else travels to the other isolate.
 Future<Look> _look(
   SodiumSumo sodium,
@@ -72,7 +63,6 @@ Future<Look> _look(
           if (found > highest) isNewer = true;
           if (found < highest && !_isEmpty(db)) behind.add(name);
         }
-        return true;
       });
     }
   } finally {
@@ -81,30 +71,20 @@ Future<Look> _look(
   return (isNewer: isNewer, behind: behind);
 }, secureKeys: [key]);
 
-Future<bool> _tryAll(SodiumSumo sodium, SecureKey key, List<String> paths) =>
-    sodium.runIsolated((keys, _) {
-      try {
-        return paths.every((path) => _read(path, keys[0], _isEmpty) != null);
-      } finally {
-        keys[0].dispose();
-      }
-    }, secureKeys: [key]);
-
 bool _isEmpty(Database db) =>
     db.select('SELECT count(*) FROM sqlite_master').single.values.single == 0;
 
-/// Null if it cannot be read.
-bool? _read(String path, SecureKey key, bool Function(Database db) use) {
+void _read(String path, SecureKey key, void Function(Database db) use) {
   Database? db;
   try {
     db = _openToLook(path);
     // Without encryption the key would be ignored, and nothing may be said
     // about such a file. The usual opening refuses it.
-    if (db.select('PRAGMA cipher_version').isEmpty) return null;
+    if (db.select('PRAGMA cipher_version').isEmpty) return;
     db.execute('PRAGMA key = "${keyLiteral(key)}"');
-    return use(db);
+    use(db);
   } on SqliteException {
-    return null;
+    // It says nothing.
   } finally {
     db?.close();
   }

@@ -116,7 +116,7 @@ void main() {
     await session.bringForward((behind, open) async {
       expect([
         for (final f in before.listSync()) p.basename(f.path),
-      ], unorderedEquals(_names));
+      ], unorderedEquals([..._names, 'copied.list']));
       seen.createSync();
       for (final file in before.listSync().whereType<File>()) {
         final bytes = file.readAsBytesSync();
@@ -197,13 +197,14 @@ void main() {
     });
   });
 
-  /// As if the program ended in the middle of the steps.
-  Future<void> endInTheMiddle() async {
+  /// As if the program ended in the middle of the steps, or after those of the
+  /// databases of [done].
+  Future<void> endInTheMiddle({Set<String>? done}) async {
     final there = Directory('${root.path}.ended');
     final session = await unlock();
     try {
       await session.bringForward((behind, open) async {
-        await takeSteps(behind, open);
+        await takeSteps(done ?? behind, open);
         // The databases are not closed, and what they say is in the journals.
         await Process.run('cp', ['-R', root.path, there.path]);
         throw const FormatException('invented');
@@ -245,6 +246,162 @@ void main() {
     expect(before.existsSync(), isTrue);
     await expectFormer();
     expect(before.existsSync(), isFalse);
+  });
+
+  group('a copy that cannot be read', () {
+    /// Where a [part] of the file is, other bytes are afterwards.
+    void damage(String path, {double part = 0.9}) {
+      final file = File(path);
+      final bytes = file.readAsBytesSync();
+      for (var i = 0; i < 40; i++) {
+        bytes[(bytes.length * part).floor() - i] ^= 0x5a;
+      }
+      file.writeAsBytesSync(bytes);
+    }
+
+    /// Everything but what SQLite makes anew for whoever reads, and what an
+    /// unlocking counts.
+    Map<String, List<int>> contents() => {
+      for (final file in root.listSync(recursive: true).whereType<File>())
+        if (!file.path.endsWith('-shm') && !file.path.contains('attempts'))
+          p.relative(file.path, from: root.path): file.readAsBytesSync(),
+    };
+
+    Future<void> end({Set<String>? done}) async {
+      await expectLater(
+        endInTheMiddle(done: done),
+        _throws(NotForward.putBack),
+      );
+      expect(before.existsSync(), isTrue);
+    }
+
+    Future<void> expectStaysClosed() async {
+      final was = contents();
+      for (var i = 0; i < 2; i++) {
+        await expectLater(
+          unlock(),
+          throwsA(
+            isA<CopyNotPutBack>().having((e) => e.isDamaged, 'isDamaged', true),
+          ),
+        );
+        expect(contents(), was);
+      }
+      await open!.erase();
+      expect(beside(), ['vault.lock']);
+    }
+
+    test('is not needed where all steps are done', () async {
+      await end();
+      for (final name in _names) {
+        damage('${before.path}/$name', part: 0.1);
+      }
+      final session = await unlock();
+      expect(before.existsSync(), isFalse);
+      await session.bringForward((_, _) async => fail('they are done'));
+      expect(await words(session), all('after'));
+      expect(beside(), nothingBeside);
+    });
+
+    test('nor where only some are', () async {
+      await end(done: {'trust', 'work'});
+      damage('${before.path}/mail', part: 0.1);
+      final session = await unlock();
+      expect(before.existsSync(), isFalse);
+      expect(session.needsForward, isTrue);
+      await session.bringForward((behind, open) {
+        expect(behind, {'mail', 'mail_1'});
+        expect(before.existsSync(), isTrue);
+        return takeSteps(behind, open);
+      });
+      expect(await words(session), all('after'));
+      expect(beside(), nothingBeside);
+    });
+
+    test('is noticed wherever the damage is', () async {
+      var session = await unlock(version: 1);
+      await (await session.openDatabase('mail_1'))
+          .execute('CREATE TABLE more AS SELECT hex(randomblob(40000)) AS b');
+      await session.close();
+      await end();
+      damage('${before.path}/mail_1');
+      session = await unlock();
+      expect(await words(session), all('after'));
+    });
+
+    test('nor is one in which a file is missing', () async {
+      await end();
+      File('${before.path}/work').deleteSync();
+      final session = await unlock();
+      expect(await words(session), all('after'));
+    });
+
+    for (final (what, change) in <(String, void Function(File list))>[
+      ('gone', (list) => list.deleteSync()),
+      ('empty', (list) => list.writeAsBytesSync([])),
+      ('no text', (list) => list.writeAsBytesSync([0xff, 0xfe, 0])),
+      ('of other files', (list) => list.writeAsStringSync('invented\n.')),
+      ('cut off', (list) => list.writeAsStringSync(_names.join('\n'))),
+      (
+        'a folder',
+        (list) {
+          list.deleteSync();
+          Directory(list.path).createSync();
+        },
+      ),
+    ]) {
+      test('keeps the vault closed if putting it back may have begun: the '
+          'list is $what', () async {
+        await end();
+        change(File('${before.path}/copied.list'));
+        damage('${before.path}/mail', part: 0.1);
+        await expectStaysClosed();
+      });
+    }
+
+    test('keeps it closed if a database is damaged as well', () async {
+      await end();
+      damage('${before.path}/mail', part: 0.1);
+      damage('${vaultFolder.path}/work', part: 0.5);
+      await expectStaysClosed();
+    });
+
+    test('and if only a journal of the vault is', () async {
+      await end();
+      damage('${before.path}/mail', part: 0.1);
+      final journal = '${vaultFolder.path}/work-wal';
+      expect(File(journal).lengthSync(), isPositive);
+      final bytes = File(journal).readAsBytesSync();
+      // The number that every part of it has to repeat.
+      for (var i = 16; i < 24; i++) {
+        bytes[i] ^= 0x5a;
+      }
+      File(journal).writeAsBytesSync(bytes);
+      await expectStaysClosed();
+    });
+
+    test('is left to the version that has made it', () async {
+      await end();
+      damage('${before.path}/mail', part: 0.1);
+      final was = contents();
+      await expectLater(unlock(version: 1), throwsA(isA<VaultIsNewer>()));
+      expect(contents(), was);
+      final session = await unlock();
+      expect(await words(session), all('after'));
+    });
+
+    test('is no try more', () async {
+      for (var i = 0; i < 2; i++) {
+        await end(done: {'trust', 'work'});
+      }
+      damage('${before.path}/mail', part: 0.1);
+      final session = await unlock();
+      await expectLater(
+        session.bringForward((_, _) async => fail('not asked for')),
+        _throws(NotForward.givenUp),
+      );
+      await session.bringForward(takeSteps, isAsked: true);
+      expect(await words(session), all('after'));
+    });
   });
 
   group('what somebody else has put there', () {

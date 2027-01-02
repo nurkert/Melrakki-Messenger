@@ -134,6 +134,15 @@
       }
     }
   },
+  "bothDamagedTitle": "The data on this device is damaged",
+  "bothDamagedText": "{appName} ended while it changed how things are stored. Now neither what is stored here nor the copy from before can be read whole. Trying again does not help, and nothing was changed or deleted. To use {appName} here again, erase everything and set it up anew. What your servers have comes back after you sign in; for encrypted messages you need the recovery key of your Matrix account.",
+  "@bothDamagedText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
   "copyStaysTitle": "The copy from before is still there",
   "copyStaysText": "{appName} is ready, but this device does not let it delete the copy from before. Until that is gone, {appName} connects to nothing. Restart the device and try again.",
   "@copyStaysText": {

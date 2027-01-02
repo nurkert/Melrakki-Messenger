@@ -103,6 +103,16 @@ void main() {
           for (final (i, failure) in _failures.indexed) {
             await show(_screen(failure), '${i + 1}-${failure.reason.name}');
           }
+          for (final isDamaged in [true, false]) {
+            await show(
+              CopyLeftScreen(
+                isDamaged: isDamaged,
+                onRetry: () {},
+                onErase: () async {},
+              ),
+              '8-left-$isDamaged',
+            );
+          }
           await show(_screen(_failures.first), '8-before');
           await app.tap(
             find.text(

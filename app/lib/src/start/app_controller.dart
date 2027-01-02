@@ -86,6 +86,18 @@ final class BringingForward extends AppPhase {
   const BringingForward();
 }
 
+/// The app ended while they took them, and the copy from before could not be
+/// put back. Nothing was opened.
+final class CopyLeft extends AppPhase {
+  const CopyLeft({required this.isDamaged, this.canErase = false});
+
+  /// Neither the copy nor the vault can be read. Erasing is the only way on.
+  final bool isDamaged;
+
+  /// As in [StartFailed].
+  final bool canErase;
+}
+
 /// They have not taken them, or the copy from before is still there. The vault
 /// is open, but nothing in it can be used.
 final class NotBroughtForward extends AppPhase {
@@ -857,6 +869,18 @@ final class AppController extends Notifier<AppPhase> {
     state = const FirstStart();
   }
 
+  /// After [CopyLeft], where somebody has shown the right secret.
+  Future<void> eraseDamaged() async {
+    if (_ways.contains(Slot.open)) return eraseUnprotected();
+    state = const Starting();
+    try {
+      await erase();
+    } catch (_) {
+      // There it can be tried again.
+      state = Locked(_ways, wasOpen: true);
+    }
+  }
+
   /// Where there is no lock screen on which it could be tried again.
   Future<void> eraseUnprotected() async {
     await _close();
@@ -930,7 +954,8 @@ final class AppController extends Notifier<AppPhase> {
       }
       state = locked();
       return;
-    } on VaultIsNewer {
+    } on Exception catch (error) {
+      if (error is! VaultIsNewer && error is! CopyNotPutBack) rethrow;
       if (_isEnding) return;
       // That the secret was right is nothing for whoever came meanwhile.
       if (isInterrupted(environment.policy ?? _policyFor(null)) &&
@@ -939,7 +964,10 @@ final class AppController extends Notifier<AppPhase> {
         return;
       }
       reportEvent(AppEvent.startFailed);
-      state = WrittenByNewer(canErase: _ways.contains(Slot.open));
+      final canErase = _ways.contains(Slot.open);
+      state = error is CopyNotPutBack
+          ? CopyLeft(isDamaged: error.isDamaged, canErase: canErase)
+          : WrittenByNewer(canErase: canErase);
       return;
     }
     final profile = await _profileIn(session);

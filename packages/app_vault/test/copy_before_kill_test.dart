@@ -68,14 +68,17 @@ void main() {
     return code != 0;
   }
 
-  Future<Set<String>> words(VaultSession session) async => {
-    for (final name in families.expand((names) => names))
+  Future<Set<String>> words(VaultSession session, {Set<String>? of}) async => {
+    for (final name in of ?? {...families.expand((names) => names)})
       (await (await session.openDatabase(name)).query('said')).single['word']!
           as String,
   };
 
   /// What the two versions find in the vault as it is now. Each gets a copy.
-  Future<void> expectWhole(String reason) async {
+  ///
+  /// Without [isReadable] there is or was a copy that cannot be read. Then what
+  /// is done stays done, also for the former version.
+  Future<void> expectWhole(String reason, {bool isReadable = true}) async {
     final there = Directory('${root.path}.seen');
     addTearDown(() {
       if (there.existsSync()) there.deleteSync(recursive: true);
@@ -88,11 +91,15 @@ void main() {
       final session = await old.unlockWithPassphrase(oldPassphrase);
       // What is left of a copy that counts no more.
       await session.bringForward((_, _) async => fail('has no steps'));
-      expect(await words(session), {'before'}, reason: reason);
+      // A step may have written into a file that keeps its number, which is
+      // for both versions then.
+      expect(await words(session, of: isReadable ? null : behind), {
+        'before',
+      }, reason: reason);
       await session.close();
     } on VaultIsNewer {
       // All steps were done, and the copy did not count any more.
-      expect(hadCopy, isFalse, reason: reason);
+      expect(hadCopy && isReadable, isFalse, reason: reason);
     }
     await old.release();
 
@@ -139,6 +146,40 @@ void main() {
       step++;
     }
     expect(step, greaterThan(30));
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
+  test('so it is when the copy cannot be read', () async {
+    // Every state in which an end leaves a copy that counts.
+    final ended = <Directory>[];
+    for (var step = 0; await isKilled(await start(step)); step++) {
+      final before = Directory('${root.path}/vault.before');
+      if (before.existsSync()) {
+        for (final file in before.listSync().whereType<File>()) {
+          if (file.path.endsWith('copied.list')) continue;
+          final bytes = file.readAsBytesSync();
+          bytes.fillRange(100, 400, 7);
+          file.writeAsBytesSync(bytes);
+        }
+        ended.add(Directory('${kept.path}/ended-$step'));
+        copy(root, ended.last);
+      }
+      copy(former, root);
+    }
+    expect(ended, hasLength(greaterThan(10)));
+    for (final (i, from) in ended.indexed) {
+      copy(from, root);
+      await expectWhole('$i', isReadable: false);
+    }
+    // And killed while it goes on without it, from a state in the middle.
+    var step = 0;
+    final middle = ended[ended.length ~/ 2];
+    while (true) {
+      copy(middle, root);
+      if (!await isKilled(await start(step))) break;
+      await expectWhole('killed at $step', isReadable: false);
+      step++;
+    }
+    expect(step, greaterThan(10));
   }, timeout: const Timeout(Duration(minutes: 5)));
 
   test('and at any moment, one after the other in the same vault', () async {

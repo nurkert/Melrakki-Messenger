@@ -46,7 +46,11 @@ final class VaultNotForward implements Exception {
 
 /// Files of a copy are there, but could not be put back. Nothing was opened.
 final class CopyNotPutBack implements Exception {
-  const CopyNotPutBack();
+  const CopyNotPutBack({this.isDamaged = false});
+
+  /// Neither the copy nor the vault itself can be read whole. Trying again does
+  /// not help then. Otherwise the system did not let the files change places.
+  final bool isDamaged;
 
   @override
   String toString() => 'CopyNotPutBack';
@@ -61,6 +65,9 @@ final class CopyNotPutBack implements Exception {
 /// 3. The steps run.
 /// 4. It is renamed to `.before.part`, and with that it counts no more. Then it
 ///    is deleted.
+///
+/// Putting it back begins with taking the list out of its folder, see
+/// [isUntouched].
 ///
 /// **Nothing may connect between 2 and the end of 4.** The copy holds the state
 /// of the encryption. If it came back after something was sent or received,
@@ -127,6 +134,9 @@ final class CopyBefore {
 
   /// In one piece, so that no lock comes between the last look and this.
   void finish() {
+    onChange?.call();
+    _list(part)
+        .writeAsStringSync([...names(part), _end].join('\n'), flush: true);
     flushFolder(part);
     onChange?.call();
     part.renameSync(folder.path);
@@ -169,13 +179,42 @@ final class CopyBefore {
     }
   }
 
-  /// The databases in the copy.
-  List<String> get names => [
-    for (final file in folder.listSync().whereType<File>())
+  /// The databases in the copy, or in its [part].
+  List<String> names([Directory? part]) => [
+    for (final file in (part ?? folder).listSync().whereType<File>())
       if (!_journal.hasMatch(file.path) &&
-          !ofTheSystem.hasMatch(p.basename(file.path)))
+          !ofTheSystem.hasMatch(p.basename(file.path)) &&
+          p.basename(file.path) != _listName)
         p.basename(file.path),
   ]..sort();
+
+  /// What was copied lies beside it as a list. It goes before anything else
+  /// when the copy is put back. So what it says is the other way round: as long
+  /// as it is there and right, the vault itself still has all its journals. If
+  /// it is gone, damaged or not to be read, they may be gone. To take it away
+  /// also works on a full disk.
+  static const _listName = 'copied.list';
+  static const _end = '.';
+  static File _list(Directory folder) => File(p.join(folder.path, _listName));
+
+  List<String>? get _listed {
+    try {
+      final lines = _list(folder).readAsStringSync().split('\n');
+      if (lines.length < 2 || lines.removeLast() != _end) return null;
+      return names().every(lines.contains) ? lines : null;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// Whether nobody has begun to put it back.
+  bool get isUntouched => _listed != null;
+
+  /// Whether a file of it is missing, as far as that is known.
+  bool get isIncomplete {
+    final listed = _listed;
+    return listed != null && listed.length != names().length;
+  }
 
   static final _journal = RegExp(r'-(wal|shm|journal)$');
 
@@ -183,7 +222,14 @@ final class CopyBefore {
   /// interruption at any point leaves the rest in [folder], and doing it again
   /// goes on from there.
   Future<void> putBack() async {
-    for (final name in names) {
+    final list = _list(folder);
+    if (list.existsSync()) {
+      onChange?.call();
+      await patiently(list.delete);
+    }
+    // On the disk before the first journal goes.
+    flushFolder(folder);
+    for (final name in names()) {
       final path = p.join(_vault.path, name);
       // First: SQLite would take the changes in it for those of the old file.
       for (final end in ['-wal', '-shm', '-journal']) {

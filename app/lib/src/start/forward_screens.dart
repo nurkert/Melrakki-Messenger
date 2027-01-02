@@ -113,6 +113,36 @@ class NotForwardScreen extends StatelessWidget {
   }
 }
 
+/// The app ended in the middle, and the copy from before is not back.
+class CopyLeftScreen extends StatelessWidget {
+  const CopyLeftScreen({
+    super.key,
+    required this.isDamaged,
+    required this.onRetry,
+    this.onErase,
+  });
+
+  final bool isDamaged;
+  final VoidCallback onRetry;
+
+  /// Null where the lock screen leads there.
+  final Future<void> Function()? onErase;
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = AppLocalizations.of(context);
+    const name = Brand.shortName;
+    return StartTrouble(
+      title: isDamaged ? texts.bothDamagedTitle : texts.unfinishedTitle,
+      text: isDamaged
+          ? texts.bothDamagedText(name)
+          : texts.unfinishedText(name),
+      onRetry: isDamaged ? null : onRetry,
+      below: [if (onErase case final onErase?) EraseWay(onErase: onErase)],
+    );
+  }
+}
+
 /// Says what it means, and takes a press of its own.
 class _WithoutCopyDialog extends StatelessWidget {
   const _WithoutCopyDialog();
