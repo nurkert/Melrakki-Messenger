@@ -1460,6 +1460,14 @@ final class _App {
     if (find.byType(ChatList).evaluate().isEmpty) {
       await tap(find.byType(BackCorner));
     }
+    // What was searched for before stands there still, and no mail has it.
+    final search = find.descendant(
+      of: find.byType(AppSearchField),
+      matching: find.byType(EditableText),
+    );
+    if (tester.widget<EditableText>(search).controller.text.isNotEmpty) {
+      await tester.enterText(search, '');
+    }
     await tap(find.byType(MailTile).hitTestable());
     await look();
     open.open(before);
