@@ -659,6 +659,7 @@ final class FakeMailDesk implements MailDesk {
       ..pinOrder = null
       ..endOrder = null;
     tell();
+    await keeping?.future;
   }
 
   /// Come with the next call for more.

@@ -103,12 +103,14 @@ final class PersonNames {
   /// it. Null where nobody but the person says it, such as in a name.
   ///
   /// Only what the program itself has made counts: the ID, where the profile
-  /// knows that it is a number, and the [topic] that the bot has given the
-  /// private chat with them. An internal number of a service is none.
+  /// knows that it is a number, the [topic] that the bot has given the private
+  /// chat with them, and at last what the bridge itself has [told] of them, see
+  /// `BridgeNumbers`. An internal number of a service is none.
   String? numberOf(
     String user, {
     ConfirmedBridge? madeBy,
     ({String sender, Object? text})? topic,
+    String? told,
   }) {
     final bridge = _bridgeOf(user, madeBy);
     if (bridge == null) return null;
@@ -123,7 +125,10 @@ final class PersonNames {
             rules.topic?.read(text)?['phone'],
           _ => null,
         };
-    return digits == null ? null : numberToSend('+$digits');
+    if (digits != null) return numberToSend('+$digits');
+    return told == null || !(rules.ids?.matches(first) ?? true)
+        ? null
+        : numberToSend(told);
   }
 
   static final _separators = RegExp(r'[ ().\-]');

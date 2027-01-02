@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../address_book/address_book.dart';
+import '../chats/chat_actions.dart' show chatToastProvider;
 import '../chats/session_providers.dart';
 import 'mail_texts.dart' show readableAddress;
 
@@ -199,6 +200,25 @@ final class MailToast {
   final bool? isOwnName;
 }
 
+/// In which order things were begun of which a toast tells.
+///
+/// A server can answer the older one later. What was begun last is what somebody
+/// may want to take back now, so its toast stays.
+final class ToastTurns {
+  var _last = 0;
+  var _said = 0;
+
+  int begin() => ++_last;
+
+  /// A toast is shown about what began with [turn], or about now.
+  void said(int? turn) => _said = turn ?? begin();
+
+  /// Whether nothing that began after [turn] has been said yet.
+  bool isNewest(int turn) => turn >= _said;
+}
+
+final toastTurnsProvider = Provider((_) => ToastTurns());
+
 final mailToastProvider = NotifierProvider<MailToasts, MailToast?>(
   MailToasts.new,
 );
@@ -212,7 +232,8 @@ final class MailToasts extends Notifier<MailToast?> {
     return null;
   }
 
-  void _show(MailToast toast) {
+  void _show(MailToast toast, {int? turn}) {
+    ref.read(toastTurnsProvider).said(turn);
     _timer?.cancel();
     state = toast;
     _timer = Timer(AppDurations.undo, close);
@@ -235,6 +256,7 @@ final class MailToasts extends Notifier<MailToast?> {
   Future<void> putAway(MailTalk talk, MailShelf shelf, {String? mailId}) async {
     final desk = ref.read(mailDeskProvider);
     if (desk == null) return;
+    final turn = ref.read(toastTurnsProvider).begin();
     OpenMailTalk? open;
     try {
       open = await desk.openTalk(talk.id);
@@ -243,7 +265,7 @@ final class MailToasts extends Notifier<MailToast?> {
       if (mailId == null && ref.read(openChatProvider) == talk.id) {
         ref.read(openChatProvider.notifier).open(null);
       }
-      _show(MailToast.moved(shelf, step));
+      _movedLate(shelf, step, turn);
     } on MailException catch (e) {
       if (ref.mounted) failed(e.failure);
     } finally {
@@ -254,6 +276,7 @@ final class MailToasts extends Notifier<MailToast?> {
   /// The same with several at once, and one way back for all. If one of them
   /// fails, the others stay where they went.
   Future<void> putAllAway(List<MailTalk> talks, MailShelf shelf) async {
+    final turn = ref.read(toastTurnsProvider).begin();
     final steps = <MailStep>[];
     MailFailure? failure;
     for (final talk in talks) {
@@ -277,7 +300,14 @@ final class MailToasts extends Notifier<MailToast?> {
       if (failure != null) failed(failure);
       return;
     }
-    _show(MailToast.moved(shelf, _Steps(steps)));
+    _movedLate(shelf, _Steps(steps), turn);
+  }
+
+  /// Unless something is said already that began after it.
+  void _movedLate(MailShelf shelf, MailStep step, int turn) {
+    final isSaid = state != null || ref.read(chatToastProvider) != null;
+    if (isSaid && !ref.read(toastTurnsProvider).isNewest(turn)) return;
+    _show(MailToast.moved(shelf, step), turn: turn);
   }
 
   Future<void> markAll(List<MailTalk> talks, {required bool isRead}) async {

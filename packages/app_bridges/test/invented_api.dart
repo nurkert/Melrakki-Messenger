@@ -155,8 +155,12 @@ final class InventedApi implements ApiLine {
   bool isConfirmed = true;
   bool takesIdentity = true;
   bool takesAccess = true;
+  bool hasContacts = true;
   bool isDown = false;
   bool isClosed = false;
+
+  /// Whom it lists for an account instead of its two usual people.
+  final contacts = <String, Object?>{};
 
   /// The account that the next sign-in brings.
   String? nextAccount;
@@ -372,7 +376,7 @@ final class InventedApi implements ApiLine {
             'lookup_email': false,
             'lookup_username': false,
             'any_phone': false,
-            'contact_list': true,
+            'contact_list': hasContacts,
             'search': true,
           },
           'group_creation': {
@@ -433,7 +437,8 @@ final class InventedApi implements ApiLine {
     switch (values) {
       case ['contacts']:
         return json({
-          'contacts': [_person('15550111'), _person('15550112')],
+          'contacts':
+              contacts[login] ?? [_person('15550111'), _person('15550112')],
         });
       case ['search_users']:
         final query = (jsonDecode(request.body!) as Map)['query'];

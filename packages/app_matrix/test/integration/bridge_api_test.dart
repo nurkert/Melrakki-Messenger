@@ -410,7 +410,23 @@ void main() {
     });
     final people = way.people!;
     final contacts = await people.contacts(login);
-    expect(contacts.map((person) => person.id), ['15550111', '15550112']);
+    expect(contacts.map((person) => person.id), [
+      '15550111',
+      '15550112',
+      'lid-91827364550111',
+      'lid-91827364550112',
+    ]);
+    // In the words of the real framework.
+    expect(contacts.map((person) => person.numbers), [
+      isEmpty,
+      isEmpty,
+      ['+4915550100200'],
+      isEmpty,
+    ]);
+    // Asked for one person the framework leaves the number out, unless
+    // `phone_numbers_in_profile` is on. So only the list helps.
+    final one = await people.resolve(login, 'lid-91827364550111');
+    expect(one?.numbers, isEmpty);
     expect(contacts.first.user, '@example_15550111:matrix.test');
     expect(await people.search(login, 'anna'), hasLength(2));
     expect(await people.search(login, 'nothing'), isEmpty);
