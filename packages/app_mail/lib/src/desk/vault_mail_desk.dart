@@ -1591,7 +1591,7 @@ final class VaultMailDesk implements MailDesk {
     }
     final id = newMessageId(sender);
     // What stands below the words of the user is not looked at for signs.
-    final words = own.trimRight();
+    final words = partPassedOn(own).$1.trimRight();
     final html = draft.text.startsWith(words)
         ? formattedMail(words, below: draft.text.substring(words.length))
         : null;

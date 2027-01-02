@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:markdown/markdown.dart';
 
+import 'mail_writer.dart' show partPassedOn;
+
 /// More than this is not looked at for signs. Nobody types that much.
 const _mostLetters = 50000;
 
@@ -16,11 +18,10 @@ const _mostLetters = 50000;
 /// it. Null also where the HTML would read differently, because a sign was
 /// meant as what it is, such as in `5*3*2`.
 String? formattedMail(String text, {String below = ''}) {
-  final lines = text.replaceAll(RegExp(r'\r\n?'), '\n').split('\n');
-  // What a mail passes on is not written by the user, see `forwardedOf`.
-  final passedOn = lines.indexWhere(_passesOn.hasMatch);
-  final own = passedOn < 0 ? lines : lines.sublist(0, passedOn);
-  final words = own.join('\n');
+  // What a mail passes on is not written by the user.
+  final (words, passedOn) = partPassedOn(
+    text.replaceAll(RegExp(r'\r\n?'), '\n'),
+  );
   if (words.length > _mostLetters || _kept.values.any(words.contains)) {
     return null;
   }
@@ -52,15 +53,13 @@ String? formattedMail(String text, {String below = ''}) {
   final writer = _Writer()..blocks(nodes);
   if (!writer.hasSigns || !_readsTheSame(words, '${writer.read}')) return null;
   final rest = [
-    if (passedOn >= 0) lines.sublist(passedOn).join('\n'),
+    if (passedOn.isNotEmpty) passedOn,
     if (below.trim().isNotEmpty) below.trim(),
   ];
   return '<!DOCTYPE html>\n<html><head><meta charset="utf-8"></head>\n'
       '<body dir="auto">\n${writer.html}'
       '${rest.map(_asItIs).join()}</body></html>\n';
 }
-
-final _passesOn = RegExp(r'^-{10} .+ -{10}$');
 
 /// Stand for signs that are meant as what they are. Letters of the private area of
 /// Unicode, which nobody types.

@@ -264,17 +264,34 @@ bool _beginsFrom(List<int> bytes, int at) =>
 /// What programs know as the beginning of a signature (RFC 3676, section 4.3).
 String _below(String signature) => '\n\n-- \n$signature';
 
-/// [text] with [signature] below it, if there is one.
-String withSignature(String text, String signature) =>
-    signature.isEmpty ? text : '${text.trimRight()}${_below(signature)}';
+/// The line above a mail that is passed on. Whatever stands from there on has
+/// somebody else written.
+final _passesOn = RegExp(r'^-{10} .+ -{10}$', multiLine: true);
+
+/// The words of the user in [text], and the mail that they pass on, if any.
+(String own, String passedOn) partPassedOn(String text) =>
+    switch (_passesOn.firstMatch(text)?.start) {
+      null => (text, ''),
+      final at => (text.substring(0, at), text.substring(at)),
+    };
+
+/// [text] with [signature] below the words of the user, if there is one.
+String withSignature(String text, String signature) {
+  if (signature.isEmpty) return text;
+  final (own, passedOn) = partPassedOn(text);
+  return '${own.trimRight()}${_below(signature)}'
+      '${passedOn.isEmpty ? '' : '\n\n$passedOn'}';
+}
 
 /// What was given to [withSignature] as its text. One that is not [signature]
 /// stays: it may be words of the user.
 String withoutSignature(String text, String signature) {
   final end = _below(signature);
-  return signature.isNotEmpty && text.endsWith(end)
-      ? text.substring(0, text.length - end.length)
-      : text;
+  final (all, passedOn) = partPassedOn(text);
+  final own = passedOn.isEmpty ? all : all.trimRight();
+  if (signature.isEmpty || !own.endsWith(end)) return text;
+  final words = own.substring(0, own.length - end.length);
+  return passedOn.isEmpty ? words : '$words\n\n$passedOn';
 }
 
 /// `Re: ` in front of [subject], unless one is there, in any of the ways that

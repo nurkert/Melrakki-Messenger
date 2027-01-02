@@ -132,6 +132,24 @@ void main() {
     expect(_typesOf(await talk.source(talk.mails.first.id)), 'text/plain');
   });
 
+  test('the signature stands above a mail that is passed on', () async {
+    const text =
+        'Look at the **lamp**\n\n---------- Forwarded mail ----------\n'
+        'From: Lea\n\n- **it**';
+    final (_, mail, raw) = await write(text);
+    final viewed = await viewMail(raw);
+    final plain = _read(viewed).plain!;
+    expect(
+      plain,
+      startsWith(
+        'Look at the **lamp**\n\n-- \nAnna *Berg*\n\n---------- Forwarded',
+      ),
+    );
+    expect(viewed.view!.plain, isNull);
+    expect(viewed.view!.text, contains('- **it**'));
+    expect(await desk.takeBackMail(account, mail.id), text);
+  });
+
   test('servers change nothing in it', () async {
     final there = await MailStorage.temporary();
     addTearDown(there.dispose);
