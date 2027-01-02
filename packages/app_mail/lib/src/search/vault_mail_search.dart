@@ -63,7 +63,22 @@ final class VaultMailSearch implements MailSearch {
     _tell();
   }
 
+  /// Lines of conversations that the list has not loaded. Each takes a few
+  /// milliseconds, and whoever types on finds most of them again.
+  final _older = <String, Map<int, MailTalk>>{};
+
   void hear(MailChange change) {
+    if (change.hasNewSettings || change.hasNewFolders) {
+      _older.remove(change.accountId);
+    } else {
+      // Another one, so that whoever is filling it does not put an old line back.
+      if (_older[change.accountId] case final older?) {
+        _older[change.accountId] = {
+          for (final MapEntry(:key, :value) in older.entries)
+            if (!change.conversations.contains(key)) key: value,
+        };
+      }
+    }
     if (change.mails.isNotEmpty) _feeds[change.accountId]?.wake();
   }
 
@@ -89,6 +104,7 @@ final class VaultMailSearch implements MailSearch {
 
   /// Nothing of the account is used any more when this completes.
   Future<void> end(String accountId) async {
+    _older.remove(accountId);
     await _feeds.remove(accountId)?.close();
     _tell();
   }
@@ -114,11 +130,18 @@ final class VaultMailSearch implements MailSearch {
   Future<T> _guard<T>(Future<T> Function() work) => asMailFailure(() async {
     if (_isClosed()) throw const MailException(MailFailure.closed);
     try {
-      return await work();
+      return await _first(work);
     } on SearchIndexException {
       throw const MailException(MailFailure.unexpected);
     }
   }, isClosed: _isClosed);
+
+  /// The loops that fill the indexes wait for [work].
+  Future<T> _first<T>(Future<T> Function() work) => _feeds.values.fold(
+    work,
+    (inner, feed) =>
+        () => feed.whileWaiting(inner),
+  )();
 
   /// Runs [ask] with the index of [accountId]. Without one nothing is found.
   Future<T> _with<T>(
@@ -232,7 +255,9 @@ final class VaultMailSearch implements MailSearch {
       ];
       if (mine.isEmpty) continue;
       final items = await held.items.items([for (final one in mine) one.filed]);
-      final talks = <int, MailTalk?>{};
+      final talks = <int, MailTalk?>{...?_older[accountId]};
+      // What changes from here on goes, see [hear].
+      _older[accountId] ??= {};
       for (final (i, line) in mine.indexed) {
         final number = line.filed.conversationId;
         if (!talks.containsKey(number)) {
@@ -241,10 +266,12 @@ final class VaultMailSearch implements MailSearch {
           }
         }
         if (!talks.containsKey(number)) {
+          final older = _older[accountId];
           final talk = await held.box.conversations.conversation(number);
           talks[number] = talk == null
               ? null
               : await held.items.talk(talk, sends: const {});
+          if (talks[number] case final talk?) older?[number] = talk;
         }
         if (talks[number] case final talk?) {
           hits['$accountId:${items[i].id}'] = MailHit(
@@ -354,32 +381,40 @@ final class VaultMailSearch implements MailSearch {
     required int limit,
   }) async {
     try {
-      return await _with(held.account.id, (mails: const {}, hasMore: false), (
-        index,
-      ) async {
-        final mails = <StoredMail, (MailFlags, MailFound)>{};
-        var end = _start;
-        while (mails.length < limit && !_isClosed()) {
-          final matches = await index.find(query, before: end, limit: _portion);
-          if (matches.isEmpty) return (mails: mails, hasMore: false);
-          final ids = [for (final match in matches) _idOf(match)];
-          final here = await held.box.words.inFolder(folderId, ids);
-          final said = await held.box.words.said(here.keys);
-          final found = await foundIn(query, said.values);
-          for (final id in ids) {
-            if ((here[id], said[id], found[id]) case (
-              final flags?,
-              (:final mail, files: _, words: _, isRead: _, conversationId: _),
-              final line?,
-            )) {
-              mails[mail] = (flags, line);
+      return await _first(
+        () => _with(held.account.id, (mails: const {}, hasMore: false), (
+          index,
+        ) async {
+          final mails = <StoredMail, (MailFlags, MailFound)>{};
+          var end = _start;
+          while (mails.length < limit && !_isClosed()) {
+            final matches = await index.find(
+              query,
+              before: end,
+              limit: _portion,
+            );
+            if (matches.isEmpty) return (mails: mails, hasMore: false);
+            final ids = [for (final match in matches) _idOf(match)];
+            final here = await held.box.words.inFolder(folderId, ids);
+            final said = await held.box.words.said(here.keys);
+            final found = await foundIn(query, said.values);
+            for (final id in ids) {
+              if ((here[id], said[id], found[id]) case (
+                final flags?,
+                (:final mail, files: _, words: _, isRead: _, conversationId: _),
+                final line?,
+              )) {
+                mails[mail] = (flags, line);
+              }
+            }
+            end = matches.last.position;
+            if (matches.length < _portion) {
+              return (mails: mails, hasMore: false);
             }
           }
-          end = matches.last.position;
-          if (matches.length < _portion) return (mails: mails, hasMore: false);
-        }
-        return (mails: mails, hasMore: true);
-      });
+          return (mails: mails, hasMore: true);
+        }),
+      );
     } on SearchIndexException {
       throw const AccountException(AccountFailure.unexpected);
     }

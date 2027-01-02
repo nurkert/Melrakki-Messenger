@@ -1,9 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // Measures the search in a mailbox of 100,000 invented mails. Not a part of the
-// checks, because times mean nothing while something else is running:
-//     dart test benchmark/search_test.dart
-// `MAILS=20000` takes fewer of them. It needs about 4 GB of free disk.
+// checks, because times mean nothing while something else is running. It has
+// parts, so that only what is measured needs a computer of its own, and they
+// share a folder:
+//     export MAILS=100000 FOLDER=/some/empty/folder
+//     PART=fill dart test benchmark/search_test.dart     stores the mails
+//     PART=begin dart test benchmark/search_test.dart    measured: 30 s of making
+//                                                        the index, with searches
+//     PART=finish dart test benchmark/search_test.dart   makes the rest
+//     PART=search dart test benchmark/search_test.dart   measured: searches
+//     PART=rewrite dart test benchmark/search_test.dart  measured: both files
+//                                                        written anew
+// As the app runs it: dart build cli -t benchmark/search_test.dart -o <folder>.
+// It needs about 2 GB of free disk.
 @Timeout(Duration(hours: 1))
 library;
 
@@ -13,6 +23,8 @@ import 'dart:math';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_mail/app_mail.dart';
+import 'package:app_mail/src/search/word_feed.dart' show WordTimes;
+import 'package:app_vault/testing.dart' show testKey;
 import 'package:test/test.dart';
 
 import '../test/support/invented.dart';
@@ -62,82 +74,108 @@ Future<T> _watched<T>(String name, Future<T> Function() work) async {
   return result;
 }
 
+/// As in a language: few words are in nearly every mail, most are rare.
+final class _Language {
+  final _random = Random(20270102);
+  late final words = [
+    for (var i = 0; i < 40000; i++)
+      String.fromCharCodes([
+        for (var n = 3 + _random.nextInt(9); n > 0; n--)
+          97 + _random.nextInt(26),
+      ]),
+  ];
+
+  String some(int count) => [
+    for (var n = count; n > 0; n--)
+      words[(pow(_random.nextDouble(), 4) * words.length).floor()],
+  ].join(' ');
+}
+
+Future<void> _fill(MailStorage storage, _Language language) async {
+  final store = await storage.openStore();
+  final id = (await store.addAccount(inventedAccount())).id;
+  final box = await store.box(id);
+  final inbox = await box.folder('INBOX', role: FolderRole.inbox);
+  final filling = Stopwatch()..start();
+  for (var last = _count; last > 0; last -= 500) {
+    await box.applyNews(
+      FolderNews(
+        folderId: inbox,
+        uidValidity: 1,
+        arrived: [
+          for (var i = last; i > last - 500; i--)
+            ArrivedMail(
+              i,
+              MailFlags.seen,
+              inventedMail(
+                i,
+                subject: language.some(6),
+                // Everybody at a house of their own, so that nobody is joined.
+                sender: 'user@house${i % 700}.example',
+                messageId: '<$i.invented@example.net>',
+                size: 30000 + i % 5000,
+                filler: 50,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+  _say('storing: ${filling.elapsedMicroseconds ~/ _count} us for each mail');
+  // About 1,300 letters on average, and some ten times as long.
+  for (var at = 1; at <= _count; at += 1000) {
+    await box.words.keepOlder({
+      for (var i = at; i < at + 1000 && i <= _count; i++)
+        i: language.some(i % 20 == 0 ? 1200 : 60 + i % 180),
+    });
+  }
+  // Nobody looks at the senders of all of them meanwhile.
+  await storage.opened['mail_1']!.execute('UPDATE mails SET check_due = NULL');
+  await store.close();
+}
+
 void main() {
   test('$_count mails', () async {
-    final random = Random(20270102);
-    // As in a language: few words are in nearly every mail, most are rare.
-    final words = [
-      for (var i = 0; i < 40000; i++)
-        String.fromCharCodes([
-          for (var n = 3 + random.nextInt(9); n > 0; n--)
-            97 + random.nextInt(26),
-        ]),
-    ];
-    String some(int count) => [
-      for (var n = count; n > 0; n--)
-        words[(pow(random.nextDouble(), 4) * words.length).floor()],
-    ].join(' ');
+    final part = Platform.environment['PART'] ?? 'fill';
+    final folder = Directory(Platform.environment['FOLDER']!);
+    final keyFile = File('${folder.path}/key');
+    if (part == 'fill') {
+      keyFile.writeAsBytesSync((await testKey()).extractBytes());
+    }
+    final storage = MailStorage(
+      folder,
+      await testKey(keyFile.readAsBytesSync()),
+    );
+    addTearDown(storage.closeAll);
+    final language = _Language();
+    if (part == 'fill') return _fill(storage, language);
 
-    final storage = await MailStorage.temporary();
-    addTearDown(storage.dispose);
-    final world = await SearchWorld.begin(storage);
-    addTearDown(() => world.desk.close());
-    await world.close();
-    final store = await storage.openStore();
-    final id = (await store.accounts()).single.id;
-    final box = await store.box(id);
-    final inbox = (await box.folders()).firstWhere((f) => f.path == 'INBOX').id;
-    final filling = Stopwatch()..start();
-    for (var last = _count; last > 0; last -= 500) {
-      await box.applyNews(
-        FolderNews(
-          folderId: inbox,
-          uidValidity: 1,
-          arrived: [
-            for (var i = last; i > last - 500; i--)
-              ArrivedMail(
-                i,
-                MailFlags.seen,
-                inventedMail(
-                  i,
-                  subject: some(6),
-                  sender: 'user${i % 700}@example.net',
-                  messageId: '<$i.invented@example.net>',
-                  size: 30000 + i % 5000,
-                  filler: 50,
-                ),
-              ),
-          ],
-        ),
-      );
-    }
-    _say('storing: ${filling.elapsedMicroseconds ~/ _count} us for each mail');
-    // About 1,300 letters on average, and some ten times as long.
-    for (var at = 1; at <= _count; at += 1000) {
-      await box.words.keepOlder({
-        for (var i = at; i < at + 1000 && i <= _count; i++)
-          i: some(i % 20 == 0 ? 1200 : 60 + random.nextInt(180)),
-      });
-    }
-    await store.close();
-    await storage.closeAll();
     int size(String name) =>
-        File('${storage.directory.path}/$name.db').lengthSync();
-    _say('the file of the mails: ${size('mail_1') ~/ 1000000} MB');
-
-    await world.open();
-    Future<void> ready() async {
-      while (world.search.status.readiness != SearchReadiness.ready) {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
+        File('${folder.path}/$name.db').lengthSync() ~/ 1000000;
+    if (part == 'rewrite') {
+      final store = await storage.openStore();
+      addTearDown(store.close);
+      await store.box((await store.accounts()).single.id);
+      await storage.open('mail_1_search');
+      for (final name in ['mail_1', 'mail_1_search']) {
+        final before = ProcessInfo.currentRss;
+        await _watched(
+          'writing $name with ${size(name)} MB anew',
+          () => storage.opened[name]!.execute('VACUUM'),
+        );
+        _say('memory: ${(ProcessInfo.maxRss - before) ~/ 1000000} MB more');
       }
+      return;
     }
 
-    final first = Stopwatch()..start();
-    await world.search.statuses.first;
-    while (await world.box().words.countDue() > _count - 2000) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
-    _say('the newest 2,000 can be found after ${first.elapsedMilliseconds} ms');
+    // Nobody is there to say that the app is not used, so nothing is written
+    // anew.
+    final world = SearchWorld(storage, const WordTimes());
+    final opening = Stopwatch()..start();
+    await world.open();
+    addTearDown(() => world.desk.close());
+    _say('opening took ${opening.elapsedMilliseconds} ms');
+    final words = language.words;
     final queries = [
       for (final (name, word) in [
         ('a word of nearly every mail', words[3]),
@@ -150,58 +188,77 @@ void main() {
       ])
         (name, SearchQuery(word)),
     ];
-    Future<void> ask(String when) => _watched('searches $when', () async {
+    Future<void> ask() async {
       for (final (name, query) in queries) {
         final all = <int>[];
         var hits = 0;
-        for (var i = 0; i < 20; i++) {
+        for (var i = 0; i < 10; i++) {
           final watch = Stopwatch()..start();
           hits = (await world.search.find(query)).hits.length;
           all.add(watch.elapsedMicroseconds);
         }
         all.sort();
         _say(
-          '  $name, $hits hits: median ${_ms(all[10])}, slowest of 20 '
+          '  $name, $hits hits: median ${_ms(all[5])}, slowest of 10 '
           '${_ms(all.last)}',
         );
       }
-    });
-
-    await ask('while the index is made');
-    await _watched('making the rest of the index', ready);
-    _say('it took ${first.elapsed.inSeconds} s in all');
-    _say('the index: ${size('mail_1_search') ~/ 1000000} MB');
-    await ask('in all');
-
-    await world.desk.readNow();
-    final talk = world.desk.talks.first.id;
-    await _watched('in one conversation', () async {
-      for (final (name, query) in queries) {
-        final watch = Stopwatch()..start();
-        final found = await world.search.findIn(talk, query);
-        _say(
-          '  $name, ${found.mails.length} hits: ${_ms(watch.elapsedMicroseconds)}',
-        );
-      }
-    });
-    await _watched('50 new mails until they can be found', () async {
-      await world.box().arrive(inbox, {
-        for (var i = 1; i <= 50; i++)
-          _count + i: inventedMail(_count + i, subject: 'zzfresh $i'),
-      });
-      while ((await world.search.find(
-            SearchQuery('zzfresh'),
-            limit: 99,
-          )).hits.length <
-          50) {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
-    });
-    for (final name in ['mail_1', 'mail_1_search']) {
-      await _watched(
-        'writing $name anew',
-        () => storage.opened[name]!.execute('VACUUM'),
-      );
     }
-  });
+
+    final box = world.box();
+    switch (part) {
+      case 'begin':
+        while (await box.words.countDue() > _count - 2000) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        _say('2,000 mails after ${opening.elapsedMilliseconds} ms');
+        await _watched('searches while the index is made', ask);
+        final before = await box.words.countDue();
+        final watch = Stopwatch()..start();
+        await _watched(
+          'only making the index',
+          () => Future<void>.delayed(const Duration(seconds: 30)),
+        );
+        final done = before - await box.words.countDue();
+        _say('${done * 1000 ~/ watch.elapsedMilliseconds} mails in a second');
+      case 'finish':
+        final watch = Stopwatch()..start();
+        while (await box.words.countDue() > 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+        }
+        _say('the rest took ${watch.elapsed.inSeconds} s');
+      case 'search':
+        _say('mails ${size('mail_1')} MB, index ${size('mail_1_search')} MB');
+        await ask();
+        await _watched('searches', ask);
+        await world.desk.readNow();
+        final talk = world.desk.talks.first.id;
+        await _watched('in one conversation', () async {
+          for (final (name, query) in queries) {
+            final watch = Stopwatch()..start();
+            final found = await world.search.findIn(talk, query);
+            _say(
+              '  $name, ${found.mails.length} hits: '
+              '${_ms(watch.elapsedMicroseconds)}',
+            );
+          }
+        });
+        await _watched('50 new mails until they can be found', () async {
+          final inbox = (await box.folders()).single.id;
+          final uid = _count + Random().nextInt(1 << 20);
+          final word = 'zz$uid';
+          await box.arrive(inbox, {
+            for (var i = 1; i <= 50; i++)
+              uid + i: inventedMail(uid + i, subject: '$word $i'),
+          });
+          while ((await world.search.find(
+                SearchQuery(word),
+                limit: 99,
+              )).hits.length <
+              50) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+        });
+    }
+  }, timeout: const Timeout(Duration(hours: 1)));
 }

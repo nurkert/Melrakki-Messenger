@@ -98,6 +98,24 @@ final class WordFeed {
 
   void start() => _running ??= _run();
 
+  /// How many searches are going on. Each of their questions would wait for a
+  /// step of this loop.
+  var _searches = 0;
+  Completer<void>? _calm;
+
+  /// Runs [search], and begins no step meanwhile.
+  Future<T> whileWaiting<T>(Future<T> Function() search) async {
+    _searches++;
+    try {
+      return await search();
+    } finally {
+      if (--_searches == 0) {
+        _calm?.complete();
+        _calm = null;
+      }
+    }
+  }
+
   /// Something about a mail was stored.
   void wake() {
     _hasNews = true;
@@ -143,6 +161,8 @@ final class WordFeed {
 
   Future<void> _run() async {
     while (!_isStopped) {
+      if (_searches > 0) await (_calm ??= Completer<void>()).future;
+      if (_isStopped) return;
       Duration? rest = _pause;
       try {
         if (_isDamaged) {

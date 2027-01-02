@@ -13,6 +13,8 @@ import 'package:app_core/stored.dart';
 import 'package:app_vault/testing.dart';
 import 'package:test/test.dart';
 
+import '../support/mail_storage.dart';
+
 void main() {
   late Directory folder;
   late SecureKey key;
@@ -105,5 +107,51 @@ void main() {
       expect(File(file).lengthSync(), lessThan(File(first).lengthSync() * 0.8));
     }
     expect(interrupted, greaterThan(3));
+  });
+
+  test('the mark goes only once what was deleted is in no file', () async {
+    final ends = <MailStorage>[];
+    var isWatched = false;
+    final first = await MailStorage.temporary(isPlain: true);
+    late final MailStorage storage;
+    storage = MailStorage(
+      first.directory,
+      first.key,
+      isPlain: true,
+      point: () async {
+        if (isWatched) ends.add(storage.snapshot());
+      },
+    );
+    addTearDown(storage.dispose);
+    final db = await storage.open('file');
+    await db.execute('CREATE TABLE texts (id INTEGER PRIMARY KEY, text TEXT)');
+    await db.transaction((t) async {
+      for (var i = 0; i < 200; i++) {
+        await t.insert('texts', {'text': 'qzdeletedwords'.padRight(900, 'x')});
+      }
+    });
+    await emptyJournal(db);
+    bool hasWords(Directory folder) => [
+      for (final file in folder.listSync().whereType<File>())
+        latin1.decode(file.readAsBytesSync()).contains('qzdeletedwords'),
+    ].contains(true);
+    expect(hasWords(storage.directory), isTrue);
+    isWatched = true;
+    await deleteForGood(db, () => db.delete('texts'));
+    ends.add(storage.snapshot());
+    isWatched = false;
+    var marked = 0;
+    for (final end in ends) {
+      addTearDown(end.dispose);
+      await end.inspect('file', (db) async {
+        final [rows] = await db.rawQuery('SELECT count(*) AS n FROM texts');
+        if (await isUntidy(db)) {
+          marked++;
+        } else if (rows['n'] == 0) {
+          expect(hasWords(end.directory), isFalse);
+        }
+      });
+    }
+    expect(marked, greaterThan(3));
   });
 }

@@ -230,6 +230,34 @@ void main() {
     expect(reach.since, found.mails.last.time);
   });
 
+  test(
+    'a mail that turns out to be false leaves its conversation here too',
+    () async {
+      await begin();
+      final box = world.box();
+      await world.mail('A plum', from: 'Lea <lea@a.example>');
+      final bad = await world.mail('B plum', from: 'Lea <lea@a.example>');
+      await world.ready();
+      Future<List<String>> inTalkOf(int mail) async {
+        final talk = (await box.conversations.mail(mail))!.conversationId;
+        final found = await world.search.findIn(
+          '${MailTalk.idPrefix}${world.desk.accounts.single.id}:$talk',
+          SearchQuery('plum'),
+        );
+        return [for (final one in found.mails) one.id];
+      }
+
+      expect(await inTalkOf(bad), hasLength(2));
+      await box.saveVerdict(
+        bad,
+        SenderVerdict(VerdictResult.failed, checked: DateTime.now()),
+      );
+      await world.ready();
+      expect(await inTalkOf(bad), ['$bad']);
+      expect(await inTalkOf(bad - 1), ['${bad - 1}']);
+    },
+  );
+
   test('pages of several accounts have every mail once, by time', () async {
     await begin(people: ['anna', 'ben']);
     final random = Random(20270102);
@@ -271,6 +299,31 @@ void main() {
         expect(all[i].mail.time.isAfter(all[i - 1].mail.time), isFalse);
       }
     }
+  });
+
+  test('much spam in one account does not let older mails of another one come '
+      'first', () async {
+    await begin(people: ['anna', 'ben']);
+    DateTime at(int minute) =>
+        DateTime.utc(2026, 12).add(Duration(minutes: minute));
+    for (var i = 0; i < 45; i++) {
+      await world.mail('plum', path: 'Junk', received: at(100 + i));
+    }
+    await world.mail('the newer plum', received: at(50));
+    await world.mail('the older plum', account: 1, received: at(10));
+    await world.ready();
+    final found = <String>[];
+    MailSearchCursor? after;
+    do {
+      final page = await world.search.find(
+        SearchQuery('plum'),
+        after: after,
+        limit: 1,
+      );
+      found.addAll([for (final hit in page.hits) hit.mail.subject]);
+      after = page.next;
+    } while (after != null);
+    expect(found, ['the newer plum', 'the older plum']);
   });
 
   test(

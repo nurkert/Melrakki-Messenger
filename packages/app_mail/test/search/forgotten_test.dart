@@ -9,13 +9,13 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:app_core/stored.dart';
 import 'package:app_mail/app_mail.dart';
 import 'package:app_mail/src/search/word_feed.dart' show WordTimes;
 import 'package:test/test.dart';
 
 import '../support/mail_storage.dart';
 import '../support/search_world.dart';
-import '../support/waiting.dart';
 
 /// Another one goes through other mails: `SEED=7 dart test test/search`.
 final _seed = int.parse(Platform.environment['SEED'] ?? '20270102');
@@ -267,13 +267,14 @@ void main() {
   }
 
   /// For as long as it would be done many times over, it is not.
-  Future<void> waits(SearchWorld world) => staysSo(
-    () => world.storage.opened['mail_1']!.rawQuery('PRAGMA application_id'),
-    completion([
-      {'application_id': 1},
-    ]),
-    time: const Duration(milliseconds: 300),
-  );
+  Future<void> waits(SearchWorld world) async {
+    for (var i = 0; i < 20; i++) {
+      for (final name in ['mail_1', 'mail_1_search']) {
+        expect(await isUntidy(world.storage.opened[name]!), isTrue);
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 15));
+    }
+  }
 
   const soon = Duration(milliseconds: 10);
 
