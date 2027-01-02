@@ -962,6 +962,18 @@ final class MailBox {
     return rows.isEmpty ? null : rows.single['bytes']! as Uint8List;
   });
 
+  /// The same for many mails, those that are there.
+  Future<Map<int, Uint8List>> heads(Iterable<int> mails) => _read(
+    (db) async => {
+      for (final row in await db.rawQuery(
+        'SELECT mail_id, bytes FROM heads '
+        'WHERE mail_id IN (SELECT value FROM json_each(?))',
+        [idList(mails)],
+      ))
+        row['mail_id']! as int: row['bytes']! as Uint8List,
+    },
+  );
+
   Future<List<MailPart>> partsOf(int mailId) => _read(
     (db) async => [
       for (final row in await db.query(

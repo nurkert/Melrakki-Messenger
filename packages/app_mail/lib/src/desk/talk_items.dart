@@ -265,9 +265,11 @@ final class TalkItems {
 
   Future<void> _readHeads(List<StoredMail> mails) async {
     if (mails.isEmpty) return;
+    // In one go: while much is written, each question waits for its turn.
+    final heads = await _box.heads([for (final mail in mails) mail.id]);
     final found = <(StoredMail, Uint8List)>[
       for (final mail in mails)
-        if (await _box.head(mail.id) case final head?) (mail, head),
+        if (heads[mail.id] case final head?) (mail, head),
     ];
     final read = await readHeads([for (final (_, head) in found) head]);
     for (final (i, (mail, _)) in found.indexed) {
