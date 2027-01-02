@@ -93,10 +93,12 @@ final class _RealWeb extends HttpOverrides {}
 final class SignedMails {
   SignedMails._(this.mails, this._key);
 
-  /// Each of them from the domain in its `From`.
+  /// Each of them from the domain in its `From`. Those with a page in [pages],
+  /// by their subjects, have that in place of a few words.
   static Future<SignedMails> make(
-    List<({String from, String subject, Map<String, String> head})> wanted,
-  ) async {
+    List<({String from, String subject, Map<String, String> head})> wanted, {
+    Map<String, String> pages = const {},
+  }) async {
     final python = await Process.start('python3', [
       'test/support/sign_mails.py',
     ]);
@@ -112,10 +114,14 @@ final class SignedMails {
               ['Date', 'Tue, 01 Dec 2026 12:00:00 +0000'],
               ['Message-ID', '<${newId()}>'],
               ['MIME-Version', '1.0'],
-              ['Content-Type', 'text/plain; charset=utf-8'],
+              [
+                'Content-Type',
+                'text/${pages[subject] == null ? 'plain' : 'html'}; charset=utf-8',
+              ],
               for (final MapEntry(:key, :value) in head.entries) [key, value],
             ],
-            'body': 'Hello Anna,\r\n\r\nall about $subject.\r\n',
+            'body':
+                '${pages[subject] ?? 'Hello Anna,\r\n\r\nall about $subject.'}\r\n',
           },
       ]),
     );

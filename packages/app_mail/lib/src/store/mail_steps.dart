@@ -26,6 +26,7 @@ abstract final class MailSteps {
     _createFilingRules,
     _createApart,
     _createLooked,
+    _createOrders,
   ];
 
   /// The bytes of its mails, in a file of their own.
@@ -552,6 +553,31 @@ abstract final class MailSteps {
   static Future<void> _createLooked(Transaction t) => t.execute(
     'ALTER TABLE places ADD COLUMN is_looked INTEGER NOT NULL DEFAULT 0',
   );
+
+  /// What mails say about orders, and what the user wants of it. The cards are
+  /// worked out from this each time, see `MailOrders`.
+  static Future<void> _createOrders(Transaction t) async {
+    // A mail without a row here was not looked at yet.
+    await t.execute(
+      'CREATE TABLE order_facts (mail_id INTEGER PRIMARY KEY '
+      'REFERENCES mails (id), facts TEXT)',
+    );
+    await t.execute(
+      'CREATE TABLE order_rules (domain TEXT PRIMARY KEY, '
+      'reads_data INTEGER NOT NULL, words TEXT NOT NULL, pattern TEXT, '
+      'is_on INTEGER NOT NULL) WITHOUT ROWID',
+    );
+    // By mail, so that no number of an order outlives its mails.
+    await t.execute(
+      'CREATE TABLE order_hands (mail_id INTEGER NOT NULL '
+      'REFERENCES mails (id), domain TEXT NOT NULL, number TEXT NOT NULL, '
+      'hand TEXT NOT NULL, PRIMARY KEY (mail_id, domain, number)) '
+      'WITHOUT ROWID',
+    );
+    await t.execute(
+      'CREATE TABLE order_declined (domain TEXT PRIMARY KEY) WITHOUT ROWID',
+    );
+  }
 
   static Future<void> _createRaw(Transaction t) async {
     await t.execute('CREATE TABLE owner (account_id TEXT NOT NULL)');

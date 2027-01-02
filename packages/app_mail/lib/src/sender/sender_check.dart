@@ -117,7 +117,11 @@ final class SenderCheck {
       final refusal = await _refusal(known, account, occasion);
       if (refusal != null) {
         if (await isOutdated()) return check(mailId, occasion);
-        if (refusal == CheckEnd.waitsForUser) await _box.checks.rest(mailId);
+        // Whoever opens a mail before its turn must not take that from it.
+        if (refusal == CheckEnd.waitsForUser &&
+            occasion == CheckOccasion.arrival) {
+          await _box.checks.rest(mailId);
+        }
         return (end: refusal, verdict: mail.verdict);
       }
       final answers = await _keys.of(names);

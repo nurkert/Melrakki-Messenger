@@ -245,6 +245,10 @@ void main() {
           'unsubscribed',
           'logos',
           'logo_talks',
+          'order_facts',
+          'order_rules',
+          'order_hands',
+          'order_declined',
         }.contains(key.split('.').first))
           value,
     ];

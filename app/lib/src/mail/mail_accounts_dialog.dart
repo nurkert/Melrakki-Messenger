@@ -18,6 +18,7 @@ import 'mail_folders_dialog.dart';
 import 'mail_providers.dart';
 import 'mail_texts.dart';
 import 'mail_tidy_dialog.dart';
+import 'order_rules_dialog.dart';
 import 'sender_logos.dart';
 
 /// The way to the mail accounts, in the dialog for the own account. Not there
@@ -588,6 +589,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
         ),
         const MailFoldersRow(),
         if (accounts.isNotEmpty) const MailTidyRow(),
+        if (accounts.isNotEmpty) const OrderRulesRow(),
         if (accounts.isNotEmpty) const SenderLogosRow(),
       ],
     ),

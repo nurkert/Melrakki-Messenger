@@ -6,6 +6,7 @@ import '../chat/chat.dart';
 import '../chat/pins.dart';
 import '../notices/news.dart';
 import 'mail_words.dart';
+import 'order_desk.dart';
 import 'unsubscribe.dart';
 
 /// What can go wrong with mail. Each has a sentence of its own on the screen.
@@ -877,6 +878,9 @@ abstract interface class MailDesk {
   /// is read or put away elsewhere. Nothing comes of what an account has when it
   /// is read for the first time after [MailDesk] was opened.
   Stream<MailNews> get news;
+
+  /// Cards for orders, and the rules for them.
+  OrderDesk get orders;
 
   /// What the app knows about the provider of [address]. Nobody is asked.
   Future<MailProviderHint> hintFor(String address);

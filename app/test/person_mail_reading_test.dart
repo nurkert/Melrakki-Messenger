@@ -71,6 +71,43 @@ void main() {
     });
   }
 
+  testWidgets('orders make no card between chats, and nothing goes missing', (
+    tester,
+  ) async {
+    final app = await openPerson(
+      tester,
+      before: (app) {
+        final desk = app.mail!;
+        final ids = desk.orders.idsIn(desk.stored.first);
+        desk.orders
+          ..stored = [
+            const OrderRule(
+              accountId: 'one',
+              domain: 'example.net',
+              readsData: true,
+            ),
+          ]
+          ..cards = [
+            OrderCard(
+              talkId: lenaTalk,
+              domain: 'example.net',
+              number: '4711',
+              mails: [
+                for (final id in ids)
+                  OrderMail(id: id, subject: 'The hut', time: at(30)),
+              ],
+            ),
+          ];
+      },
+    );
+    await app.openChat('signal');
+    expect(mails, findsNWidgets(2));
+    expect(messages, findsNWidgets(2));
+    expect(find.byType(AppOrderCard), findsNothing);
+    expect(find.byType(AppOrderLine), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   test('random orders of both give one stable order', () {
     final random = Random(3);
     for (var round = 0; round < 400; round++) {

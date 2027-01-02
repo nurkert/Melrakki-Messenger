@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
 
+import 'fake_orders.dart';
+
 const ownMail = 'anna@example.org';
 
 /// A plain mail with [files], as another program would write it.
@@ -280,6 +282,9 @@ final class FakeMailDesk implements MailDesk {
   Future<void>? searching;
   Future<void>? signingIn;
 
+  @override
+  late final FakeOrders orders = FakeOrders(this);
+
   /// What the desk was told, in words.
   final said = <String>[];
   String? password;
@@ -310,7 +315,7 @@ final class FakeMailDesk implements MailDesk {
     if (!stored.contains(talk)) stored.add(talk);
     talk.mails = [mail, ...talk.mails];
     _arrived.add(mail);
-    tell(arrival: arrival, arrived: {_idOf(mail)});
+    tell(arrival: arrival, arrived: {idOf(mail)});
   }
 
   void tell({Arrival arrival = Arrival.live, Set<String> arrived = const {}}) {
@@ -340,7 +345,7 @@ final class FakeMailDesk implements MailDesk {
   MailItem itemIn(FakeMailFolder folder, FakeMailItem mail) {
     final isSpam = folder.kind == MailFolderKind.spam;
     return MailItem(
-      id: mail.id = _idOf(mail),
+      id: mail.id = idOf(mail),
       laneId: '0',
       subject: mail.subject,
       // Spam is not read before somebody opens it.
@@ -408,7 +413,7 @@ final class FakeMailDesk implements MailDesk {
   ];
 
   MailItem itemOf(FakeMailTalk talk, FakeMailItem mail) {
-    mail.id = _idOf(mail);
+    mail.id = idOf(mail);
     final other = MailContact(talk.address, talk.name ?? '');
     return MailItem(
       id: mail.id,
@@ -441,7 +446,7 @@ final class FakeMailDesk implements MailDesk {
       messageId: '${mail.id}@example.org',
       answeredId: switch (mail.answers) {
         null => null,
-        final one => '${_idOf(one)}@example.org',
+        final one => '${idOf(one)}@example.org',
       },
       subscription: mail.ways.isEmpty && mail.doubt == null
           ? null
@@ -450,7 +455,7 @@ final class FakeMailDesk implements MailDesk {
   }
 
   final _ids = Expando<String>();
-  String _idOf(FakeMailItem mail) => _ids[mail] ??= '${_next++}';
+  String idOf(FakeMailItem mail) => _ids[mail] ??= '${_next++}';
 
   MailTalk? talkOf(FakeMailTalk talk) => talk.mails.isEmpty
       ? null
@@ -712,7 +717,7 @@ final class FakeMailDesk implements MailDesk {
         for (final mail in talk.mails)
           if (mail.mark == SenderMark.isFalse &&
               wanted.contains(mailContact(mail.from?.address ?? '')))
-            _idOf(mail),
+            idOf(mail),
       ];
       if (ids.isNotEmpty) return (talkId: talk.id, mailIds: ids);
     }
@@ -914,7 +919,7 @@ final class FakeMailDesk implements MailDesk {
   (FakeMailTalk, FakeMailItem) _find(String mailId) {
     for (final talk in stored) {
       for (final mail in talk.mails) {
-        if (_idOf(mail) == mailId) return (talk, mail);
+        if (idOf(mail) == mailId) return (talk, mail);
       }
     }
     throw const MailException(MailFailure.gone);
@@ -1072,7 +1077,7 @@ final class FakeOpenTalk implements OpenMailTalk {
   }) async {
     final from = upTo == null
         ? 0
-        : _talk.mails.indexWhere((mail) => _desk._idOf(mail) == upTo);
+        : _talk.mails.indexWhere((mail) => _desk.idOf(mail) == upTo);
     for (final mail in _talk.mails.skip(from)) {
       if (whose?.call(_desk.itemOf(_talk, mail).from) ?? true) {
         mail.isUnread = false;
@@ -1087,7 +1092,7 @@ final class FakeOpenTalk implements OpenMailTalk {
     _talk.mails
             .firstWhere(
               (mail) =>
-                  mailId == null ? !mail.isOwn : _desk._idOf(mail) == mailId,
+                  mailId == null ? !mail.isOwn : _desk.idOf(mail) == mailId,
             )
             .isUnread =
         true;
@@ -1099,7 +1104,7 @@ final class FakeOpenTalk implements OpenMailTalk {
     final before = _talk.mails;
     _talk.mails = [
       for (final mail in before)
-        if (mailId != null && _desk._idOf(mail) != mailId) mail,
+        if (mailId != null && _desk.idOf(mail) != mailId) mail,
     ];
     _desk.said.add('${shelf.name} ${before.length - _talk.mails.length}');
     _desk.tell();
@@ -1130,7 +1135,7 @@ final class FakeOpenFolder implements OpenMailFolder {
   }
 
   FakeMailItem _mail(String id) => _folder.mails.firstWhere(
-    (mail) => _desk._idOf(mail) == id,
+    (mail) => _desk.idOf(mail) == id,
     orElse: () => throw const MailException(MailFailure.gone),
   );
 
