@@ -942,12 +942,12 @@ void main() {
       final desk = _desk(mails: [FakeMailItem('Who comes?', time: _ago(3))]);
       final app = await _start(tester, desk);
       await _open(app, shows: 'Who comes?');
-      expect(desk.said, isNot(contains('source')));
+      expect(desk.sourcesRead, 0);
       await app.press('Answer');
       await tester.enterText(_composer, 'Me');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await app.until(() => find.byType(AppMailCard).evaluate().length == 2);
-      await app.until(() => desk.said.contains('source'));
+      await app.until(() => desk.sourcesRead > 0);
       expect(find.textContaining('Load mail'), findsNothing);
     });
 
@@ -1423,7 +1423,7 @@ void main() {
       final app = await _start(tester, desk);
       await _open(app, shows: 'Line 0 of');
       // What is stored is enough for that.
-      expect(desk.said, isNot(contains('source')));
+      expect(desk.sourcesRead, 0);
       expect(find.text('Show all'), findsNothing);
       expect(find.byType(AppFileRow), findsNothing);
       await tester.tap(_said('Line 0 of').last);
@@ -1535,7 +1535,7 @@ void main() {
       await _open(app);
       await app.until(() => find.text('Try again').evaluate().isNotEmpty);
       // A large one waits for a press, the two others do not.
-      expect(desk.said.where((one) => one == 'source'), hasLength(2));
+      expect(desk.sourcesRead, 2);
       desk.sourceFailure = null;
       await tester.tap(find.text('Try again').first);
       await app.until(() => find.text('Try again').evaluate().length == 1);
@@ -1648,7 +1648,7 @@ void main() {
       await tester.tap(find.text('Send mail'));
       await app.until(() => desk.said.join().contains('write'));
       // The conversation behind it reads its mails meanwhile.
-      expect(desk.said.where((one) => one != 'source'), [
+      expect(desk.said, [
         'file plan.pdf application/octet-stream',
         contains('write ben'),
       ]);

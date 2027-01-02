@@ -663,11 +663,7 @@ void main() {
     await app.settle();
     await app.tap(find.bySemanticsLabel('Send mail').last);
     await app.settle();
-    // The new one is read meanwhile.
-    expect(
-      app.mail!.said.where((one) => one != 'source').last,
-      'answer "orders 13" "Thank you"',
-    );
+    expect(app.mail!.said.last, 'answer "orders 13" "Thank you"');
     expect(_shown(tester), hasLength(6));
   });
 
