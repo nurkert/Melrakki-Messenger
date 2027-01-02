@@ -27,7 +27,8 @@
       "Here, it’s just the two of you."
     ],
     "status": "{short} is in development and has not been released. This page and the devices show what is planned for version 0.1.0.",
-    "statusPreview": "There is an early preview: Matrix chats, without bridges and email so far. This page and the devices show what is planned for version 0.1.0.",
+    "statusPreview": "There is an early preview. This page and the devices show what is planned for version 0.1.0.",
+    "statusReleased": "Version {version} is here for Debian and Ubuntu. This page and the devices show what is planned for version 0.1.0.",
     "again": "Fox: show the northern lights again",
     "pause": "Pause motion",
     "play": "Resume motion"
@@ -208,21 +209,25 @@
   },
   "systems": {
     "title": "There is nothing to download yet",
-    "text": "An early preview comes first. It is there to try out and is not a finished product.",
+    "text": "The first version is for Debian and Ubuntu.",
     "previewTitle": "An early preview",
     "previewText": "Version {version} is there to try out and is not a finished product. Expect faults, and do not rely on it yet.",
+    "releaseTitle": "Version {version}",
+    "releaseText": "The first version is young: expect faults, and keep another app at hand for what you cannot do without.",
     "todayTitle": "What works today",
     "today": [
       "You make a Matrix account or sign in with your own, and write encrypted messages to one person or in groups.",
       "You can send pictures, files, voice messages, polls and places. Threads run side by side as lines of their own.",
-      "You search your chats on the device, and you can write without a connection.",
-      "Notices only arrive while the app is open and unlocked."
+      "You read and answer email between your chats. That has hardly been tried with real providers.",
+      "With bridges on your own server, chats from WhatsApp, Signal and others appear as well. Nearly nobody has tried that with real services yet.",
+      "You search chats and mail on the device, and you can write without a connection.",
+      "Notices only arrive while the app runs and is unlocked."
     ],
     "plannedTitle": "What is planned",
     "planned": [
-      "WhatsApp, Signal, Telegram and the other services through bridges",
-      "Email, and orders as a card",
-      "Notices while the app is closed"
+      "Notices while the app is closed",
+      "Downloads for Mac, Windows and phones",
+      "Updates that come by themselves"
     ],
     "linuxName": "Linux",
     "linux": "in development, comes first",
@@ -237,7 +242,7 @@
     "debArm64": "Debian package for ARM",
     "dmg": "Image for the Mac",
     "apk": "APK for Android",
-    "macNote": "Apple has not checked this preview. That is why macOS refuses to open it at first.",
+    "macNote": "Apple has not checked this app. That is why macOS refuses to open it at first.",
     "macSteps": "How to open it",
     "apkNote": "A newer version cannot be installed over this one. You have to remove this one first, and that deletes what it has stored on the phone.",
     "checksum": "SHA‑256",

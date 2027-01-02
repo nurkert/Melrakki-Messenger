@@ -431,7 +431,7 @@ test('a release lists its files, and only those', async ({ page }) => {
   await expect(page.locator('#download .text')).toContainText('Version 0.0.9');
   const links = page.locator('#sys a');
   await expect(links).toHaveText(['Debian-Paket für Intel und AMD', 'Image für den Mac', 'So öffnest du sie', 'APK für Android']);
-  for (const href of await page.locator('#sys p:not(.about) a').evaluateAll((all) => all.map((a) => a.href))) expect(href).toContain('/releases/download/v0.0.9/');
+  for (const href of await page.locator('#sys p:not(.about) a').evaluateAll((all) => all.map((a) => a.href))) expect(href).toContain('/releases/download/preview-v0.0.9/');
   await expect(page.locator('#sys')).toContainText('24,3');
   await expect(page.locator('#sys code').first()).toHaveText('0123456789abcdef'.repeat(4));
   await expect(page.locator('#sys > li').nth(2)).toContainText('in Entwicklung');
@@ -441,8 +441,8 @@ test('a release lists its files, and only those', async ({ page }) => {
 
 test('beside the downloads stands what macOS and Android refuse', async ({ page }) => {
   for (const [url, apple, android, steps] of [
-    [address.full, 'Apple hat diese Vorschau nicht geprüft.', 'nicht über diese installieren', '#auf-dem-mac-%C3%B6ffnen'],
-    [`${address.full}en/`, 'Apple has not checked this preview.', 'cannot be installed over this one', '#opening-it-on-a-mac'],
+    [address.full, 'Apple hat diese App nicht geprüft.', 'nicht über diese installieren', '#auf-dem-mac-%C3%B6ffnen'],
+    [`${address.full}en/`, 'Apple has not checked this app.', 'cannot be installed over this one', '#opening-it-on-a-mac'],
   ]) {
     await page.goto(url);
     const mac = page.locator('#sys > li').nth(1);

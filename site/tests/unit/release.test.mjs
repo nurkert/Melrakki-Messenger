@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { fetchReleases, isPreview, MAC_STEPS, macSteps, megabytes, readReleases } from '../../src/lib/releases.ts';
+import { fetchReleases, MAC_STEPS, macSteps, megabytes, readReleases } from '../../src/lib/releases.ts';
 import { serve } from '../https.mjs';
 import { asset, inventedReleases, namesOf, releaseOf, repository } from '../releases.mjs';
 
@@ -12,7 +12,7 @@ const read = (answer) => readReleases(answer, repository);
 test('lists only the files that exist, with size and checksum', () => {
   const found = read(inventedReleases());
   assert.equal(found.version, '0.0.9');
-  assert.equal(found.address, `${repository}/releases/tag/v0.0.9`);
+  assert.equal(found.address, `${repository}/releases/tag/preview-v0.0.9`);
   assert.deepEqual(found.files.map((f) => f.kind), ['debAmd64', 'dmg', 'apk']);
   assert.equal(found.files[0].bytes, 24_310_000);
   assert.match(found.files[0].sha256, /^[0-9a-f]{64}$/);
@@ -28,7 +28,7 @@ test('no release, a draft, or one without files for a system is none', () => {
 });
 
 test('the newest release counts, whatever the order', () => {
-  const old = releaseOf('v0.0.1', ['a.dmg'], { published_at: '2029-01-01T00:00:00Z' });
+  const old = releaseOf('preview-v0.0.1', ['a.dmg'], { published_at: '2029-01-01T00:00:00Z' });
   assert.equal(read([old, ...inventedReleases()]).version, '0.0.9');
   assert.equal(read([...inventedReleases(), old]).version, '0.0.9');
 });
@@ -67,18 +67,25 @@ test('a name or an address cannot lead elsewhere', () => {
   assert.throws(one('a\u202egmd.dmg'), /odd name/);
 });
 
-test('knows a preview from the real app', () => {
-  assert.equal(isPreview({ version: '0.0.12' }), true);
-  for (const version of ['0.1.0', '1.0.0', '0.10.0', '0.1.0-beta.1']) assert.equal(isPreview({ version }), false);
+test('knows a preview from the real app by its tag', () => {
+  const preview = releaseOf('preview-v0.3.0', namesOf('0.3.0'), { published_at: '2031-01-01T00:00:00Z' });
+  const real = releaseOf('v0.0.1', ['a_0.0.1_amd64.deb']);
+  assert.deepEqual([read([preview]).version, read([preview]).isPreview], ['0.3.0', true]);
+  // Also if the preview is newer, and also if the real one was taken back.
+  assert.deepEqual([read([preview, real]).version, read([preview, real]).isPreview], ['0.0.1', false]);
+  assert.equal(read([preview, releaseOf('v0.0.1', [])]), null);
+  assert.equal(read([preview, releaseOf('v9.0.0', ['a_9.0.0_amd64.deb'], { draft: true })]).version, '0.3.0');
 });
 
 test('the way to the steps for a Mac leads to a heading of the notes', () => {
   const found = read(inventedReleases());
-  assert.equal(macSteps(found, repository, 'en'), `${repository}/blob/v0.0.9/docs/releases/0.0.9.md#opening-it-on-a-mac`);
-  assert.equal(macSteps(found, repository, 'de'), `${repository}/blob/v0.0.9/docs/releases/0.0.9.md#auf-dem-mac-%C3%B6ffnen`);
+  assert.equal(macSteps(found, repository, 'en'), `${repository}/blob/preview-v0.0.9/docs/releases/preview-0.0.9.md#opening-it-on-a-mac`);
+  assert.equal(macSteps(found, repository, 'de'), `${repository}/blob/preview-v0.0.9/docs/releases/preview-0.0.9.md#auf-dem-mac-%C3%B6ffnen`);
   const folder = new URL('../../../docs/releases/', import.meta.url);
-  for (const file of existsSync(folder) ? readdirSync(folder) : []) {
+  for (const file of existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.md')) : []) {
     const lines = readFileSync(new URL(file, folder), 'utf8').split('\n');
+    // Only a release with a file for the Mac needs them.
+    if (!lines.some((line) => line.includes('_macos.dmg'))) continue;
     for (const heading of Object.values(MAC_STEPS)) assert.equal(lines.filter((line) => line === `### ${heading}`).length, 1, `${file}: ${heading}`);
   }
 });
