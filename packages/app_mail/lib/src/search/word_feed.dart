@@ -27,15 +27,15 @@ final class WordTimes {
   final Duration quiet;
 
   /// Not more often where both files together have more than [small] bytes: it
-  /// takes about one second for each 150 MB.
+  /// takes about one second for each 100 MB.
   final Duration often;
   final int small;
 
   /// Larger ones stay as they are: a copy of the file is made in memory, and a
-  /// lock would have to wait for too long.
+  /// lock would have to wait for longer than two seconds.
   final int? most;
   int get largest =>
-      most ?? (Platform.isIOS || Platform.isAndroid ? 100 << 20 : 300 << 20);
+      most ?? (Platform.isIOS || Platform.isAndroid ? 60 << 20 : 200 << 20);
 
   /// How often to see whether it can be done now.
   final Duration look;
