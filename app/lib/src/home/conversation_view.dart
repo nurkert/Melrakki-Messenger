@@ -792,9 +792,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     }
     if (_namesOf != view.messages) {
       _namesOf = view.messages;
-      // The same set as long as it says the same, or every row would be built.
-      final names = view.sharedNames;
-      if (!setEquals(names, _sharedNames)) _sharedNames = names;
+      _sharedNames = view.sharedNames;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkRead();

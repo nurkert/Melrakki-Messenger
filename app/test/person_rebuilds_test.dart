@@ -103,39 +103,36 @@ void main() {
     expect(rows, contains(came.key));
   });
 
-  testWidgets('somebody who reads on builds only the rows that change', (
+  testWidgets('somebody who reads on builds no mail and no other way', (
     tester,
   ) async {
-    Message own(int i, {bool isRead = false}) => Message(
-      id: 'own$i',
+    Message own({bool isRead = false}) => Message(
+      id: 'own',
       senderId: anna,
       senderName: 'Anna',
-      content: TextContent('Mine $i'),
+      content: const TextContent('Mine'),
       protection: Protection.confirmed,
       delivery: Delivery.sent,
-      time: at(40 + i),
+      time: at(40),
       readBy: [
         if (isRead) ReadReceipt(const Person(lenaThere, 'Lena'), at(50)),
       ],
     );
-    final first = [for (var i = 5; i >= 0; i--) own(i, isRead: i == 1)];
     final app = await openPerson(
       tester,
       size: phone,
       onMatrix: const [25, 12],
-      messages: first,
+      messages: [own()],
     );
     await app.openChat('signal');
     await app.settle();
-    // The picture goes, the check marks up to it go, and it is there.
+    expect(find.byType(AppReaders), findsNothing);
     await count(
       app,
-      () => app.account.timelines['signal']!.messages = [
-        for (final (i, one) in first.indexed)
-          if (i == 2) own(3, isRead: true) else if (i == 4) own(1) else one,
-      ],
+      () => app.account.timelines['signal']!.messages = [own(isRead: true)],
     );
-    expect(rows, {'own1', 'own2', 'own3'});
+    expect(find.byType(AppReaders), findsOneWidget);
+    expect(rows, {'own'});
   });
 
   testWidgets('what changes is drawn, and its neighbours stay', (tester) async {
