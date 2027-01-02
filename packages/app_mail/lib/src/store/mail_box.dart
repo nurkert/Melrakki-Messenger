@@ -615,6 +615,20 @@ final class MailBox {
         changes.hasNewFolders = true;
       });
 
+  /// Has to be called with the [mailbox] from which the account reads, before
+  /// anything is asked of it and when it has become another one. Returns whether
+  /// it has: then nothing holds any more that the former one has said, see
+  /// [MailMirror.forgetServer].
+  Future<bool> belongTo(String mailbox) => _write((t, changes) async {
+    final before = (await t.query('owner')).single['mailbox'];
+    if (before == mailbox) return false;
+    await t.update('owner', {'mailbox': mailbox});
+    // Of a file that is older than this.
+    if (before == null) return false;
+    await _mirror(t, changes).forgetServer();
+    return true;
+  });
+
   /// Has to be called with what the server says when a folder is opened, before
   /// any [FolderNews]. With another UIDVALIDITY than before all UIDs of the
   /// folder are void, and this is true: it has to be read again from the
@@ -1093,13 +1107,15 @@ final class MailBox {
     Transaction t,
     int mailId,
     EntryWork work,
-    DateTime due,
-  ) => t.insert('entries', {
+    DateTime due, {
+    bool isByContent = false,
+  }) => t.insert('entries', {
     'mail_id': mailId,
     ...rowOfWork(work),
     'state': EntryState.waiting.name,
     'due_at': millisOf(due),
     'tries': 0,
+    'by_content': isByContent ? 1 : 0,
   });
 
   /// Stores a mail of the user and has it sent. It waits only once all of it is
@@ -1270,6 +1286,10 @@ final class MailBox {
           if (!await _hasFolders(t, next)) await _failWithoutFolder(t, nextId);
         }
         await _removeEntries(t, [id], {mailId});
+      case EntryPostponed() || EntryFailed()
+          when end.news.isEmpty && await _meetsUndo(t, changes, row):
+        // The server has not done it, and the user has taken it back.
+        await _removeEntries(t, [id], {mailId});
       case EntryPostponed(:final until, :final problem):
         await _setState(t, id, EntryState.waiting, problem, until);
         if (!await _hasFolders(t, entryIn(row).work)) {
@@ -1286,6 +1306,44 @@ final class MailBox {
     }
     await mirror.showWithEntries({mailId, ...marked}, wasChanged: true);
   });
+
+  /// Whether the way back of the move [row] waits behind it. That is not needed
+  /// any more then, but for the marks that may have changed.
+  Future<bool> _meetsUndo(Transaction t, Changes changes, Row row) async {
+    if (row['kind'] != EntryKind.move) return false;
+    final rows = await t.query(
+      'entries',
+      where:
+          'mail_id = ? AND id > ? AND kind = ? AND from_folder = ? '
+          "AND to_folder = ? AND state = 'waiting'",
+      whereArgs: [
+        row['mail_id'],
+        row['id'],
+        EntryKind.move,
+        row['to_folder'],
+        row['from_folder'],
+      ],
+      orderBy: 'id',
+      limit: 1,
+    );
+    if (rows.isEmpty) return false;
+    final back = entryIn(rows.single);
+    await t.delete('entries', where: 'id = ?', whereArgs: [back.id]);
+    changes.entries.add(back.id);
+    final MoveWork(:add, :remove) = back.work as MoveWork;
+    if (add.bits | remove.bits != 0) {
+      changes.entries.add(
+        await _addEntry(
+          t,
+          back.mailId,
+          FlagWork(add: add, remove: remove),
+          _now(),
+          isByContent: back.isByContent,
+        ),
+      );
+    }
+    return true;
+  }
 
   /// Has the mail of [about] marked, if it is still somewhere. Returns the entry.
   static Future<int?> _markAbout(
@@ -1359,6 +1417,33 @@ final class MailBox {
       t,
       changes,
     ).showWithEntries({row['mail_id']! as int}, wasChanged: true);
+  });
+
+  /// Takes back moves, all at once. What had not begun, or was certainly not
+  /// done, has never happened. Of everything else the way back comes behind it:
+  /// if nobody knows what has become of a move, that is found out first. With
+  /// [isByContent] the moves were begun at another mailbox.
+  Future<void> undo(
+    List<({int id, int mail, MoveWork back})> moves, {
+    bool isByContent = false,
+  }) => _write((t, changes) async {
+    final never = <int>[];
+    for (final (:id, :mail, :back) in moves) {
+      changes.entries.add(id);
+      final rows = await t.query('entries', where: 'id = ?', whereArgs: [id]);
+      if (rows.firstOrNull?['state'] case 'waiting' || 'failed') {
+        never.add(id);
+        continue;
+      }
+      await _requireMail(t, mail);
+      if (!await _hasFolders(t, back)) refuse(RefusalReason.notFound);
+      changes.entries.add(
+        await _addEntry(t, mail, back, _now(), isByContent: isByContent),
+      );
+    }
+    final mails = {for (final (id: _, :mail, back: _) in moves) mail};
+    if (never.isNotEmpty) await _removeEntries(t, never, mails);
+    await _mirror(t, changes).showWithEntries(mails, wasChanged: true);
   });
 
   /// Takes entries out of the queue, all of [ids] or none. What had not begun

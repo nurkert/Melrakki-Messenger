@@ -23,11 +23,16 @@ final class MoveWork extends EntryWork {
     required this.to,
     this.add = MailFlags.none,
     this.remove = MailFlags.none,
+    this.most,
   });
 
   /// Null once the folder does not exist any more.
   final int? from;
   final int? to;
+
+  /// So many copies of the mail go, the ones that came last, or with null all
+  /// that lie in [from]. To take back several moves each has to bring its own.
+  final int? most;
 
   /// Marks that change with it, such as that it is spam. Left out where the
   /// server takes no such mark.
@@ -110,6 +115,7 @@ final class MailEntry {
     required this.tries,
     required this.problem,
     required this.places,
+    this.isByContent = false,
   });
 
   final int id;
@@ -124,6 +130,10 @@ final class MailEntry {
 
   /// Where the mail was when this began the last time.
   final List<MailPlace> places;
+
+  /// It was begun at another mailbox. Nothing that is known by number counts,
+  /// only a mail with the same header block and size.
+  final bool isByContent;
 }
 
 /// What became of an entry.

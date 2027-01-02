@@ -10,6 +10,7 @@ import '../server/smtp.dart';
 import '../server/wire.dart';
 import '../store/mail_box.dart';
 import '../store/mail_entries.dart';
+import '../store/mail_limits.dart';
 import '../store/mail_news.dart';
 import '../store/mail_values.dart';
 
@@ -65,7 +66,12 @@ final class QueueRunner {
         return _mark(session, add, remove, [
           for (final entry in ready)
             if (entry.work case FlagWork(add: final a, remove: final r)
-                when a == add && r == remove && mails.add(entry.mailId))
+                when a == add &&
+                    r == remove &&
+                    // One of these is looked for by itself.
+                    (entry.id == first.id ||
+                        !first.isByContent && !entry.isByContent) &&
+                    mails.add(entry.mailId))
               entry.id,
         ]);
       case MoveWork():
@@ -76,6 +82,11 @@ final class QueueRunner {
         return null;
     }
   }
+
+  /// Where a mail is looked for that is known by nothing but itself.
+  static const _ofTalks = {
+    FolderRole.inbox, FolderRole.sent, FolderRole.archive, //
+  };
 
   Future<Map<int, MailFolder>> _folders() async => {
     for (final folder in await _box.folders()) folder.id: folder,
@@ -114,6 +125,19 @@ final class QueueRunner {
     final news = <FolderNews>[];
     MailFault? fault;
     try {
+      if (places.isEmpty && begun.single.isByContent) {
+        for (final folder in folders.values) {
+          if (!_ofTalks.contains(folder.role) || !folder.canOpen) continue;
+          for (final place in await _findIn(
+            session,
+            folder,
+            begun.single.mailId,
+            isStrict: true,
+          )) {
+            (places[folder.id] ??= {})[place.uid] = place;
+          }
+        }
+      }
       for (final MapEntry(key: id, value: byUid) in places.entries) {
         final folder = folders[id];
         final validity = byUid.values.first.uidValidity;
@@ -159,7 +183,7 @@ final class QueueRunner {
 
   Future<Set<int>> _move(ImapSession session, int id) async {
     final [entry] = await _box.begin([id]);
-    final MoveWork(:from, :to, :add, :remove) = entry.work as MoveWork;
+    final MoveWork(:from, :to, :add, :remove, :most) = entry.work as MoveWork;
     final folders = await _folders();
     final source = folders[from], target = folders[to];
     final places = [
@@ -173,8 +197,24 @@ final class QueueRunner {
     final news = <FolderNews>[];
     var isBegun = false;
     try {
-      if (places.isEmpty) {
-        places.addAll(await _findIn(session, source, entry.mailId));
+      if (places.length < (most ?? 1)) {
+        // A server that did not say where it has put them leaves them unknown.
+        final known = {for (final place in places) place.uid};
+        places.addAll([
+          for (final place in await _findIn(
+            session,
+            source,
+            entry.mailId,
+            most: most ?? 1,
+            isStrict: entry.isByContent,
+          ))
+            if (!known.contains(place.uid)) place,
+        ]);
+      }
+      if (most != null && places.length > most) {
+        places
+          ..sort((a, b) => b.uid - a.uid)
+          ..length = most;
       }
       for (final place in places) {
         if (!await open(session, source, place.uidValidity, [place.uid])) {
@@ -206,30 +246,97 @@ final class QueueRunner {
     return {source.id, target.id};
   }
 
-  /// Where a mail is that was put into [folder] by a server that did not say
-  /// where. Nothing if that is not clear.
+  /// So many mails at the end of a folder are looked at for one that has no name.
+  static const _lookedThrough = 50;
+
+  /// Where the copies of a mail are in [folder] that nobody here knows by their
+  /// numbers, at most the [most] that came last. Nothing if that is not clear.
+  ///
+  /// A single mail with the same name is the right one: this was written down
+  /// because one was put there. With [isStrict], and among several, only what has
+  /// the same size and header block counts: anybody can take a name.
   Future<List<MailPlace>> _findIn(
     ImapSession session,
     MailFolder folder,
-    int mailId,
-  ) async {
-    final id = (await _box.mail(mailId))?.messageId;
-    if (id == null) return const [];
+    int mailId, {
+    int most = 1,
+    bool isStrict = false,
+  }) async {
+    final mail = await _box.mail(mailId);
+    if (mail == null) return const [];
     final opened = await session.select(folder.path);
-    final uids = await session.uidsWithId(id);
-    if (uids.length != 1) return const [];
-    final told = await session.mailsBetween(uids.single, uids.single);
-    final flags = told.firstOrNull?.flags;
-    if (flags == null || flags.has(MailFlag.deleted)) return const [];
+    final id = mail.messageId;
+    final told = <ToldMail>[];
+    if (id != null) {
+      final uids = await session.uidsWithId(id);
+      for (final uid in uids.reversed.take(_lookedThrough)) {
+        told.addAll(
+          (await session.mailsBetween(uid, uid)).where((one) => one.uid == uid),
+        );
+      }
+    } else if (opened.count > 0) {
+      told.addAll(
+        (await session.mailsAt(
+          max(1, opened.count - _lookedThrough + 1),
+          opened.count,
+        )).reversed,
+      );
+    }
+    final here = [
+      for (final one in told)
+        if (one.uid != null &&
+            one.flags != null &&
+            !one.flags!.has(MailFlag.deleted))
+          one,
+    ];
+    final same = !isStrict && id != null && here.length == 1
+        ? here
+        : await _alike(session, mail, here);
     return [
-      MailPlace(
-        folderId: folder.id,
-        uidValidity: opened.uidValidity,
-        uid: uids.single,
-        flags: flags,
-        shownFlags: flags,
-        isLeaving: false,
-      ),
+      for (final one in same.take(most))
+        MailPlace(
+          folderId: folder.id,
+          uidValidity: opened.uidValidity,
+          uid: one.uid!,
+          flags: one.flags!,
+          shownFlags: one.flags!,
+          isLeaving: false,
+        ),
+    ];
+  }
+
+  /// Those of [told] that are copies of [mail].
+  Future<List<ToldMail>> _alike(
+    ImapSession session,
+    StoredMail mail,
+    List<ToldMail> told,
+  ) async {
+    final head = await _box.head(mail.id);
+    final some = [
+      for (final one in told)
+        if (one.size == mail.size) one,
+    ];
+    if (head == null || some.isEmpty) return const [];
+    final heads = await session.heads([
+      for (final one in some) one.uid!,
+    ], longest: MailLimits.head + 1);
+    bool isSame(Uint8List? other) {
+      if (other == null) return false;
+      // One without any header is stored with an empty line.
+      final bytes = other.isEmpty ? const [13, 10] : other;
+      if (bytes.length < head.length ||
+          bytes.length > head.length && head.length < MailLimits.head) {
+        return false;
+      }
+      for (var i = 0; i < head.length; i++) {
+        if (bytes[i] != head[i]) return false;
+      }
+      return true;
+    }
+
+    return [
+      for (final one in some)
+        if (isSame(heads[one.uid])) one,
     ];
   }
 
@@ -426,6 +533,17 @@ final class QueueRunner {
     MailFolder target,
   ) async {
     final news = <FolderNews>[];
+    final wasFound = entry.places.every((one) => one.folderId != source.id);
+    if (wasFound &&
+        (await _findIn(
+          session,
+          source,
+          entry.mailId,
+          isStrict: entry.isByContent,
+        )).isNotEmpty) {
+      // It was looked for when it began, and it is still there.
+      return EntryPostponed(_now(), EntryProblem.noConnection);
+    }
     for (final place in entry.places) {
       if (place.folderId != source.id ||
           !await open(session, source, place.uidValidity, [place.uid])) {

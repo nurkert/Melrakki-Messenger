@@ -300,6 +300,42 @@ final class AccountLine {
     _wakeAll();
   }
 
+  /// So many connections work now.
+  var _turns = 0;
+  var _isResting = false;
+  Completer<void>? _quiet;
+  static const _untilQuiet = Duration(seconds: 15);
+
+  /// Ends every connection, runs [work] once nothing of them writes into the
+  /// vault any more, and begins anew. The account reads from another mailbox
+  /// afterwards, and no late word of the former one may be stored for it. Fails
+  /// without [work] if a connection does not end.
+  Future<void> between(Future<void> Function() work) async {
+    _isResting = true;
+    try {
+      _cut(const MailFault(MailProblem.lost));
+      if (_turns > 0) {
+        await (_quiet = Completer<void>()).future.timeout(
+          _untilQuiet,
+          onTimeout: () => throw const MailFault(MailProblem.lost),
+        );
+      }
+      await work();
+      _reader.forget();
+      _beyond.clear();
+      _elsewhere.clear();
+      _changedFolders.clear();
+      _unloadable.clear();
+      _lastRound = null;
+      _hasInbox = false;
+      _lost = _sought = const {};
+    } finally {
+      _quiet = null;
+      _isResting = false;
+      reconnect();
+    }
+  }
+
   /// There are other servers. Nothing stays with the former ones.
   void reconnect() {
     _polled.clear();
@@ -346,12 +382,15 @@ final class AccountLine {
     var failures = 0;
     while (!_isClosed) {
       // Nothing begins any more, but for what is sent at the end.
-      if (_isStopped || _sinceEnd != null && signal != _sendSignal) {
+      if (_isResting ||
+          _isStopped ||
+          _sinceEnd != null && signal != _sendSignal) {
         if (signal == _inboxSignal) _inboxGoesTo('a word of the user');
         await signal.wait();
         continue;
       }
       final began = Stopwatch()..start();
+      _turns++;
       try {
         await turn();
         failures = 0;
@@ -378,6 +417,10 @@ final class AccountLine {
         _noteFault(signal, '$error');
         if (signal == _workSignal) {
           _failRequests(const MailFault(MailProblem.lost));
+        }
+      } finally {
+        if (--_turns == 0 && !(_quiet?.isCompleted ?? true)) {
+          _quiet!.complete();
         }
       }
       if (_isClosed) return;
@@ -649,7 +692,7 @@ final class AccountLine {
   /// for. Fails with the connection.
   Future<T> ask<T>(Future<T> Function(ImapSession session) work) {
     final result = Completer<T>();
-    if (_isClosed || _isStopped) {
+    if (_isClosed || _isStopped || _isResting) {
       return Future.error(const MailFault(MailProblem.cancelled));
     }
     _requests.add((

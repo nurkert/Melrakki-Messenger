@@ -221,14 +221,31 @@ final class HeldAccount {
     await readIdentities();
   }
 
+  /// The mailbox from which [account] reads, by its server and the name of the
+  /// user there. The port says nothing, and neither does the server for sending.
+  String get mailbox => mailboxOf(account);
+  static String mailboxOf(MailAccount account) =>
+      '${account.incoming.host.toLowerCase()} ${account.userName}';
+
   Future<void> _saving = Future.value();
 
   /// Changes the account as it is then: several changes can come at once.
   Future<void> save(MailAccount Function(MailAccount now) change) {
     final saved = _saving.then((_) async {
       final next = change(account);
-      await _store.saveAccount(next);
-      account = next;
+      Future<void> store() async {
+        await _store.saveAccount(next);
+        account = next;
+      }
+
+      if (mailboxOf(next) == mailbox) return store();
+      // The file of the account names its mailbox. If the app ends between the
+      // two, they differ when it opens again, and the rest is done then.
+      await line.between(() async {
+        await store();
+        await box.belongTo(mailbox);
+        lookedInSpam.clear();
+      });
     });
     _saving = saved.onError((_, _) {});
     return saved;
@@ -494,6 +511,12 @@ final class VaultMailDesk implements MailDesk {
       check,
       _store,
     );
+    try {
+      await box.belongTo(held.mailbox);
+    } on AccountException {
+      _broken.add(account);
+      return null;
+    }
     await held.readIdentities();
     unawaited(held.forgetOld());
     return _held[account.id] = held;

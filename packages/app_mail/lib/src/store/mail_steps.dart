@@ -28,6 +28,7 @@ abstract final class MailSteps {
     _createLooked,
     _createOrders,
     _createWriting,
+    _createMailbox,
   ];
 
   /// The bytes of its mails, in a file of their own.
@@ -593,6 +594,21 @@ abstract final class MailSteps {
       // Nothing is written from it any more, but mails were: they stay those of
       // the user.
       ('identities', 'is_retired INTEGER NOT NULL DEFAULT 0'),
+    ]) {
+      await t.execute('ALTER TABLE $table ADD COLUMN $column');
+    }
+  }
+
+  /// At which mailbox the numbers of the server hold, and how what waits for it
+  /// finds its mails.
+  static Future<void> _createMailbox(Transaction t) async {
+    for (final (table, column) in const [
+      // Null until the account was opened once with this step.
+      ('owner', 'mailbox TEXT'),
+      // Of a move: how many copies in the folder it takes. Null for all.
+      ('entries', 'most INTEGER'),
+      // It was begun at another mailbox, so only the mail itself counts.
+      ('entries', 'by_content INTEGER NOT NULL DEFAULT 0'),
     ]) {
       await t.execute('ALTER TABLE $table ADD COLUMN $column');
     }
