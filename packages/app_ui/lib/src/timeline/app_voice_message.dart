@@ -341,6 +341,7 @@ class AppVoiceMessage extends StatelessWidget {
     required this.levels,
     required this.value,
     required this.time,
+    this.longestTime,
     required this.isPlaying,
     required this.playLabel,
     required this.onPlay,
@@ -365,6 +366,10 @@ class AppVoiceMessage extends StatelessWidget {
   /// Up to where it was heard, from 0 to 1.
   final double value;
   final String time;
+
+  /// What [time] can become. It has the room for that from the beginning, so the
+  /// time of the message never goes to another line.
+  final String? longestTime;
   final bool isPlaying;
   final String playLabel;
   final VoidCallback? onPlay;
@@ -476,34 +481,56 @@ class AppVoiceMessage extends StatelessWidget {
             padding: const EdgeInsetsDirectional.only(start: button + gap),
             child: AppCornerLine(
               child: ExcludeSemantics(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                child: Stack(
+                  alignment: AlignmentDirectional.centerStart,
                   children: [
-                    Flexible(
-                      child: Text(
-                        time,
-                        maxLines: 1,
-                        // Beside lanes there can be a little too little room.
-                        // The place of the dot is free then.
-                        softWrap: false,
-                        overflow: TextOverflow.visible,
-                        style: countingStyle(
-                          theme.text(AppTextSizes.caption, color: muted),
+                    if (longestTime case final longest?)
+                      Visibility.maintain(
+                        visible: false,
+                        child: Padding(
+                          // The dot behind it.
+                          padding: const EdgeInsetsDirectional.only(end: 14),
+                          child: Text(
+                            longest,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.visible,
+                            style: countingStyle(
+                              theme.text(AppTextSizes.caption, color: muted),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                    AnimatedOpacity(
-                      opacity: isUnheard ? 1 : 0,
-                      duration: theme.duration(AppDurations.base),
-                      child: Container(
-                        width: 7,
-                        height: 7,
-                        margin: const EdgeInsetsDirectional.only(start: 7),
-                        decoration: BoxDecoration(
-                          color: colors.news,
-                          shape: BoxShape.circle,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            time,
+                            maxLines: 1,
+                            // Beside lanes there can be a little too little room.
+                            // The place of the dot is free then.
+                            softWrap: false,
+                            overflow: TextOverflow.visible,
+                            style: countingStyle(
+                              theme.text(AppTextSizes.caption, color: muted),
+                            ),
+                          ),
                         ),
-                      ),
+                        AnimatedOpacity(
+                          opacity: isUnheard ? 1 : 0,
+                          duration: theme.duration(AppDurations.base),
+                          child: Container(
+                            width: 7,
+                            height: 7,
+                            margin: const EdgeInsetsDirectional.only(start: 7),
+                            decoration: BoxDecoration(
+                              color: colors.news,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
