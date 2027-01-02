@@ -423,9 +423,10 @@ void main() {
       ['+4915550100200'],
       isEmpty,
     ]);
-    expect((await people.resolve(login, 'lid-91827364550111'))?.numbers, [
-      '+4915550100200',
-    ]);
+    // Asked for one person the framework leaves the number out, unless
+    // `phone_numbers_in_profile` is on. So only the list helps.
+    final one = await people.resolve(login, 'lid-91827364550111');
+    expect(one?.numbers, isEmpty);
     expect(contacts.first.user, '@example_15550111:matrix.test');
     expect(await people.search(login, 'anna'), hasLength(2));
     expect(await people.search(login, 'nothing'), isEmpty);
