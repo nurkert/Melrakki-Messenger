@@ -7,6 +7,7 @@ import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/app.dart';
 import 'package:app/src/lanes/lane_choice.dart';
 import 'package:app/src/lanes/lane_graph.dart';
+import 'package:app/src/mail/mail_providers.dart';
 import 'package:app/src/media/file_drops.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/device_check.dart';
@@ -16,6 +17,7 @@ import 'package:app/src/start/start_record.dart';
 import 'package:app/src/start/system_links.dart';
 import 'package:app/src/start/system_power.dart';
 import 'package:app_core/app_core.dart';
+import 'package:app_mail/src/view/mail_view.dart' show viewContent;
 import 'package:app_matrix/pictures.dart' show isOpeningPicture;
 import 'package:app_player/app_player.dart';
 import 'package:app_ui/app_ui.dart';
@@ -48,7 +50,17 @@ const macControls = Rect.fromLTRB(19, 19, 79, 33);
 final class AppTester {
   AppTester._(this.tester, this.root);
 
-  static Future<AppTester> create(WidgetTester tester, {Directory? at}) async {
+  /// Mails are read here and not in an isolate, which could still be at it when
+  /// a test ends, unless it [readsMailsApart].
+  static Future<AppTester> create(
+    WidgetTester tester, {
+    Directory? at,
+    bool readsMailsApart = false,
+  }) async {
+    if (!readsMailsApart && otherMailReader == null) {
+      otherMailReader = (raw, known) async => viewContent(raw, [...known]);
+      addTearDown(() => otherMailReader = null);
+    }
     final root = at ?? Directory.systemTemp.createTempSync('app-');
     final app = AppTester._(tester, root);
     addTearDown(() async {

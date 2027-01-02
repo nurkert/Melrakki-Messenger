@@ -138,23 +138,30 @@ void main() {
       );
       await hands.inMenu('Ada', 'Keep at the top');
       await hands.comes(
-        'Ada behind him',
+        'Ada behind him, whose mail is newer',
         () => '${hands.names.take(2)}' == '(Ben, Ada)',
       );
-      await hands.inMenu('Ada', 'Move forward');
+      // At the top the newest mail comes first.
+      await hands.arrives(
+        letter(from: 'Ada <ada@example.net>', subject: 'More', body: 'Hi'),
+      );
       await hands.comes(
         'Ada before him',
         () => '${hands.names.take(2)}' == '(Ada, Ben)',
       );
-      await hands.inMenu('Omar', 'Keep at the end');
-      await hands.comes(
-        'Omar at the end',
-        () => hands.row('Omar')!.place == KeptPlace.end,
-      );
-      const order = ['Ada', 'Ben', 'Mira', 'Lea', 'Omar'];
-      expect(hands.names, order);
+      // At the end the user makes the order.
+      for (final name in ['Omar', 'Mira']) {
+        await hands.inMenu(name, 'Keep at the end');
+        await hands.comes(
+          '$name at the end',
+          () => hands.row(name)!.place == KeptPlace.end,
+        );
+      }
+      await hands.inMenu('Mira', 'Move forward');
+      const order = ['Ada', 'Ben', 'Lea', 'Mira', 'Omar'];
+      await hands.comes('Mira first', () => '${hands.names}' == '$order');
 
-      // A new mail changes the number and not the place.
+      // There a new mail changes the number and not the place.
       await hands.arrives(
         letter(from: 'Omar <omar@example.net>', subject: 'More', body: 'Hi'),
       );
@@ -167,18 +174,18 @@ void main() {
       await hands.inMenu('Omar', 'Remove from the end');
       await hands.comes(
         'Omar is the newest again',
-        () => '${hands.names}' == '[Ada, Ben, Omar, Mira, Lea]',
+        () => '${hands.names}' == '[Ada, Ben, Omar, Lea, Mira]',
       );
       await hands.inMenu('Ada', 'Remove from the top');
       await hands.comes(
-        'Ada is the oldest again',
-        () => '${hands.names}' == '[Ben, Omar, Mira, Lea, Ada]',
+        'Ada is an ordinary one again',
+        () => '${hands.names}' == '[Ben, Omar, Ada, Lea, Mira]',
       );
       await hands.shows('No longer at the top');
       await hands.pressText('Undo');
       await hands.comes(
         'and back',
-        () => '${hands.names}' == '[Ada, Ben, Omar, Mira, Lea]',
+        () => '${hands.names}' == '[Ada, Ben, Omar, Lea, Mira]',
       );
     },
     skip: noServers != null,
