@@ -9,6 +9,7 @@ library;
 import 'package:app_core/app_core.dart';
 import 'package:app_mail/app_mail.dart';
 import 'package:app_mail/src/sync/account_line.dart';
+import 'package:app_mail/src/sync/queue_runner.dart';
 import 'package:test/test.dart';
 
 import '../support/mail_servers.dart';
@@ -156,6 +157,37 @@ void main() {
           '${await stateOf(user, 'Archive', server: name)}',
           contains('Seen'),
         );
+      });
+
+      test('a step that meets nothing waits, but not for ever', () async {
+        final proxy = await Fault.open({'to': proxied});
+        addTearDown(proxy.shut);
+        await begin(through: serverAt(proxy.port));
+        await proxy.change({'to': proxied, 'cutDown': 1});
+        await proxy.cut();
+        final talk = await open();
+        await talk.markRead();
+        // Nobody has read that it went away.
+        final other = await imap(user, at: server(kind));
+        await other.select('INBOX');
+        await other.mark([1], add: MailFlags(const [MailFlag.deleted]));
+        await other.expunge(1);
+        // Every pause is over at once.
+        final runner = QueueRunner(
+          box,
+          () async => throw StateError('nothing is sent'),
+          now: () => DateTime.utc(2000),
+        );
+        await runner.doNext(other);
+        expect((await box.entries()).single.state, EntryState.waiting);
+        final id = (await box.entries()).single.mailId;
+        expect(await box.placesOf(id), isEmpty);
+        var turns = 1;
+        while ((await box.entries()).isNotEmpty) {
+          expect(turns++, lessThan(10));
+          await runner.doNext(other);
+        }
+        other.close();
       });
 
       test(
