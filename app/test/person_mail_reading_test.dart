@@ -220,7 +220,7 @@ void main() {
     await app.settle();
     expect(messages, findsNothing);
     expect(mails, findsNWidgets(2));
-    expect(find.text('Only Mail'), findsOneWidget);
+    expect(app.saidOfWays, 'Only Mail');
     await app.run(AppAction.showAllLanes);
     expect(app.shownIds, all);
     // Only the chat: no mail is there.

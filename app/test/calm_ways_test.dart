@@ -176,9 +176,9 @@ void main() {
     expect(_bubble(tester, 'I bring the soup').way, isNull);
     expect(mail().wayColor, isNull);
     await app.run(AppAction.toggleGraph);
-    // Of one alone the bar says it.
+    // Of one alone the button says it, with its sign.
     await app.run(AppAction.highlightLane);
-    expect(find.byType(AppLaneBar), findsOneWidget);
+    expect(tester.widget<AppWayFoldButton>(_button).only?.color, colors.signal);
     expect(_bubble(tester, 'Do not tell Ben').way, isNull);
   });
 
@@ -248,13 +248,13 @@ void main() {
     expect(_said(tester, 'WhatsApp'), 'WhatsApp, hidden');
     expect(_here('I bring the soup'), findsNothing);
     expect(find.byType(MailItemView), findsNWidgets(2));
-    // They say it themselves, and after that the bar does.
-    expect(find.byType(AppLaneBar), findsNothing);
+    // Nothing stands on the messages for it: the button says it.
     await app.tap(_button);
-    expect(
-      _plain(tester.widget<AppLaneBar>(find.byType(AppLaneBar)).title),
-      'Not shown: WhatsApp',
-    );
+    expect(find.byType(AppLaneBar), findsNothing);
+    final closed = tester.widget<AppWayFoldButton>(_button);
+    expect(_plain(closed.hint), 'Not shown: WhatsApp');
+    expect(_plain(closed.label), contains('Not shown: WhatsApp'));
+    expect((closed.only, closed.isPartial), (null, true));
     await app.tap(_button);
     await app.tap(_switch('Mail'));
     expect(app.content.read(hiddenWaysProvider), {'whatsapp', lenaTalk});
@@ -264,9 +264,12 @@ void main() {
     expect(find.text('The last one that is shown stays.'), findsOneWidget);
     expect(app.content.read(hiddenWaysProvider), {'whatsapp', lenaTalk});
     await app.tap(_switch('WhatsApp'));
-    await app.tap(_switch('Mail'));
+    expect(app.content.read(hiddenWaysProvider), {lenaTalk});
+    // One press shows all again, and is not offered then.
+    await app.tap(_switch('Show all'));
     expect(app.content.read(hiddenWaysProvider), isEmpty);
-    expect(find.byType(AppLaneBar), findsNothing);
+    expect(_switch('Show all'), findsNothing);
+    expect(tester.widget<AppWayFoldButton>(_button).isPartial, isFalse);
   });
 
   testWidgets('the field goes on with what is shown, unless something stands '
@@ -338,8 +341,8 @@ void main() {
     expect(_said(tester, 'WhatsApp'), 'WhatsApp, hidden, 1 unread message');
     expect(app.content.read(waysBesideProvider)?.ids, {lenaTalk});
     final button = tester.widget<AppWayFoldButton>(_button);
-    expect(button.hasNews, isTrue);
-    expect(button.label, contains('1 other service hidden'));
+    expect(button.count, 1);
+    expect(_plain(button.label), contains('Not shown: WhatsApp, 1 unread'));
   });
 
   testWidgets(
@@ -433,5 +436,38 @@ void main() {
     await mouse.moveTo(Offset.zero);
     await tester.pump();
     expect(left('I bring the soup'), 1);
+  });
+
+  testWidgets('after a press on a line no name of a service is left lying on '
+      'the messages', (tester) async {
+    final app = await openCalm(tester);
+    await app.run(AppAction.toggleGraph);
+    final lines = _list(tester).lanes!;
+    final list = tester.getTopLeft(find.byType(AppTimelineView));
+    for (var i = 0; i < 2; i++) {
+      await tester.tapAt(list + Offset(lines.start, 500));
+      await app.settle();
+    }
+    expect(app.content.read(hiddenWaysProvider), {'signal', lenaTalk});
+    await tester.pump(AppDurations.moment);
+    for (final text in _saying('WhatsApp').evaluate()) {
+      expect(
+        find
+            .ancestor(
+              of: find.byElementPredicate((e) => e == text),
+              matching: find.byWidgetPredicate(
+                (w) => w is AppComposer || w is AppTitlePill,
+              ),
+            )
+            .evaluate(),
+        isNotEmpty,
+        reason: 'only the field and the title name it',
+      );
+    }
+    expect(find.byType(AppLaneBar), findsNothing);
+    expect(
+      tester.widget<AppWayFoldButton>(_button).only?.icon,
+      AppIcons.whatsapp,
+    );
   });
 }

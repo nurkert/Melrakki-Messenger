@@ -7260,14 +7260,6 @@
     }
   },
   "wayOnlyThis": "Only this service",
-  "waysHidden": "{count, plural, =1{1 other service hidden} other{{count} other services hidden}}",
-  "@waysHidden": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "wayOlder": "Older messages on {way}",
   "@wayOlder": {
     "placeholders": {

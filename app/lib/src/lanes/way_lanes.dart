@@ -229,7 +229,7 @@ final class WayLanes {
     required AppLaneMotion motion,
     required ValueChanged<WayLane> onFirst,
     required void Function(WayLane way, Rect place) onMenu,
-    required void Function(WayLane way, Offset? place) onChosen,
+    required ValueChanged<WayLane> onChosen,
   }) {
     if (columns.isEmpty) return null;
     final texts = AppLocalizations.of(context);
@@ -272,8 +272,8 @@ final class WayLanes {
       },
       onLine: tabs != null
           ? null
-          : (lane, place) {
-              if (ofLane(lane) case final way?) onChosen(way, place);
+          : (lane, _) {
+              if (ofLane(lane) case final way?) onChosen(way);
             },
       spoken: [
         if (tabs == null)
@@ -283,7 +283,7 @@ final class WayLanes {
                 lane: way.lane,
                 label: spoken(texts, way),
                 isSelected: way.id == openId,
-                onPressed: () => onChosen(way, null),
+                onPressed: () => onChosen(way),
               ),
       ],
       look: look,

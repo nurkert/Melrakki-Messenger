@@ -97,16 +97,24 @@ void main() {
     };
     final before = places();
     await tester.tapAt(_on(tester, 1));
-    await tester.pump(const Duration(milliseconds: 300));
-    // The name of the service stands beside the finger for a moment.
-    final hint = find.byKey(AppLaneHint.keyOf(_lines(tester).spoken[1].label));
-    expect(hint, findsOneWidget);
     await app.settle();
     expect(openId(), 'signal');
     expect(field(), contains('Signal'));
     expect(places(), before);
+    // Nothing is left lying on the messages: the field says it.
     await tester.pump(AppDurations.glow);
-    expect(hint, findsNothing);
+    expect(
+      find.textContaining('Signal').evaluate().length,
+      find
+          .descendant(
+            of: find.byWidgetPredicate(
+              (w) => w is AppComposer || w is AppTitlePill,
+            ),
+            matching: find.textContaining('Signal'),
+          )
+          .evaluate()
+          .length,
+    );
 
     // A finger beside the line means the nearest one, up to the edge.
     await tester.tapAt(_on(tester, 0, beside: -10));
@@ -119,7 +127,11 @@ void main() {
     await tester.tapAt(_on(tester, 1));
     await app.settle();
     expect(find.textContaining('whatsapp '), findsNothing);
-    expect(find.text('Show all'), findsOneWidget);
+    expect(
+      tester.widget<AppWayFoldButton>(find.byType(AppWayFoldButton)).only,
+      isNotNull,
+    );
+    expect(find.byType(AppLaneBar), findsNothing);
     await tester.tapAt(_on(tester, 0));
     await app.settle();
     expect(find.textContaining('whatsapp '), findsWidgets);

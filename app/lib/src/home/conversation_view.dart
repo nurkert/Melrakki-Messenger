@@ -342,7 +342,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final watched = _watched;
     // Nothing may change while widgets go.
     scheduleMicrotask(() => watched.leave(widget.chatId));
-    _hint.hide();
     final beside = _beside;
     scheduleMicrotask(() => beside.show(widget.chatId, const {}));
     unawaited(_draftChanges.cancel());
@@ -952,7 +951,21 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       mails,
       hidden: hidden,
     );
-    final hasSeveral = wayLanes != null && wayLanes.ways.length > 1;
+    final switched = _switched =
+        wayLanes ??
+        (ids.length < 2 || hidden.length < ids.length - 1
+            ? null
+            : WayLanes(
+                ways,
+                mails,
+                texts,
+                openId: widget.chatId,
+                hidden: hidden,
+                rows: const [],
+                hasOlder: const {},
+                accounts: _ownAddresses,
+              ));
+    final hasSeveral = switched != null && switched.ways.length > 1;
     final hasSwitches = hasSeveral && finder == null;
     final isUnfolded = hasSwitches && ref.watch(openSwitchesProvider);
     // Who the person is does not change with the way.
@@ -1135,8 +1148,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final barWidth = 400 * scale;
     final hasBar =
         !lanes.filter.isAll ||
-        // The open switches say the same, in the same place.
-        hidden.isNotEmpty && finder == null && !isUnfolded ||
         finder == null && !_waitsForWays && _missing.isNotEmpty;
     final hasBarInRow =
         hasBar &&
@@ -1207,31 +1218,42 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     );
     // At the other end than the way back.
     final switches = ref.read(openSwitchesProvider.notifier);
-    final missingNews = !hasSeveral
-        ? 0
-        : [
-            for (final way in wayLanes.ways)
-              if (!wayLanes.isShown(way)) wayLanes.unreadIn(way),
-          ].fold(0, (a, b) => a + b);
-    final fold = !hasSwitches
-        ? null
-        : AppWayFoldButton(
-            isOpen: isUnfolded,
-            label: [
-              texts.waysSwitches,
-              if (hidden.isNotEmpty) texts.waysHidden(hidden.length),
-              if (missingNews > 0) texts.laneUnread(missingNews),
-            ].join(', '),
-            hint: texts.actionOpenSwitches,
-            shortcut: isTouchPlatform
-                ? const []
-                : shortcutOf(context, AppAction.openSwitches),
-            isPartial: hidden.isNotEmpty,
-            hasNews: missingNews > 0,
-            onPressed: switches.toggle,
-            onHold: () => _showGraph(isOn: !hasGraph),
-            holdLabel: texts.actionToggleGraph,
-          );
+    final AppWayFoldButton? fold;
+    if (!hasSwitches) {
+      fold = null;
+    } else {
+      final only = switched.alone == null
+          ? null
+          : switched.ways.firstWhere(switched.isShown);
+      final news = [
+        for (final way in switched.ways)
+          if (!switched.isShown(way)) switched.unreadIn(way),
+      ].fold(0, (a, b) => a + b);
+      final said = hidden.isEmpty ? null : _saidOfHidden(texts, switched.ways);
+      fold = AppWayFoldButton(
+        isOpen: isUnfolded,
+        label: [
+          texts.waysSwitches,
+          ?said,
+          if (news > 0) texts.laneUnread(news),
+        ].join(', '),
+        hint: said ?? texts.actionOpenSwitches,
+        shortcut: isTouchPlatform
+            ? const []
+            : shortcutOf(context, AppAction.openSwitches),
+        only: only == null
+            ? null
+            : (
+                icon: only.look.icon,
+                color: only.ownColorIn(AppTheme.of(context)),
+              ),
+        isPartial: hidden.isNotEmpty,
+        count: news,
+        onPressed: switches.toggle,
+        onHold: () => _showGraph(isOn: !hasGraph),
+        holdLabel: texts.actionToggleGraph,
+      );
+    }
     final sign = _signOf(texts, lanes);
     return AppActions(
       handlers: isCovered
@@ -1286,7 +1308,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                             const SizedBox(width: 12),
                             ConstrainedBox(
                               constraints: BoxConstraints(maxWidth: barWidth),
-                              child: _barOf(texts, lanes, ways),
+                              child: _barOf(texts, lanes),
                             ),
                           ],
                           if (fold != null) ...[const SizedBox(width: 8), fold],
@@ -1304,7 +1326,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                   onHeight: (height) {
                     if (height != _laneBar) setState(() => _laneBar = height);
                   },
-                  child: _barOf(texts, lanes, ways, isWide: true),
+                  child: _barOf(texts, lanes, isWide: true),
                 ),
               ),
             Positioned(
@@ -1400,7 +1422,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 right: safe.right,
                 child: _switchesOf(
                   texts,
-                  wayLanes,
+                  switched,
                   isOpen: isUnfolded,
                   hasGraph: hasGraph,
                 ),
@@ -1499,6 +1521,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   WayLanes? _wayLanes;
   List<Object?>? _wayLanesOf;
 
+  /// All ways to this person, for the switches. The same, unless the lanes of the
+  /// threads of the only one that is shown have taken its place.
+  WayLanes? _switched;
+
   /// The columns that have room beside the messages.
   List<int> get _columns =>
       _hidesGraph ? const [] : _wayLanes?.columns ?? _room.columns;
@@ -1589,12 +1615,13 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       },
       out: out,
       seesMails: _seesMails,
-      accounts: {
-        for (final one in ref.read(mailNowProvider).accounts)
-          one.id: one.address,
-      },
+      accounts: _ownAddresses,
     );
   }
+
+  Map<String, String> get _ownAddresses => {
+    for (final one in ref.read(mailNowProvider).accounts) one.id: one.address,
+  };
 
   String _wayIdOf(WayRow one) =>
       one.mail?.talkId ?? one.way?.chat.id ?? widget.chatId;
@@ -1961,6 +1988,14 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           label: said(texts.waysLines, isOn: hasGraph),
           onPressed: () => _showGraph(isOn: !hasGraph),
         ),
+        // Last, so that it moves none of the others.
+        if (lanes.hidden.isNotEmpty)
+          AppWaySwitch(
+            icon: AppIcons.eye,
+            name: texts.laneShowAll,
+            label: texts.laneShowAll,
+            onPressed: _ways.showAll,
+          ),
       ],
     );
   }
@@ -1969,7 +2004,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   /// round. What somebody reads stays where it is.
   void _followGraph() {
     if (_wayLanes == null) return;
-    const part = AppBubble.boxBelow;
+    const part = _bubbleIn;
     _scroll.isAtNewest
         ? _scroll.glide(part: part)
         : _scroll.hold(part: part, moves: true);
@@ -2022,20 +2057,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     );
   }
 
-  final _hint = AppLaneHint();
-
-  /// From a line, at [place], or from a screen reader.
-  void _chooseWay(WayLane way, Offset? place) {
+  /// From a line, or from a screen reader.
+  void _chooseWay(WayLane way) {
     AppHaptics.of(context).mark();
-    if (place != null) {
-      _hint.show(
-        context,
-        at: place,
-        symbol: AppLaneSymbol(way.look.icon),
-        name: way.toldApart(AppLocalizations.of(context)),
-        color: way.colorIn(AppTheme.of(context)),
-      );
-    }
     _pressWay(way);
   }
 
@@ -2152,7 +2176,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   /// Otherwise the field goes on with one that is shown.
   void _toggleWay(WayLane way) {
     _look.end();
-    final lanes = _wayLanes;
+    final lanes = _switched;
     if (lanes == null) return;
     final texts = AppLocalizations.of(context);
     if (!lanes.isShown(way)) return _ways.show(way.id);
@@ -2185,8 +2209,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     _ways.hide(way.id);
   }
 
+  /// What must not jump in a row: its bubble, or that of a mail.
+  static RenderBox? _bubbleIn(BuildContext item) =>
+      AppBubble.boxBelow(item) ?? LaneGoal.boxBelow(item);
+
   void _holdPlaceOfWays() {
-    const part = AppBubble.boxBelow;
+    const part = _bubbleIn;
     _scroll.isAtNewest
         ? _scroll.holdNewest(part: part, moves: true)
         : _scroll.hold(part: part, hasHidden: true, moves: true);
@@ -2194,7 +2222,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   /// Only [way] is shown, or all again if it is so already.
   void _showOnlyWay(WayLane way) {
-    if (_wayLanes?.alone == way.id) return showAllLanes();
+    if (_switched?.alone == way.id) return showAllLanes();
     if (way.isMail) {
       _toMail(way.id);
     } else if (way.id != widget.chatId) {
@@ -2208,7 +2236,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   /// Other ways are hidden than before. Whoever reads keeps the place, and gets
   /// back to exactly the first one with the last of them unless they scrolled.
   void _followWays(Set<String> last, Set<String> next) {
-    const part = AppBubble.boxBelow;
+    const part = _bubbleIn;
     if (last.isEmpty) _home = _scroll.placeNow(part: part);
     final home = _home;
     final isStill = home != null && _scroll.isStillAt(home);
@@ -2235,87 +2263,39 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         View.of(context),
         next.isEmpty
             ? texts.laneAllShown
-            : _saidOfHidden(texts, [
-                for (final way in _wayLanes?.ways ?? const <WayLane>[])
-                  (way.name, isShown: !next.contains(way.id)),
-              ]),
+            : _saidOfHidden(texts, _switched?.ways ?? const [], hidden: next),
         Directionality.of(context),
       ),
     );
   }
 
   /// "Only Signal", or which ones are missing if several are left.
-  static String _saidOfHidden(
+  String _saidOfHidden(
     AppLocalizations texts,
-    List<(String, {bool isShown})> ways,
-  ) {
-    final shown = [
-      for (final (name, :isShown) in ways)
-        if (isShown) name,
-    ];
+    List<WayLane> ways, {
+    Set<String>? hidden,
+  }) {
+    bool isShown(WayLane way) => !(hidden ?? _hidden).contains(way.id);
+    final shown = ways.where(isShown);
     return shown.length == 1
-        ? texts.wayOnly(shown.single)
+        ? texts.wayOnly(shown.single.name)
         : texts.waysOff(
             [
-              for (final (name, :isShown) in ways)
-                if (!isShown) name,
+              for (final way in ways)
+                if (!isShown(way)) way.name,
             ].join(', '),
           );
   }
 
-  /// Says that not everything is shown.
+  /// Says that not all lanes of this chat are shown, or that a way is not here.
+  /// What is hidden of the ways is said by the button for them.
   Widget _barOf(
     AppLocalizations texts,
-    LanesView lanes,
-    List<Chat> ways, {
+    LanesView lanes, {
     bool isWide = false,
-  }) {
-    if (!lanes.filter.isAll) return _laneBarOf(texts, lanes, isWide: isWide);
-    final mails = ref.read(mailsBesideProvider(widget.chatId));
-    final names = texts.wayNames(ways, mails: mails);
-    final all = [
-      for (final way in ways) (id: way.id, unread: way.unread),
-      for (final talk in mails) (id: talk.id, unread: talk.unread),
-    ];
-    final shown = [
-      for (final (i, one) in all.indexed)
-        if (!_hidden.contains(one.id)) i,
-    ];
-    final isOne = shown.length == 1;
-    // That a part is missing matters more than what somebody has chosen.
-    if (_hidden.isEmpty || !isOne && !_waitsForWays && _missing.isNotEmpty) {
-      return _missingBar(texts, isWide: isWide);
-    }
-    final first = shown.first;
-    final look = first < ways.length
-        ? lookOfWay(ways[first])
-        : ServiceLook.mail;
-    final unread = [
-      for (final one in all)
-        if (_hidden.contains(one.id)) one.unread,
-    ].fold(0, (a, b) => a + b);
-    final news = unread == 0 ? null : texts.laneUnread(unread);
-    return AppLaneBar(
-      symbol: AppLaneSymbol(isOne ? look.icon : AppIcons.eyeOff),
-      color: isOne
-          ? look.color(AppTheme.of(context).colors)
-          : AppTheme.of(context).colors.textMuted,
-      title: _saidOfHidden(texts, [
-        for (final (i, one) in all.indexed)
-          (names[i], isShown: !_hidden.contains(one.id)),
-      ]),
-      detail: !isOne && news == null
-          ? null
-          : [?news, if (isOne) texts.waysHidden(_hidden.length)].join(' · '),
-      news: news,
-      actionLabel: texts.laneShowAll,
-      shortcut: isTouchPlatform
-          ? const []
-          : shortcutOf(context, AppAction.showAllLanes),
-      isWide: isWide,
-      onAction: showAllLanes,
-    );
-  }
+  }) => lanes.filter.isAll
+      ? _missingBar(texts, isWide: isWide)
+      : _laneBarOf(texts, lanes, isWide: isWide);
 
   /// Says which ways are not here. The others are shown meanwhile.
   Widget _missingBar(AppLocalizations texts, {required bool isWide}) {

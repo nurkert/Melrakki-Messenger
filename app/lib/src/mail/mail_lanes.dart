@@ -287,7 +287,7 @@ AppLaneLines? mailLaneLines(
   required AppLaneMotion motion,
   required ValueChanged<SenderTab> onFirst,
   required void Function(SenderTab tab, Rect place) onMenu,
-  required void Function(SenderTab tab, Offset? place) onChosen,
+  required ValueChanged<SenderTab> onChosen,
 }) {
   final MailLanes(:now, :columns) = lanes;
   if (columns.isEmpty || now.tabs.isEmpty) return null;
@@ -332,7 +332,7 @@ AppLaneLines? mailLaneLines(
     onLine: link != null
         ? null
         : (lane, place) {
-            if (byLane[lane] case final tab?) onChosen(tab, place);
+            if (byLane[lane] case final tab?) onChosen(tab);
           },
     spoken: [
       if (link == null)
@@ -342,7 +342,7 @@ AppLaneLines? mailLaneLines(
               lane: tab.lane,
               label: texts.mailLaneSpoken(tab, names[tab.sender]!),
               isSelected: tab.lane == chosen?.lane,
-              onPressed: () => onChosen(tab, null),
+              onPressed: () => onChosen(tab),
             ),
     ],
     look: look,

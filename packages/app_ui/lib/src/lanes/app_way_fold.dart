@@ -29,7 +29,7 @@ final class AppWaySwitch {
     required this.name,
     this.detail,
     this.color,
-    required this.isOn,
+    this.isOn,
     this.count = 0,
     required this.label,
     required this.onPressed,
@@ -45,7 +45,9 @@ final class AppWaySwitch {
 
   /// Of the service. Null has the colour of the words.
   final Color? color;
-  final bool isOn;
+
+  /// Null for a button that only does something, such as to show all again.
+  final bool? isOn;
 
   /// What is new there while it is off.
   final int count;
@@ -70,8 +72,9 @@ class AppWayFoldButton extends StatelessWidget {
     required this.label,
     required this.hint,
     this.shortcut = const [],
+    this.only,
     this.isPartial = false,
-    this.hasNews = false,
+    this.count = 0,
     required this.onPressed,
     required this.onHold,
     required this.holdLabel,
@@ -86,8 +89,15 @@ class AppWayFoldButton extends StatelessWidget {
   final String hint;
   final List<String> shortcut;
 
-  /// Something is off. A point says it, green if there is something new in it.
-  final bool isPartial, hasNews;
+  /// The only one that is on: its sign and its colour stand in place of the
+  /// usual sign.
+  final ({AppIconData icon, Color color})? only;
+
+  /// Several are on, and not all. A point says it.
+  final bool isPartial;
+
+  /// What is new in those that are off. It stands at the edge, as at a picture.
+  final int count;
   final VoidCallback onPressed;
 
   /// Does the most frequent thing behind it at once, for those who know it.
@@ -99,6 +109,8 @@ class AppWayFoldButton extends StatelessWidget {
     final theme = AppTheme.of(context);
     final colors = theme.colors;
     final size = AppFloat.heightOf(context);
+    // It grows with its circle.
+    final sign = AppTextSizes.heading * size / AppControlSizes.touch;
     void hold() {
       AppHaptics.of(context).mark();
       onHold();
@@ -134,22 +146,41 @@ class AppWayFoldButton extends StatelessWidget {
                   ),
                   child: Stack(
                     alignment: Alignment.center,
+                    clipBehavior: Clip.none,
                     children: [
                       AnimatedSwitcher(
                         duration: theme.duration(AppDurations.fast),
-                        child: AppIcon(
-                          isOpen ? AppIcons.close : AppIcons.graph,
-                          key: ValueKey(isOpen),
-                          inCircle: true,
-                          // It grows with its circle.
-                          size:
-                              AppTextSizes.heading *
-                              size /
-                              AppControlSizes.touch,
-                          color: colors.text,
-                        ),
+                        child: only == null || isOpen
+                            ? AppIcon(
+                                isOpen ? AppIcons.close : AppIcons.graph,
+                                key: ValueKey(isOpen),
+                                inCircle: true,
+                                size: sign,
+                                color: colors.text,
+                              )
+                            : Container(
+                                key: ValueKey(only!.icon),
+                                width: size - 12,
+                                height: size - 12,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: only!.color,
+                                ),
+                                child: AppIcon(
+                                  only!.icon,
+                                  size: (size - 12) * 0.56,
+                                  color: theme.onLane(only!.color),
+                                ),
+                              ),
                       ),
-                      if (isPartial && !isOpen)
+                      if (!isOpen && count > 0)
+                        PositionedDirectional(
+                          end: -4,
+                          top: -4,
+                          child: AppUnreadMark(count, muted: false),
+                        )
+                      else if (!isOpen && isPartial)
                         PositionedDirectional(
                           end: size * 0.14,
                           top: size * 0.14,
@@ -158,7 +189,7 @@ class AppWayFoldButton extends StatelessWidget {
                             height: 8,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: hasNews ? colors.news : colors.text,
+                              color: colors.text,
                             ),
                           ),
                         ),
@@ -315,9 +346,14 @@ class _AppWayFoldState extends State<AppWayFold>
                       builder: (context, _) => Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.end,
+                        // The upper ones lie above the others on their way.
+                        verticalDirection: VerticalDirection.up,
                         children: [
-                          for (final (i, part) in parts.indexed)
+                          for (final (i, part)
+                              in parts.indexed.toList().reversed)
                             Padding(
+                              // One more comes at the end, and the others stay.
+                              key: ValueKey(part is _Switch ? i : null),
                               padding: EdgeInsets.only(top: i == 0 ? 0 : _gap),
                               child: _coming(
                                 i,
@@ -384,7 +420,8 @@ class _Switch extends StatelessWidget {
     final colors = theme.colors;
     final color = one.color ?? colors.text;
     final ink = one.color == null ? colors.window : theme.onLane(color);
-    final isOn = one.isOn;
+    final isOn = one.isOn ?? true;
+    final isButton = one.isOn == null;
     final disc = size - 12;
     void only() {
       AppHaptics.of(context).mark();
@@ -420,7 +457,7 @@ class _Switch extends StatelessWidget {
           radius: size / 2,
           child: MergeSemantics(
             child: Semantics(
-              toggled: isOn,
+              toggled: one.isOn,
               child: AppPressable(
                 label: one.label,
                 focusNode: focusNode,
@@ -490,16 +527,24 @@ class _Switch extends StatelessWidget {
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: isOn ? color : color.withValues(alpha: 0),
-                          border: Border.all(
-                            color: isOn ? color : colors.textMuted,
-                            width: 1.5,
-                          ),
+                          color: isOn && !isButton
+                              ? color
+                              : color.withValues(alpha: 0),
+                          border: isButton
+                              ? null
+                              : Border.all(
+                                  color: isOn ? color : colors.textMuted,
+                                  width: 1.5,
+                                ),
                         ),
                         child: AppIcon(
                           one.icon,
                           size: disc * 0.56,
-                          color: isOn ? ink : colors.textMuted,
+                          color: isButton
+                              ? colors.text
+                              : isOn
+                              ? ink
+                              : colors.textMuted,
                         ),
                       ),
                     ],

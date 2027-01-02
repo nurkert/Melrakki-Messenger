@@ -65,6 +65,9 @@ void main() {
             await app.picture('$look-unfolded', isCut: true);
             await app.tap(find.byType(AppWayFoldButton));
             await app.picture('$look-partial', isCut: true);
+            app.content.read(hiddenWaysProvider.notifier).showOnly('signal');
+            await app.settle();
+            await app.picture('$look-only', isCut: true);
             app.content.read(hiddenWaysProvider.notifier).showAll();
             await app.settle();
           }

@@ -582,6 +582,10 @@ final class AppTester {
     await settle();
   }
 
+  /// What the button for the ways of a person says, such as "Only Mail".
+  String get saidOfWays =>
+      tester.widget<AppWayFoldButton>(find.byType(AppWayFoldButton)).hint;
+
   /// Runs a command that has no button here.
   Future<void> run(AppAction action) async {
     ActionScope.registryOf(tester.element(find.byType(AppSplit))).run(action);

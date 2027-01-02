@@ -2748,7 +2748,6 @@
   "waySend": "Über {way} senden",
   "wayOnly": "Nur {way}",
   "wayOnlyThis": "Nur dieser Dienst",
-  "waysHidden": "{count, plural, =1{1 weiterer Dienst ausgeblendet} other{{count} weitere Dienste ausgeblendet}}",
   "wayOlder": "Ältere Nachrichten über {way}",
   "wayNext": "Nächste Nachricht über diesen Dienst",
   "wayPrevious": "Vorige Nachricht über diesen Dienst",
