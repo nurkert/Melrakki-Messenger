@@ -20,6 +20,7 @@ void main() {
     expect(quiet.isNow, isFalse);
     // Whoever comes back uses it.
     quiet.showed(isInFront: true);
+    pass(3600);
     expect(quiet.isNow, isFalse);
     pass(60);
     expect(quiet.isNow, isTrue);

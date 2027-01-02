@@ -4,6 +4,7 @@
 // get pictures of them.
 import 'package:app/src/mail/mail_folders_dialog.dart';
 import 'package:app/src/mail/mail_hit.dart';
+import 'package:app/src/mail/mail_reading.dart';
 import 'package:app/src/search/chat_finder.dart';
 import 'package:app/src/search/search_controller.dart';
 import 'package:app_core/app_core.dart';
@@ -193,12 +194,8 @@ void main() {
         await app.tap(ask);
         await app.picture('mail-search-2-${look.name}');
         await app.tap(find.textContaining('Kim').first);
-        await app.until(
-          () => find
-              .textContaining('Raclette 1', findRichText: true)
-              .evaluate()
-              .isNotEmpty,
-        );
+        // Its words can stand below the edge of a small screen.
+        await app.until(() => find.byType(MailReading).evaluate().isNotEmpty);
         await app.picture('mail-search-3-${look.name}');
         expect(tester.takeException(), isNull);
 

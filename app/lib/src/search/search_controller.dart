@@ -83,14 +83,21 @@ final class SearchView {
     ];
     if (ends.contains(null)) return const <SearchResult>[];
     bool isKnown(DateTime time) => ends.every((end) => !time.isBefore(end!));
-    return List<SearchResult>.unmodifiable(
-      <SearchResult>[
-        for (final hit in messages)
-          if (isKnown(hit.time)) MessageResult(hit),
-        for (final hit in mails)
-          if (isKnown(hit.mail.time)) MailResult(hit),
-      ]..sort((a, b) => b.time.compareTo(a.time)),
-    );
+    final ofMail = [
+      for (final hit in mails)
+        if (isKnown(hit.mail.time)) MailResult(hit),
+    ];
+    final all = <SearchResult>[];
+    var at = 0;
+    // Each kind keeps its own order, also within one moment.
+    for (final hit in messages) {
+      if (!isKnown(hit.time)) continue;
+      while (at < ofMail.length && ofMail[at].time.isAfter(hit.time)) {
+        all.add(ofMail[at++]);
+      }
+      all.add(MessageResult(hit));
+    }
+    return List<SearchResult>.unmodifiable(all..addAll(ofMail.skip(at)));
   }();
 
   bool get hasMore => next != null || nextMails != null;
