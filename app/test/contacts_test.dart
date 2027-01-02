@@ -437,6 +437,47 @@ void main() {
     expect(one.map((talk) => talk.ownName), isNot(contains('Lena Brandt')));
   }, variant: onIPhone);
 
+  testWidgets('conversations by mail that were joined here have a way back', (
+    tester,
+  ) async {
+    FakeMailItem mail(String text) =>
+        FakeMailItem(text, time: DateTime(2026, 5, 1, 9));
+    contacts.entries = [
+      FakeContacts.entry(
+        'lena',
+        'Lena Brandt',
+        addresses: ['lena@example.org', 'work@example.net'],
+      ),
+    ];
+    final app = await open(
+      tester,
+      mail: FakeMailDesk(
+        talks: [
+          FakeMailTalk(
+            'mail:1',
+            'lena@example.org',
+            name: 'L. B.',
+            mails: [mail('A')],
+          ),
+          FakeMailTalk(
+            'mail:2',
+            'work@example.net',
+            name: 'Office',
+            mails: [mail('B')],
+          ),
+        ],
+      ),
+    );
+    await app.run(AppAction.openAccount);
+    await app.tap(find.text(en.contacts));
+    await app.press(en.joinPerson);
+    expect(inside(tester).read(mailTalksProvider), hasLength(1));
+    expect(inside(tester).read(mailToastProvider)?.undo, isNotNull);
+    await whole(app, inside(tester).read(mailToastProvider.notifier).undo());
+    await app.settle();
+    expect(inside(tester).read(mailTalksProvider), hasLength(2));
+  }, variant: onIPhone);
+
   testWidgets('whoever was separated is not proposed, nor joined with others', (
     tester,
   ) async {

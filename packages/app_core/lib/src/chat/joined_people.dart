@@ -104,6 +104,9 @@ final class JoinedPeople {
       person,
       // Mail has its names in the vault, where they are again once it is apart.
       ...?of(person)?.contacts.where((contact) => !isMailContact(contact)),
+      // While an older chat still goes by the former user, the name hangs on
+      // that one. Left there it could not be taken away from this chat.
+      ...chat.formerIds.where((former) => names[former] != null),
     },
     _ => {chat.id},
   };

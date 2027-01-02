@@ -701,7 +701,7 @@ Tests: changed WhatsApp IDs, room replacement, two strangers with one name, undo
 - **The name:** what the user has given by hand, then the entry, then the services.
 - **Numbers without a country** get the one of the user's own number, if a bridge says it, or else the one that at least three numbers and two thirds of them have, and only where a zero before them or ten digits in North America make it sure. The language of the device says nothing. Everything else fits nobody. This is the place for an established library, which needs the maintainer's yes.
 - **The copy** has names, numbers and addresses, and is there in the first frame after unlocking. Of those who stand in a chat or a mail a small drawn picture lies there too, of 192 points, and goes with the contact, a new picture and the switch; the large one is asked of the system. Notices do not use the entry.
-- **Mail** of an address that one entry has gets its name and picture, unless the newest mail is not confirmed. Chats and conversations by mail with one entry are proposed to be one.
+- **Mail** of an address that one entry has gets its name and picture, unless the newest mail is not confirmed. Chats and conversations by mail with one entry are proposed to be one. Whoever the user has taken apart is never proposed together, nor chosen in advance.
 - **Open:** entries in the search for a new chat; names in groups.
 
 The way for each system, above all inside the Mac and Flatpak sandboxes, is tried out at the start of stage 2. Import of a vCard file works everywhere as the fallback.

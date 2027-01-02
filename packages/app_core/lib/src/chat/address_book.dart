@@ -62,8 +62,10 @@ final class BookEntry {
     return at < 0 ? null : Uri.decodeComponent(pictureId.substring(at + 1));
   }
 
+  /// As [mailContact]: a letter of another alphabet makes another address, also
+  /// where a small one of ours belongs to it, such as the sign for kelvin.
   static String comparableAddress(String address) =>
-      address.trim().toLowerCase();
+      addressOfContact(mailContact(address))!;
 
   @override
   bool operator ==(Object other) =>

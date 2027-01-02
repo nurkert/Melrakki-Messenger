@@ -181,18 +181,16 @@ class _ContactsDialogState extends ConsumerState<ContactsDialog> {
       }
     });
     final first = chosen.expand((one) => one.ways).firstOrNull;
-    if (undo.isNotEmpty && first != null) {
-      toasts.show(
-        ChatToast(
-          ChatNote.joined,
-          chat: first,
-          onAction: () async {
-            for (final back in undo.reversed) {
-              await back();
-            }
-          },
-        ),
-      );
+    Future<void> back() async {
+      for (final one in undo.reversed) {
+        await one();
+      }
+    }
+
+    if (undo.isNotEmpty) {
+      first != null
+          ? toasts.show(ChatToast(ChatNote.joined, chat: first, onAction: back))
+          : mail.joined(chosen.first.talks.first, back);
     }
     if (!mounted) return;
     setState(() {

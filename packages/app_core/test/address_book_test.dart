@@ -269,6 +269,15 @@ void main() {
     expect(besides(more[2]), ['wa', 'work']);
   });
 
+  test('a letter of another alphabet makes another address', () {
+    final book = AddressBook([
+      BookEntry(id: '1', name: 'Karl', addresses: const ['Karl@example.org']),
+    ]);
+    // The sign for kelvin, of which the small letter is our k.
+    expect(book.withAddress('\u212Aarl@example.org'), isNull);
+    expect(book.withAddress(' KARL@example.org'), isNotNull);
+  });
+
   group('of the same name', () {
     Chat alike(String id, {String? service = 'whatsapp', String? number}) =>
         _chat(id, name: 'Lena Brandt', service: service, number: number);

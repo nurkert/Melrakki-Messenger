@@ -288,6 +288,10 @@ final class MailToasts extends Notifier<MailToast?> {
   void moved(MailShelf shelf, MailStep step) =>
       _show(MailToast.moved(shelf, step));
 
+  /// After [joinAll], with the way back.
+  void joined(MailTalk talk, Future<void> Function() back) =>
+      _show(MailToast.joined(talk, back));
+
   void unsubscribed(MailTalk talk, MailStep? step) =>
       _show(MailToast.unsubscribed(talk, step));
 
