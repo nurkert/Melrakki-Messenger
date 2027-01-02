@@ -113,6 +113,7 @@ class AppNoticeLine extends StatelessWidget {
     this.tone = AppNoticeTone.info,
     this.isTight = false,
     this.isWide = false,
+    this.end = const [],
   });
 
   final Widget icon;
@@ -129,6 +130,9 @@ class AppNoticeLine extends StatelessWidget {
   /// come out of a short one.
   final bool isWide;
 
+  /// Small things to press at its end. Then the line itself is no button.
+  final List<Widget> end;
+
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
@@ -140,12 +144,22 @@ class AppNoticeLine extends StatelessWidget {
         onPressed != null &&
         MediaQuery.textScalerOf(context).scale(1) <= 1.5;
     Widget line({required bool isHovered}) => Container(
-      padding: EdgeInsetsDirectional.fromSTEB(12, 6, isTight ? 10 : 14, 6),
+      padding: EdgeInsetsDirectional.fromSTEB(
+        12,
+        end.isEmpty ? 6 : 0,
+        end.isNotEmpty
+            ? 2
+            : isTight
+            ? 10
+            : 14,
+        end.isEmpty ? 6 : 0,
+      ),
       decoration: BoxDecoration(
         color: isHovered
             ? Color.alphaBlend(colors.hover, colors.card)
             : colors.card,
-        borderRadius: theme.radius(AppRadii.full),
+        // With large letters the words have several lines.
+        borderRadius: theme.radius(end.isEmpty ? AppRadii.full : AppRadii.l),
       ),
       child: Row(
         mainAxisSize: isWide || warns && isTight
@@ -161,7 +175,9 @@ class AppNoticeLine extends StatelessWidget {
           ),
           const SizedBox(width: 7),
           Flexible(
-            fit: warns && isTight ? FlexFit.tight : FlexFit.loose,
+            fit: warns && isTight || end.isNotEmpty
+                ? FlexFit.tight
+                : FlexFit.loose,
             child: Text(
               text,
               maxLines: isTight ? 1 : null,
@@ -180,6 +196,8 @@ class AppNoticeLine extends StatelessWidget {
               mirrored: true,
             ),
           ],
+          if (end.isNotEmpty) const SizedBox(width: 4),
+          ...end,
         ],
       ),
     );

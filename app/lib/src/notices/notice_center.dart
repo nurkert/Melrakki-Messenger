@@ -143,9 +143,16 @@ final class NoticeCenter {
     watch(identityPageProvider, (_) => _updateWatched());
     watch(hiddenLanesProvider, (_) => _updateWatched());
     watch(waysBesideProvider, (_) => _updateWatched());
+    watch(aloneWayProvider, (_) => _updateWatched());
     watch(noticeLevelProvider, (_) => _updateLevel());
     watch(noticePermissionProvider, (_) => _updateLevel());
     watch(scheduledTroubleProvider, (_) => _updateScheduled());
+    watch(linesOfMailProvider, (lines) {
+      _keeper.mutedMails = {
+        for (final MapEntry(key: id, value: line) in lines.entries)
+          if (line.notices == ChatNotices.none) id,
+      };
+    });
     _lifecycle = AppLifecycleListener(onStateChange: (_) => _updateWatched());
     unawaited(DeviceHelp.stayAttentive(on: true));
     _news = _ref
@@ -221,9 +228,13 @@ final class NoticeCenter {
       _saysGoesOn = false;
       _withdraw(_goesOn);
     }
-    final chatId = isInFront && !_ref.read(identityPageProvider)
-        ? _ref.read(openChatProvider)
-        : null;
+    final chatId = !isInFront || _ref.read(identityPageProvider)
+        ? null
+        // Only the mails of a person can be shown, and not the chat.
+        : switch (_ref.read(aloneWayProvider)) {
+            final id? when MailTalk.isIdOf(id) => id,
+            _ => _ref.read(openChatProvider),
+          };
     // A lane that is hidden is as far away as another chat.
     final hidden = _ref.read(hiddenLanesProvider);
     _keeper.watch(

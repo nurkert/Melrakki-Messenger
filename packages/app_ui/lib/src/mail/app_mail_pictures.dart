@@ -17,7 +17,11 @@ import 'app_mail_texts.dart';
 /// The pictures of one mail. What lies in the web waits until somebody asks for
 /// it, and is asked for once.
 class AppMailPictures extends ChangeNotifier {
-  AppMailPictures(this.open);
+  AppMailPictures(this.open, {this.mayAsk = true});
+
+  /// False of a mail of which nothing is loaded from the web at all, such as one
+  /// in spam. Then nobody is offered it either.
+  final bool mayAsk;
 
   /// Opens a picture of the mail, of which neither side has more than [side]
   /// points: a mail can hold hundreds of large ones in small places, and each
@@ -35,6 +39,7 @@ class AppMailPictures extends ChangeNotifier {
 
   /// Somebody wants to see them.
   void ask(Iterable<ShownPicture> pictures) {
+    if (!mayAsk) return;
     final before = _wanted.length;
     _wanted.addAll(pictures.map((picture) => picture.remote).nonNulls);
     if (_wanted.length != before) notifyListeners();

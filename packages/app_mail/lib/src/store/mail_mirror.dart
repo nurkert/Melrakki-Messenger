@@ -154,6 +154,9 @@ final class MailMirror {
       }
     }
     await _mark(folderId, marks);
+    if (!news.isLook && marks.isNotEmpty) {
+      await show(folderId, marks.keys);
+    }
     final mailIds = await _mailsOf([...fresh.values]);
     if (mailIds.isEmpty) return;
     final places = _t.batch();
@@ -161,9 +164,17 @@ final class MailMirror {
       final flags = fresh[uid]!.flags.bits;
       places.rawInsert(
         'INSERT INTO places (folder_id, uid_validity, uid, mail_id, '
-        'received_at, flags, shown_flags, is_leaving) '
-        'SELECT ?, ?, ?, id, received_at, ?, ?, 0 FROM mails WHERE id = ?',
-        [folderId, news.uidValidity, uid, flags, flags, mailId],
+        'received_at, flags, shown_flags, is_leaving, is_looked) '
+        'SELECT ?, ?, ?, id, received_at, ?, ?, 0, ? FROM mails WHERE id = ?',
+        [
+          folderId,
+          news.uidValidity,
+          uid,
+          flags,
+          flags,
+          news.isLook ? 1 : 0,
+          mailId,
+        ],
       );
     }
     await places.commit(noResult: true);
@@ -176,6 +187,23 @@ final class MailMirror {
       ..folders.add(folderId)
       ..mails.addAll(mails);
     await showWithEntries(mails);
+  }
+
+  /// What was only looked at before stands in its conversations from now on.
+  /// Returns whether there was any.
+  Future<bool> show(int folderId, Iterable<int> uids) async {
+    final rows = await _t.rawQuery(
+      'SELECT mail_id FROM places WHERE folder_id = ? AND is_looked = 1 '
+      'AND uid $_in',
+      [folderId, idList(uids)],
+    );
+    if (rows.isEmpty) return false;
+    await _t.rawUpdate(
+      'UPDATE places SET is_looked = 0 WHERE folder_id = ? AND uid $_in',
+      [folderId, idList(uids)],
+    );
+    _changes.mails.addAll([for (final row in rows) row['mail_id']! as int]);
+    return true;
   }
 
   /// The UIDs of [arrived], all of them known, that stand for another mail now.

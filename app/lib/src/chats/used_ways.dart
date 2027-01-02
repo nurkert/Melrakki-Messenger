@@ -170,7 +170,8 @@ final class UsedWays extends Notifier<Map<String, List<String>>> {
 
   /// The chat to write to when somebody opens [line]: where something was begun,
   /// else where the newest message waits to be read, else the way that is used
-  /// most. A conversation that is open stays as it is.
+  /// most. A conversation that is open stays as it is. An unread mail alone
+  /// chooses nothing: nobody writes a mail without having asked for it.
   String toOpen(Chat line) {
     if (line.joined.isEmpty) return line.id;
     final open = ref.read(openChatProvider);

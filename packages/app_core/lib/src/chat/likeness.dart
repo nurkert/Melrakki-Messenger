@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:math';
 
+import '../mail/mail_desk.dart';
+import '../mail/mail_words.dart';
 import '../search/search_text.dart';
 import 'address_book.dart';
 import 'chat.dart';
@@ -230,6 +232,21 @@ List<_Name> _namesOf(Chat chat) => [
     _Name('@${id.substring(1).split(':').first}'),
 ];
 
+/// Everything that somebody is called who writes mails. What stands before the @
+/// is a handle that they have chosen, or that somebody has given them.
+List<_Name> _namesOfMail(MailTalk talk) => [
+  for (final name in {
+    ?talk.ownName,
+    ?talk.entry?.name,
+    // Of a mail that is not confirmed the name says nothing.
+    if (talk.newest.isOwn || talk.newest.mark != SenderMark.notConfirmed)
+      ?talk.claimedName ?? talk.name,
+  })
+    if (!isNumberLike(name)) _Name(name),
+  if (talk.address.split('@').first case final local when local.isNotEmpty)
+    _Name('@$local'),
+];
+
 Likeness? _best(Iterable<Likeness?> all) => all.nonNulls.fold(
   null,
   (best, one) => best == null || one.score > best.score ? one : best,
@@ -238,6 +255,9 @@ Likeness? _best(Iterable<Likeness?> all) => all.nonNulls.fold(
 /// Somebody who can be the same person as another one. [likeness] is null where
 /// nothing speaks for it.
 typedef Candidate = ({Chat chat, Likeness? likeness});
+
+/// The same for a conversation by mail.
+typedef MailCandidate = ({MailTalk talk, Likeness? likeness});
 
 /// Finds out who of the chats is probably the same person.
 final class LikelyPeople {
@@ -286,20 +306,81 @@ final class LikelyPeople {
     };
     final seen = {...ids};
     final names = [for (final way in own) ..._namesOf(way)];
-    final all = <(int, Candidate)>[];
-    for (final (i, other) in _chats.indexed) {
+    final all = <Candidate>[];
+    for (final other in _chats) {
       final id = other.contactId!;
       if (!seen.add(id)) continue;
       if (!withApart && ids.any((one) => _people.areApart(one, id))) continue;
-      all.add((i, (chat: other, likeness: _between(own, names, other))));
+      all.add((chat: other, likeness: _between(own, names, other)));
     }
-    int scoreOf(Candidate one) =>
-        (one.likeness?.isLikely ?? false) ? one.likeness!.score : 0;
-    all.sort((a, b) {
-      final byScore = scoreOf(b.$2).compareTo(scoreOf(a.$2));
-      return byScore != 0 ? byScore : a.$1.compareTo(b.$1);
-    });
-    return [for (final (_, one) in all) one];
+    return _sorted(all, (one) => one.likeness);
+  }
+
+  static List<T> _sorted<T>(
+    Iterable<T> all,
+    Likeness? Function(T one) likenessOf,
+  ) {
+    int scoreOf(T one) {
+      final likeness = likenessOf(one);
+      return likeness != null && likeness.isLikely ? likeness.score : 0;
+    }
+
+    final found = [...all.indexed]
+      ..sort((a, b) {
+        final byScore = scoreOf(b.$2).compareTo(scoreOf(a.$2));
+        return byScore != 0 ? byScore : a.$1.compareTo(b.$1);
+      });
+    return [for (final (_, one) in found) one];
+  }
+
+  /// Which of [talks] can be with the person of [chat], as [forPersonOf]. Whoever
+  /// calls it leaves out those with nobody in particular.
+  List<MailCandidate> mailsForPersonOf(
+    Chat chat,
+    Iterable<MailTalk> talks, {
+    bool withApart = false,
+  }) {
+    final own = _people.chatsWith(chat, _chats);
+    final person = _people.of(chat.personId);
+    final ids = {for (final way in own) ?way.contactId, ...?person?.contacts};
+    final names = [for (final way in own) ..._namesOf(way)];
+    return _sorted([
+      for (final talk in talks)
+        if (contactsOfMail(talk) case final contacts
+            when contacts.isNotEmpty &&
+                !contacts.any(ids.contains) &&
+                (withApart || !_areApart(ids, contacts)))
+          (talk: talk, likeness: _byMail(own, names, talk)),
+    ], (one) => one.likeness);
+  }
+
+  /// The chats with somebody who can be the person of [talk], one for each.
+  List<Candidate> forMail(MailTalk talk, {bool withApart = false}) {
+    final contacts = contactsOfMail(talk);
+    final person = _people.ofMail(talk);
+    final seen = <String>{};
+    return _sorted([
+      for (final chat in _chats)
+        if (!(person?.contacts.contains(chat.contactId) ?? false) &&
+            seen.add(_people.of(chat.contactId)?.id ?? chat.contactId!) &&
+            (withApart || !_areApart([chat.contactId!], contacts)))
+          (chat: chat, likeness: _byMail([chat], _namesOf(chat), talk)),
+    ], (one) => one.likeness);
+  }
+
+  bool _areApart(Iterable<String> ids, Iterable<String> contacts) =>
+      ids.any((id) => contacts.any((one) => _people.areApart(id, one)));
+
+  Likeness? _byMail(List<Chat> own, List<_Name> names, MailTalk talk) {
+    if (own.any(
+      (way) => way.entry != null && way.entry!.id == talk.entry?.id,
+    )) {
+      return const Likeness(100, LikeReason.contact);
+    }
+    return _best([
+      for (final name in names)
+        for (final said in _namesOfMail(talk)) _ofNames(name, said, _howMany),
+    ]);
   }
 
   Likeness? _between(List<Chat> own, List<_Name> names, Chat other) {

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
 import 'dart:math';
 
 import 'package:app/src/chats/chat_actions.dart';
@@ -119,6 +120,30 @@ void main() {
     await app.settle();
     await app.tap(find.text(entry));
   }
+
+  testApp('a late answer does not take the way back of what came after it', (
+    tester,
+  ) async {
+    late FakeMailDesk desk;
+    final app = await open(
+      tester,
+      prepare: (it) => desk = it..keeping = Completer(),
+    );
+    await choose(app, row('Mail 1'), 'Keep at the top');
+    expect(top(app), [mail(1)]);
+    expect(find.text('Stays at the top'), findsNothing);
+    await choose(app, row('Mail 2'), 'Move to trash');
+    expect(find.text('1 mail moved to the trash'), findsOneWidget);
+    desk.keeping!.complete();
+    await app.settle();
+    expect(find.text('Stays at the top'), findsNothing);
+    await app.tap(find.text('Undo'));
+    expect(row('Mail 2'), findsOneWidget);
+    // Alone it is said as always.
+    desk.keeping = null;
+    await choose(app, row('Mail 2'), 'Keep at the top');
+    expect(find.text('Stays at the top'), findsOneWidget);
+  });
 
   testApp('mail stands at the top between the chats, in one order', (
     tester,

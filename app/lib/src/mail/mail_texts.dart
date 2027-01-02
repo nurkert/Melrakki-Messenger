@@ -102,6 +102,29 @@ extension MailWords on AppLocalizations {
     ),
   };
 
+  String mailFolderName(MailFolderInfo folder) => switch (folder.kind) {
+    MailFolderKind.spam => mailFolderSpam,
+    MailFolderKind.trash => mailFolderTrash,
+    MailFolderKind.archive => mailFolderArchive,
+    MailFolderKind.sent => mailFolderSent,
+    MailFolderKind.drafts => mailFolderDrafts,
+    MailFolderKind.all => mailFolderAll,
+    MailFolderKind.flagged => mailFolderFlagged,
+    MailFolderKind.own => foreignName(folder.name),
+  };
+
+  /// What it is called to take a mail from a folder of [kind] to [shelf].
+  String mailShelfFrom(MailFolderKind kind, MailShelf shelf) => switch (shelf) {
+    MailShelf.archive => mailArchive,
+    MailShelf.trash => mailTrash,
+    MailShelf.spam => mailSpam,
+    MailShelf.back => switch (kind) {
+      MailFolderKind.spam => mailNotSpam,
+      MailFolderKind.trash => mailPutBack,
+      _ => mailToInbox,
+    },
+  };
+
   String mailTalkName(MailTalk talk) => switch (talk.kind) {
     ConversationKind.unclear => mailUnclear,
     ConversationKind.self => mailSelf,
@@ -123,12 +146,16 @@ extension MailWords on AppLocalizations {
 
   /// What stands below the name in the list: trouble first, then the subject
   /// and the first words.
-  String mailPreview(MailTalk talk) {
-    final MailItem(:subject, :preview, :sending, :mark, :isOwn) = talk.newest;
+  String mailPreview(MailTalk talk) =>
+      mailLine(talk.newest, sender: talk.name ?? '');
+
+  /// The same of one mail. [sender] stands beside it already.
+  String mailLine(MailItem mail, {String sender = ''}) {
+    final MailItem(:subject, :preview, :sending, :mark, :isOwn) = mail;
     final words = mailPreviewOf(
       preview ?? '',
       subject: subject,
-      sender: isOwn ? '' : talk.name ?? '',
+      sender: isOwn ? '' : sender,
     );
     final line = subject.trim().isEmpty
         ? (words.isEmpty ? mailNoSubject : words)
@@ -145,6 +172,17 @@ extension MailWords on AppLocalizations {
       line,
     ].join(' · ');
   }
+
+  /// How somebody is reached by mail, as [wayInFull] says it of a chat. With
+  /// several [accounts] also to which of them they write.
+  String mailInFull(MailTalk talk, List<OwnMailAccount> accounts) => [
+    mailWith(readableAddress(talk.address)),
+    if (talk.addresses.length > 1) mailAddresses(talk.addresses.length),
+    if (accounts.length > 1)
+      for (final account in accounts)
+        if (account.id == talk.accountId)
+          mailToOwn(shownAddress(account.address)),
+  ].join('\n');
 
   String mailPerson(MailContact person) => switch (realName(person.name)) {
     null => readableAddress(person.address),

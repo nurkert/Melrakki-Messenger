@@ -11,6 +11,7 @@ import '../chats/session_providers.dart';
 import '../home/chat_toast.dart';
 import '../home/kept_entries.dart';
 import '../media/avatar_store.dart' show listedAvatar;
+import '../people/same_person_dialog.dart';
 import '../shared/action_button.dart';
 import '../shared/chat_texts.dart';
 import 'mail_avatar.dart';
@@ -54,11 +55,23 @@ List<AppContextMenuEntry> mailTalkEntries(
       AppIcons.trash,
       () => unawaited(toasts.putAway(talk, MailShelf.trash)),
     ),
+    if (talk.kind != ConversationKind.self)
+      AppContextMenuEntry(
+        texts.mailSpam,
+        AppIcons.spam,
+        () => unawaited(toasts.putAway(talk, MailShelf.spam)),
+      ),
     AppContextMenuEntry(
       texts.mailSelect,
       AppIcons.checks,
       () => ref.read(mailSelectionProvider.notifier).start(talk.id),
     ),
+    if (canJoinMailWithChat(ref, talk))
+      AppContextMenuEntry(
+        texts.samePerson,
+        AppIcons.person,
+        () => unawaited(openSamePersonOfMail(context, ref, talk)),
+      ),
     if (canJoinMail(talk)) ...[
       AppContextMenuEntry(
         texts.mailRename,
@@ -382,6 +395,10 @@ class ListToast extends ConsumerWidget {
           MailToast(shelf: MailShelf.archive) => texts.mailArchived(
             toast.count,
           ),
+          MailToast(shelf: MailShelf.spam) => texts.mailMovedToSpam(
+            toast.count,
+          ),
+          MailToast(shelf: MailShelf.back) => texts.mailMovedBack(toast.count),
           _ => texts.mailTrashed(toast.count),
         },
         actionLabel: !canUndo ? texts.close : texts.undo,

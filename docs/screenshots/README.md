@@ -90,7 +90,6 @@ A mail in calm letters: no picture is loaded from the web without a press, and a
 
 <p>
 <a href="mail-phone.webp"><img src="small/mail-phone.webp" width="250" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (phone)"></a>
-<a href="mail-computer-dark.webp"><img src="small/mail-computer-dark.webp" width="520" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (computer, dark)"></a>
 </p>
 
 Mails as a conversation: it always says that an answer goes out as a mail, and to whom.
@@ -115,6 +114,12 @@ Mail that belongs together becomes one line with one press. What is probably the
 
 <p>
 <a href="mail-join-phone.webp"><img src="small/mail-join-phone.webp" width="250" alt="Mail that belongs together becomes one line with one press. What is probably the same stands first. (phone)"></a>
+</p>
+
+Spam is a folder like the others. Every name there has its address beside it, and one press brings a mail back.
+
+<p>
+<a href="mail-spam-phone.webp"><img src="small/mail-spam-phone.webp" width="250" alt="Spam is a folder like the others. Every name there has its address beside it, and one press brings a mail back. (phone)"></a>
 </p>
 
 A picture grows out of its place in the conversation and fills the screen.

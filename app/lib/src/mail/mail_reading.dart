@@ -23,6 +23,7 @@ class MailReading extends ConsumerStatefulWidget {
     this.padding = EdgeInsets.zero,
     this.above = const [],
     this.below = const [],
+    this.isSpam = false,
     this.onAgain,
   });
 
@@ -30,8 +31,11 @@ class MailReading extends ConsumerStatefulWidget {
   final Uint8List raw;
 
   /// Loads what the mail names in the web, see [WebPictures.load]. Called only
-  /// after a press.
+  /// after a press, and never of spam.
   final Future<Uint8List> Function(Uri address) loadPicture;
+
+  /// Nothing is loaded from the web, and links say that it is spam.
+  final bool isSpam;
   final EdgeInsets padding;
 
   /// What else is said about the mail, such as who sent it, and its files.
@@ -47,8 +51,11 @@ class MailReading extends ConsumerStatefulWidget {
 
 class _MailReadingState extends ConsumerState<MailReading> {
   late MailPictureSource _source = _newSource();
-  MailPictureSource _newSource() =>
-      MailPictureSource(widget.viewed.mail, widget.raw, widget.loadPicture);
+  MailPictureSource _newSource() => MailPictureSource(
+    widget.viewed.mail,
+    widget.raw,
+    widget.isSpam ? null : widget.loadPicture,
+  );
   bool _showsSource = false;
   bool _showsBytes = false;
 
@@ -67,7 +74,7 @@ class _MailReadingState extends ConsumerState<MailReading> {
   @override
   void didUpdateWidget(MailReading old) {
     super.didUpdateWidget(old);
-    if (old.raw != widget.raw) {
+    if (old.raw != widget.raw || old.isSpam != widget.isSpam) {
       _source.pictures.dispose();
       _source = _newSource();
       _showsSource = _showsBytes = false;
@@ -163,7 +170,8 @@ class _MailReadingState extends ConsumerState<MailReading> {
         isCut: view.isCut,
         texts: mailTextsOf(texts),
         pictures: _source.pictures,
-        onLink: (link) => openMailLink(context, ref, link),
+        onLink: (link) =>
+            openMailLink(context, ref, link, isSpam: widget.isSpam),
         onSource: () => setState(() => _showsSource = true),
         above: [...above, if (seal != null) notice(texts.mailSigned)],
         below: below,

@@ -38,6 +38,7 @@ import '../web/logo_finder.dart';
 import 'failures.dart';
 import 'in_turn.dart';
 import 'logo_keeper.dart';
+import 'open_folder.dart';
 import 'open_talk.dart';
 import 'talk_items.dart';
 
@@ -58,6 +59,22 @@ final class HeldAccount {
 
   /// Those of them that nobody was told of yet.
   final fresh = <Arrival, Set<int>>{};
+
+  /// Mails in spam whose sender was looked at since the desk was opened.
+  final lookedInSpam = <int>{};
+
+  /// Has the sender of a mail looked at, and loads all of it if that is needed.
+  Future<void> look(int mailId, CheckOccasion occasion) async {
+    try {
+      final (:end, verdict: _) = await check.check(mailId, occasion);
+      if (end != CheckEnd.needsWhole) return;
+      await line.source(mailId);
+      await check.check(mailId, occasion);
+    } on Exception {
+      // Nobody knows who sent it, as before.
+      if (occasion == CheckOccasion.request) rethrow;
+    }
+  }
 }
 
 /// A new place that is being written, or none. Two of the same are two.
@@ -176,6 +193,7 @@ final class VaultMailDesk implements MailDesk {
   /// Accounts whose files cannot be opened. They can only be removed.
   final _broken = <MailAccount>[];
   final _open = <OpenTalk>{};
+  final _openFolders = <OpenFolder>{};
   final _updates = StreamController<void>.broadcast();
   final _news = StreamController<MailNews>.broadcast();
   LogoKeeper? _logos;
@@ -278,7 +296,11 @@ final class VaultMailDesk implements MailDesk {
     for (final talk in _open) {
       talk.hear(change);
     }
-    if (change.conversations.isNotEmpty ||
+    for (final folder in _openFolders) {
+      folder.hear(change);
+    }
+    if (change.hasNewFolders ||
+        change.conversations.isNotEmpty ||
         change.mails.isNotEmpty ||
         change.entries.isNotEmpty ||
         change.hasNewSettings) {
@@ -453,7 +475,9 @@ final class VaultMailDesk implements MailDesk {
     };
     final placed = [
       for (final talk in all)
-        talk.keptAt(keptOf(talk.id)?.place, keptOf(talk.id)?.number),
+        // It can go while the list is read.
+        if (_held.containsKey(talk.accountId))
+          talk.keptAt(keptOf(talk.id)?.place, keptOf(talk.id)?.number),
     ]..sort((a, b) => b.newest.time.compareTo(a.newest.time));
     talks = List.unmodifiable(placed);
   }
@@ -915,8 +939,13 @@ final class VaultMailDesk implements MailDesk {
     if (held == null && !isBroken) {
       throw const MailException(MailFailure.gone);
     }
+    // The list never shows mails of an account that is not there any more.
+    _show(talks);
     for (final talk in _open.toList()) {
       if (talk.accountId == accountId) await talk.close();
+    }
+    for (final folder in _openFolders.toList()) {
+      if (folder.accountId == accountId) await folder.close();
     }
     await held?.line.close();
     await _store.removeAccount(accountId);
@@ -965,6 +994,131 @@ final class VaultMailDesk implements MailDesk {
     }
     return talk;
   });
+
+  // Folders
+
+  @override
+  Future<List<MailFolderInfo>> folders() => _guard(
+    () async => [
+      for (final held in [..._held.values])
+        ...FolderItems.allOf(held, await held.box.folders()),
+    ],
+  );
+
+  @override
+  Future<void> lookForFolders() => _guard(() async {
+    MailFault? failure;
+    // One server that does not answer says nothing about the others.
+    await Future.wait([
+      for (final held in _held.values)
+        held.line.lookForFolders().onError<MailFault>(
+          (fault, _) => failure = fault,
+        ),
+    ]);
+    _tell();
+    if (failure case final fault?) throw fault;
+  });
+
+  @override
+  Future<OpenMailFolder> openFolder(String folderId) => _guard(() async {
+    final (accountId, id) =
+        FolderItems.partsOf(folderId) ??
+        (throw const MailException(MailFailure.noFolder));
+    final folder = OpenFolder(
+      this,
+      _account(accountId),
+      id,
+      _openFolders.remove,
+    );
+    _openFolders.add(folder);
+    try {
+      await folder.load();
+      if (folder.folder == null) {
+        throw const MailException(MailFailure.noFolder);
+      }
+    } on Object {
+      await folder.close();
+      rethrow;
+    }
+    unawaited(folder.read());
+    return folder;
+  });
+
+  @override
+  Future<void> chooseSpam(String accountId, String? folderId) =>
+      _guard(() async {
+        final held = _account(accountId);
+        final parts = folderId == null ? null : FolderItems.partsOf(folderId);
+        if (folderId != null && parts?.$1 != accountId) {
+          throw const MailException(MailFailure.noFolder);
+        }
+        final chosen = (await held.box.folders())
+            .where(
+              (folder) => folder.role == FolderRole.junk && folder.isRoleChosen,
+            )
+            .firstOrNull;
+        if (parts != null) {
+          await held.box.chooseRole(parts.$2, FolderRole.junk);
+        } else if (chosen != null) {
+          await held.box.chooseRole(chosen.id, null);
+        }
+        held.line.hurry();
+        _tell();
+      });
+
+  static const _newInSpam = Duration(days: 14);
+
+  @override
+  Future<List<KnownInSpam>> knownInSpam({Set<String> people = const {}}) =>
+      _guard(() async {
+        final found = <KnownInSpam>[];
+        for (final held in [..._held.values]) {
+          final box = held.box;
+          final mails = await box.checks.knownInSpam(
+            _now().subtract(_newInSpam),
+            people: people,
+          );
+          if (mails.isEmpty) continue;
+          final junk = (await box.folders())
+              .where((folder) => folder.role == FolderRole.junk)
+              .firstOrNull;
+          if (junk == null) continue;
+          final honest = <FiledMail>[];
+          for (final mail in mails) {
+            var now = mail;
+            if (held.lookedInSpam.add(mail.id)) {
+              // By its headers alone: no name server is asked for spam.
+              await held.check.check(mail.id, CheckOccasion.arrival);
+              now = await box.mail(mail.id) ?? mail;
+            }
+            if (now.senderMark == SenderMark.isFalse) continue;
+            honest.add(
+              FiledMail(
+                mail: now,
+                flags: MailFlags.none,
+                conversationId: 0,
+                laneId: 0,
+                isOwn: false,
+                copies: const [],
+              ),
+            );
+          }
+          final items = await held.items.items(
+            honest,
+            sends: const {},
+            isSpam: true,
+          );
+          found.addAll([
+            for (final item in items)
+              KnownInSpam(
+                accountId: held.account.id,
+                folderId: FolderItems.folderId(held.account.id, junk.id),
+                mail: item,
+              ),
+          ]);
+        }
+        return found..sort((a, b) => b.mail.time.compareTo(a.mail.time));
+      });
 
   // Logos
 
@@ -1243,6 +1397,9 @@ final class VaultMailDesk implements MailDesk {
     final lines = [for (final held in _held.values) held.line.close()];
     for (final talk in _open.toList()) {
       await talk.close();
+    }
+    for (final folder in _openFolders.toList()) {
+      await folder.close();
     }
     await Future.wait(lines);
     await _listening.cancel();

@@ -115,7 +115,9 @@ class _PersonEntryState extends ConsumerState<PersonEntry> {
       ),
       ..._others(texts, people, entry),
       for (final talk in ref.watch(mailTalksProvider))
-        if (talk.entry?.id == entry.id)
+        if (talk.entry?.id == entry.id &&
+            !_mailsOf(entry).contains(talk) &&
+            ref.watch(joinedPeopleProvider).ofMail(talk) == null)
           AppPersonRow(
             key: ValueKey(talk.id),
             avatar: MailAvatar(talk, size: 32),
@@ -126,7 +128,13 @@ class _PersonEntryState extends ConsumerState<PersonEntry> {
     ];
   }
 
-  /// The chats of the same entry that are not joined with this one yet.
+  /// Mails that can be one with this chat.
+  List<MailTalk> _mailsOf(BookEntry entry) => [
+    for (final one in ref.watch(bookProposalsProvider))
+      if (one.entry.id == entry.id && one.ways.isNotEmpty) ...one.talks,
+  ];
+
+  /// What belongs to the same entry and is not joined with this chat yet.
   List<Widget> _others(
     AppLocalizations texts,
     BookedPeople people,
@@ -143,10 +151,13 @@ class _PersonEntryState extends ConsumerState<PersonEntry> {
           for (final way in one.ways)
             if (!here.contains(way.contactId)) way,
     ];
-    if (others.isEmpty) return const [];
+    final mails = _mailsOf(entry);
+    if (others.isEmpty && mails.isEmpty) return const [];
     final chosen = [
       for (final way in others)
         if (!_left.contains(way.contactId)) way.contactId!,
+      for (final talk in mails)
+        if (!_left.contains(talk.id)) ...contactsOfMail(talk),
     ];
     return [
       for (final way in others)
@@ -156,6 +167,15 @@ class _PersonEntryState extends ConsumerState<PersonEntry> {
           isChosen: !_left.contains(way.contactId),
           onPressed: () => setState(() {
             if (!_left.remove(way.contactId)) _left.add(way.contactId!);
+          }),
+        ),
+      for (final talk in mails)
+        MailToChoose(
+          key: ValueKey('entry ${talk.id}'),
+          talk: talk,
+          isChosen: !_left.contains(talk.id),
+          onPressed: () => setState(() {
+            if (!_left.remove(talk.id)) _left.add(talk.id);
           }),
         ),
       Align(

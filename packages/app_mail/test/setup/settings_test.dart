@@ -261,6 +261,26 @@ void main() {
     );
   });
 
+  test('usual names are known in several languages', () {
+    for (final (path, role) in [
+      ('&BBoEPgRABDcEOAQ9BDA-', FolderRole.trash), // Корзина
+      ('Courrier ind&AOk-sirable', FolderRole.junk),
+      ('INBOX/Entw&APw-rfe', FolderRole.drafts),
+      ('Posta inviata', FolderRole.sent),
+      ('&j,dg0TDhMPww6w-', FolderRole.junk), // 迷惑メール
+      ('Arquivo', FolderRole.archive),
+      // Not at the top, and not written as it should be.
+      ('Work/Spam', null),
+      ('&j', null),
+    ]) {
+      final [_, found] = withUsualRoles([
+        ListedFolder(path: 'INBOX', delimiter: '/', role: FolderRole.inbox),
+        ListedFolder(path: path, delimiter: '/'),
+      ]);
+      expect(found.role, role, reason: path);
+    }
+  });
+
   test('a signal is kept until somebody waits, and given to one', () async {
     final signal = Signal()..give();
     await signal.wait();

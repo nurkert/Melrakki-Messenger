@@ -110,6 +110,12 @@ void main() {
         ),
       ]);
       await hands.addAccount();
+      // The words come behind the mail, and only with them it is a short card that
+      // a press opens.
+      await hands.comes(
+        'its words',
+        () => hands.row('Ben Brandt')?.preview.contains('the cheese') ?? false,
+      );
       await hands.openTalk('Ben Brandt');
       await hands.press(hands.onCard('Who brings the cheese?'));
       await hands.comes(
@@ -184,7 +190,11 @@ void main() {
       await hands.pressText('Trash');
       await hands.comes('Lea is gone', () => hands.row('Lea') == null);
       // Below it can still stand what was said about Ada.
-      expect(said('1 mail moved to the trash'), findsOneWidget);
+      // The row goes a moment before the desk has answered.
+      await hands.comes(
+        'it is said',
+        () => said('1 mail moved to the trash').evaluate().length == 1,
+      );
       await hands.pressText('Undo');
       await hands.comes('Lea is back', () => hands.row('Lea') != null);
       await hands.comes(

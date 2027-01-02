@@ -51,6 +51,29 @@ void main() {
     ]);
   });
 
+  test('two of one moment stay as they are, whichever way is open', () {
+    final ways = {
+      for (final id in ['signal', 'matrix', 'telegram'])
+        id: way(id, [
+          message(id, time: start),
+          message(
+            'before $id',
+            time: start.subtract(const Duration(minutes: 1)),
+          ),
+        ]),
+    };
+    List<String> withOpen(String open) => [
+      for (final one in mergeWays(ways[open]!.view.rows.rows, [
+        for (final id in ['signal', 'matrix', 'telegram'])
+          if (id != open) ways[id]!,
+      ], hasOlder: false))
+        (one.row.message.content as TextContent).text,
+    ];
+    final order = withOpen('signal');
+    expect(withOpen('matrix'), order);
+    expect(withOpen('telegram'), order);
+  });
+
   test('two that wrote at once in two ways are no block', () {
     final rows = mergeWays(TimelineRows([at(3), at(1)]).rows, [
       way('signal', [at(2)]),

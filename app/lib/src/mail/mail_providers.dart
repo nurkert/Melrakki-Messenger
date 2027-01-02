@@ -76,13 +76,14 @@ final shownMailProvider = Provider<List<MailTalk>>((ref) {
   if (words.isEmpty) return const [];
   return [
     for (final talk in ref.watch(mailTalksProvider))
-      if ('${talk.entry?.name ?? ''} ${talk.name ?? ''} ${readableAddress(talk.address)} '
-              '${talk.addresses.take(20).join(' ')} ${talk.address} '
-              '${talk.newest.subject}'
-          case final said
-          when words.every(SearchText.fold(said).contains) ||
-              query.matches(said))
-        talk,
+      if (!ref.watch(linesOfMailProvider).containsKey(talk.id))
+        if ('${talk.entry?.name ?? ''} ${talk.name ?? ''} ${readableAddress(talk.address)} '
+                '${talk.addresses.take(20).join(' ')} ${talk.address} '
+                '${talk.newest.subject}'
+            case final said
+            when words.every(SearchText.fold(said).contains) ||
+                query.matches(said))
+          talk,
   ];
 });
 
@@ -222,6 +223,9 @@ final class MailToasts extends Notifier<MailToast?> {
   }
 
   void failed(MailFailure failure) => _show(MailToast.failed(failure));
+
+  void moved(MailShelf shelf, MailStep step) =>
+      _show(MailToast.moved(shelf, step));
 
   void unsubscribed(MailTalk talk, MailStep? step) =>
       _show(MailToast.unsubscribed(talk, step));
@@ -462,12 +466,12 @@ final readsMailProvider = Provider<ReadsMail>(
       (raw, known) => viewMail(raw, knownDomains: known),
 );
 
-/// The mails of one open conversation that were read already. Two at a time: a
+/// The mails of one open conversation or folder that were read already. Two at a time: a
 /// fast scroll would start an isolate for each of them.
 final class MailsRead {
   MailsRead(this._talk, this._read, this._known);
 
-  final OpenMailTalk _talk;
+  final OpenMails _talk;
   final ReadsMail _read;
   final Iterable<String> Function() _known;
   final _all = <String, Future<ReadMailNow>>{};

@@ -167,6 +167,102 @@ FakeMailTalk storyShop(Story story, {bool hasMore = false}) {
   );
 }
 
+/// Somebody to whom Anna has written, in spam by mistake.
+FakeMailItem storyLost(Story story) => FakeMailItem(
+  story.t(
+    'Hello Anna,\n\nthe key is under the third stone now. The road is open '
+        'again: https://huts.example.org/way\n\nJonas',
+    'Hallo Anna,\n\nder Schlüssel liegt jetzt unter dem dritten Stein. Die '
+        'Straße ist wieder frei: https://huts.example.org/way\n\nJonas',
+  ),
+  subject: story.t('The key', 'Der Schlüssel'),
+  from: const MailContact('jonas@huts.example.org', 'Jonas Holm'),
+  time: storyNow.subtract(const Duration(hours: 2)),
+  isUnread: true,
+  mark: SenderMark.notChecked,
+);
+
+/// What Anna's server keeps beside her conversations. [lost] is in spam too.
+List<FakeMailFolder> storyFolders(Story story, FakeMailItem lost) {
+  final t = story.t;
+  FakeMailItem mail(
+    Duration ago,
+    String name,
+    String address,
+    String subject, {
+    bool isUnread = false,
+    String text = '',
+    SenderMark mark = SenderMark.notChecked,
+  }) => FakeMailItem(
+    text,
+    subject: subject,
+    from: MailContact(address, name),
+    time: storyNow.subtract(ago),
+    isUnread: isUnread,
+    mark: mark,
+  );
+  return [
+    FakeMailFolder(
+      MailFolderKind.spam,
+      mails: [
+        lost,
+        mail(
+          const Duration(hours: 5),
+          t('Your bank', 'Deine Bank'),
+          'service@bank-login.example.com',
+          t('Your account is locked', 'Dein Konto ist gesperrt'),
+          isUnread: true,
+          mark: SenderMark.isFalse,
+        ),
+        mail(
+          const Duration(hours: 20),
+          t('Prize Centre', 'Gewinnzentrale'),
+          'win@prizes.example.net',
+          t('You have won a kettle', 'Du hast einen Wasserkocher gewonnen'),
+          isUnread: true,
+        ),
+        mail(
+          const Duration(days: 2),
+          '',
+          'x7f3a9@mailer.example.com',
+          t('Re: our talk', 'Re: unser Gespräch'),
+        ),
+        mail(
+          const Duration(days: 4),
+          t('Cheap Lamps', 'Lampen billig'),
+          'lamps@offers.example.net',
+          t('Only today', 'Nur heute'),
+        ),
+      ],
+    ),
+    FakeMailFolder(
+      MailFolderKind.trash,
+      mails: [
+        mail(
+          const Duration(days: 1),
+          'Paul Ritter',
+          'paul@example.net',
+          t('Songbooks', 'Noten'),
+          text: t(
+            'Never mind, I have found them.',
+            'Hat sich erledigt, ich habe sie gefunden.',
+          ),
+        ),
+      ],
+    ),
+    FakeMailFolder(MailFolderKind.archive),
+    FakeMailFolder(MailFolderKind.sent),
+    FakeMailFolder(MailFolderKind.drafts),
+    FakeMailFolder(MailFolderKind.own, name: t('Choir', 'Chor'), beyond: 2),
+    FakeMailFolder(MailFolderKind.own, name: t('Bills', 'Rechnungen')),
+    FakeMailFolder(
+      MailFolderKind.own,
+      name: t('Harz', 'Harz'),
+      above: [t('Travel', 'Reisen')],
+    ),
+  ];
+}
+
 /// The mails of Anna, as part of the one story.
 ///
 /// [logos] are those of a tea shop and of a bookshop, as they are stored. With

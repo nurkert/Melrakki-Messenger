@@ -178,6 +178,38 @@ final class MailChecks {
     return person != null && await _knows(db, person);
   });
 
+  /// The newest mails in spam that nobody has read and that came after [since],
+  /// from an address to which the user has written or that is one of [people].
+  Future<List<StoredMail>> knownInSpam(
+    DateTime since, {
+    Set<String> people = const {},
+  }) => _read((db) async {
+    final identities = Identities();
+    final known = {for (final one in people) ?identities.of(one)};
+    final junk = rolesIn(await db.query('folders', orderBy: 'path')).entries
+        .where((entry) => entry.value == FolderRole.junk)
+        .firstOrNull
+        ?.key;
+    if (junk == null) return const [];
+    final rows = await db.rawQuery(
+      'SELECT * FROM mails WHERE id IN (SELECT mail_id FROM places '
+      'WHERE folder_id = ? AND is_leaving = 0 AND received_at > ? '
+      'AND shown_flags & ${MailFlags.seen.bits} = 0 '
+      'ORDER BY received_at DESC LIMIT 200) AND from_address IS NOT NULL '
+      'ORDER BY received_at DESC, id DESC',
+      [junk, millisOf(since)],
+    );
+    final found = <StoredMail>[];
+    for (final row in rows) {
+      final person = identities.of(row['from_address']! as String);
+      if (person == null || _own().contains(person)) continue;
+      if (known.contains(person) || await _knows(db, person)) {
+        found.add(mailIn(row));
+      }
+    }
+    return found;
+  });
+
   /// The domains of everybody to whom the user has written, and the user's own.
   Future<Set<String>> knownDomains() => _read(
     (db) async => {

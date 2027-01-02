@@ -21,6 +21,7 @@ import '../identity/identity_providers.dart';
 import '../identity/identity_screen.dart';
 import '../lanes/lanes_controller.dart';
 import '../mail/mail_files.dart';
+import '../mail/mail_folders_dialog.dart';
 import '../mail/mail_providers.dart';
 import '../mail/mail_talk_view.dart';
 import '../mail/mail_unsubscribe.dart';
@@ -32,6 +33,7 @@ import '../notices/system_notices.dart';
 import '../people/chat_dialog.dart';
 import '../people/contact_dialog.dart';
 import '../people/matrix_link_dialog.dart';
+import '../people/person_mail.dart';
 import '../people/picture_dialog.dart';
 import '../people/requests.dart';
 import '../protection/protection.dart';
@@ -172,7 +174,7 @@ class _ChatsState extends ConsumerState<_Chats> {
     // The line of the list, which can stand for several ways to one person.
     return ref
         .watch(joinedPeopleProvider)
-        .join(ref.watch(chatsProvider))
+        .join(ref.watch(chatsProvider), mails: ref.watch(personMailsProvider))
         .where((chat) => chat.holds(id))
         .firstOrNull;
   }
@@ -335,9 +337,7 @@ class _ChatsState extends ConsumerState<_Chats> {
     final hidesLanes = ref.watch(
       hiddenLanesProvider.select((h) => h != null && h.chatId == openId),
     );
-    final isWayAlone = ref.watch(
-      aloneWayProvider.select((id) => id != null && id == openId),
-    );
+    final isWayAlone = ref.watch(aloneWayProvider.select((id) => id != null));
     final target = _target();
     final leaves = ref.watch(unsubscribeTargetProvider);
     final keptTarget = _keptTarget(target);
@@ -367,6 +367,10 @@ class _ChatsState extends ConsumerState<_Chats> {
         AppAction.openServices: unlessDialog(
           () => unawaited(_open(const ServicesDialog())),
         ),
+        AppAction.openMailFolders:
+            ref.watch(mailNowProvider.select((now) => now.accounts.isNotEmpty))
+            ? unlessDialog(() => unawaited(openMailFolders(context)))
+            : null,
         AppAction.openPalette: unlessDialog(() => unawaited(_openPalette())),
         AppAction.openShortcuts: unlessDialog(
           () => unawaited(_open(const ShortcutsDialog())),

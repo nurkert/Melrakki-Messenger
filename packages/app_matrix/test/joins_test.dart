@@ -87,6 +87,51 @@ void main() {
     );
   });
 
+  test('mail addresses are kept by whoever knows nothing of them', () async {
+    // Everything here is what a version before mail does: it reads and writes
+    // the contacts as texts.
+    const mail = 'mailto:lena@example.net';
+    await account.joins.join(['a', mail]);
+    expect(all(), [
+      ['a', mail],
+    ]);
+    await account.joins.join(['a', 'b']);
+    expect(all().single, unorderedEquals(['a', 'b', mail]));
+    await account.joins.rename({'a', 'b'}, 'Lena');
+    expect(all().single, hasLength(3));
+    await account.close();
+    account = await storage.openAccount(httpClient: server);
+    expect(all().single, unorderedEquals(['a', 'b', mail]));
+    final undo = await account.joins.separate('a');
+    expect(all().single, unorderedEquals(['b', mail]));
+    await undo();
+    expect(all().single, unorderedEquals(['a', 'b', mail]));
+  });
+
+  test('a conversation by mail leaves with all of its addresses', () async {
+    const mails = ['mailto:l@example.net', 'mailto:l@example.org'];
+    await account.joins.join(['a', ...mails]);
+    final undo = await account.joins.separate(mails.first, along: mails);
+    expect(all(), isEmpty);
+    for (final one in mails) {
+      expect(account.joins.now.areApart('a', one), isTrue);
+    }
+    await undo();
+    expect(all(), [
+      ['a', ...mails],
+    ]);
+    // Mails alone are nobody here.
+    await account.joins.separate('a');
+    expect(all(), isEmpty);
+  });
+
+  test('a name by hand is never stored with a mail address', () async {
+    await account.joins.rename({'a'}, 'Lena');
+    await account.joins.join(['a', 'mailto:l@example.net', 'b']);
+    expect(account.joins.now.names['b'], 'Lena');
+    expect(account.joins.now.names['mailto:l@example.net'], isNull);
+  });
+
   test('one leaves, and the others stay together', () async {
     await account.joins.join(['a', 'b']);
     await account.joins.join(['a', 'c']);

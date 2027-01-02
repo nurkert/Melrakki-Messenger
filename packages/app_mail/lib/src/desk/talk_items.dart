@@ -122,9 +122,12 @@ final class TalkItems {
       if (entry.work is SendWork) entry.mailId: entry,
   };
 
+  /// With [isSpam] they lie in the folder for spam: nobody is asked for their
+  /// senders then, and nobody unsubscribes by them.
   Future<List<MailItem>> items(
     List<FiledMail> filed, {
     Map<int, MailEntry>? sends,
+    bool isSpam = false,
   }) async {
     final waiting = sends ?? await this.sends();
     await _readHeads([
@@ -135,14 +138,18 @@ final class TalkItems {
         filed.any((one) => _heads[one.mail.id]?.ways.isNotEmpty ?? false)
         ? await _box.unsubscribed.all()
         : const <(String, String), DateTime>{};
-    return [for (final one in filed) _item(one, waiting[one.mail.id], ended)];
+    return [
+      for (final one in filed)
+        _item(one, waiting[one.mail.id], ended, isSpam: isSpam),
+    ];
   }
 
   MailItem _item(
     FiledMail filed,
     MailEntry? send,
-    Map<(String, String), DateTime> ended,
-  ) {
+    Map<(String, String), DateTime> ended, {
+    required bool isSpam,
+  }) {
     final mail = filed.mail;
     final head = _heads[mail.id];
     final verdict = mail.verdict;
@@ -171,6 +178,7 @@ final class TalkItems {
           : null,
       mayCheck:
           !mail.wasSent &&
+          !isSpam &&
           (verdict == null || verdict.reasons.contains(VerdictReason.noAnswer)),
       answersTo: head?.answersTo,
       others: head?.others ?? const [],
@@ -186,9 +194,10 @@ final class TalkItems {
       sendsAt: send?.state == EntryState.waiting && send?.tries == 0
           ? send?.due
           : null,
+      isSpam: isSpam,
       messageId: mail.messageId,
       answeredId: head?.answeredId,
-      subscription: filed.isOwn || head == null || head.ways.isEmpty
+      subscription: filed.isOwn || isSpam || head == null || head.ways.isEmpty
           ? null
           : MailSubscription(
               '${mail.id}',

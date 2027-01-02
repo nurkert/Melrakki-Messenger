@@ -157,7 +157,7 @@ final class QueueRunner {
 
   Future<Set<int>> _move(ImapSession session, int id) async {
     final [entry] = await _box.begin([id]);
-    final MoveWork(:from, :to) = entry.work as MoveWork;
+    final MoveWork(:from, :to, :add, :remove) = entry.work as MoveWork;
     final folders = await _folders();
     final source = folders[from], target = folders[to];
     final places = [
@@ -179,8 +179,9 @@ final class QueueRunner {
           continue;
         }
         isBegun = true;
+        final flags = await _markMoving(session, place, add, remove);
         news.addAll(
-          await _moveOne(session, entry.mailId, source, target, place),
+          await _moveOne(session, entry.mailId, source, target, place, flags),
         );
         isBegun = false;
       }
@@ -236,6 +237,7 @@ final class QueueRunner {
     MailFolder source,
     MailFolder target,
     MailPlace place,
+    MailFlags flags,
   ) async {
     final CopiedMail? copied;
     if (session.canMove) {
@@ -250,8 +252,33 @@ final class QueueRunner {
         uidValidity: place.uidValidity,
         gone: [(place.uid, place.uid)],
       ),
-      if (copied != null) ?await _arrived(target, mailId, copied, place.flags),
+      if (copied != null) ?await _arrived(target, mailId, copied, flags),
     ];
+  }
+
+  /// Marks a mail before it moves, and returns the marks that go with it. They
+  /// only help the server to learn, so one that wants none is no fault.
+  static Future<MailFlags> _markMoving(
+    ImapSession session,
+    MailPlace place,
+    MailFlags add,
+    MailFlags remove,
+  ) async {
+    var flags = place.flags;
+    for (final (more, less) in [
+      (add - flags, MailFlags.none),
+      (MailFlags.none, MailFlags.fromBits(remove.bits & flags.bits)),
+    ]) {
+      if (more.bits | less.bits == 0) continue;
+      if (more.bits != 0 && !session.keeps(more)) continue;
+      try {
+        await session.mark([place.uid], add: more, remove: less);
+        flags = flags + more - less;
+      } on MailFault catch (fault) {
+        if (fault.problem != MailProblem.refused || !session.isOpen) rethrow;
+      }
+    }
+    return flags;
   }
 
   /// Without UIDPLUS it stays marked as deleted: to empty the folder would also
@@ -270,6 +297,7 @@ final class QueueRunner {
   ) async {
     final isFollowed = const {
       FolderRole.inbox, FolderRole.sent, FolderRole.archive, //
+      FolderRole.junk,
     }.contains(folder.role);
     // One of these that was not read yet finds the mail when it is.
     if (isFollowed && folder.uidNext == null) return null;

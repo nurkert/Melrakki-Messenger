@@ -13,10 +13,14 @@ import '../address_book/contacts_dialog.dart';
 import '../address_book/person_entry.dart';
 import '../chats/chat_actions.dart';
 import '../chats/session_providers.dart';
+import '../mail/mail_avatar.dart';
+import '../mail/mail_providers.dart';
+import '../mail/mail_texts.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_names.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
+import 'person_mail.dart';
 
 /// Whether somebody can be joined with the person of [chat]: in a chat with one
 /// person, and on a device that keeps what the user says about people.
@@ -33,6 +37,27 @@ Future<void> openSamePerson(BuildContext context, String chatId) =>
       closeLabel: AppLocalizations.of(context).close,
       builder: (_) => SamePersonDialog(chatId: chatId),
     );
+
+/// The same, beginning with a conversation by mail. Of somebody who is joined
+/// already it shows all ways.
+Future<void> openSamePersonOfMail(
+  BuildContext context,
+  WidgetRef ref,
+  MailTalk talk,
+) {
+  final line = ref.read(linesOfMailProvider)[talk.id];
+  return line != null
+      ? openSamePerson(context, line.joined.first.id)
+      : showAppDialog<void>(
+          context,
+          closeLabel: AppLocalizations.of(context).close,
+          builder: (_) => SamePersonDialog.ofMail(talkId: talk.id),
+        );
+}
+
+/// Whether [talk] can be one with a chat here, see [canJoinWithChat].
+bool canJoinMailWithChat(WidgetRef ref, MailTalk talk) =>
+    canJoinWithChat(talk) && ref.read(accountProvider).keptChats == null;
 
 extension WayTexts on AppLocalizations {
   /// Why somebody is perhaps the same person, in a few words.
@@ -53,10 +78,10 @@ extension WayTexts on AppLocalizations {
     final service => foreignName(service),
   };
 
-  /// The same for several at once. Two of one service are told apart by a
-  /// number.
-  List<String> wayNames(List<Chat> chats) {
-    final names = chats.map(way).toList();
+  /// The same for several at once, and then for [mails]. Two of one service are
+  /// told apart by a number.
+  List<String> wayNames(List<Chat> chats, {List<MailTalk> mails = const []}) {
+    final names = [...chats.map(way), for (final _ in mails) mailService];
     final said = <String, int>{};
     return [
       for (final name in names)
@@ -77,9 +102,15 @@ extension WayTexts on AppLocalizations {
 /// In which ways the person of a chat is reached, and the place to say that
 /// somebody else in the list is the same one.
 class SamePersonDialog extends ConsumerStatefulWidget {
-  const SamePersonDialog({super.key, required this.chatId});
+  const SamePersonDialog({super.key, required String this.chatId})
+    : talkId = null;
 
-  final String chatId;
+  /// For somebody who only writes mails so far.
+  const SamePersonDialog.ofMail({super.key, required String this.talkId})
+    : chatId = null;
+
+  final String? chatId;
+  final String? talkId;
 
   @override
   ConsumerState<SamePersonDialog> createState() => _SamePersonDialogState();
@@ -88,8 +119,9 @@ class SamePersonDialog extends ConsumerStatefulWidget {
 class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
   final _search = TextEditingController();
 
-  /// Who is about to be joined. Nothing happens before the page is confirmed.
-  Chat? _other;
+  /// Who is about to be joined, a [Chat] or a [MailTalk]. Nothing happens before
+  /// the page is confirmed.
+  Object? _other;
 
   /// The user looks for the entry of the address book.
   bool _isChoosing = false;
@@ -135,16 +167,27 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
     Navigator.pop(context);
   }
 
-  Future<void> _separate(Chat way) async {
+  Future<void> _separate(Chat shown, List<String> contacts) async {
     final toasts = ref.read(chatToastProvider.notifier);
     Future<void> Function()? undo;
     final isDone = await _run(
-      () async =>
-          undo = await ref.read(accountProvider).joins.separate(way.personId!),
+      () async => undo = await ref
+          .read(accountProvider)
+          .joins
+          .separate(contacts.first, along: contacts.skip(1)),
     );
     if (isDone) {
-      toasts.show(ChatToast(ChatNote.separated, chat: way, onAction: undo));
+      toasts.show(ChatToast(ChatNote.separated, chat: shown, onAction: undo));
     }
+  }
+
+  /// By which [talk] belongs to the person.
+  List<String> _joinedBy(MailTalk talk) {
+    final person = ref.read(joinedPeopleProvider).ofMail(talk);
+    return [
+      for (final contact in contactsOfMail(talk))
+        if (person?.contacts.contains(contact) ?? false) contact,
+    ];
   }
 
   @override
@@ -152,6 +195,10 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
     final texts = AppLocalizations.of(context);
     final chats = ref.watch(chatsProvider);
     final chat = chats.where((chat) => chat.id == widget.chatId).firstOrNull;
+    final talk = ref
+        .watch(mailTalksProvider)
+        .where((talk) => talk.id == widget.talkId)
+        .firstOrNull;
     final other = _other;
     final entry = _entry;
     return PopScope(
@@ -172,7 +219,10 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
                 _problem = null;
               }),
         pages: [
-          if (chat == null || !canJoin(ref, chat))
+          if (talk != null) ...[
+            _chatsFor(texts, talk, chats),
+            if (other is Chat) _question(texts, other, talk),
+          ] else if (chat == null || !canJoin(ref, chat))
             AppDialogPage(
               key: const ValueKey('none'),
               title: texts.samePerson,
@@ -236,55 +286,130 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
   /// So many stand before all others at most.
   static const _mostLikely = 5;
 
+  Iterable<String> get _words =>
+      SearchText.fold(_search.text)
+          .split(RegExp(r'\s+'))
+          .where((word) => word.isNotEmpty);
+
+  static bool _isCalled(Chat chat, Iterable<String> words) => words.every(
+    SearchText.fold(
+      [...chat.allNames, if (chat.bridge == null) ?chat.contactId].join(' '),
+    ).contains,
+  );
+
   /// Who is probably the same person, and everybody else by the newest message.
   /// It only sorts: a name proves nothing.
-  ({List<Candidate> likely, List<Candidate> others}) _found(
-    Chat chat,
-    List<Chat> chats,
-  ) {
-    final words = SearchText.fold(_search.text)
-        .split(RegExp(r'\s+'))
-        .where((word) => word.isNotEmpty);
+  _Found _found(Chat chat, List<Chat> chats) {
+    final words = _words;
     // The contacts above offer these already, see [PersonEntry].
     final offered = {
       if (words.isEmpty && chat.entry != null)
         for (final one in ref.read(bookProposalsProvider))
-          if (one.entry.id == chat.entry!.id)
+          if (one.entry.id == chat.entry!.id) ...[
             for (final way in one.ways) way.contactId,
+            for (final talk in one.talks) ...contactsOfMail(talk),
+          ],
     };
-    final all = [
-      for (final one in LikelyPeople(
-        chats,
-        ref.read(joinedPeopleProvider),
-        now: ref.read(clockProvider)(),
-        // Whoever looks for somebody finds them, also who was taken apart.
-      ).forPersonOf(chat, withApart: words.isNotEmpty))
-        if (!offered.contains(one.chat.contactId) &&
-            words.every(
-              SearchText.fold(
-                [
-                  ...one.chat.allNames,
-                  if (one.chat.bridge == null) ?one.chat.contactId,
-                ].join(' '),
-              ).contains,
-            ))
-          one,
+    // Whoever looks for somebody finds them, also who was taken apart.
+    final withApart = words.isNotEmpty;
+    final people = _likelyPeople(chats);
+    return _split(
+      [
+        for (final one in people.forPersonOf(chat, withApart: withApart))
+          if (!offered.contains(one.chat.contactId) &&
+              _isCalled(one.chat, words))
+            (who: one.chat, likeness: one.likeness),
+      ],
+      [
+        for (final one in people.mailsForPersonOf(
+          chat,
+          _talks(),
+          withApart: withApart,
+        ))
+          if (!contactsOfMail(one.talk).any(offered.contains) &&
+              words.every(
+                SearchText.fold(
+                  [
+                    ?one.talk.shownName,
+                    ?one.talk.claimedName,
+                    ...one.talk.addresses,
+                    one.talk.address,
+                  ].join(' '),
+                ).contains,
+              ))
+            (who: one.talk, likeness: one.likeness),
+      ],
+      chats,
+    );
+  }
+
+  LikelyPeople _likelyPeople(List<Chat> chats) => LikelyPeople(
+    chats,
+    ref.read(joinedPeopleProvider),
+    now: ref.read(clockProvider)(),
+  );
+
+  Iterable<MailTalk> _talks() => ref
+      .watch(mailTalksProvider)
+      .where((talk) => canJoinMailWithChat(ref, talk));
+
+  /// Both by how likely they are, and the rest by what was written last.
+  static _Found _split(
+    List<_Candidate> people,
+    List<_Candidate> mails,
+    List<Chat> chats,
+  ) {
+    int scoreOf(_Candidate one) => one.likeness!.score;
+    final likely = [
+      for (final one in [...people, ...mails])
+        if (one.likeness?.isLikely ?? false) one,
     ];
-    final likely = all
-        .takeWhile((one) => one.likeness?.isLikely ?? false)
-        .take(_mostLikely)
-        .toList();
-    final rest = all.skip(likely.length).toList();
+    final order = {for (final (i, one) in likely.indexed) one: i};
+    likely.sort((a, b) {
+      final byScore = scoreOf(b) - scoreOf(a);
+      return byScore != 0 ? byScore : order[a]! - order[b]!;
+    });
+    final first = likely.take(_mostLikely).toList();
     // By the newest message, also those who are likely but had no room.
-    final order = {for (final (i, one) in chats.indexed) one.id: i};
-    rest.sort((a, b) => order[a.chat.id]!.compareTo(order[b.chat.id]!));
-    return (likely: likely, others: rest);
+    final places = {for (final (i, one) in chats.indexed) one.id: i};
+    final rest =
+        [
+          for (final one in people)
+            if (!first.contains(one)) one,
+        ]..sort(
+          (a, b) => places[(a.who as Chat).id]!.compareTo(
+            places[(b.who as Chat).id]!,
+          ),
+        );
+    final talks = [
+      for (final one in mails)
+        if (!first.contains(one)) one.who as MailTalk,
+    ]..sort((a, b) => b.newest.time.compareTo(a.newest.time));
+    final byId = {
+      for (final one in [...rest, ...mails]) rowId(one.who): one,
+    };
+    return (
+      likely: first,
+      others: [
+        for (final row in mixMail(
+          [for (final one in rest) one.who],
+          talks,
+          (row) => row is Chat ? row.lastMessage?.time : null,
+        ))
+          byId[rowId(row)]!,
+      ],
+    );
   }
 
   AppDialogPage _ways(AppLocalizations texts, Chat chat, List<Chat> chats) {
     final theme = AppTheme.of(context);
     final quiet = theme.text(AppTextSizes.small, color: theme.colors.textMuted);
-    final ways = ref.watch(joinedPeopleProvider).chatsWith(chat, chats);
+    final people = ref.watch(joinedPeopleProvider);
+    final ways = people.chatsWith(chat, chats);
+    final person = people.of(chat.personId);
+    final mails = person == null
+        ? const <MailTalk>[]
+        : people.mailsWith(person, ref.watch(personMailsProvider));
     final found = _found(chat, chats);
     // Only those in sight are built: a bridge can bring thousands.
     final rows = <Widget Function()>[
@@ -293,7 +418,7 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
         () => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (ways.length == 1)
+            if (ways.length == 1 && mails.isEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
                 child: Text(
@@ -301,7 +426,7 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
                   style: quiet,
                 ),
               )
-            else
+            else ...[
               for (final way in ways)
                 AppPersonRow(
                   key: ValueKey('way ${way.id}'),
@@ -314,9 +439,26 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
                   isWhole: true,
                   end: AppButton(
                     label: texts.separatePerson,
-                    onPressed: _isBusy ? null : () => unawaited(_separate(way)),
+                    onPressed: _isBusy
+                        ? null
+                        : () => unawaited(_separate(way, [way.personId!])),
                   ),
                 ),
+              for (final talk in mails)
+                AppPersonRow(
+                  key: ValueKey('way ${talk.id}'),
+                  avatar: MailAvatar(talk, size: 32),
+                  title: texts.mailClaimedName(talk),
+                  text: texts.mailInFull(talk, _accounts),
+                  isWhole: true,
+                  end: AppButton(
+                    label: texts.separatePerson,
+                    onPressed: _isBusy
+                        ? null
+                        : () => unawaited(_separate(chat, _joinedBy(talk))),
+                  ),
+                ),
+            ],
             PersonEntry(
               chat: chat,
               onChoose: () => setState(() => _isChoosing = true),
@@ -326,21 +468,84 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
             ),
           ],
         ),
-      if (found.likely.isNotEmpty) ...[
-        () => AppSectionLabel(texts.likelyPeople),
-        for (final one in found.likely) () => _candidate(texts, one),
-        if (found.others.isNotEmpty) () => AppSectionLabel(texts.otherPeople),
-      ],
-      for (final one in found.others) () => _candidate(texts, one),
-      if (found.likely.isEmpty && found.others.isEmpty)
-        () => Padding(
-          padding: const EdgeInsets.all(8),
-          child: Semantics(
-            liveRegion: true,
-            child: Text(texts.forwardNothing, style: quiet),
-          ),
+      ..._candidates(texts, found, quiet),
+      if (ref.watch(mailNowProvider.select((now) => now.hasMore)))
+        () => AppRow(
+          icon: AppIcons.mail,
+          title: texts.mailOlder,
+          leads: false,
+          onPressed: () => unawaited(_loadMail()),
         ),
     ];
+    return _list(texts, rows);
+  }
+
+  /// Chats with the person who writes the mails of [talk]. Other mails are
+  /// joined elsewhere, see `MailJoinDialog`.
+  AppDialogPage _chatsFor(
+    AppLocalizations texts,
+    MailTalk talk,
+    List<Chat> chats,
+  ) {
+    final theme = AppTheme.of(context);
+    final quiet = theme.text(AppTextSizes.small, color: theme.colors.textMuted);
+    final words = _words;
+    final found = _split(
+      [
+        for (final one in _likelyPeople(
+          chats,
+        ).forMail(talk, withApart: words.isNotEmpty))
+          if (_isCalled(one.chat, words))
+            (who: one.chat, likeness: one.likeness),
+      ],
+      const [],
+      chats,
+    );
+    return _list(texts, [
+      if (words.isEmpty)
+        () => Padding(
+          padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
+          child: Text(
+            texts.samePersonMailText(texts.mailTalkName(talk)),
+            style: quiet,
+          ),
+        ),
+      ..._candidates(texts, found, quiet),
+    ]);
+  }
+
+  List<Widget Function()> _candidates(
+    AppLocalizations texts,
+    _Found found,
+    TextStyle quiet,
+  ) => [
+    if (found.likely.isNotEmpty) ...[
+      () => AppSectionLabel(texts.likelyPeople),
+      for (final one in found.likely) () => _candidate(texts, one),
+      if (found.others.isNotEmpty) () => AppSectionLabel(texts.otherPeople),
+    ],
+    for (final one in found.others) () => _candidate(texts, one),
+    if (found.likely.isEmpty && found.others.isEmpty)
+      () => Padding(
+        padding: const EdgeInsets.all(8),
+        child: Semantics(
+          liveRegion: true,
+          child: Text(texts.forwardNothing, style: quiet),
+        ),
+      ),
+  ];
+
+  Future<void> _loadMail() async {
+    try {
+      await ref.read(mailDeskProvider)?.loadMoreTalks();
+    } on MailException {
+      // The row is still there for another press.
+    }
+  }
+
+  List<OwnMailAccount> get _accounts => ref.read(mailNowProvider).accounts;
+
+  AppDialogPage _list(AppLocalizations texts, List<Widget Function()> rows) {
     return AppDialogPage(
       key: const ValueKey('ways'),
       title: texts.samePerson,
@@ -370,28 +575,44 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
     );
   }
 
-  Widget _candidate(AppLocalizations texts, Candidate one) {
-    final (chat: other, :likeness) = one;
+  Widget _avatar(Object who, double size) => switch (who) {
+    final MailTalk talk => MailAvatar(talk, size: size),
+    _ => ChatAvatar(chat: who as Chat, size: size),
+  };
+
+  String _name(AppLocalizations texts, Object who) => switch (who) {
+    final MailTalk talk => texts.mailTalkName(talk),
+    _ => texts.chatName(who as Chat),
+  };
+
+  String _inFull(AppLocalizations texts, Object who) => switch (who) {
+    final MailTalk talk => texts.mailInFull(talk, _accounts),
+    _ => texts.wayInFull(who as Chat),
+  };
+
+  Widget _candidate(AppLocalizations texts, _Candidate one) {
+    final (:who, :likeness) = one;
     return AppPersonRow(
-      key: ValueKey(other.id),
-      avatar: ChatAvatar(chat: other, size: 32),
-      title: texts.chatName(other),
+      key: ValueKey(rowId(who)),
+      avatar: _avatar(who, 32),
+      title: _name(texts, who),
       text: [
-        texts.wayInFull(other),
-        ?texts.nameThere(other),
+        _inFull(texts, who),
+        if (who is Chat) ?texts.nameThere(who),
         if (likeness != null && likeness.isLikely)
           texts.likeness(likeness.reason),
       ].join('\n'),
       isWhole: true,
       onPressed: () => setState(() {
-        _other = other;
+        _other = who;
         _problem = null;
       }),
     );
   }
 
-  AppDialogPage _question(AppLocalizations texts, Chat chat, Chat other) {
+  AppDialogPage _question(AppLocalizations texts, Chat chat, Object other) {
     final theme = AppTheme.of(context);
+    final quiet = theme.text(AppTextSizes.small, color: theme.colors.textMuted);
     return AppDialogPage(
       key: const ValueKey('question'),
       title: texts.joinPersonTitle,
@@ -400,7 +621,12 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
           label: texts.joinPerson,
           kind: AppButtonKind.primary,
           busy: _isBusy,
-          onPressed: () => unawaited(_join(chat, [other.contactId!])),
+          onPressed: () => unawaited(
+            _join(chat, switch (other) {
+              final MailTalk talk => contactsOfMail(talk),
+              _ => [(other as Chat).contactId!],
+            }),
+          ),
         ),
       ],
       child: Column(
@@ -409,21 +635,23 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
           ?_trouble(texts),
           for (final one in [chat, other])
             AppPersonRow(
-              avatar: ChatAvatar(chat: one, size: 40),
-              title: texts.chatName(one),
-              text: texts.wayInFull(one),
+              avatar: _avatar(one, 40),
+              title: _name(texts, one),
+              text: _inFull(texts, one),
               isWhole: true,
             ),
           const SizedBox(height: 12),
-          Text(
-            texts.joinPersonText,
-            style: theme.text(
-              AppTextSizes.small,
-              color: theme.colors.textMuted,
-            ),
-          ),
+          if (other is MailTalk) ...[
+            Text(texts.joinMailText, style: quiet),
+            const SizedBox(height: 8),
+          ],
+          Text(texts.joinPersonText, style: quiet),
         ],
       ),
     );
   }
 }
+
+/// Somebody who can be the same person: a [Chat] or a [MailTalk].
+typedef _Candidate = ({Object who, Likeness? likeness});
+typedef _Found = ({List<_Candidate> likely, List<_Candidate> others});

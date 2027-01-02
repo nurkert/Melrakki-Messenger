@@ -15,6 +15,7 @@ import '../chats/session_providers.dart';
 import '../identity/identity_note.dart';
 import '../mail/mail_providers.dart';
 import '../mail/mail_selection.dart';
+import '../mail/mail_spam_note.dart';
 import '../mail/mail_tidy_dialog.dart';
 import '../mail/mail_tile.dart';
 import '../media/avatar_store.dart';
@@ -256,6 +257,7 @@ class _ChatListState extends ConsumerState<ChatList> {
           if (!isSearching) const ServicesNote(),
           if (!isSearching) const ProtectNotes(),
           if (!isSearching) const NoticesNote(),
+          if (!isSearching && !isSelecting) const MailSpamNote(),
           if (!isSearching && !isSelecting) const MailTidyNote(),
         ],
       ),
@@ -871,7 +873,7 @@ class _ChatsState extends ConsumerState<_Chats> {
         mixRows(chats, waiting),
         talks,
         (row) => switch (row) {
-          Chat(:final lastMessage) => lastMessage?.time,
+          Chat(:final lastTime) => lastTime,
           WaitingRow(:final time) => time,
           _ => null,
         },
