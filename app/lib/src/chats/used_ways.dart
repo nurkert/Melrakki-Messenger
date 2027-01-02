@@ -179,6 +179,10 @@ final class UsedWays extends Notifier<Map<String, List<String>>> {
     final ways = sorted(line.joined);
     final begun = ways.where((way) => drafts.hasNew(way.id)).firstOrNull;
     if (begun != null) return begun.id;
+    if (line.newestMail case final talk?
+        when line.isNewestMail && talk.unread > 0) {
+      return talk.id;
+    }
     final newest = line.joined.firstWhere(
       (way) => way.id == line.id,
       orElse: () => line.joined.first,

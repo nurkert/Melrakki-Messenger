@@ -76,13 +76,14 @@ final shownMailProvider = Provider<List<MailTalk>>((ref) {
   if (words.isEmpty) return const [];
   return [
     for (final talk in ref.watch(mailTalksProvider))
-      if ('${talk.entry?.name ?? ''} ${talk.name ?? ''} ${readableAddress(talk.address)} '
-              '${talk.addresses.take(20).join(' ')} ${talk.address} '
-              '${talk.newest.subject}'
-          case final said
-          when words.every(SearchText.fold(said).contains) ||
-              query.matches(said))
-        talk,
+      if (!ref.watch(linesOfMailProvider).containsKey(talk.id))
+        if ('${talk.entry?.name ?? ''} ${talk.name ?? ''} ${readableAddress(talk.address)} '
+                '${talk.addresses.take(20).join(' ')} ${talk.address} '
+                '${talk.newest.subject}'
+            case final said
+            when words.every(SearchText.fold(said).contains) ||
+                query.matches(said))
+          talk,
   ];
 });
 

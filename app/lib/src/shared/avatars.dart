@@ -41,6 +41,7 @@ class ChatAvatar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ways = chat?.joined ?? const [];
+    final hasMail = chat?.mails.isNotEmpty ?? false;
     if (ways.length > 1) ref.watch(usedWaysProvider);
     final signs = [
       if (ways.length > 1)
@@ -48,8 +49,11 @@ class ChatAvatar extends ConsumerWidget {
         for (final way in ref.read(usedWaysProvider.notifier).sorted(ways))
           _lookOf(way)
       else if (chat case final chat?
-          when chat.bridge != null || ref.watch(showsMatrixSignProvider))
+          when hasMail ||
+              chat.bridge != null ||
+              ref.watch(showsMatrixSignProvider))
         _lookOf(chat),
+      if (hasMail) ServiceLook.mail,
     ];
     return _picture(context, signs);
   }

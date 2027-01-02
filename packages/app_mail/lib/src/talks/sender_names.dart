@@ -93,7 +93,7 @@ const _surnames = {'care', 'mail', 'post', 'shop', 'store', 'user'};
 /// Whether an office stands at the beginning or the end of [local], whatever
 /// else does, as in `news-berlin` or `reply+7f3a9c`. Enough to take it for an
 /// address of programs, but not to call it after its domain.
-bool _hasOffice(String local) {
+bool namesOffice(String local) {
   final words = [
     for (final word in local.toLowerCase().split(_between))
       word.replaceFirst(_numberAtEnd, ''),
@@ -260,7 +260,7 @@ String? bondOf(
       isOffice(local, house) ||
       isNobody(local) ||
       label.isNotEmpty && _lettersOf(local) == label;
-  final isProgram = isStrictOffice || _hasOffice(local) || isMostlyMade;
+  final isProgram = isStrictOffice || namesOffice(local) || isMostlyMade;
   String bond(String? name) =>
       '$house\n${name == null || name == houseCaller ? '' : name}';
   // One for each buyer or each case: two of them with the same first name are

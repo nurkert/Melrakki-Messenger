@@ -11,6 +11,7 @@ import '../chats/session_providers.dart';
 import '../home/chat_toast.dart';
 import '../home/kept_entries.dart';
 import '../media/avatar_store.dart' show listedAvatar;
+import '../people/same_person_dialog.dart';
 import '../shared/action_button.dart';
 import '../shared/chat_texts.dart';
 import 'mail_avatar.dart';
@@ -59,6 +60,12 @@ List<AppContextMenuEntry> mailTalkEntries(
       AppIcons.checks,
       () => ref.read(mailSelectionProvider.notifier).start(talk.id),
     ),
+    if (canJoinMailWithChat(ref, talk))
+      AppContextMenuEntry(
+        texts.samePerson,
+        AppIcons.person,
+        () => unawaited(openSamePersonOfMail(context, ref, talk)),
+      ),
     if (canJoinMail(talk)) ...[
       AppContextMenuEntry(
         texts.mailRename,

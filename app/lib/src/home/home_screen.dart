@@ -32,6 +32,7 @@ import '../notices/system_notices.dart';
 import '../people/chat_dialog.dart';
 import '../people/contact_dialog.dart';
 import '../people/matrix_link_dialog.dart';
+import '../people/person_mail.dart';
 import '../people/picture_dialog.dart';
 import '../people/requests.dart';
 import '../protection/protection.dart';
@@ -172,7 +173,7 @@ class _ChatsState extends ConsumerState<_Chats> {
     // The line of the list, which can stand for several ways to one person.
     return ref
         .watch(joinedPeopleProvider)
-        .join(ref.watch(chatsProvider))
+        .join(ref.watch(chatsProvider), mails: ref.watch(personMailsProvider))
         .where((chat) => chat.holds(id))
         .firstOrNull;
   }

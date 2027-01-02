@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import '../mail/mail_desk.dart';
+import '../mail/mail_words.dart';
 import 'address_book.dart';
 import 'given_names.dart';
 import 'message.dart';
@@ -40,9 +42,11 @@ final class Chat {
     this.isWithBot = false,
     this.isLastUnknown = false,
     List<Chat> joined = const [],
+    List<MailTalk> mails = const [],
   }) : people = List.unmodifiable(people),
        nameless = List.unmodifiable(nameless),
-       joined = List.unmodifiable(joined);
+       joined = List.unmodifiable(joined),
+       mails = List.unmodifiable(mails);
 
   /// One line for several chats with the same person, the newest one first. It
   /// stands for that one, and is called and looks like [lead].
@@ -50,7 +54,14 @@ final class Chat {
   /// One in which nobody has written yet, such as a bridge makes for everybody
   /// it knows, can come before those with messages: it says nothing for the
   /// others, or the line would be folded away with it.
-  factory Chat.joined(List<Chat> chats, {required Chat lead}) {
+  ///
+  /// With [mails], conversations by mail with the same person, one chat is
+  /// enough.
+  factory Chat.joined(
+    List<Chat> chats, {
+    required Chat lead,
+    List<MailTalk> mails = const [],
+  }) {
     final first = chats.firstWhere(
       (chat) => chat.lastMessage != null,
       orElse: () => chats.first,
@@ -58,9 +69,26 @@ final class Chat {
     int? lowest(Iterable<int> orders) =>
         orders.isEmpty ? null : orders.reduce((a, b) => a < b ? a : b);
     final isMuted = chats.every((chat) => chat.notices == ChatNotices.none);
+    final entry =
+        lead.entry ??
+        chats.map((c) => c.entry).nonNulls.firstOrNull ??
+        mails.map((talk) => talk.entry).nonNulls.firstOrNull;
+    // Nobody can be sure of a name in a mail that is not confirmed.
+    final named = mails
+        .where(
+          (talk) => talk.newest.isOwn || talk.newest.mark == SenderMark.none,
+        )
+        .map((talk) => talk.name)
+        .nonNulls
+        .where(
+          (name) =>
+              nameRank(name) <
+              nameRank(lead.name ?? lead.people.firstOrNull ?? ''),
+        )
+        .firstOrNull;
     return Chat(
       id: first.id,
-      name: lead.name,
+      name: named ?? lead.name,
       people: lead.people,
       nameless: lead.nameless,
       contactMark: lead.contactMark,
@@ -71,11 +99,15 @@ final class Chat {
       likelyId: chats.every((chat) => chat.isDirect) ? null : first.personId,
       formerIds: first.formerIds,
       number: first.number,
-      entry: lead.entry ?? chats.map((c) => c.entry).nonNulls.firstOrNull,
+      entry: entry,
       givenName:
-          lead.givenName ?? chats.map((c) => c.givenName).nonNulls.firstOrNull,
+          lead.givenName ??
+          chats.map((c) => c.givenName).nonNulls.firstOrNull ??
+          mails.map((talk) => talk.ownName).nonNulls.firstOrNull,
       pictureId:
-          lead.pictureId ?? chats.map((c) => c.pictureId).nonNulls.firstOrNull,
+          lead.pictureId ??
+          chats.map((c) => c.pictureId).nonNulls.firstOrNull ??
+          entry?.pictureId,
       isEncrypted: chats.every((chat) => chat.isEncrypted),
       unread: chats.fold(0, (sum, chat) => sum + chat.unread),
       mentions: chats.fold(0, (sum, chat) => sum + chat.mentions),
@@ -85,8 +117,18 @@ final class Chat {
           : chats
                 .firstWhere((chat) => chat.notices != ChatNotices.none)
                 .notices,
-      pinOrder: lowest(chats.map((chat) => chat.pinOrder).nonNulls),
-      endOrder: lowest(chats.map((chat) => chat.endOrder).nonNulls),
+      pinOrder: lowest(
+        chats
+            .map((chat) => chat.pinOrder)
+            .followedBy(mails.map((talk) => talk.pinOrder))
+            .nonNulls,
+      ),
+      endOrder: lowest(
+        chats
+            .map((chat) => chat.endOrder)
+            .followedBy(mails.map((talk) => talk.endOrder))
+            .nonNulls,
+      ),
       isQuiet: chats.every((chat) => chat.isQuiet),
       bridge: first.bridge,
       lastMessage: first.lastMessage,
@@ -94,6 +136,7 @@ final class Chat {
           ? chats.any((chat) => chat.isLastUnknown)
           : first.isLastUnknown,
       joined: chats,
+      mails: mails,
     );
   }
 
@@ -132,6 +175,7 @@ final class Chat {
     isWithBot: isWithBot,
     isLastUnknown: isLastUnknown,
     joined: joined,
+    mails: mails,
   );
 
   final String id;
@@ -282,9 +326,36 @@ final class Chat {
   /// The same, or only this one.
   List<Chat> get all => joined.isEmpty ? [this] : joined;
 
-  /// Whether this line stands for the chat [id].
+  /// The conversations by mail for which it stands as well. Then [joined] is
+  /// never empty. [unread] and [lastMessage] say nothing of them.
+  final List<MailTalk> mails;
+
+  /// Whether this line stands for the chat or conversation by mail [id].
   bool holds(String? id) =>
-      this.id == id || joined.any((chat) => chat.id == id);
+      this.id == id ||
+      joined.any((chat) => chat.id == id) ||
+      mails.any((talk) => talk.id == id);
+
+  /// The one with the newest mail.
+  MailTalk? get newestMail => mails.isEmpty
+      ? null
+      : mails.reduce((a, b) => b.newest.time.isAfter(a.newest.time) ? b : a);
+
+  /// Whether a mail is the last that happened here.
+  bool get isNewestMail => switch ((newestMail, lastMessage)) {
+    (null, _) => false,
+    (_, null) => true,
+    (final mail?, final message?) => mail.newest.time.isAfter(message.time),
+  };
+
+  /// When something was written last, in a chat or by mail.
+  DateTime? get lastTime =>
+      isNewestMail ? newestMail!.newest.time : lastMessage?.time;
+
+  /// Mails that nobody has read. Like [unread] none of somebody who is muted.
+  int get unreadMails => notices == ChatNotices.none
+      ? 0
+      : mails.fold(0, (sum, talk) => sum + talk.unread);
 
   /// Whether a message needs the name of its sender. In a chat with one person
   /// it does not, unless somebody else wrote it, who has left since, or a bot,

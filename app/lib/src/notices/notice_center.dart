@@ -146,6 +146,12 @@ final class NoticeCenter {
     watch(noticeLevelProvider, (_) => _updateLevel());
     watch(noticePermissionProvider, (_) => _updateLevel());
     watch(scheduledTroubleProvider, (_) => _updateScheduled());
+    watch(linesOfMailProvider, (lines) {
+      _keeper.mutedMails = {
+        for (final MapEntry(key: id, value: line) in lines.entries)
+          if (line.notices == ChatNotices.none) id,
+      };
+    });
     _lifecycle = AppLifecycleListener(onStateChange: (_) => _updateWatched());
     unawaited(DeviceHelp.stayAttentive(on: true));
     _news = _ref

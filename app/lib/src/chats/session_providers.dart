@@ -12,6 +12,7 @@ import '../mail/mail_providers.dart';
 import '../media/chosen_files.dart';
 import '../media/file_drops.dart';
 import '../media/system_files.dart';
+import '../people/person_mail.dart';
 import '../polls/poll_drafts.dart';
 import '../shared/apart.dart';
 import '../shared/chat_names.dart';
@@ -376,8 +377,18 @@ final _presentChatsProvider = Provider<List<Chat>>((ref) {
                 for (final chat in chats)
                   if (!away.contains(chat.id)) chat,
               ],
+        mails: ref.watch(personMailsProvider),
       );
 });
+
+/// The conversations by mail that stand in the line of a person, by their IDs,
+/// with that line. They have none of their own.
+final linesOfMailProvider = Provider<Map<String, Chat>>(
+  (ref) => {
+    for (final line in ref.watch(_presentChatsProvider))
+      for (final talk in line.mails) talk.id: line,
+  },
+);
 
 /// A conversation that the user keeps at a place of the list.
 final class KeptRow {
@@ -418,6 +429,8 @@ final keptRowsProvider = Provider.family<List<KeptRow>, KeptPlace>((
     final (number, id) = [
       for (final chat in line.all)
         if (chat.orderAt(place) case final number?) (number, chat.id),
+      for (final talk in line.mails)
+        if (talk.orderAt(place) case final number?) (number, talk.id),
     ].reduce((a, b) => compareKept(a, b) <= 0 ? a : b);
     return KeptRow(line, keptAs: id, number: number);
   }
@@ -426,7 +439,8 @@ final keptRowsProvider = Provider.family<List<KeptRow>, KeptPlace>((
     for (final chat in ref.watch(_presentChatsProvider))
       if (chat.kept == place) rowOf(chat),
     for (final talk in ref.watch(mailTalksProvider))
-      if (talk.kept == place)
+      if (talk.kept == place &&
+          !ref.watch(linesOfMailProvider).containsKey(talk.id))
         KeptRow(talk, keptAs: talk.id, number: talk.orderAt(place)!),
   ]..sort((a, b) => compareKept((a.number, a.keptAs), (b.number, b.keptAs)));
 });
@@ -435,7 +449,9 @@ final keptRowsProvider = Provider.family<List<KeptRow>, KeptPlace>((
 final listedMailProvider = Provider<List<MailTalk>>(
   (ref) => [
     for (final talk in ref.watch(mailTalksProvider))
-      if (talk.kept == null) talk,
+      if (talk.kept == null &&
+          !ref.watch(linesOfMailProvider).containsKey(talk.id))
+        talk,
   ],
 );
 
@@ -499,7 +515,7 @@ final listedIdsProvider = Provider<List<String>>((ref) {
           if (chat.kept == null && !chat.isFolded) chat,
       ],
       ref.watch(listedMailProvider),
-      (row) => row is Chat ? row.lastMessage?.time : null,
+      (row) => row is Chat ? row.lastTime : null,
     ))
       rowId(row),
     for (final chat in chats)
@@ -538,9 +554,17 @@ final shownChatsProvider = Provider<List<Chat>>((ref) {
     for (final chat in ref.watch(joinedPeopleProvider).join([
       for (final chat in ref.watch(chatsProvider))
         if (!leaving.containsKey(chat.id)) chat,
-    ]))
+    ], mails: ref.watch(personMailsProvider)))
       // Each way has its own name for the person.
-      if ([for (final one in chat.all) ...one.allNames].join(' ')
+      if ([
+            for (final one in chat.all) ...one.allNames,
+            for (final talk in chat.mails) ...[
+              ?talk.ownName,
+              ?talk.name,
+              ...talk.addresses,
+              talk.address,
+            ],
+          ].join(' ')
           case final names
           when words.every(SearchText.fold(names).contains) ||
               query.matches(names))
@@ -819,7 +843,9 @@ final serviceNamesakesProvider = Provider<Map<String, Apart>>(
 /// telling apart.
 final lineNamesakesProvider = Provider<Map<String, Apart>>(
   (ref) => _namesakesAmong(
-    ref.watch(joinedPeopleProvider).join(ref.watch(chatsProvider)),
+    ref
+        .watch(joinedPeopleProvider)
+        .join(ref.watch(chatsProvider), mails: ref.watch(personMailsProvider)),
   ),
 );
 

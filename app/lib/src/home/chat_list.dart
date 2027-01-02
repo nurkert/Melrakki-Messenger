@@ -871,7 +871,7 @@ class _ChatsState extends ConsumerState<_Chats> {
         mixRows(chats, waiting),
         talks,
         (row) => switch (row) {
-          Chat(:final lastMessage) => lastMessage?.time,
+          Chat(:final lastTime) => lastTime,
           WaitingRow(:final time) => time,
           _ => null,
         },

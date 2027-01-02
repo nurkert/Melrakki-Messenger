@@ -51,6 +51,10 @@ final class FakeJoins implements PeopleJoins {
     final persons = {for (final contact in contacts) ?now.of(contact)};
     final name = nameOfJoined(now, contacts);
     final all = {for (final person in persons) ...person.contacts, ...contacts};
+    final named = {
+      for (final contact in all)
+        if (!isMailContact(contact)) contact,
+    };
     return _set({
       for (final MapEntry(:key, :value) in _values.entries)
         if (!persons.any((person) => person.id == key) &&
@@ -60,21 +64,29 @@ final class FakeJoins implements PeopleJoins {
         for (final person in persons) ...person.contacts,
         ...contacts,
       ]),
-    }, name == null ? null : _renamed(all, name));
+    }, name == null ? null : _renamed(named, name));
   }
 
   @override
-  Future<Future<void> Function()> separate(String contact) async => _set({
-    ..._values,
-    for (final person in now.all)
-      person.id: JoinedPeople.valueOf([
-        for (final other in person.contacts)
-          if (other != contact) other,
-      ]),
-    if (now.of(contact) case final person?)
-      '${_made++}': JoinedPeople.apartOf(
-        contact,
-        person.contacts.where((other) => other != contact),
-      ),
-  });
+  Future<Future<void> Function()> separate(
+    String contact, {
+    Iterable<String> along = const [],
+  }) async {
+    final gone = {contact, ...along};
+    List<String> restOf(JoinedPerson person) => [
+      for (final other in person.contacts)
+        if (!gone.contains(other)) other,
+    ];
+    return _set({
+      ..._values,
+      for (final person in now.all)
+        person.id: JoinedPeople.valueOf(switch (restOf(person)) {
+          final rest when rest.every(isMailContact) => const [],
+          final rest => rest,
+        }),
+      if (now.of(contact) case final person?)
+        for (final one in gone)
+          '${_made++}': JoinedPeople.apartOf(one, restOf(person)),
+    });
+  }
 }

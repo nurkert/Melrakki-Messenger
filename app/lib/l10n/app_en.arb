@@ -6160,11 +6160,28 @@
     }
   },
   "samePerson": "Same person",
-  "samePersonHint": "Put chats from several services into one",
+  "samePersonHint": "Put chats and mails of one person into one",
   "samePersonText": "Is {name} somebody you also write with elsewhere? Both become one line in the list, and above the chat you choose where you write.",
   "@samePersonText": {
     "placeholders": {
       "name": {
+        "type": "String"
+      }
+    }
+  },
+  "samePersonMailText": "Is {name} somebody you also chat with? Both become one line in the list.",
+  "@samePersonMailText": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "joinMailText": "Mails then stand between the messages. The field always says whether you are writing a message or a mail.",
+  "mailToOwn": "To {address}",
+  "@mailToOwn": {
+    "placeholders": {
+      "address": {
         "type": "String"
       }
     }

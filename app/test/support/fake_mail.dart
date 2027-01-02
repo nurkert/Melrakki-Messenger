@@ -516,15 +516,19 @@ final class FakeMailDesk implements MailDesk {
   }
 
   @override
-  Future<MailTalk?> talkWith(String accountId, String address) async => stored
-      .where((one) => one.address == address && one.accountId == accountId)
-      .map(talkOf)
-      .firstOrNull;
+  Future<MailTalk?> talkWith(String accountId, String address) async =>
+      [...stored, ...older]
+          .where((one) => one.address == address && one.accountId == accountId)
+          .map(talkOf)
+          .firstOrNull;
 
   @override
   Future<OpenMailTalk> openTalk(String talkId) async {
     if (openFailure case final failure?) throw MailException(failure);
-    final talk = stored.where((one) => one.id == talkId).firstOrNull;
+    final talk = [
+      ...stored,
+      ...older,
+    ].where((one) => one.id == talkId).firstOrNull;
     if (talk == null) throw const MailException(MailFailure.gone);
     final open = FakeOpenTalk._(this, talk);
     opened.add(open);

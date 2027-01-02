@@ -164,25 +164,39 @@ final class MatrixJoins implements PeopleJoins {
         if (row.record.value case final value?
             when JoinedPeople.isOver(value, all))
           (SharedKind.people, key): null,
-      if (name != null) ..._named(all, name),
+      if (name != null)
+        ..._named({
+          for (final contact in all)
+            if (!isMailContact(contact)) contact,
+        }, name),
     });
   }
 
   @override
-  Future<Future<void> Function()> separate(String contact) {
+  Future<Future<void> Function()> separate(
+    String contact, {
+    Iterable<String> along = const [],
+  }) {
     final person = now.of(contact);
     if (person == null) {
       throw const AccountException(AccountFailure.wrongState);
     }
+    final gone = {contact, ...along.where(person.contacts.contains)};
     final rest = [
       for (final other in person.contacts)
-        if (other != contact) other,
+        if (!gone.contains(other)) other,
     ];
     return _write({
-      (SharedKind.people, person.id): rest.length < 2
+      // Mail addresses alone are joined in the vault, and not here.
+      (
+        SharedKind.people,
+        person.id,
+      ): rest.length < 2 || rest.every(isMailContact)
           ? null
           : JoinedPeople.valueOf(rest),
-      (SharedKind.people, _newId()): JoinedPeople.apartOf(contact, rest),
+      if (rest.isNotEmpty)
+        for (final one in gone)
+          (SharedKind.people, _newId()): JoinedPeople.apartOf(one, rest),
     });
   }
 

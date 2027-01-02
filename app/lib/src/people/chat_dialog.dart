@@ -129,6 +129,12 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
           ];
   }
 
+  bool _hasMail(Chat chat) => ref.watch(
+    linesOfMailProvider.select(
+      (lines) => lines.values.any((line) => line.holds(chat.id)),
+    ),
+  );
+
   late final _pages = <_Page>[
     if (widget.asksToLeave) const _Leave(),
     if (widget.person case final person?) _Member(person.id),
@@ -806,9 +812,12 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
               AppRow(
                 icon: AppIcons.person,
                 title: texts.samePerson,
-                text: switch (ref.watch(waysProvider(chat.id))) {
-                  [] => texts.samePersonHint,
-                  final ways => ways.map(texts.way).toSet().join(', '),
+                text: switch ({
+                  ...ref.watch(waysProvider(chat.id)).map(texts.way),
+                  if (_hasMail(chat)) ...[texts.way(chat), texts.mailService],
+                }) {
+                  final ways when ways.isEmpty => texts.samePersonHint,
+                  final ways => ways.join(', '),
                 },
                 onPressed: () => unawaited(openSamePerson(context, chat.id)),
               ),

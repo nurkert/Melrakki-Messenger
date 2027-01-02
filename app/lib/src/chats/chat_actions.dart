@@ -161,7 +161,8 @@ final class ChatActions extends Notifier<ChatToast?> {
   }
 
   /// Whether the list shows [chat] as unread now.
-  bool isUnread(Chat chat) => chat.all.any(_isUnread);
+  bool isUnread(Chat chat) =>
+      chat.all.any(_isUnread) || chat.mails.any((talk) => talk.unread > 0);
 
   bool _isUnread(Chat chat) => switch (ref.read(watchedChatProvider)) {
     (:final id, :final unread) when id == chat.id => unread > 0,
@@ -198,12 +199,25 @@ final class ChatActions extends Notifier<ChatToast?> {
 
   Future<void> toggleRead(Chat chat) {
     final unread = [...chat.all.where(_isUnread)];
-    return unread.isNotEmpty
-        ? _try(
-            () => _each(unread, _read),
-            ChatToast(ChatNote.read, onAction: () => _each(unread, _unread)),
-          )
-        : markUnread(chat);
+    final talks = [
+      for (final talk in chat.mails)
+        if (talk.unread > 0) talk,
+    ];
+    if (unread.isEmpty && talks.isEmpty) return markUnread(chat);
+    final mail = ref.read(mailToastProvider.notifier);
+    return _try(
+      () async {
+        await _each(unread, _read);
+        await mail.markAll(talks, isRead: true);
+      },
+      ChatToast(
+        ChatNote.read,
+        onAction: () async {
+          await _each(unread, _unread);
+          await mail.markAll(talks, isRead: false);
+        },
+      ),
+    );
   }
 
   Future<void> markUnread(Chat chat) => _try(
@@ -268,6 +282,8 @@ final class ChatActions extends Notifier<ChatToast?> {
     final kept = [
       for (final one in chat.all)
         if (one.kept != null) one.id,
+      for (final talk in chat.mails)
+        if (talk.kept != null) talk.id,
     ];
     final all = [
       for (final one in chat.all)
@@ -319,6 +335,8 @@ final class ChatActions extends Notifier<ChatToast?> {
             final Chat line => [
               for (final chat in line.all)
                 if (chat.kept != null) chat.id,
+              for (final talk in line.mails)
+                if (talk.kept != null) talk.id,
             ],
             _ => [kept.keptAs],
           },
@@ -341,7 +359,7 @@ final class ChatActions extends Notifier<ChatToast?> {
     final order = PinOrder.of({
       ..._account.orderAt(place).numbers,
       for (final row in _rowsAt(place))
-        if (row.row is MailTalk) row.keptAs: row.number,
+        if (MailTalk.isIdOf(row.keptAs)) row.keptAs: row.number,
     }, place: place);
     // Another device has let it go meanwhile.
     if (after != null && !order.numbers.containsKey(after)) {

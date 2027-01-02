@@ -80,6 +80,14 @@ String? senderLane(String address) {
       : identity;
 }
 
+/// Whether a program or an office writes from [address], and nobody in
+/// particular, as far as its part before the @ says. Somebody may be called like
+/// an office, so this is only for what is offered.
+bool isOfService(String address) {
+  final lane = senderLane(address);
+  return lane == null || namesOffice(lane.substring(0, lane.lastIndexOf('@')));
+}
+
 /// Null if [address] does not say what it is for. Only for naming it: anybody
 /// can call an address `security`.
 SenderKind? senderKind(String address) {
