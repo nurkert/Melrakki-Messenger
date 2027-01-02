@@ -6,6 +6,7 @@ Usage: build_deb.py <bundle folder> <output folder> [--version 0.1.0] [--channel
 The same input gives the same file: owners, times and order are fixed.
 """
 import argparse
+import datetime
 import os
 import re
 import shutil
@@ -13,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[2]
 # Opened while the app runs, so dpkg-shlibdeps cannot see them. test_deb.sh notices a missing one.
@@ -28,17 +30,25 @@ from check_channel import USED_ON_LINUX, contents, faults, unlicensed  # noqa: E
 from generate_brand import CHANNELS, settings  # noqa: E402
 
 
-# What the menu and the package list say: nothing there may promise what a channel does not have yet.
+# What the menu, the package list and the software centres say: nothing there may promise what a channel does
+# not have yet. "short" is the line in a list of packages, which cuts it after 80 letters.
 ABOUT = {
-    "stable": {"comment": ("Chats and email in one place", "Chats und E-Mail an einem Ort"),
+    "stable": {"short": "calm, open-source messenger for Matrix, bridged chats and email",
+               "comment": ("Chats and email in one place", "Chats und E-Mail an einem Ort"),
                "categories": "Network;InstantMessaging;Email;", "keywords": "Matrix;Chat;Mail;",
                "text": [" Reads and writes Matrix chats, including chats from other services that",
                         " arrive through bridges on your own server, and email. Everything stored on",
-                        " this computer is encrypted."]},
-    "preview": {"comment": ("Early preview of a Matrix messenger", "Frühe Vorschau eines Matrix-Messengers"),
+                        " this computer is encrypted."],
+               "german": "Liest und schreibt Matrix-Chats, auch solche aus anderen Diensten, die über Bridges auf "
+                         "deinem eigenen Server kommen, und E-Mail. Alles, was auf diesem Computer liegt, ist "
+                         "verschlüsselt."},
+    "preview": {"short": "early preview of a calm, open-source Matrix messenger",
+                "comment": ("Early preview of a Matrix messenger", "Frühe Vorschau eines Matrix-Messengers"),
                 "categories": "Network;InstantMessaging;", "keywords": "Matrix;Chat;",
                 "text": [" Reads and writes Matrix chats. What it keeps on this computer is encrypted.",
-                         " It stands beside the later app and shares no data with it."]},
+                         " It stands beside the later app and shares no data with it."],
+                "german": "Liest und schreibt Matrix-Chats. Was auf diesem Computer liegt, ist verschlüsselt. Sie "
+                          "steht neben der späteren App und teilt keine Daten mit ihr."},
 }
 
 
@@ -71,6 +81,43 @@ def dependencies(tree, program):
                   str(program / "app"), *libraries, cwd=work)
     found = out.removeprefix("shlibs:Depends=").split(", ")
     return ", ".join(sorted({*found, *RUNTIME_PACKAGES}))
+
+
+def metainfo(brand, ids, about, version, epoch):
+    """The entry for software centres such as GNOME Software and Discover (AppStream)."""
+    day = datetime.datetime.fromtimestamp(int(epoch), datetime.timezone.utc).date()
+    english, german = about["comment"]
+    words = escape(" ".join(line.strip() for line in about["text"]))
+    kind = "development" if "~" in version or version.startswith("0.0.") else "stable"
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>{ids["app_id"]}</id>
+  <name>{escape(brand["name"])}</name>
+  <summary>{escape(english)}</summary>
+  <summary xml:lang="de">{escape(german)}</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-or-later</project_license>
+  <developer id="{ids["app_id"].rsplit(".", 1)[0]}">
+    <name>{escape(brand["publisher"])}</name>
+  </developer>
+  <description>
+    <p>{words}</p>
+    <p xml:lang="de">{escape(about["german"])}</p>
+  </description>
+  <launchable type="desktop-id">{ids["app_id"]}.desktop</launchable>
+  <url type="homepage">{escape(brand["website"])}</url>
+  <url type="bugtracker">{escape(brand["repository"])}/issues</url>
+  <url type="vcs-browser">{escape(brand["repository"])}</url>
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">intense</content_attribute>
+  </content_rating>
+  <releases>
+    <release version="{version}" date="{day}" type="{kind}">
+      <url>{escape(brand["repository"])}/releases</url>
+    </release>
+  </releases>
+</component>
+"""
 
 
 def main():
@@ -107,6 +154,7 @@ def main():
             f"StartupWMClass={app_id}", "StartupNotify=true",
             # Lists the app in the notification settings of GNOME before its first notice.
             "X-GNOME-UsesNotifications=true", ""]))
+        write(tree / f"usr/share/metainfo/{app_id}.metainfo.xml", metainfo(brand, ids, about, version, epoch))
         icons = ROOT / "app/linux/icons"
         hicolor = tree / "usr/share/icons/hicolor"
         for size in (48, 128, 256, 512):
@@ -121,7 +169,10 @@ def main():
             "Files: *", f"Copyright: {brand['publisher']}", "License: AGPL-3.0-or-later",
             " This program is free software under the GNU Affero General Public License,",
             " version 3 or any later version. The full text is in LICENSE.gz beside this file.",
-            " .", " Licences of the included libraries: see NOTICES.Z in the program folder.", ""]))
+            " .", " Licences of the included libraries: see NOTICES.gz beside this file.",
+            f" The source of this version: {brand['repository']}/releases", ""]))
+        # The list that Flutter packs, under a name that zless opens.
+        (docs / "NOTICES.gz").symlink_to(f"../../../lib/{app_id}/data/flutter_assets/NOTICES.Z")
         shutil.copyfile(ROOT / "LICENSE", docs / "LICENSE")
         run("gzip", "-9n", str(docs / "LICENSE"))
         write(docs / "changelog", f"{package} ({version}) stable; urgency=medium\n\n"
@@ -136,7 +187,7 @@ def main():
             f"Installed-Size: {size}", f"Depends: {dependencies(tree, program)}",
             f"Recommends: {WEB_PACKAGE}",
             "Section: net", "Priority: optional", f"Homepage: {brand['website']}",
-            f"Description: {brand['description'].rstrip('.')}",
+            f"Description: {about['short']}",
             *about["text"], ""]))
         for path in tree.rglob("*"):
             if path.is_dir():

@@ -14,6 +14,7 @@ GitHub builds a release from a tag and puts it into a draft. Publishing it, and 
 ## Before the tag
 
 1. Write `docs/releases/<version>.md`, in English and German: what works and what does not, by `docs/STATUS.md`. It becomes the text of the release. The app shows its beginning and the parts "What is new", "What works" and "What does not work" ("Was neu ist", "Was geht", "Was nicht geht") of its own version; `tool/generate_brand.py` takes them and refuses notes without one of these in both languages.
+   Notes for `0.1.0` or later come after the final IDs: a pull request builds the newest release that has notes, and refuses the real app as long as its IDs are provisional.
 2. Merge into `main` and wait for the checks.
 3. Try it: run the workflow "Release" by hand. It does everything but the draft. Its artifact `release` holds the files, and `pictures-…` shows the window of the disk image in light and dark, and the app on both kinds of Mac and on Android. **Look at them.**
 4. Install one file yourself.
@@ -28,7 +29,7 @@ git tag -s v0.0.1 origin/main && git push origin v0.0.1
 
 ## Publishing
 
-Read the draft, compare `SHA256SUMS` with the list on the page of the run, press "Publish". Leave "pre-release" on for a preview. Then run the workflow "Site" so that the website shows it.
+Read the draft, compare `SHA256SUMS` with the list on the page of the run, press "Publish". "Pre-release" is on for a preview and off for the real app; leave it so, because GitHub shows only the others as the latest release. Then run the workflow "Site" so that the website shows it.
 
 ## The files
 
