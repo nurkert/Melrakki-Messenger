@@ -6,12 +6,16 @@ set -eu
 export DEBIAN_FRONTEND=noninteractive
 name=$(dpkg-deb -f "$1" Package)
 apt-get update -qq
-apt-get install -qq --no-install-recommends xvfb xauth xdotool desktop-file-utils procps dbus > /dev/null
+apt-get install -qq --no-install-recommends xvfb xauth xdotool desktop-file-utils appstream procps dbus > /dev/null
 find / -xdev \( -path /proc -o -path /sys -o -path /tmp -o -path /var -o -path /run \) -prune -o -type f -print | sort > /tmp/before
 
 echo "== install"
 apt-get install -qq --no-install-recommends "$1" > /dev/null
 desktop-file-validate /usr/share/applications/*.desktop
+# A mistake there, and no software centre shows the app. Without the network: the addresses are not asked.
+appstreamcli validate --no-net "/usr/share/metainfo/$(basename "$(dirname "$(readlink -f "/usr/bin/$name")")").metainfo.xml"
+# Whoever looks for the licences of the libraries can read them.
+zcat "/usr/share/doc/$name/NOTICES.gz" | grep -q "GNU AFFERO GENERAL PUBLIC LICENSE"
 ldd "/usr/lib/$(basename "$(dirname "$(readlink -f "/usr/bin/$name")")")/app" | grep "not found" && exit 1
 
 echo "== start as a normal user"
