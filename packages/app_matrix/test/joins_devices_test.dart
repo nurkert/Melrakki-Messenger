@@ -18,7 +18,7 @@ final class _Device {
     store.shared.device = name;
     joins = MatrixJoins(
       store.shared,
-      account: () => _anna,
+      account: () => account,
       newId: () => '$name${_made++}',
       now: _clock,
     )..attach();
@@ -43,6 +43,7 @@ final class _Device {
   final DateTime Function() _clock;
   late final MatrixJoins joins;
   var _made = 0;
+  var account = _anna;
 
   List<List<String>> get all => [
     for (final person in joins.now.all) person.contacts,
@@ -202,6 +203,50 @@ void main() {
     ]);
     expect(phone.joins.now.areApart('lena', 'new'), isTrue);
     await both(isEmpty);
+  });
+
+  test('a separation without a time has that of its record', () async {
+    await phone.joins.join(['lena', 'ben']);
+    pass();
+    phone.store.shared
+        .put(
+          (accountId: _anna, kind: SharedKind.people, key: 'before'),
+          LocalRecord.first(
+            'before',
+            // As a version of the app before this one writes it.
+            const {
+              'apart': 'ben',
+              'from': ['lena'],
+            },
+            device: 'OLD',
+            now: time,
+          ),
+          tells: true,
+        )
+        .ignore();
+    await pumpEventQueue();
+    await both(isEmpty);
+    pass();
+    await phone.joins.join(['lena', 'ben']);
+    await both(hasLength(1));
+  });
+
+  test('undo of a name leaves the one that came after it', () async {
+    final undo = await phone.joins.rename({'lena'}, 'Lena');
+    pass();
+    await phone.joins.rename({'lena'}, 'Lenchen');
+    await undo();
+    expect(phone.joins.now.names['lena'], 'Lenchen');
+  });
+
+  test('undo never writes into another account', () async {
+    final undo = await phone.joins.join(['lena', 'ben']);
+    phone.account = '@ben:example.org';
+    await expectLater(undo(), throwsA(isA<AccountException>()));
+    expect(
+      phone.store.shared.of('@ben:example.org', SharedKind.people),
+      isEmpty,
+    );
   });
 
   test('random days of two devices end equal, and as was said last', () async {

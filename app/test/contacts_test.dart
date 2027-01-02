@@ -491,6 +491,46 @@ void main() {
     expect(find.widgetWithText(AppButton, en.joinPerson), findsNothing);
   }, variant: onIPhone);
 
+  testWidgets('a mail that was separated is not proposed again', (
+    tester,
+  ) async {
+    final app = await open(
+      tester,
+      mail: FakeMailDesk(
+        talks: [
+          FakeMailTalk(
+            'mail:1',
+            'lena@example.org',
+            name: 'L. B.',
+            mails: [FakeMailItem('A', time: DateTime(2026, 5, 1, 9))],
+          ),
+        ],
+      ),
+    );
+    app.account.chats = chats();
+    await app.settle();
+    // The own number at WhatsApp says the country of the others.
+    await refresh(app);
+    await app.settle();
+    List<MailTalk> proposed() => [
+      for (final one in inside(tester).read(bookProposalsProvider))
+        ...one.talks,
+    ];
+    expect(proposed(), hasLength(1));
+    final mail = mailContact('lena@example.org');
+    for (final one in [whatsApp, signalId]) {
+      await app.account.joins.join([one, mail]);
+      await app.account.joins.separate(mail);
+      await app.settle();
+      if (one != whatsApp) continue;
+      // It can still be with the other chat of the entry, and there only.
+      await openPerson(app, 'wa');
+      expect(find.byType(MailToChoose), findsNothing);
+      expect(find.byType(WayToChoose), findsOneWidget);
+    }
+    expect(proposed(), isEmpty);
+  }, variant: onIPhone);
+
   testWidgets('what the service says stays in the details', (tester) async {
     final app = await open(tester);
     inside(tester).read(openChatProvider.notifier).open('wa');

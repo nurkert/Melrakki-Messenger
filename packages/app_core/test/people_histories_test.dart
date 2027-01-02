@@ -54,8 +54,14 @@ typedef _Key = (SharedKind, String);
 
 /// What the user has said of pairs, and when.
 final class _Word {
-  _Word(this.at, this.pairs, {required this.isJoin});
-  final int at;
+  _Word(this._at, this.pairs, {required this.isJoin, this.named = const {}});
+  final int _at;
+
+  /// Those whom the user has named. Whoever only came along was joined right
+  /// before them.
+  final Set<String> named;
+  int atOf(String a, String b) =>
+      !isJoin || named.contains(a) && named.contains(b) ? _at : _at - 1;
   final Set<(String, String)> pairs;
   final bool isJoin;
   var isUndone = false;
@@ -161,15 +167,20 @@ final class _History {
     _say(
       device,
       step,
-      _Word(step.at, {
-        for (final a in all)
-          for (final b in all)
-            if (a != b &&
-                (contacts.contains(a) && contacts.contains(b) ||
-                    people.of(a) == null ||
-                    !identical(people.of(a), people.of(b))))
-              _pair(a, b),
-      }, isJoin: true),
+      _Word(
+        step.at,
+        {
+          for (final a in all)
+            for (final b in all)
+              if (a != b &&
+                  (contacts.contains(a) && contacts.contains(b) ||
+                      people.of(a) == null ||
+                      !identical(people.of(a), people.of(b))))
+                _pair(a, b),
+        },
+        isJoin: true,
+        named: {...contacts},
+      ),
     );
     if (!all.every(isMailContact)) {
       expect(
@@ -264,7 +275,7 @@ final class _History {
         for (final word in _words)
           if (!word.isUndone && word.pairs.contains(_pair(a, b))) word,
       ]..sort((one, other) {
-        final order = one.at.compareTo(other.at);
+        final order = one.atOf(a, b).compareTo(other.atOf(a, b));
         // At one time, a separation counts.
         return order != 0
             ? order
@@ -355,7 +366,7 @@ final class _History {
                 final List<Object?> list =>
                   list.contains(a) &&
                       list.contains(b) &&
-                      list.contains(last.at),
+                      list.contains(last.atOf(a, b)),
                 _ => false,
               },
             ),

@@ -168,6 +168,39 @@ void main() {
     expect(phone.people.of('c'), isNull);
   });
 
+  test('whom the user has named stay together, not who came along', () {
+    phone.join(['a', 'b']);
+    _meet(phone, mac);
+    mac.separate('a');
+    phone
+      ..now = 3000
+      ..join(['a', 'c']);
+    both([
+      ['a', 'c'],
+    ]);
+  });
+
+  test('joining a third forgets nothing that was said of two before', () {
+    phone
+      ..join(['a', 'b'])
+      ..separate('a');
+    _meet(phone, mac);
+    mac.now = 2000;
+    final undo = mac.join(['a', 'b']);
+    _meet(phone, mac);
+    // They are one now, and this is not about the two.
+    phone
+      ..now = 3000
+      ..join(['a', 'c']);
+    undo();
+    _meet(phone, mac);
+    expect(phone.people.areApart('a', 'b'), isTrue);
+    expect(phone.people.of('a'), isNot(same(phone.people.of('b'))));
+    both([
+      ['a', 'c'],
+    ]);
+  });
+
   test('a slow clock does not make the newest word an old one', () {
     phone
       ..now = 9000000
@@ -189,16 +222,21 @@ void main() {
           '0': JoinedPeople.valueOf(['lena', 'ben'], at: end),
         })
         ..separate('ben');
+      void inTime() => expect([
+        for (final row in phone.rows.values)
+          ...[
+            ?row.record.value?['at'],
+            ...?row.record.value?['contacts'] as List?,
+          ].whereType<int>(),
+      ], allOf(isNotEmpty, everyElement(lessThanOrEqualTo(Stamp.latest))));
       both(isEmpty);
+      inTime();
       mac.join(['lena', 'ben']);
       both(hasLength(1));
+      inTime();
       phone.separate('lena');
       both(isEmpty);
-      final times = [
-        for (final row in phone.rows.values)
-          if (row.record.value?['at'] case final int at) at,
-      ];
-      expect(times, everyElement(lessThanOrEqualTo(Stamp.latest)));
+      inTime();
     }
     // What no device writes.
     expect(

@@ -157,7 +157,7 @@ final class PeopleWords {
       a.compareTo(b) < 0 ? (a, b) : (b, a);
 
   bool _isUndone(int at, String a, String b) => _undone.any(
-    (one) => one.at == at && one.of.contains(a) && one.of.contains(b),
+    (one) => one.saidAt(at) && one.of.contains(a) && one.of.contains(b),
   );
 
   /// Every time at which the user has said that two are one.
@@ -295,18 +295,23 @@ final class PeopleWords {
     final all = {
       for (final contact in said) ...of(contact)?.contacts ?? [contact],
     };
-    final at = _after(all, now);
+    final at = math.min(_after(all, now), Stamp.latest - 1) + 1;
+    bool areNamed(String a, String b) => said.contains(a) && said.contains(b);
     // Those who were one before are so by what was said then. It can still be
     // undone somewhere, and then an older separation counts again.
     bool isSaid(String a, String b) =>
-        said.contains(a) && said.contains(b) ||
-        of(a) == null ||
-        !identical(of(a), of(b));
+        areNamed(a, b) || of(a) == null || !identical(of(a), of(b));
     return _step(
       {
         ..._gathered(
           [all],
-          (a, b) => isSaid(a, b) ? at : _joinedAt(a, b) ?? 0,
+          // Whom the user has named are one before all who only came along: if
+          // those turn out to be apart, the named ones stay together.
+          (a, b) => areNamed(a, b)
+              ? at
+              : isSaid(a, b)
+              ? at - 1
+              : _joinedAt(a, b) ?? 0,
           newId: newId,
         ),
         ..._notBack(all),
@@ -575,12 +580,14 @@ final class PeopleWords {
   bool _isStillSaid(_Undone one) =>
       _joins.any(
         (join) =>
-            join.latest >= one.at &&
+            join.latest >= one.at - 1 &&
             join.contacts.any(
               (a) =>
                   one.of.contains(a) &&
                   join.contacts.any(
-                    (b) => one.of.contains(b) && join.timeOf(a, b) == one.at,
+                    (b) =>
+                        one.of.contains(b) &&
+                        one.saidAt(join.timeOf(a, b) ?? 0),
                   ),
             ),
       ) ||
@@ -778,6 +785,10 @@ final class _Undone {
   final Set<String> of;
   final Set<String> said;
   final _Join? back;
+
+  /// Whether a join of this time is the one that was undone: those who only came
+  /// along have a time right before that of the others.
+  bool saidAt(int time) => time > 0 && (time == at || time == at - 1);
 
   bool names(String contact) =>
       of.contains(contact) || (back?._places.containsKey(contact) ?? false);
