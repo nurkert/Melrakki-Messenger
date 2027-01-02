@@ -668,6 +668,10 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
         AppAction.unsubscribe: isCovered || leaves == null
             ? null
             : () => openUnsubscribe(ref, leaves),
+        AppAction.forward: about(
+          (mail) =>
+              mail.sending == MailSendState.sent ? _doings.forward(mail) : null,
+        ),
         AppAction.copyMessage: about((mail) => _doings.copy(mail)),
         AppAction.openAttachment: about((mail) => _doings.openPage(mail)),
         AppAction.deleteMessage: about(

@@ -273,6 +273,15 @@ final _isAnswer = RegExp(
   caseSensitive: false,
 );
 
+/// `Fwd: ` in front of [subject], unless one is there.
+String forwardSubject(String subject) =>
+    _isForward.hasMatch(subject) ? subject : 'Fwd: $subject'.trimRight();
+
+final _isForward = RegExp(
+  r'^(fwd?|wg|tr|rv|enc|doorst)(\[\d+\])?:',
+  caseSensitive: false,
+);
+
 /// How much of a mail is quoted in an answer.
 const _longestQuote = 50000;
 

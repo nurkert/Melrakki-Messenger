@@ -1227,8 +1227,15 @@ final class MailBox {
       throw const AccountException(AccountFailure.wrongState);
     }
     changes.entries.add(id);
+    final marked = <int>{};
     switch (end) {
       case EntryDone(:final next):
+        if (entryIn(row).work case SendWork(:final about?)) {
+          if (await _markAbout(t, about, _now()) case final id?) {
+            changes.entries.add(id);
+            marked.add(about.mailId);
+          }
+        }
         for (final work in next) {
           // Nothing leads to a second time.
           final next = switch (work) {
@@ -1260,8 +1267,21 @@ final class MailBox {
     for (final news in end.news) {
       await mirror.apply(news, canBeVoid: true);
     }
-    await mirror.showWithEntries({mailId}, wasChanged: true);
+    await mirror.showWithEntries({mailId, ...marked}, wasChanged: true);
   });
+
+  /// Has the mail of [about] marked, if it is still somewhere. Returns the entry.
+  static Future<int?> _markAbout(
+    Transaction t,
+    ({int mailId, MailFlags flags}) about,
+    DateTime now,
+  ) async {
+    final (:mailId, :flags) = about;
+    final places = await _placesOf(t, mailId);
+    return places.every((place) => place.flags + flags == place.flags)
+        ? null
+        : await _addEntry(t, mailId, FlagWork(add: flags), now);
+  }
 
   static Future<void> _failWithoutFolder(Transaction t, int id) =>
       _setState(t, id, EntryState.failed, EntryProblem.folderGone);

@@ -277,10 +277,12 @@ Row rowOfWork(EntryWork work) => switch (work) {
     'add_flags': add.bits,
     'remove_flags': remove.bits,
   },
-  SendWork(:final sender, :final recipients) => {
+  SendWork(:final sender, :final recipients, :final about) => {
     'kind': EntryKind.send,
     'sender': sender,
     'recipients': jsonEncode(recipients),
+    'about_mail': about?.mailId,
+    'about_flags': about?.flags.bits,
     'add_flags': 0,
     'remove_flags': 0,
   },
@@ -314,6 +316,13 @@ MailEntry entryIn(Row row) {
               in jsonDecode(row['recipients']! as String) as List<Object?>)
             one! as String,
         ],
+        about: switch ((row['about_mail'], row['about_flags'])) {
+          (final int mailId, final int flags) => (
+            mailId: mailId,
+            flags: MailFlags.fromBits(flags),
+          ),
+          _ => null,
+        },
       ),
       EntryKind.upload => UploadWork(to: to, flags: add),
       // Of a newer version of the app, which the steps refuse before.

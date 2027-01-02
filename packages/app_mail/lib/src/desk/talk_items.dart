@@ -221,6 +221,7 @@ final class TalkItems {
           ? send?.due
           : null,
       isSpam: isSpam,
+      isForwarded: filed.flags.has(MailFlag.forwarded),
       messageId: mail.messageId,
       answeredId: head?.answeredId,
       subscription: filed.isOwn || isSpam || head == null || head.ways.isEmpty

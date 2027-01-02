@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -10,17 +9,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
-import '../start/local_store.dart';
+import '../media/chosen_files.dart';
 import 'mail_accounts_dialog.dart';
+import 'mail_draft.dart';
 import 'mail_files.dart';
+import 'mail_forward.dart' show Forwarded, NothingToForward;
 import 'mail_providers.dart';
 import 'mail_texts.dart';
 
 /// Writes to [address], or first adds an account if there is none yet.
+///
+/// What was typed is kept as [slot]. If nothing is there, [begin] says what the
+/// mail begins with, such as one that it passes on.
 Future<void> writeMail(
   BuildContext context,
   WidgetRef ref, {
   String address = '',
+  String slot = newMailSlot,
+  Future<Forwarded> Function()? begin,
 }) async {
   final desk = ref.read(mailDeskProvider);
   if (desk == null) return;
@@ -29,14 +35,31 @@ Future<void> writeMail(
     if (!context.mounted || desk.accounts.isEmpty) return;
   }
   final waiting = ref.read(waitingFilesProvider);
+  final input = NewMailInput(ref.read(localStoreProvider), slot);
+  // Files for an answer make room, and come back.
+  final others = waiting.value?.chatId == slot ? null : waiting.value;
+  TypedMail? first;
   await showAppDialog<void>(
     context,
     closeLabel: AppLocalizations.of(context).close,
-    builder: (_) => MailWriteDialog(address: address),
+    builder: (_) => MailWriteDialog(
+      address: address,
+      slot: slot,
+      begin: begin == null
+          ? null
+          : () async {
+              final begun = await begin();
+              first = begun.mail;
+              return begun;
+            },
+    ),
   );
   // Somebody has closed it. When a phone covers the app this never comes, and
   // the files bring the dialog back.
-  if (waiting.value?.chatId == newMailFiles) waiting.clear();
+  if (waiting.value?.chatId == slot) waiting.clear();
+  if (others != null && waiting.value == null) waiting.change(others);
+  // Nobody has written anything, so it begins anew the next time.
+  if (first != null && input.typed == first) input.keep(const TypedMail());
 }
 
 /// Asks beside [place] from which of his [addresses] the user writes.
@@ -97,79 +120,22 @@ class MailWish extends ConsumerWidget {
   }
 }
 
-/// A new mail as it was typed so far. Nothing in it has been looked at.
-@immutable
-final class TypedMail {
-  const TypedMail({
-    this.accountId = '',
-    this.from = '',
-    this.to = '',
-    this.subject = '',
-    this.text = '',
+class MailWriteDialog extends ConsumerStatefulWidget {
+  const MailWriteDialog({
+    super.key,
+    this.address = '',
+    this.slot = newMailSlot,
+    this.begin,
   });
 
-  /// From which account and which of its addresses. Empty while nobody has
-  /// chosen.
-  final String accountId, from;
-  final String to, subject, text;
-
-  bool get isEmpty => '$to$subject$text'.isEmpty;
-}
-
-/// What was typed for a new mail that nobody has sent yet. It is in the vault:
-/// a phone closes everything when somebody looks something up elsewhere.
-final class NewMailInput {
-  NewMailInput(this._store);
-
-  final LocalStore _store;
-  static final _name = mailDraftName('new');
-
-  TypedMail get typed {
-    final kept = _store[_name] ?? '';
-    Object? read;
-    try {
-      read = jsonDecode(kept);
-    } on FormatException {
-      // Nothing, or from an older version: a line each, then the text.
-    }
-    if (read case final Map<String, Object?> all) {
-      String of(String name) => switch (all[name]) {
-        final String text => text,
-        _ => '',
-      };
-      return TypedMail(
-        accountId: of('account'),
-        from: of('from'),
-        to: of('to'),
-        subject: of('subject'),
-        text: of('text'),
-      );
-    }
-    final lines = kept.split('\n');
-    return lines.length < 3
-        ? const TypedMail()
-        : TypedMail(
-            to: lines[0],
-            subject: lines[1],
-            text: lines.skip(2).join('\n'),
-          );
-  }
-
-  void keep(TypedMail mail) => _store[_name] = mail.isEmpty
-      ? null
-      : jsonEncode({
-          'account': mail.accountId,
-          'from': mail.from,
-          'to': mail.to,
-          'subject': mail.subject,
-          'text': mail.text,
-        });
-}
-
-class MailWriteDialog extends ConsumerStatefulWidget {
-  const MailWriteDialog({super.key, this.address = ''});
-
   final String address;
+
+  /// See [NewMailInput.slot].
+  final String slot;
+
+  /// What it begins with. Asked once more if files are missing that belonged to
+  /// what was typed.
+  final Future<Forwarded> Function()? begin;
 
   @override
   ConsumerState<MailWriteDialog> createState() => _MailWriteDialogState();
@@ -178,10 +144,10 @@ class MailWriteDialog extends ConsumerStatefulWidget {
 class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
     with MailFiles {
   @override
-  String get filesFor => newMailFiles;
+  String get filesFor => widget.slot;
 
-  late final _input = NewMailInput(ref.read(localStoreProvider));
-  late final _kept = _input.typed;
+  late final _input = NewMailInput(ref.read(localStoreProvider), widget.slot);
+  late TypedMail _kept = _input.typed;
   late final _to = TextEditingController(
     text: widget.address.isEmpty ? _kept.to : widget.address,
   );
@@ -209,16 +175,69 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
   bool _wasTold = false;
   MailFailure? _failure;
 
+  /// What it begins with is still being read, or cannot be had.
+  bool _isBeginning = false;
+  String Function(AppLocalizations texts)? _cannotBegin;
+
+  bool get _isForward => widget.slot != newMailSlot;
+
   @override
   void initState() {
     super.initState();
     for (final one in [_to, _subject, _text]) {
       one.addListener(_keep);
     }
+    waiting.addListener(_keep);
+    final isThere = !_kept.isEmpty && (_kept.files.isEmpty || chosen != null);
+    if (widget.begin != null && !isThere) unawaited(_begin());
+  }
+
+  Future<void> _begin() async {
+    setState(() {
+      _isBeginning = true;
+      _cannotBegin = null;
+    });
+    String Function(AppLocalizations texts)? cannot;
+    try {
+      final (:mail, :files) = await widget.begin!();
+      if (!mounted) return;
+      final isNew = _kept.isEmpty;
+      if (isNew) _kept = mail;
+      _isBeginning = false;
+      // Without those that were taken out before.
+      final names = [..._kept.files];
+      final all = [
+        for (final file in files)
+          if (names.remove(file.name)) file,
+      ];
+      final userId = ref.read(userIdProvider);
+      if (all.isNotEmpty && userId != null) {
+        waiting.put(userId, widget.slot, PickedFiles(all));
+      }
+      if (isNew) {
+        _from = _firstFrom();
+        _subject.text = mail.subject;
+        _text.value = TextEditingValue(
+          text: mail.text,
+          // The own words come first.
+          selection: const TextSelection.collapsed(offset: 0),
+        );
+      }
+    } on NothingToForward {
+      cannot = (texts) => texts.mailForwardNot;
+    } on MailException catch (e) {
+      cannot = (texts) => texts.mailFailure(e.failure);
+    }
+    if (!mounted) return;
+    setState(() {
+      _isBeginning = false;
+      _cannotBegin = cannot;
+    });
   }
 
   @override
   void dispose() {
+    waiting.removeListener(_keep);
     for (final one in [_to, _subject, _text]) {
       one.dispose();
     }
@@ -226,14 +245,24 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
     super.dispose();
   }
 
-  void _keep() => _input.keep(
-    TypedMail(
-      accountId: _from.$1,
-      from: _from.$2,
-      to: _to.text,
-      subject: _subject.text,
-      text: _text.text,
-    ),
+  void _keep() {
+    if (_isBeginning || _cannotBegin != null) return;
+    _input.keep(_typedNow);
+  }
+
+  TypedMail get _typedNow => TypedMail(
+    accountId: _from.$1,
+    from: _from.$2,
+    to: _to.text,
+    subject: _subject.text,
+    text: _text.text,
+    forwards: _kept.forwards,
+    isCut: _kept.isCut,
+    files: [
+      // Only those of a mail that is passed on can be had again.
+      if (_isForward)
+        for (final file in chosen?.files ?? const <ChosenFile>[]) file.name,
+    ],
   );
 
   void _typed() {
@@ -260,19 +289,34 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
       _failure = null;
     });
     try {
+      final own = chosen;
       final files = await preparedFiles();
       if (!mounted) return;
-      final id = await ref
-          .read(mailDeskProvider)!
-          .write(
-            accountId: _from.$1,
-            from: _from.$2,
-            to: to,
-            subject: _subject.text.trim(),
-            text: _text.text.trim(),
-            files: files,
-          );
+      final desk = ref.read(mailDeskProvider)!;
+      final forwards = _kept.forwards;
+      final id = await desk.write(
+        accountId: _from.$1,
+        from: _from.$2,
+        to: to,
+        subject: _subject.text.trim(),
+        text: _text.text.trim(),
+        // Of another account nobody can mark it there.
+        forwards: forwards.isNotEmpty && _from.$1 == _kept.accountId
+            ? forwards
+            : null,
+        files: files,
+      );
       if (!mounted) return;
+      if (desk.talks.where((talk) => talk.id == id).firstOrNull case final talk?
+          when talk.newest.isOwn) {
+        ref.read(sentNewMailsProvider)[(talk.accountId, talk.newest.id)] = (
+          slot: widget.slot,
+          forwards: forwards,
+          files: own,
+        );
+      }
+      // Before the files go, or it would be kept once more.
+      waiting.removeListener(_keep);
       _input.keep(const TypedMail());
       if (files.isNotEmpty) waiting.clear();
       ref.read(openChatProvider.notifier).open(id);
@@ -297,122 +341,156 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
         for (final address in one.addresses) (one.id, address),
     ];
     return AppDialog(
-      title: texts.mailNewTitle,
+      title: _isForward ? texts.mailForwardTitle : texts.mailNewTitle,
       closeLabel: texts.close,
       actions: [
-        AppButton(
-          label: texts.mailSendNow,
-          kind: AppButtonKind.primary,
-          busy: _isBusy,
-          onPressed: () => unawaited(_send()),
-        ),
+        if (_cannotBegin == null)
+          AppButton(
+            label: texts.mailSendNow,
+            kind: AppButtonKind.primary,
+            busy: _isBusy,
+            onPressed: _isBeginning ? null : () => unawaited(_send()),
+          ),
       ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (writers.length > 1) ...[
-            Builder(
-              builder: (row) => AppRow(
-                icon: AppIcons.mail,
-                title: texts.mailFromField,
-                value: shownAddress(_from.$2),
-                onPressed: _isBusy
-                    ? null
-                    : () {
-                        final box = row.findRenderObject()! as RenderBox;
-                        unawaited(
-                          chooseMailFrom(
-                            context,
-                            box.localToGlobal(Offset.zero) & box.size,
-                            [for (final (_, address) in writers) address],
-                            (i) {
-                              setState(() => _from = writers[i]);
-                              _keep();
+      child: _isBeginning
+          ? const SizedBox(height: 240, child: Center(child: AppLateSpinner()))
+          : _cannotBegin != null
+          ? AppNotice(
+              icon: AppIcon(AppIcons.warning),
+              tone: AppNoticeTone.warning,
+              text: _cannotBegin!(texts),
+              actions: [
+                AppButton(
+                  label: texts.tryAgain,
+                  onPressed: () => unawaited(_begin()),
+                ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (writers.length > 1) ...[
+                  Builder(
+                    builder: (row) => AppRow(
+                      icon: AppIcons.mail,
+                      title: texts.mailFromField,
+                      value: shownAddress(_from.$2),
+                      onPressed: _isBusy
+                          ? null
+                          : () {
+                              final box = row.findRenderObject()! as RenderBox;
+                              unawaited(
+                                chooseMailFrom(
+                                  context,
+                                  box.localToGlobal(Offset.zero) & box.size,
+                                  [for (final (_, address) in writers) address],
+                                  (i) {
+                                    setState(() => _from = writers[i]);
+                                    _keep();
+                                  },
+                                ),
+                              );
                             },
-                          ),
-                        );
-                      },
-              ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                AppTextField(
+                  label: texts.mailToField,
+                  controller: _to,
+                  placeholder: 'ben@example.org',
+                  error: _isChecked && mailAddressIn(_to.text) == null
+                      ? texts.mailToMissing
+                      : null,
+                  autofocus: _to.text.isEmpty,
+                  enabled: !_isBusy,
+                  keyboardType: TextInputType.emailAddress,
+                  onChanged: (_) => _typed(),
+                ),
+                const SizedBox(height: 16),
+                AppTextField(
+                  label: texts.mailSubjectField,
+                  controller: _subject,
+                  focusNode: _subjectFocus,
+                  hint: _wasTold && _subject.text.trim().isEmpty
+                      ? texts.mailSubjectMissing
+                      : null,
+                  autofocus: _to.text.isNotEmpty,
+                  enabled: !_isBusy,
+                  isProse: true,
+                  capitalization: TextCapitalization.sentences,
+                ),
+                const SizedBox(height: 16),
+                AppTextField(
+                  label: texts.mailTextField,
+                  controller: _text,
+                  error: _isChecked && _text.text.trim().isEmpty
+                      ? texts.mailTextMissing
+                      : null,
+                  enabled: !_isBusy,
+                  isProse: true,
+                  maxLines: 8,
+                  keyboardType: TextInputType.multiline,
+                  action: TextInputAction.newline,
+                  capitalization: TextCapitalization.sentences,
+                  onChanged: (_) => _typed(),
+                ),
+                const SizedBox(height: 10),
+                for (final row in fileRows(texts))
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                    child: row,
+                  ),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Builder(
+                    builder: (button) => AppButton(
+                      label: texts.attachButton,
+                      icon: AppIcon(AppIcons.clip),
+                      kind: AppButtonKind.quiet,
+                      onPressed: _isBusy
+                          ? null
+                          : () {
+                              final box =
+                                  button.findRenderObject()! as RenderBox;
+                              attach(box.localToGlobal(Offset.zero) & box.size);
+                            },
+                    ),
+                  ),
+                ),
+                if (_kept.isCut) ...[
+                  const SizedBox(height: 8),
+                  AppNotice(
+                    icon: AppIcon(AppIcons.info),
+                    text: texts.mailForwardCut,
+                  ),
+                ],
+                if (chosen?.hadMore ?? false) ...[
+                  const SizedBox(height: 8),
+                  AppNotice(
+                    icon: AppIcon(AppIcons.warning),
+                    tone: AppNoticeTone.warning,
+                    text: texts.attachMost(ChosenFiles.most),
+                  ),
+                ],
+                if (fileProblem(texts) case final problem?) ...[
+                  const SizedBox(height: 8),
+                  AppNotice(
+                    icon: AppIcon(AppIcons.warning),
+                    tone: AppNoticeTone.warning,
+                    text: problem,
+                  ),
+                ],
+                if (_failure case final failure?) ...[
+                  const SizedBox(height: 14),
+                  AppNotice(
+                    icon: AppIcon(AppIcons.warning),
+                    tone: AppNoticeTone.warning,
+                    text: texts.mailFailure(failure),
+                  ),
+                ],
+              ],
             ),
-            const SizedBox(height: 12),
-          ],
-          AppTextField(
-            label: texts.mailToField,
-            controller: _to,
-            placeholder: 'ben@example.org',
-            error: _isChecked && mailAddressIn(_to.text) == null
-                ? texts.mailToMissing
-                : null,
-            autofocus: _to.text.isEmpty,
-            enabled: !_isBusy,
-            keyboardType: TextInputType.emailAddress,
-            onChanged: (_) => _typed(),
-          ),
-          const SizedBox(height: 16),
-          AppTextField(
-            label: texts.mailSubjectField,
-            controller: _subject,
-            focusNode: _subjectFocus,
-            hint: _wasTold && _subject.text.trim().isEmpty
-                ? texts.mailSubjectMissing
-                : null,
-            autofocus: _to.text.isNotEmpty,
-            enabled: !_isBusy,
-            isProse: true,
-            capitalization: TextCapitalization.sentences,
-          ),
-          const SizedBox(height: 16),
-          AppTextField(
-            label: texts.mailTextField,
-            controller: _text,
-            error: _isChecked && _text.text.trim().isEmpty
-                ? texts.mailTextMissing
-                : null,
-            enabled: !_isBusy,
-            isProse: true,
-            maxLines: 8,
-            keyboardType: TextInputType.multiline,
-            action: TextInputAction.newline,
-            capitalization: TextCapitalization.sentences,
-            onChanged: (_) => _typed(),
-          ),
-          const SizedBox(height: 10),
-          for (final row in fileRows(texts))
-            Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 8), child: row),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Builder(
-              builder: (button) => AppButton(
-                label: texts.attachButton,
-                icon: AppIcon(AppIcons.clip),
-                kind: AppButtonKind.quiet,
-                onPressed: _isBusy
-                    ? null
-                    : () {
-                        final box = button.findRenderObject()! as RenderBox;
-                        attach(box.localToGlobal(Offset.zero) & box.size);
-                      },
-              ),
-            ),
-          ),
-          if (fileProblem(texts) case final problem?) ...[
-            const SizedBox(height: 8),
-            AppNotice(
-              icon: AppIcon(AppIcons.warning),
-              tone: AppNoticeTone.warning,
-              text: problem,
-            ),
-          ],
-          if (_failure case final failure?) ...[
-            const SizedBox(height: 14),
-            AppNotice(
-              icon: AppIcon(AppIcons.warning),
-              tone: AppNoticeTone.warning,
-              text: texts.mailFailure(failure),
-            ),
-          ],
-        ],
-      ),
     );
   }
 }

@@ -584,6 +584,7 @@ final class MailItem {
     this.sendsAt,
     this.subscription,
     this.isSpam = false,
+    this.isForwarded = false,
     this.messageId,
     this.answeredId,
   });
@@ -671,6 +672,9 @@ final class MailItem {
   /// It lies in the folder for spam. Nothing of it is loaded from the web then,
   /// not even after a press.
   final bool isSpam;
+
+  /// The user has passed it on, here or in another program.
+  final bool isForwarded;
 }
 
 /// A file that goes out with a mail.
@@ -1101,12 +1105,17 @@ abstract interface class MailDesk {
   /// A new mail that begins a lane of its own. Returns the ID of its
   /// conversation, where it waits like [OpenMailTalk.answer]. Goes out from
   /// [OwnMailAccount.address], or from [from], one of its addresses.
+  ///
+  /// [forwards] is the mail of [accountId] that it passes on, which is marked
+  /// once this one has gone out. What goes along stands in [text] and [files];
+  /// nothing is added.
   Future<String> write({
     required String accountId,
     required String to,
     required String subject,
     required String text,
     String? from,
+    String? forwards,
     List<MailFileToSend> files = const [],
   });
 

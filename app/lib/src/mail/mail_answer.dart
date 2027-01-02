@@ -11,6 +11,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../media/chosen_files.dart';
 import '../start/local_store.dart';
+import 'mail_draft.dart';
 import 'mail_files.dart';
 import 'mail_providers.dart';
 import 'mail_texts.dart';
@@ -203,26 +204,38 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
     if (!mounted || talk == null || open == null) return;
     // Its conversation goes with it, and the field here too.
     final isOnly = open.mails.length == 1 && !open.hasOlder;
+    // It began something new and was no answer.
+    final isNew = mail.answeredId == null && mail.to.isNotEmpty;
     try {
       final text = await ref
           .read(mailDeskProvider)!
           .takeBackMail(talk.accountId, mail.id);
       final sent = answer.sent.remove(mail.id);
-      if (isOnly && mail.to.isNotEmpty) {
-        final input = NewMailInput(_store);
-        final before = input.typed.text;
+      if (isOnly && mail.to.isNotEmpty || sent == null && isNew) {
+        final before = ref.read(sentNewMailsProvider).remove((
+          talk.accountId,
+          mail.id,
+        ));
+        final input = NewMailInput(_store, before?.slot ?? newMailSlot);
+        final typed = input.typed.text;
         input.keep(
           TypedMail(
             accountId: talk.accountId,
             from: mail.from?.address ?? '',
             to: mail.to.first.address,
             subject: mail.subject,
-            text: before.trim().isEmpty ? text : '$text\n\n$before',
+            text: typed.trim().isEmpty ? text : '$text\n\n$typed',
+            forwards: before?.forwards ?? '',
           ),
         );
         if (!mounted) return;
-        unawaited(writeMail(context, ref));
-        return onLastTakenBack();
+        if (before?.files case final files?
+            when waiting.value == null || waiting.value!.chatId == input.slot) {
+          waiting.change(files);
+        }
+        unawaited(writeMail(context, ref, slot: input.slot));
+        if (isOnly) onLastTakenBack();
+        return;
       }
       if (!mounted) return;
       final now = answerText.text.trim();

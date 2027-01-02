@@ -4,13 +4,16 @@
 // address it goes out, who gets a copy, and what it passes on.
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/mail/mail_accounts_dialog.dart';
 import 'package:app/src/mail/mail_write_dialog.dart';
+import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -47,16 +50,19 @@ FakeMailDesk _desk({
       _lea,
       'lea@example.net',
       name: 'Lea Lindner',
-      mails:
-          mails ??
-          [
-            FakeMailItem(
-              'Is the lamp still there?',
-              time: _ago(1),
-              to: const [MailContact('shop@example.org')],
-            ),
-            FakeMailItem('I have a lamp', time: _ago(5), isOwn: true),
-          ],
+      mails: [
+        ...?mails,
+        if (mails == null) ...[
+          FakeMailItem(
+            'Is the lamp still there?',
+            time: _ago(1),
+            to: const [MailContact('shop@example.org')],
+          ),
+          FakeMailItem('I have a lamp', time: _ago(5), isOwn: true),
+        ] else
+          // Where nobody has answered there is no field yet.
+          FakeMailItem('Hello', time: DateTime.utc(2026, 12), isOwn: true),
+      ],
     ),
   ],
 );
@@ -269,6 +275,253 @@ void main() {
       expect(find.text('Take back'), findsOneWidget);
     });
   });
+
+  group('passing on', () {
+    FakeMailItem plans({
+      Map<String, List<int>> files = const {},
+      Uint8List? raw,
+    }) => FakeMailItem(
+      'Friday at nine',
+      subject: 'Plans',
+      time: DateTime.utc(2026, 12, 24, 9, 5),
+      raw: raw,
+      files: files,
+    );
+
+    String text(WidgetTester tester, String label) =>
+        tester.widget<EditableText>(_field(label)).controller.text;
+
+    Future<void> forward(AppTester app, String words) async {
+      final tester = app.tester;
+      await app.until(
+        () => find
+            .textContaining(words, findRichText: true)
+            .evaluate()
+            .isNotEmpty,
+      );
+      await tester.longPress(
+        find.textContaining(words, findRichText: true).last,
+      );
+      await app.settle();
+      await _tap(app, find.text('Forward'));
+      await app.until(
+        () =>
+            find.byType(MailWriteDialog).evaluate().isNotEmpty &&
+            find.byType(AppLateSpinner).evaluate().isEmpty,
+      );
+    }
+
+    testWidgets('takes text and files along, and nobody is chosen', (
+      tester,
+    ) async {
+      final desk = _desk(
+        aliases: const [],
+        mails: [
+          plans(files: {'plan.pdf': utf8.encode('%PDF-1.7 invented')}),
+        ],
+      );
+      final app = await _start(tester, desk);
+      await _open(app);
+      await forward(app, 'Friday at nine');
+      expect(find.text('Forward mail'), findsOneWidget);
+      expect(text(tester, 'To'), isEmpty);
+      expect(text(tester, 'Subject'), 'Fwd: Plans');
+      expect(
+        text(tester, 'Text'),
+        '\n\n---------- Forwarded mail ----------\n'
+        'From: Lea Lindner <lea@example.net>\nDate: 2026-12-24 09:05 UTC\n'
+        'Subject: Plans\n\nFriday at nine',
+      );
+      expect(find.textContaining('plan.pdf'), findsOneWidget);
+      await _tap(app, find.text('Send mail'));
+      expect(find.textContaining('Who should get this mail?'), findsOneWidget);
+      expect(desk.said, isNot(contains(startsWith('write'))));
+      await tester.enterText(_field('To'), 'ben@example.org');
+      await _tap(app, find.text('Send mail'));
+      await app.until(() => desk.talks.length == 2);
+      expect(desk.said, contains('file plan.pdf application/pdf'));
+      expect(
+        desk.said,
+        contains(allOf(startsWith('write ben@'), contains(' forwards '))),
+      );
+      // The mail says so, in its conversation.
+      (app.phase as Unlocked).content
+          .read(openChatProvider.notifier)
+          .open(_lea);
+      await app.settle();
+      await app.until(() => find.text('Forwarded').evaluate().isNotEmpty);
+    });
+
+    testWidgets(
+      'what is begun stays with its mail, without what was taken out',
+      (tester) async {
+        final desk = _desk(
+          aliases: const [],
+          mails: [
+            FakeMailItem('Another one', subject: 'Else', time: _ago(1)),
+            plans(
+              files: {
+                'a.txt': [65],
+                'b.txt': [66],
+              },
+            ),
+          ],
+        );
+        final app = await _start(tester, desk);
+        await _open(app);
+        await forward(app, 'Friday at nine');
+        await tester.enterText(_field('Text'), 'Look at this');
+        await _tap(app, find.bySemanticsLabel(RegExp('a.txt')).last);
+        expect(find.textContaining('a.txt'), findsNothing);
+        await app.run(AppAction.goBack);
+        await app.settle();
+        await forward(app, 'Another one');
+        expect(text(tester, 'Subject'), 'Fwd: Else');
+        await app.run(AppAction.goBack);
+        await app.settle();
+        await forward(app, 'Friday at nine');
+        expect(text(tester, 'Text'), 'Look at this');
+        expect(find.textContaining('b.txt'), findsOneWidget);
+        expect(find.textContaining('a.txt'), findsNothing);
+        // A new mail is another one.
+        await app.run(AppAction.goBack);
+        await app.settle();
+        await _write(app);
+        expect(text(tester, 'Subject'), isEmpty);
+      },
+    );
+
+    testWidgets('one that is taken back is there again, as it was', (
+      tester,
+    ) async {
+      final desk = _desk(
+        aliases: const [],
+        mails: [
+          plans(
+            files: {
+              'plan.txt': [65],
+            },
+          ),
+        ],
+      );
+      desk.stored.add(
+        FakeMailTalk(
+          'mail:one:2',
+          'ben@example.org',
+          mails: [FakeMailItem('Hello', time: _ago(50), isOwn: true)],
+        ),
+      );
+      final app = await _start(tester, desk);
+      await _open(app);
+      await forward(app, 'Friday at nine');
+      await tester.enterText(_field('To'), 'ben@example.org');
+      await tester.enterText(_field('Text'), 'Look at this');
+      await _tap(app, find.text('Send mail'));
+      await app.until(() => find.text('Take back').evaluate().isNotEmpty);
+      await _tap(app, find.text('Take back'));
+      expect(find.text('Forward mail'), findsOneWidget);
+      expect(text(tester, 'To'), 'ben@example.org');
+      expect(text(tester, 'Subject'), 'Fwd: Plans');
+      expect(text(tester, 'Text'), 'Look at this');
+      expect(find.textContaining('plan.txt'), findsOneWidget);
+    });
+
+    testWidgets('one that nobody can open says what to do', (tester) async {
+      final desk = _desk(
+        aliases: const [],
+        mails: [
+          plans(
+            raw: utf8.encode(
+              'From: lea@example.net\r\nSubject: Plans\r\n'
+              'MIME-Version: 1.0\r\n'
+              'Content-Type: multipart/encrypted; boundary=b; '
+              'protocol="application/pgp-encrypted"\r\n\r\n'
+              '--b\r\nContent-Type: application/pgp-encrypted\r\n\r\n'
+              'Version: 1\r\n--b\r\nContent-Type: application/octet-stream'
+              '\r\n\r\nx\r\n--b--\r\n',
+            ),
+          ),
+        ],
+      );
+      final app = await _start(tester, desk);
+      await _open(app);
+      await forward(app, 'encrypted');
+      expect(find.textContaining('cannot be forwarded'), findsOneWidget);
+      expect(find.text('Send mail'), findsNothing);
+    });
+
+    testWidgets('files that wait for an answer are still there', (
+      tester,
+    ) async {
+      final app = await _start(
+        tester,
+        _desk(
+          aliases: const [],
+          mails: [
+            plans(
+              files: {
+                'plan.txt': [65],
+              },
+            ),
+          ],
+        ),
+      );
+      await _open(app);
+      final content = (app.phase as Unlocked).content;
+      content
+          .read(waitingFilesProvider)
+          .put(
+            content.read(userIdProvider)!,
+            _lea,
+            PickedFiles([ChosenFile.ofBytes('mine.txt', Uint8List(2000))]),
+          );
+      await app.settle();
+      await forward(app, 'Friday at nine');
+      await app.run(AppAction.goBack);
+      await app.settle();
+      expect(find.textContaining('mine.txt'), findsOneWidget);
+      expect(find.textContaining('plan.txt'), findsOneWidget);
+    });
+  });
+
+  for (final look in _looks) {
+    testWidgets('a mail that is passed on looks right, ${look.$1}', (
+      tester,
+    ) async {
+      final isGerman = look.$5 == 'de';
+      final desk = _desk(
+        aliases: const [],
+        mails: [
+          FakeMailItem(
+            isGerman ? 'Wir treffen uns um neun.' : 'We meet at nine.',
+            subject: isGerman ? 'Hütte' : 'Hut',
+            time: _ago(3),
+            files: {'plan.pdf': utf8.encode('%PDF-1.7 invented')},
+          )..isForwarded = true,
+        ],
+      );
+      final app = await _start(tester, desk, look: look);
+      await _open(app);
+      final words = find.textContaining(
+        isGerman ? 'um neun' : 'at nine',
+        findRichText: true,
+      );
+      await app.until(() => words.evaluate().isNotEmpty);
+      await app.picture('forwarded-${look.$1}');
+      await tester.longPress(words.last);
+      await app.settle();
+      await app.picture('forward-menu-${look.$1}');
+      await _tap(app, find.text(isGerman ? 'Weiterleiten' : 'Forward'));
+      await app.until(
+        () =>
+            find.textContaining('plan.pdf').evaluate().length > 1 &&
+            find.byType(AppLateSpinner).evaluate().isEmpty,
+      );
+      await app.settle();
+      await app.picture('forward-${look.$1}');
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final look in _looks) {
     testWidgets('own addresses look right, ${look.$1}', (tester) async {

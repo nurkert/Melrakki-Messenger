@@ -1560,7 +1560,12 @@ final class VaultMailDesk implements MailDesk {
       Isolate.run(() => writeMail(draft, messageId: id));
 
   /// Stores a mail and has it sent once its time has come.
-  Future<int> compose(HeldAccount held, MailDraft draft, String own) async {
+  Future<int> compose(
+    HeldAccount held,
+    MailDraft draft,
+    String own, {
+    ({int mailId, MailFlags flags})? about,
+  }) async {
     final sender = addressOnWire(draft.from.address);
     final recipients = <String>{
       for (final one in [...draft.to, ...draft.cc]) ?addressOnWire(one.address),
@@ -1587,7 +1592,7 @@ final class VaultMailDesk implements MailDesk {
     final sent = await held.box.send(
       read.toNewMail(head: head, size: bytes.length, received: draft.written),
       Stream.value(bytes),
-      SendWork(sender: sender, recipients: [...recipients]),
+      SendWork(sender: sender, recipients: [...recipients], about: about),
       due: _now().add(undo),
     );
     if (draft.files.isEmpty) {
@@ -1606,6 +1611,7 @@ final class VaultMailDesk implements MailDesk {
     required String subject,
     required String text,
     String? from,
+    String? forwards,
     List<MailFileToSend> files = const [],
   }) => _guard(() async {
     final held = _account(accountId);
@@ -1623,6 +1629,10 @@ final class VaultMailDesk implements MailDesk {
         files: files,
       ),
       text,
+      about: switch (int.tryParse(forwards ?? '')) {
+        null => null,
+        final id => (mailId: id, flags: MailFlags(const [MailFlag.forwarded])),
+      },
     );
     final filed = await held.box.conversations.mail(mailId);
     if (filed == null) throw const MailException(MailFailure.unexpected);

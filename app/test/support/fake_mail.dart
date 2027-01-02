@@ -73,6 +73,7 @@ final class FakeMailItem {
 
   /// It lies in the folder for spam, and is still here.
   bool isSpam = false;
+  bool isForwarded = false;
   final List<VerdictReason> reasons;
   final String? domain, passedBy;
   final MailContact? answersTo;
@@ -426,6 +427,7 @@ final class FakeMailDesk implements MailDesk {
       isOwn: mail.isOwn,
       isUnread: mail.isUnread,
       isSpam: mail.isSpam,
+      isForwarded: mail.isForwarded,
       mark: mail.mark,
       reasons: mail.reasons,
       domain: mail.domain,
@@ -951,6 +953,7 @@ final class FakeMailDesk implements MailDesk {
     required String subject,
     required String text,
     String? from,
+    String? forwards,
     List<MailFileToSend> files = const [],
   }) async {
     if (sendFailure case final failure?) throw MailException(failure);
@@ -959,8 +962,10 @@ final class FakeMailDesk implements MailDesk {
     }
     said.add(
       'write $to "$subject" "$text"'
-      '${from == _accountOf(accountId).address ? '' : ' from $from'}',
+      '${from == _accountOf(accountId).address ? '' : ' from $from'}'
+      '${forwards == null ? '' : ' forwards $forwards'}',
     );
+    if (forwards != null) _find(forwards).$2.isForwarded = true;
     final mail = _own(text, subject, 'new ${_next++}');
     final known = stored.where((one) => one.address == to).firstOrNull;
     known?.mails = [mail, ...known.mails];

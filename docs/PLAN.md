@@ -537,6 +537,9 @@ Tests: Dovecot, a server without CONDSTORE, a UIDVALIDITY change, connection los
 - An address that is removed stays one of the user as long as there are mails that were sent from it. Otherwise they would stand in a conversation with a stranger who has the user's own address.
 - **Addresses of "Hide My Email"** are proposed if a mail that Apple has passed on was sent to them, and only for accounts at Apple: no other server lets one write from them, and some put another address in its place without a word. Nobody can prove that such an address is the user's, so none is ever taken without a press.
 
+- **Passing on a mail** takes what the reading view shows, as text, with the address of each link behind its words, and the files. Nothing of it names a picture in the web: whoever got the mail would tell the first sender when it is read. A picture without a file leaves only the words that stand for it, and pictures within the words that are smaller than 20 kB, mostly logos, stay behind. The new mail says who wrote the first one, when, and its subject, and not who else got it. It begins a thread of its own and does not name the ID of the first one. A long text ends after 50,000 letters, and the page says so.
+- The mail that was passed on is marked with `$Forwarded` on the server, where other programs know it, and only once the new one has gone out. If that goes out from another account, or the server keeps no such marks, there is none.
+
 ### Who really sent it
 
 One component, `SenderCheck`, gives each mail a `SenderVerdict`: `verified`, `unverified` or `failed`, with the reasons that a screen can say in plain words. It is stored with the mail. `unverified` means that nobody knows; it is no accusation.

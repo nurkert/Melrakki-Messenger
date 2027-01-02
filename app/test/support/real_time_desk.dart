@@ -211,6 +211,7 @@ final class RealTimeDesk implements MailDesk {
     required String subject,
     required String text,
     String? from,
+    String? forwards,
     List<MailFileToSend> files = const [],
   }) => _time.run(
     () => _desk.write(
@@ -219,6 +220,7 @@ final class RealTimeDesk implements MailDesk {
       subject: subject,
       text: text,
       from: from,
+      forwards: forwards,
       files: files,
     ),
   );

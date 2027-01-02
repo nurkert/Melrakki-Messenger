@@ -121,6 +121,8 @@ final class QueueRunner {
             !await open(session, folder, validity, byUid.keys)) {
           continue;
         }
+        // Some servers keep no marks but their own, and nothing is lost by it.
+        if (add.has(MailFlag.forwarded) && !session.keeps(add)) continue;
         final told = await session.mark(
           [...byUid.keys],
           add: add,

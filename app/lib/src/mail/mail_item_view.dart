@@ -305,6 +305,7 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
               ? texts.mailAlsoToMore(shown.join(', '), rest)
               : texts.mailAlsoTo(shown.join(', ')),
         ),
+      if (mail.isForwarded) note(texts.mailForwarded, icon: AppIcons.forward),
       ...switch (mail.sending) {
         MailSendState.sent => const <Widget>[],
         MailSendState.waiting => [
