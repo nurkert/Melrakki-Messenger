@@ -11,7 +11,7 @@ import '../tokens.g.dart';
 import 'app_unread_mark.dart';
 
 /// One conversation that stays at the top of the list: its picture and its
-/// name. Stands in an `AppPinnedGrid`, which moves it and opens its menu.
+/// name. Stands in an `AppPinnedRow`, which moves it and opens its menu.
 class AppPinnedTile extends StatefulWidget {
   const AppPinnedTile({
     super.key,

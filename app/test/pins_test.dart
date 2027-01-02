@@ -420,15 +420,15 @@ void main() {
       final mouse = await drag(
         tester,
         'Chat 0',
-        tester.getCenter(tile('Chat 2')),
+        tester.getCenter(tile('Chat 1')),
       );
       await app.settle();
-      expect(seen(tester), ['c1', 'c2', 'c0', 'c3']);
+      expect(seen(tester), ['c1', 'c0', 'c2', 'c3']);
       expect(app.account.calls.where((c) => c.startsWith('pin')), isEmpty);
       await mouse.up();
       await app.settle();
-      expect(app.account.calls.last, 'pin c0 c2');
-      expect(seen(tester), ['c1', 'c2', 'c0', 'c3']);
+      expect(app.account.calls.last, 'pin c0 c1');
+      expect(seen(tester), ['c1', 'c0', 'c2', 'c3']);
       expect(content(app).read(openChatProvider), isNull, reason: 'no press');
       await app.tap(find.text('Undo'));
       expect(seen(tester), ['c0', 'c1', 'c2', 'c3']);

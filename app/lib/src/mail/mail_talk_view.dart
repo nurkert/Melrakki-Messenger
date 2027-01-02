@@ -518,14 +518,19 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
 
   void _checkRead() {
     final open = _open;
-    if (_isReading) _looksAgain = true;
     if (!mounted ||
         open == null ||
-        _isReading ||
         _staysUnread ||
         !_isInFront ||
         // It closes with the next frame.
         ref.read(openChatProvider) != widget.talkId) {
+      return;
+    }
+    // Seen is seen, also if it is out of sight again before the others are
+    // marked: the list does not count it as new any more.
+    if (_isAtNewest) _seenTo = _lanes.shown.firstOrNull?.id;
+    if (_isReading) {
+      _looksAgain = true;
       return;
     }
     final seenTo = _isAtNewest ? null : _seenTo;

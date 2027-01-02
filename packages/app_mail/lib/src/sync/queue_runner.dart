@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:convert';
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
@@ -35,29 +35,10 @@ final class QueueRunner {
   DateTime _later(MailEntry entry) =>
       _now().add(Duration(seconds: 5 << entry.tries.clamp(0, 9)));
 
-  static bool _isSending(MailEntry entry) => entry.work is SendWork;
-
-  /// When the next entry is due that is a mail to be sent, or that is none.
-  Future<DateTime?> nextDue({required bool ofSending}) async {
-    DateTime? next;
-    for (final entry in await _box.entries()) {
-      if (entry.state != EntryState.waiting ||
-          _isSending(entry) != ofSending ||
-          next != null && !entry.due.isBefore(next)) {
-        continue;
-      }
-      next = entry.due;
-    }
-    return next;
-  }
-
   /// Does what is due first, with all that can go in one step with it. Returns
   /// the folders that are different now, or null if nothing was due.
   Future<Set<int>?> doNext(ImapSession session) async {
-    final ready = [
-      for (final entry in await _box.readyEntries(limit: 200))
-        if (!_isSending(entry)) entry,
-    ];
+    final ready = await _box.readyEntries(limit: 200, ofSending: false);
     if (ready.isEmpty) return null;
     final first = ready.first;
     switch (first.work) {
@@ -66,12 +47,7 @@ final class QueueRunner {
         return _mark(session, add, remove, [
           for (final entry in ready)
             if (entry.work case FlagWork(add: final a, remove: final r)
-                when a == add &&
-                    r == remove &&
-                    // One of these is looked for by itself.
-                    (entry.id == first.id ||
-                        !first.isByContent && !entry.isByContent) &&
-                    mails.add(entry.mailId))
+                when a == add && r == remove && mails.add(entry.mailId))
               entry.id,
         ]);
       case MoveWork():
@@ -83,13 +59,24 @@ final class QueueRunner {
     }
   }
 
-  /// Where a mail is looked for that is known by nothing but itself.
-  static const _ofTalks = {
-    FolderRole.inbox, FolderRole.sent, FolderRole.archive, //
-  };
+  /// How often a step waits for a folder to be read, in about two minutes.
+  /// After that the mail is nowhere that we know of, and the step is over.
+  static const _reads = 6;
+
+  /// Nobody knows yet where the mail is: its folder has other numbers than
+  /// before, or it has just moved. It waits until that was read.
+  EntryEnd _untilRead(MailEntry entry, {List<FolderNews> news = const []}) =>
+      entry.tries > _reads
+      ? EntryDone(news: news)
+      : EntryPostponed(
+          _now().add(Duration(seconds: 1 << entry.tries)),
+          EntryProblem.noConnection,
+          news: news,
+        );
 
   Future<Map<int, MailFolder>> _folders() async => {
-    for (final folder in await _box.folders()) folder.id: folder,
+    for (final folder in await _box.folders(isCounted: false))
+      folder.id: folder,
   };
 
   /// Opens [folder] unless it is open, for the mails with [uids]. False if the
@@ -123,25 +110,16 @@ final class QueueRunner {
       }
     }
     final news = <FolderNews>[];
+    final renumbered = <int, int>{};
+    final gone = <(int, int)>{};
     MailFault? fault;
     try {
-      if (places.isEmpty && begun.single.isByContent) {
-        for (final folder in folders.values) {
-          if (!_ofTalks.contains(folder.role) || !folder.canOpen) continue;
-          for (final place in await _findIn(
-            session,
-            folder,
-            begun.single.mailId,
-          )) {
-            (places[folder.id] ??= {})[place.uid] = place;
-          }
-        }
-      }
       for (final MapEntry(key: id, value: byUid) in places.entries) {
         final folder = folders[id];
         final validity = byUid.values.first.uidValidity;
-        if (folder == null ||
-            !await open(session, folder, validity, byUid.keys)) {
+        if (folder == null) continue;
+        if (!await open(session, folder, validity, byUid.keys)) {
+          renumbered[folder.id] = session.selected!.uidValidity;
           continue;
         }
         // Some servers keep no marks but their own, and nothing is lost by it.
@@ -151,13 +129,30 @@ final class QueueRunner {
           add: add,
           remove: remove,
         );
+        // To mark what is not there is no fault for a server, and it says
+        // nothing. Some also say nothing where no mark was new.
+        final silent = byUid.keys.toSet().difference({
+          for (final mail in told) ?mail.uid,
+        });
+        final missing = silent.isEmpty
+            ? const <int>{}
+            : silent.difference(
+                (await session.uidsBetween(
+                  silent.reduce(min),
+                  silent.reduce(max),
+                )).toSet(),
+              );
+        for (final uid in missing) {
+          gone.add((id, uid));
+        }
         news.add(
           FolderNews(
             folderId: id,
             uidValidity: validity,
+            gone: [for (final uid in missing) (uid, uid)],
             flags: {
               for (final MapEntry(key: uid, value: place) in byUid.entries)
-                uid: place.flags + add - remove,
+                if (!missing.contains(uid)) uid: place.flags + add - remove,
               // What the server says counts, and the last word most.
               for (final mail in told)
                 if (byUid.containsKey(mail.uid)) ?mail.uid: ?mail.flags,
@@ -168,16 +163,34 @@ final class QueueRunner {
     } on MailFault catch (error) {
       fault = error;
     }
-    for (final (i, entry) in begun.indexed) {
-      // To mark twice does no harm, so nothing of this is ever unknown.
-      await _box.settle(entry.id, switch (fault?.problem) {
-        null => EntryDone(news: i == 0 ? news : const []),
-        MailProblem.refused => const EntryFailed(EntryProblem.refused),
-        _ => EntryPostponed(_later(entry), EntryProblem.noConnection),
-      });
-    }
+    // To mark twice does no harm, so nothing of this is ever unknown.
+    await _box.settleAll({
+      for (final (i, entry) in begun.indexed)
+        entry.id: switch (fault?.problem) {
+          null
+              when entry.places.every(
+                    (one) => gone.contains((one.folderId, one.uid)),
+                  ) ||
+                  entry.places.any(
+                    (one) => renumbered.containsKey(one.folderId),
+                  ) =>
+            _untilRead(entry, news: i == 0 ? news : const []),
+          null => EntryDone(news: i == 0 ? news : const []),
+          MailProblem.refused => const EntryFailed(EntryProblem.refused),
+          _ => EntryPostponed(_later(entry), EntryProblem.noConnection),
+        },
+    });
+    await _noteRenumbered(renumbered);
     if (fault != null && !session.isOpen) throw fault;
     return places.keys.toSet();
+  }
+
+  /// From now on nothing of these folders is known by its old number, and they
+  /// are read from the beginning.
+  Future<void> _noteRenumbered(Map<int, int> folders) async {
+    for (final MapEntry(key: id, value: validity) in folders.entries) {
+      await _box.openFolder(id, validity);
+    }
   }
 
   Future<Set<int>> _move(ImapSession session, int id) async {
@@ -216,7 +229,11 @@ final class QueueRunner {
       }
       for (final place in places) {
         if (!await open(session, source, place.uidValidity, [place.uid])) {
-          continue;
+          // It waits first, so that it loses its old number with the others.
+          final validity = session.selected!.uidValidity;
+          await _box.settle(id, _untilRead(entry, news: news));
+          await _noteRenumbered({source.id: validity});
+          return {source.id};
         }
         isBegun = true;
         final flags = await _markMoving(session, place, add, remove);
@@ -511,8 +528,7 @@ final class QueueRunner {
     final sent = folders.values
         .where((folder) => folder.role == FolderRole.sent)
         .firstOrNull;
-    for (final entry in await _box.entries()) {
-      if (entry.state != EntryState.unknown) continue;
+    for (final entry in await _box.unknownEntries()) {
       switch (entry.work) {
         case FlagWork() || UploadWork():
           await _box.settle(
@@ -552,9 +568,20 @@ final class QueueRunner {
     MailFolder target,
   ) async {
     final news = <FolderNews>[];
+    var isRenumbered = false;
+    for (final place in entry.places) {
+      if (place.folderId == source.id &&
+          !await open(session, source, place.uidValidity, [place.uid])) {
+        isRenumbered = true;
+      }
+    }
+    if (isRenumbered) {
+      await _noteRenumbered({source.id: session.selected!.uidValidity});
+    }
     final wasFound =
+        isRenumbered ||
         _isSearched(entry) &&
-        entry.places.every((one) => one.folderId != source.id);
+            entry.places.every((one) => one.folderId != source.id);
     if (wasFound &&
         (await _findIn(
           session,
@@ -562,7 +589,7 @@ final class QueueRunner {
           entry.mailId,
           most: await _waysBack(entry, source),
         )).isNotEmpty) {
-      // It was looked for when it began, and it is still there.
+      // By what it is, as nobody has its number. It is still there.
       return EntryPostponed(_now(), EntryProblem.noConnection);
     }
     for (final place in entry.places) {
@@ -608,10 +635,8 @@ final class QueueRunner {
   }
 
   /// The mails that are to be sent now.
-  Future<List<MailEntry>> toSend() async => [
-    for (final entry in await _box.readyEntries(limit: 200))
-      if (_isSending(entry)) entry,
-  ];
+  Future<List<MailEntry>> toSend() =>
+      _box.readyEntries(limit: 200, ofSending: true);
 
   /// Sends one mail. Only after [session] has signed in, so that as little as
   /// possible can become unknown.

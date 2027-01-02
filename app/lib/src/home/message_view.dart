@@ -50,7 +50,10 @@ abstract interface class MessageActions {
 
   /// The page of whoever wrote it.
   void openSender(Message message);
-  void openLink(Uri address);
+  void openLink(Uri address, {Set<LinkDoubt> doubts});
+
+  /// Puts the code of a message into the clipboard.
+  void copyCode(String code);
 
   /// The way to a map, which first says where it leads.
   void openPlace(PlaceContent place);
@@ -410,6 +413,10 @@ class MessageView extends ConsumerWidget {
     final text = isGone
         ? texts.contentDeleted
         : file?.caption ?? texts.words(message, ownId: ownId);
+    final formatted = switch (message.content) {
+      TextContent(:final formatted?) when !isGone => formatted.blocks,
+      _ => null,
+    };
     // What was found, where the words of the sender begin at [start].
     List<TextRange> marksFrom(int start) => [
       if (isSaid)
@@ -710,6 +717,20 @@ class MessageView extends ConsumerWidget {
                     when text.contains(words))
                   ...marksFrom(text.lastIndexOf(words)),
             ],
+            formatted: formatted == null
+                ? null
+                : AppFormatted(
+                    blocks: formatted,
+                    onLink: (link) =>
+                        actions.openLink(link.target, doubts: link.doubts),
+                    onCopy: actions.copyCode,
+                    placesIn: found == null
+                        ? null
+                        : (words) => [
+                            for (final mark in found!.marksIn(words))
+                              TextRange(start: mark.start, end: mark.end),
+                          ],
+                  ),
             links: [
               if (isText)
                 for (final link in linksIn(text))

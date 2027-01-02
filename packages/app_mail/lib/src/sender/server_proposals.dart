@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart';
+
 import '../content/body_reader.dart' show readHeadOnly;
+import '../content/run_apart.dart';
 import '../setup/known_providers.dart';
 import '../store/mail_values.dart';
 import '../talks/filing_rules.dart';
 import 'provider_word.dart';
+import 'sender_limits.dart';
 
 /// A server that writes `Authentication-Results` into the mails of an account.
 /// It is a question for the user and never trusted by itself: whoever sends many
@@ -66,20 +69,31 @@ const fewestMails = 10, _owners = 5;
 /// what a sender has written under its name, would confirm forged ones. In half
 /// of them at least it says something by which a sender can be confirmed:
 /// otherwise the question would be for nothing.
-Future<ServerProposal?> proposeServer(List<Uint8List> heads, String host) {
-  final sent = TransferableTypedData.fromList(heads);
-  final sizes = [for (final head in heads) head.length];
-  return Isolate.run(() {
-    final all = sent.materialize().asUint8List();
-    final seen = <_Sighting>[];
-    var at = 0;
-    for (final size in sizes) {
-      final one = _look(Uint8List.sublistView(all, at, at += size));
-      if (one != null) seen.add(one);
-    }
-    return _choose(seen, host);
-  });
+///
+/// The answer always comes. If it takes too long it is null, as if there were
+/// nothing to ask: anybody can write what is read here.
+Future<ServerProposal?> proposeServer(
+  List<Uint8List> heads,
+  String host, {
+  @visibleForTesting Duration limit = SenderLimits.time,
+}) async {
+  final all = BytesBuilder(copy: false);
+  heads.forEach(all.add);
+  final work = _seek([for (final head in heads) head.length], host);
+  return (await runApart(all.takeBytes(), work, limit)).answer?.$1;
 }
+
+/// Made here, so that nothing else goes to the other isolate with it.
+(ServerProposal?,) Function(Uint8List) _seek(List<int> sizes, String host) =>
+    (all) {
+      final seen = <_Sighting>[];
+      var at = 0;
+      for (final size in sizes) {
+        final one = _look(Uint8List.sublistView(all, at, at += size));
+        if (one != null) seen.add(one);
+      }
+      return (_choose(seen, host),);
+    };
 
 /// The user reads the name in a question, so it has no words of its own.
 final _name = RegExp(r'^[a-z0-9_]([a-z0-9._-]*[a-z0-9])?$');

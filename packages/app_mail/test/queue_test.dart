@@ -437,11 +437,12 @@ void main() {
       arrived: [ArrivedCopy(uid, MailFlags.none, 1)],
     );
 
-    test('another copy that comes meanwhile is left alone', () async {
+    test('another copy that comes meanwhile is not moved', () async {
       final (box, inbox, archive) = await open();
-      for (final work in <EntryWork>[
-        MoveWork(from: inbox, to: archive),
-        const FlagWork(add: MailFlags.seen),
+      for (final (work, places) in <(EntryWork, int)>[
+        (MoveWork(from: inbox, to: archive), 0),
+        // The same mail is read, wherever it lies.
+        (const FlagWork(add: MailFlags.seen), 1),
       ]) {
         final [id] = await box.enqueue([(1, work)]);
         final uid = (await box.placesOf(1)).single.uid;
@@ -450,7 +451,7 @@ void main() {
           FolderNews(folderId: inbox, uidValidity: 1, gone: [(uid, uid)]),
         );
         await box.applyNews(copy(inbox, uid + 1));
-        expect((await box.begin([id])).single.places, isEmpty);
+        expect((await box.begin([id])).single.places, hasLength(places));
         await box.settle(id, const EntryDone());
       }
     });

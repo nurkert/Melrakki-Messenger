@@ -6966,6 +6966,14 @@
     }
   },
   "orderTakeApart": "Take the card apart",
+  "orderTogether": "Make order {number} a card again",
+  "@orderTogether": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
   "orderRule": "Rule for these cards",
   "orderSuggest": "{count, plural, other{{count} mails from {domain} are about orders.}}",
   "@orderSuggest": {
@@ -7006,6 +7014,8 @@
   "orderRulesTitle": "Cards for orders",
   "orderRulesHint": "For which senders, and how they are found",
   "orderRulesNone": "There is no rule yet. Three similar mails about orders from one sender, and a suggestion stands below them.",
+  "orderDeclined": "No cards are proposed",
+  "orderAllow": "Propose cards again",
   "orderRuleOff": "Switched off",
   "orderRuleOn": "Make cards",
   "orderRuleFrom": "Only mails that are confirmed to come from exactly {domain}",
@@ -7080,6 +7090,22 @@
   "@orderDoneApart": {
     "placeholders": {
       "number": {
+        "type": "String"
+      }
+    }
+  },
+  "orderDoneTogether": "Order {number} is a card again",
+  "@orderDoneTogether": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "orderDoneAllowed": "Cards can be proposed for {domain} again",
+  "@orderDoneAllowed": {
+    "placeholders": {
+      "domain": {
         "type": "String"
       }
     }
