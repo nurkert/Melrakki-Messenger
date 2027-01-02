@@ -860,6 +860,20 @@ void main() {
       MailNews(arrival, [MailTalkNews(talk, unread: unread, arrived: arrived)]),
     );
 
+    check('of somebody who is muted tell nobody, and never later', (d) {
+      take(d, [mail(d, '1')], arrived: {'1'});
+      d.wait();
+      d.keeper.mutedMails = {lea};
+      expect(d.shown, isEmpty);
+      take(d, [mail(d, '2'), mail(d, '1')], arrived: {'2'});
+      d.keeper.mutedMails = {};
+      d.wait();
+      expect(d.news, ['loud $lea 1', 'gone $lea']);
+      take(d, [mail(d, '3'), mail(d, '2')], arrived: {'3'});
+      d.wait();
+      expect(d.news.last, contains('$lea 1'));
+    });
+
     check('of one conversation share a notice, and go when they are read', (d) {
       final one = mail(d, '1');
       take(d, [one], arrived: {'1'});

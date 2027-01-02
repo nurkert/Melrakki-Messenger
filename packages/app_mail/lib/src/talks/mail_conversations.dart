@@ -100,6 +100,38 @@ final class MailConversations {
     },
   );
 
+  /// The mails that say they come from one of [addresses] and were found to be
+  /// false, the newest first, and the conversation of the unclear senders in
+  /// which they stand. Null without any. None of them is in the conversation
+  /// with that person, so this is the only way from there to them.
+  Future<({int conversationId, List<int> mails})?> falseFrom(
+    Iterable<String> addresses,
+  ) => _read((db) async {
+    final identities = Identities();
+    final wanted = {for (final address in addresses) ?identities.of(address)};
+    final rows = await db.rawQuery(
+      'SELECT f.mail_id, f.conversation_id, m.from_address FROM filed f '
+      'JOIN conversations c ON c.id = f.conversation_id '
+      'JOIN mails m ON m.id = f.mail_id '
+      'WHERE c.kind = ? AND f.state = ${FiledState.shown} AND m.verdict = ? '
+      'AND m.from_address IS NOT NULL '
+      'ORDER BY m.received_at DESC, m.id DESC',
+      [ConversationKind.unclear.name, VerdictResult.failed.name],
+    );
+    final found = [
+      for (final row in rows)
+        if (identities.of(row['from_address']! as String) case final from?
+            when wanted.contains(from))
+          row,
+    ];
+    return found.isEmpty
+        ? null
+        : (
+            conversationId: found.first['conversation_id']! as int,
+            mails: [for (final row in found) row['mail_id']! as int],
+          );
+  });
+
   static Future<MailConversation?> _conversation(
     Database db,
     String where,

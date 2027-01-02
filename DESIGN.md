@@ -380,7 +380,7 @@ Nothing was taken away when the conversation became calmer. `app/test/facts_test
 - **Lines that are pressed** (on trial since 2027-01-01, wish of the maintainer). The lanes of the ways to a person and of the addresses of a sender have no tabs at the bottom and no bends into them: they run on below the field. The symbol at the upper edge says what each line is, and the line itself is pressed, anywhere beside the messages. The nearest one counts, because a finger is wider than a line. For a moment its name stands beside the finger in the colour of the lane. One press writes there, or with mail shows only that address; a second one on the same shows only it, and again all. A finger that rests on it opens its menu, one that moves scrolls. A screen reader has a button for each lane at the symbols. Lanes of threads keep their tabs, because they have names that no symbol says, and while the field writes to a thread of a way the tabs are there as the way out.
 - **One person in several ways** is one line in the list with the signs of all services, and one conversation, see "Ways to one person" in the section "Lanes". The name and the picture stay the same whatever is open. After joining, the list goes to the line, which lights up once.
 - **Where the way changes in the conversation** its sign and name stand in the middle, as the day does and below it. Bubbles on both sides of that are never one shape. The line of another way can be pressed and leads there.
-- Joining asks once, with both people and what tells them from others. "Separate" and "Undo" need no question.
+- Joining asks once, with both people and what tells them from others. "Separate" and "Undo" need no question. Mail addresses of people stand between the chats there, and with one of them the question also says that the field always names what is written.
 - "Probably" stands above at most five in the list for the same person, each with its reason in a few words below the service. "Everybody else" follows by the newest message. Without anybody likely there is neither heading.
 - **"Rename"** is the same small dialog for a person, a group and mail: a field, a sentence that only the user sees the name, and for a person below it the names from the contacts and each service with their signs, each taken with one press. Empty is by itself again. The toast says the new name and takes it back.
 - **Somebody in the contacts of the device** has the name and the picture from there, in the list, the title and the search, before every name of a service. Each way says in the details how it is called there: "Called lena.b there". A notice keeps the name from the service.
@@ -705,6 +705,21 @@ Somebody who was joined out of several chats is one conversation with a lane for
 | Screen reader | Each message begins with its service, and has "Next message on this service" and "Previous message on this service" |
 | Signs at the picture | In the list, at the top and in the title: the service that is used most with this person lies on top, at the place of a single sign. The next one looks out beside it, and then "+1". The title names all of them |
 | Opening | Begins with the service that is used most, or with the one of an unread newest message, and before both with one in which something was begun |
+
+### Mails of a person
+
+Somebody who was joined with a mail address has the mails between the messages, as one more lane.
+
+- **A mail stands as in its own view:** a bubble with the subject where it is another one, its files, and what it answers. Above each block stands the address it came from, in the colour of the lane, and a sign if they are not confirmed. It is never a short card here.
+- **Below each mail that is not confirmed it says so in words,** also that nobody has checked yet, in every mail of a block: it stands beside messages of which it is known who wrote them. The line of the list says it before the subject.
+- **A mail with a false sender and spam never stand here,** give the line no words and no number, and are not answered from here. The details of the person have one quiet line then, "1 mail with a false sender", which leads to it among the unclear senders. If a mail turns out to be false while it is answered, the text stays and the field says that the mail is not here any more.
+- **The lane is called "Mail"** and has the colour and the sign of mail. It stands behind the chats. Two of them are "Mail 1" and "Mail 2", and a screen reader says the address of each.
+- **Two fields, never one with a switch.** The one for a mail has its head, "Mail to lea@example.net" with the subject, and the one for messages its "Message on Signal". Each has its own text, its own files and its own button. What only one of them can is only there: subject, "To all" and files of a mail; voice, places, polls, sending later, reactions and changing of messages.
+- **Only a press changes between them:** on the line, on "Reply" or "Answer this mail", or a key. Nothing that arrives does. A conversation opens with messages, also if the newest is an unread mail; only a mail that was begun, or opened itself, such as by its notice, opens the field for it.
+- **If something stood in the field that goes,** a line above the new one says where it waits and what is written now: "Your mail to lea@example.net waits. You are writing a message on Signal now." A screen reader hears the second half with every change.
+- **If the mail goes by itself,** because its account was removed, the field for messages comes without the keyboard. Whoever goes on typing sends nothing.
+- **The address in the head is never covered:** in the largest letters, and above a keyboard, the text scrolls and the head stays.
+- **The chat never waits for mail** longer than `moment`. What comes later stands between what is there, and the message in the middle stays where it is. The column for it is there from the beginning. Mail that cannot be read says so, with "Try again".
 
 ### Showing single lanes
 

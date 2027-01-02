@@ -562,6 +562,11 @@ final class MailItem {
   /// Null unless it names a way to get no more of its kind.
   final MailSubscription? subscription;
 
+  /// Whether it may stand beside the chats of a person. Not if its sender was
+  /// found to be false, and no spam: nobody may look like somebody whom the user
+  /// knows.
+  bool get mayStandWithPerson => mark != SenderMark.isFalse && !isSpam;
+
   /// It lies in the folder for spam. Nothing of it is loaded from the web then,
   /// not even after a press.
   final bool isSpam;
@@ -596,6 +601,10 @@ abstract interface class MailStep {
   DateTime get until;
   Future<void> takeBack();
 }
+
+/// Mails with a false sender, the newest first, and the conversation in which
+/// they stand, see [MailDesk.falseMailsFrom].
+typedef FalseMails = ({String talkId, List<String> mailIds});
 
 /// With whom a conversation can be one. [likely] have the same name or a domain
 /// of the same owner, which proves nothing.
@@ -878,6 +887,14 @@ abstract interface class MailDesk {
 
   /// The conversation with [address] in an account, if there is one.
   Future<MailTalk?> talkWith(String accountId, String address);
+
+  /// The mails that say they come from one of [addresses], and whose sender was
+  /// found to be false. They stand with the unclear senders and never with the
+  /// person. Null without any.
+  Future<FalseMails?> falseMailsFrom(
+    String accountId,
+    Iterable<String> addresses,
+  );
 
   Future<OpenMailTalk> openTalk(String talkId);
 
