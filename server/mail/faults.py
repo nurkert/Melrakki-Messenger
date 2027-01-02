@@ -9,6 +9,7 @@ A listener is either a proxy to a real server or follows a script:
       "piece": n             hands on at most n bytes at a time, "wait" seconds apart
       "muteOn": text         passes on a command with this text, and then nothing comes back any more
       "cutOn": text          ends the connection instead of passing such a command on
+      "hides": pattern       leaves out of every answer what fits to it, such as where a copy went
       "delay": s             holds every answer back for s seconds
       "slowUp": s            takes at most 64 KB from the client every s seconds
   {"script": [...], ...}     plays a server
@@ -139,6 +140,8 @@ class Listener:
                     await asyncio.sleep(.05)
                 return
             left = left and left - len(data)
+            if way == "Down" and plan.get("hides"):
+                data = re.sub(plan["hides"].encode(), b"", data)
             target.write(data)
             await target.drain()
             if way == "Up" and plan.get("slowUp"):

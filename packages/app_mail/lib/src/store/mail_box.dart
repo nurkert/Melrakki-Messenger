@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -1276,8 +1275,15 @@ final class MailBox {
   });
 
   /// Those of [now], where the mail is, that the entry [row] is about.
+  ///
+  /// A mark is about the mail, wherever we have read it: nothing is lost by it,
+  /// and it is the same row. A move takes something away, so another copy that
+  /// came since the user decided is left alone.
   static List<MailPlace> _stillThere(Row row, List<MailPlace> now) {
-    final isSearched = row['most'] != null || row['by_content'] == 1;
+    final isSearched =
+        row['kind'] == EntryKind.flags ||
+        row['most'] != null ||
+        row['by_content'] == 1;
     // Of an older version nobody has written down where it was.
     if (isSearched || row['places'] == null) return now;
     final decided = {
@@ -1289,40 +1295,6 @@ final class MailBox {
         if (decided.contains((place.folderId, place.uidValidity, place.uid)))
           place,
     ];
-  }
-
-  /// The mail [mailId] was moved from here, so what waits behind that is about
-  /// its new place in [news] as well.
-  static Future<void> _followMove(
-    Transaction t,
-    int mailId,
-    int id,
-    List<FolderNews> news,
-  ) async {
-    final arrived = [
-      for (final one in news)
-        for (final mail in one.arrived)
-          if (mail case ArrivedCopy(mailId: final moved) when moved == mailId)
-            [one.folderId, one.uidValidity, mail.uid, mail.flags.bits],
-    ];
-    if (arrived.isEmpty) return;
-    for (final row in await t.query(
-      'entries',
-      where:
-          "mail_id = ? AND id > ? AND state = 'waiting' AND kind = ? "
-          'AND places IS NOT NULL',
-      whereArgs: [mailId, id, EntryKind.flags],
-    )) {
-      final places = jsonDecode(row['places']! as String) as List<Object?>;
-      await t.update(
-        'entries',
-        {
-          'places': jsonEncode([...places, ...arrived]),
-        },
-        where: 'id = ?',
-        whereArgs: [row['id']],
-      );
-    }
   }
 
   static Future<Never> _refuseEntry(Transaction t, int id) async {
@@ -1353,9 +1325,6 @@ final class MailBox {
     final marked = <int>{};
     switch (end) {
       case EntryDone(:final next):
-        if (row['kind'] == EntryKind.move) {
-          await _followMove(t, mailId, id, end.news);
-        }
         if (entryIn(row).work case SendWork(:final about?)) {
           if (await _markAbout(t, about, _now()) case final id?) {
             changes.entries.add(id);
