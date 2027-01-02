@@ -288,7 +288,10 @@ final class AskedNumbers implements BridgeNumbers {
 
     BridgeConnector? way;
     try {
-      final opening = _open!(bridge);
+      // Its type is this one, also where the caller has a narrower one: the
+      // timeout could not end that with null.
+      Future<BridgeConnector?> open() async => _open!(bridge);
+      final opening = open();
       // One that comes too late is closed as well.
       way = await opening.timeout(
         _patience,
