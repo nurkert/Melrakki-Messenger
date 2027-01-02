@@ -435,6 +435,15 @@ void main() {
           final [row] = await (await open(name))
               .rawQuery('PRAGMA user_version');
           expect(row.values.single, 1 + markOfCopy, reason: name);
+          // In the file itself: its journal goes first when it is put back.
+          final alone = Directory('${root.path}/alone')..createSync();
+          File('${vaultFolder.path}/$name').copySync('${alone.path}/$name');
+          final key = session.copyKey();
+          final db = await EncryptedDatabase.open('${alone.path}/$name', key);
+          final [number] = await db.rawQuery('PRAGMA user_version');
+          expect(number.values.single, 1 + markOfCopy, reason: '$name alone');
+          await EncryptedDatabase.close(db);
+          key.dispose();
         }
         await takeSteps(behind, open);
       });
@@ -475,14 +484,18 @@ void main() {
         vaultFolder.deleteSync(recursive: true);
         final anew = Directory.systemTemp.createTempSync('anew-');
         addTearDown(() => anew.deleteSync(recursive: true));
-        await makeFormer(sodium, anew);
+        await makeFormer(sodium, anew, word: 'anew');
         Process.runSync('cp', ['-R', '${anew.path}/vault', root.path]);
         expect(before.existsSync(), isTrue);
 
         final session = await unlock();
         expect(before.existsSync(), isFalse);
-        await session.bringForward(takeSteps, isAsked: true);
-        expect(await words(session), all('after'));
+        await session.bringForward((behind, open) async {
+          for (final name in behind) {
+            await setNumber(await open(name), 2);
+          }
+        }, isAsked: true);
+        expect(await words(session), all('anew'));
         expect(beside(), nothingBeside);
       },
     );
@@ -497,6 +510,9 @@ void main() {
     await session.bringForward(takeSteps);
     expect(await words(session), all('after'));
     expect(beside(), nothingBeside);
+    await session.close();
+    final again = await unlock();
+    expect(again.needsForward, isFalse);
   });
 
   test('what counts no more and cannot be deleted closes nothing', () async {

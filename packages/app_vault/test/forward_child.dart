@@ -46,8 +46,12 @@ Vault appOf(SodiumSumo sodium, Directory root, {int version = 2}) {
   );
 }
 
-/// A vault of version 1, in which every file says "before".
-Future<void> makeFormer(SodiumSumo sodium, Directory root) async {
+/// A vault of version 1, in which every file says [word].
+Future<void> makeFormer(
+  SodiumSumo sodium,
+  Directory root, {
+  String word = 'before',
+}) async {
   final vault = appOf(sodium, root, version: 1);
   final session = await vault.create(
     recoveryKey: confirmed(oldRecoveryKey),
@@ -57,7 +61,7 @@ Future<void> makeFormer(SodiumSumo sodium, Directory root) async {
     final db = await session.openDatabase(name);
     await db.transaction((t) async {
       await t.execute('CREATE TABLE said (word TEXT)');
-      await t.insert('said', {'word': 'before'});
+      await t.insert('said', {'word': word});
       await t.execute('PRAGMA user_version = 1');
     });
   }

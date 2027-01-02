@@ -19,6 +19,9 @@ void main() {
   late final Directory build;
   late final Directory kept;
   late final Directory former;
+
+  /// Another vault with the same passphrase, in which every file says "anew".
+  late final Directory anew;
   late Directory root;
 
   void copy(Directory from, Directory to) {
@@ -40,6 +43,8 @@ void main() {
     kept = Directory.systemTemp.createTempSync('forward-kept-');
     former = Directory('${kept.path}/former')..createSync();
     await makeFormer(sodium, former);
+    anew = Directory('${kept.path}/anew')..createSync();
+    await makeFormer(sodium, anew, word: 'anew');
     final dart = '${Platform.environment['FLUTTER_ROOT']}/bin/dart';
     final result = await Process.run(dart, [
       'build', 'cli', '-t', 'test/forward_child.dart', '-o', build.path, //
@@ -118,6 +123,16 @@ void main() {
     );
   }
 
+  /// Steps that leave every word as it is.
+  Future<void> setNumbers(
+    Set<String> behind,
+    Future<Database> Function(String name) open,
+  ) async {
+    for (final name in behind) {
+      await setNumber(await open(name), 2);
+    }
+  }
+
   /// Versions without copies, as they are used after an end at any moment. They
   /// work with the files themselves and know nothing of what lies beside.
   /// Returns which files they have used.
@@ -185,11 +200,7 @@ void main() {
       uses++;
       final young = appOf(sodium, there);
       final session = await young.unlockWithPassphrase(oldPassphrase);
-      await session.bringForward((behind, open) async {
-        for (final name in behind) {
-          await setNumber(await open(name), 2);
-        }
-      }, isAsked: true);
+      await session.bringForward(setNumbers, isAsked: true);
       for (final name in used) {
         final rows = await (await session.openDatabase(name)).query('said');
         expect(
@@ -204,11 +215,11 @@ void main() {
 
     copy(root, there);
     Directory('${there.path}/vault').deleteSync(recursive: true);
-    copy(Directory('${former.path}/vault'), Directory('${there.path}/vault'));
+    copy(Directory('${anew.path}/vault'), Directory('${there.path}/vault'));
     final young = appOf(sodium, there);
     final session = await young.unlockWithPassphrase(oldPassphrase);
-    await session.bringForward(takeSteps, isAsked: true);
-    expect(await words(session), {'after'}, reason: reason);
+    await session.bringForward(setNumbers, isAsked: true);
+    expect(await words(session), {'anew'}, reason: reason);
     await session.close();
     await young.release();
     return uses;
@@ -267,8 +278,24 @@ void main() {
       copy(former, root);
     }
     copy(interrupted, root);
+    // Until it is back. What follows is a copy of its own.
+    var isSame = true;
     var step = 0;
     while (await isKilled(await start(step))) {
+      final before = Directory('${root.path}/vault.before');
+      isSame &= before.existsSync();
+      for (final file
+          in isSame ? before.listSync() : const <FileSystemEntity>[]) {
+        final name = p.basename(file.path);
+        if (!File('${interrupted.path}/vault/$name-wal').existsSync()) continue;
+        // Not back yet, so the vault still needs all of its own.
+        expect(
+          File('${root.path}/vault/$name-wal').existsSync() ||
+              File('${file.path}-kept').existsSync(),
+          isTrue,
+          reason: '$step, $name',
+        );
+      }
       await expectWhole('$step');
       copy(interrupted, root);
       step++;
