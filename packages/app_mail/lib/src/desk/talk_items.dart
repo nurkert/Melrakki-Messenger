@@ -27,14 +27,16 @@ typedef AnswerHead = ({
 
 /// Puts the mails of one account into the words of the interface.
 final class TalkItems {
-  TalkItems(this._accountId, this._box);
+  TalkItems(this._accountId, this._box, {this.mostHeads = 4000});
 
   final String _accountId;
   final MailBox _box;
 
   /// Header blocks never change, so each is read once.
   final _heads = <int, AnswerHead>{};
-  static const _mostHeads = 2000;
+
+  /// So many are kept beside those that are asked for.
+  final int mostHeads;
 
   static String talkId(String accountId, int conversationId) =>
       '${MailTalk.idPrefix}$accountId:$conversationId';
@@ -130,6 +132,12 @@ final class TalkItems {
     bool isSpam = false,
   }) async {
     final waiting = sends ?? await this.sends();
+    // Never of those that are asked for now: without its head a mail could not
+    // be answered, and all of them would be read again with the next one.
+    if (_heads.length > mostHeads) {
+      final asked = {for (final one in filed) one.mail.id};
+      _heads.removeWhere((id, _) => !asked.contains(id));
+    }
     await _readHeads([
       for (final one in filed)
         if (!_heads.containsKey(one.mail.id)) one.mail,
@@ -227,7 +235,6 @@ final class TalkItems {
 
   Future<void> _readHeads(List<StoredMail> mails) async {
     if (mails.isEmpty) return;
-    if (_heads.length > _mostHeads) _heads.clear();
     final found = <(StoredMail, Uint8List)>[
       for (final mail in mails)
         if (await _box.head(mail.id) case final head?) (mail, head),

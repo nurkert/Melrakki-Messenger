@@ -269,6 +269,55 @@ void main() {
     });
   }
 
+  testWidgets('nothing moves where somebody reads when one comes late', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    final app = await _open(
+      tester,
+      {
+        'whatsapp': [for (var i = 0; i < 80; i += 2) _say('whatsapp', i)],
+        'signal': [for (var i = 1; i < 80; i += 2) _say('signal', i)],
+      },
+      size: phone,
+      prepare: (account) => account.opening['signal'] = gate.future,
+    );
+    await tester.pump(AppDurations.moment);
+    await app.settle();
+    await tester.drag(find.byType(AppTimelineView), const Offset(0, 500));
+    await app.settle();
+    Map<String, double> places() => {
+      for (final view in find.byType(MessageView).evaluate())
+        (view.widget as MessageView).row.message.key:
+            // Of its words: the row can get a gap above its bubble.
+            tester
+                .getTopLeft(
+                  find
+                      .descendant(
+                        of: find.byWidget(view.widget),
+                        matching: find.byType(AppTextWithCorner),
+                      )
+                      .first,
+                )
+                .dy,
+    };
+    final before = places();
+    gate.complete();
+    final frames = <Map<String, double>>[];
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 30));
+      frames.add(places());
+    }
+    expect(_list(tester).ids, hasLength(80));
+    // One close to the middle stays all the time.
+    final kept = [
+      for (final MapEntry(:key, :value) in before.entries)
+        if (frames.every((now) => ((now[key] ?? -99) - value).abs() < 1)) value,
+    ];
+    expect(kept, isNotEmpty);
+    expect(kept.first, inInclusiveRange(200, 650));
+  });
+
   testWidgets('one that cannot be opened holds up no other', (tester) async {
     final app = await _open(
       tester,
