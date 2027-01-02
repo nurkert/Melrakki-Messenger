@@ -399,6 +399,15 @@ void main() {
       await tester.pump();
       final few3 = places(tester);
       expect(few3.keys, unorderedEquals(['Few', 'Few 1', 'Few 2']));
+      // Nothing of it lies behind the head.
+      expect(
+        few3['Few'],
+        greaterThanOrEqualTo(
+          tester
+              .widget<AppTimelineView>(find.byType(AppTimelineView))
+              .topPadding,
+        ),
+      );
       expect(few3['Few'], lessThan(few3['Few 1']!));
       expect(few3['Few 1'], lessThan(few3['Few 2']!));
       await app.settle();

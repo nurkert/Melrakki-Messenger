@@ -267,6 +267,7 @@ class _AppTimelineViewState extends State<AppTimelineView>
   late final _scroll = _Controller(
     comesBack: _comeBack,
     toOldest: _roomToOldest,
+    inFull: _allInView,
   );
 
   /// How far up the oldest item reaches the upper edge, during a layout. Flutter
@@ -865,19 +866,30 @@ class _AppTimelineViewState extends State<AppTimelineView>
   /// can be seen if there is room for them.
   double _heldAt(double pixels) {
     final to = pixels + _grownBelowPart();
+    final kept = _allInView(to);
+    if (kept == null) return to;
+    _glide?.move(kept - to);
+    return kept;
+  }
+
+  /// The place closest to [pixels] at which all items can be seen. Null if that
+  /// is not wanted now, or there is no room for them.
+  double? _allInView(double pixels) {
     final center = _center.currentContext?.findRenderObject();
     final viewport = center?.parent;
-    if (!_showsAll || center is! RenderSliver || viewport is! RenderViewport) {
-      return to;
+    if (!_isHolding ||
+        !_showsAll ||
+        center is! RenderSliver ||
+        viewport is! RenderViewport) {
+      return null;
     }
     final above = center.geometry?.scrollExtent ?? 0;
     final below = viewport.childBefore(center)?.geometry?.scrollExtent ?? 0;
     final room =
         viewport.size.height * (1 - viewport.anchor) - widget.topPadding;
-    if (above + below > room) return to;
-    final kept = to.clamp(above - room, -below).toDouble();
-    _glide?.move(kept - to);
-    return kept;
+    return above + below > room
+        ? null
+        : pixels.clamp(above - room, -below).toDouble();
   }
 
   /// Called in the layout: how much the held item grew below its part.
@@ -1993,10 +2005,15 @@ class _Glide extends ScrollActivity {
 }
 
 class _Controller extends ScrollController {
-  _Controller({required this.comesBack, required this.toOldest});
+  _Controller({
+    required this.comesBack,
+    required this.toOldest,
+    required this.inFull,
+  });
 
   final ValueGetter<bool> comesBack;
   final ValueGetter<double?> toOldest;
+  final double? Function(double pixels) inFull;
 
   @override
   ScrollPosition createScrollPosition(
@@ -2009,6 +2026,7 @@ class _Controller extends ScrollController {
     oldPosition: oldPosition,
     comesBack: comesBack,
     toOldest: toOldest,
+    inFull: inFull,
   );
 }
 
@@ -2019,17 +2037,29 @@ class _Position extends ScrollPositionWithSingleContext {
     required super.oldPosition,
     required this.comesBack,
     required this.toOldest,
+    required this.inFull,
   });
 
   final ValueGetter<bool> comesBack;
   final ValueGetter<double?> toOldest;
+  final double? Function(double pixels) inFull;
 
   @override
-  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) =>
-      super.applyContentDimensions(minScrollExtent, switch (toOldest()) {
+  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
+    final isDone = super.applyContentDimensions(
+      minScrollExtent,
+      switch (toOldest()) {
         final end? when end < maxScrollExtent => math.max(minScrollExtent, end),
         _ => maxScrollExtent,
-      });
+      },
+    );
+    // At first the list only guesses how high its items are, and where few are
+    // left, its ends are the same once it knows.
+    final to = inFull(pixels);
+    if (to == null || (to - pixels).abs() < 0.5) return isDone;
+    correctPixels(to);
+    return false;
+  }
 
   ScrollMetrics? _corrected;
 
