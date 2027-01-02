@@ -30,7 +30,8 @@ class AppPinnedRow extends StatefulWidget {
   const AppPinnedRow({
     super.key,
     required this.items,
-    required this.onMove,
+    this.onMove,
+    this.controller,
     this.padding = EdgeInsets.zero,
   });
 
@@ -40,7 +41,10 @@ class AppPinnedRow extends StatefulWidget {
   final EdgeInsets padding;
 
   /// The tile [id] was dropped directly behind [after], or before all others.
-  final void Function(String id, {required String? after}) onMove;
+  /// Null if their order is not that of the user: then nothing is dragged.
+  final void Function(String id, {required String? after})? onMove;
+
+  final ScrollController? controller;
 
   /// How large the picture of a tile is.
   static double avatarSize({required bool touch}) => touch ? 64 : 52;
@@ -113,6 +117,8 @@ class _AppPinnedRowState extends State<AppPinnedRow>
     if (!_isDragged) {
       // A finger is never quite still.
       if ((pointer - _start).distance < kTouchSlop) return;
+      // It has thought better of the menu, and there is nothing else.
+      if (widget.onMove == null) return _cancel(id);
       _isDragged = true;
     }
     _follow();
@@ -147,7 +153,7 @@ class _AppPinnedRowState extends State<AppPinnedRow>
     ]);
     final after = to == 0 ? null : _order[to - 1];
     setState(_letGo);
-    if (isMoved) widget.onMove(held, after: after);
+    if (isMoved) widget.onMove?.call(held, after: after);
   }
 
   void _letGo() {
@@ -198,6 +204,7 @@ class _AppPinnedRowState extends State<AppPinnedRow>
     return Listener(
       onPointerSignal: _onSignal,
       child: SingleChildScrollView(
+        controller: widget.controller,
         scrollDirection: Axis.horizontal,
         padding: widget.padding,
         child: _Tiles(
@@ -263,16 +270,19 @@ class _AppPinnedRowState extends State<AppPinnedRow>
               ..onLongPressEnd = ((_) => _endHold(item))
               ..onLongPressCancel = (() => _cancel(item.id)),
           ),
-      _MouseDragRecognizer:
-          GestureRecognizerFactoryWithHandlers<_MouseDragRecognizer>(
-            _MouseDragRecognizer.new,
-            (recognizer) => recognizer
-              ..dragStartBehavior = DragStartBehavior.down
-              ..onStart = ((details) => _hold(item.id, details.globalPosition))
-              ..onUpdate = ((details) => _drag(item.id, details.globalPosition))
-              ..onEnd = ((_) => _drop(item.id))
-              ..onCancel = (() => _cancel(item.id)),
-          ),
+      if (widget.onMove != null)
+        _MouseDragRecognizer:
+            GestureRecognizerFactoryWithHandlers<_MouseDragRecognizer>(
+              _MouseDragRecognizer.new,
+              (recognizer) => recognizer
+                ..dragStartBehavior = DragStartBehavior.down
+                ..onStart = ((details) =>
+                    _hold(item.id, details.globalPosition))
+                ..onUpdate = ((details) =>
+                    _drag(item.id, details.globalPosition))
+                ..onEnd = ((_) => _drop(item.id))
+                ..onCancel = (() => _cancel(item.id)),
+            ),
       TapGestureRecognizer:
           GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
             TapGestureRecognizer.new,

@@ -2782,8 +2782,8 @@
   },
   "mailOlder": "Show older mails",
   "actionPinChat": "Keep the chat at the top or not",
-  "actionPinnedChatForward": "Move a chat at the top or the end forward",
-  "actionPinnedChatBack": "Move a chat at the top or the end back",
+  "actionPinnedChatForward": "Move a chat at the end forward",
+  "actionPinnedChatBack": "Move a chat at the end back",
   "otherWordsPinChat": "pin unpin pinned favourite",
   "@otherWordsPinChat": {
     "description": "Never shown. What people type into the command palette when they look for the commands about chats at the top; the words of other programs, in all their forms."

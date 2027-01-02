@@ -187,6 +187,38 @@ void main() {
     expect(tester.binding.transientCallbackCount, 0);
   });
 
+  testWidgets('without an order of the user nothing is dragged', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      AppPinnedRow(
+        items: [
+          for (final id in ['a', 'b'])
+            AppPinnedItem(
+              id,
+              onMenu: (_) => moves.add('menu $id'),
+              child: SizedBox(height: 80, child: Text(id)),
+            ),
+        ],
+      ),
+    );
+    final start = tester.getCenter(find.byKey(const ValueKey('a')));
+    for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
+      final pointer = await tester.startGesture(start, kind: kind);
+      await tester.pump(const Duration(milliseconds: 600));
+      await pointer.moveBy(const Offset(100, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(at(tester, 'a'), Offset.zero);
+      await pointer.up();
+      await tester.pumpAndSettle();
+      expect(moves, isEmpty);
+    }
+    await tester.longPressAt(start);
+    await tester.pumpAndSettle();
+    expect(moves, ['menu a']);
+  });
+
   testWidgets('a cancelled drag changes nothing', (tester) async {
     await show(tester, row('abc'));
     final start = tester.getCenter(find.byKey(const ValueKey('a')));

@@ -152,27 +152,44 @@ void main() {
     expect(find.text('No longer at the top'), findsOneWidget);
   });
 
-  testApp('mail stands at the top between the chats, in one order', (
+  testApp('at the top the newest comes first, whether chat or mail', (
     tester,
   ) async {
-    final app = await open(tester, top: {0: 0, 1: 1 << 20});
-    await choose(app, row('Mail 1'), 'Keep at the top');
-    expect(top(app), ['c0', 'c1', mail(1)]);
-    expect(find.text('Stays at the top'), findsOneWidget);
+    final app = await open(tester, top: {0: 0, 1: 1 << 20}, mailTop: {2: 5});
+    expect(top(app), ['c1', 'c0', mail(2)]);
+    app.mail!.stored[2].mails = [
+      FakeMailItem(
+        'just now',
+        time: DateTime.now().add(const Duration(minutes: 1)),
+      ),
+      ...app.mail!.stored[2].mails,
+    ];
+    app.mail!.tell();
+    await app.settle();
+    expect(top(app), [mail(2), 'c1', 'c0']);
+  });
+
+  testApp('mail stands at the end between the chats, in one order', (
+    tester,
+  ) async {
+    final app = await open(tester, end: {0: 0, 1: 1 << 20});
+    await choose(app, row('Mail 1'), 'Keep at the end');
+    expect(end(app), ['c0', 'c1', mail(1)]);
+    expect(find.text('Stays at the end'), findsOneWidget);
     expect(row('Mail 1'), findsNothing, reason: 'nobody is there twice');
     await choose(app, tile('Mail 1'), 'Move forward');
-    expect(top(app), ['c0', mail(1), 'c1']);
+    expect(end(app), ['c0', mail(1), 'c1']);
     expect(find.text('Place 2 of 3'), findsOneWidget);
     // A chat finds its place beside a mail as well.
     await choose(app, tile('Chat 0'), 'Move back');
-    expect(top(app), [mail(1), 'c0', 'c1']);
+    expect(end(app), [mail(1), 'c0', 'c1']);
     await app.tap(find.text('Undo'));
-    expect(top(app), ['c0', mail(1), 'c1']);
-    await choose(app, tile('Mail 1'), 'Remove from the top');
-    expect(top(app), ['c0', 'c1']);
+    expect(end(app), ['c0', mail(1), 'c1']);
+    await choose(app, tile('Mail 1'), 'Remove from the end');
+    expect(end(app), ['c0', 'c1']);
     expect(row('Mail 1'), findsOneWidget);
     await app.tap(find.text('Undo'));
-    expect(top(app), ['c0', mail(1), 'c1']);
+    expect(end(app), ['c0', mail(1), 'c1']);
     // The account of the chats never hears of a mail.
     expect(app.account.calls.where((call) => call.contains('mail')), isEmpty);
   });
@@ -184,6 +201,10 @@ void main() {
     final random = Random(8);
     final ids = [
       for (var i = 0; i < 6; i++) ...['c$i', mail(i)],
+    ];
+    final newestFirst = [
+      for (var i = 5; i >= 0; i--) 'c$i',
+      for (var i = 0; i < 6; i++) mail(i),
     ];
     final wanted = {for (final place in KeptPlace.values) place: <String>[]};
     for (var step = 0; step < 400; step++) {
@@ -208,12 +229,12 @@ void main() {
             reason: 'all others stay',
           );
           wanted[now] = [...after];
-        case 2 || 3 when now != null:
-          final others = [...wanted[now]!]..remove(id);
+        case 2 || 3 when now == KeptPlace.end:
+          final others = [...wanted[KeptPlace.end]!]..remove(id);
           final to = random.nextInt(others.length + 1);
           await actions(app)
               .placePin(id, after: to == 0 ? null : others[to - 1]);
-          wanted[now] = others..insert(to, id);
+          wanted[KeptPlace.end] = others..insert(to, id);
         default:
           final place = KeptPlace.values[random.nextInt(2)];
           if (place == now || wanted[place]!.length >= mostPins) continue;
@@ -221,6 +242,10 @@ void main() {
           wanted[now]?.remove(id);
           wanted[place]!.add(id);
       }
+      // At the top the newest: later chats, then earlier mails.
+      wanted[KeptPlace.top]!.sort(
+        (a, b) => newestFirst.indexOf(a) - newestFirst.indexOf(b),
+      );
       await tester.pump();
       for (final place in KeptPlace.values) {
         expect(at(app, place), wanted[place], reason: 'step $step');
@@ -279,7 +304,7 @@ void main() {
       expect(top(app), isNot(contains(id)));
       expect(find.text('Stays at the end'), findsOneWidget);
       await app.tap(find.text('Undo'));
-      expect(top(app), ['c0', mail(0), 'c1']);
+      expect(top(app), ['c1', 'c0', mail(0)]);
       expect(end(app), ['c2']);
     }
     await choose(app, tile('Chat 2'), 'Remove from the end');
@@ -329,13 +354,13 @@ void main() {
   testApp('conversations that were joined stand there once', (tester) async {
     final app = await open(tester, mailTop: {0: 0, 1: 5}, top: {0: 3});
     final desk = app.mail!;
-    expect(top(app), [mail(0), 'c0', mail(1)]);
+    expect(top(app), ['c0', mail(0), mail(1)]);
     // The second one goes on in the first.
     desk.stored[0].mails = [...desk.stored[0].mails, ...desk.stored[1].mails];
     desk.stored.removeAt(1);
     desk.tell();
     await app.settle();
-    expect(top(app), [mail(0), 'c0']);
+    expect(top(app), ['c0', mail(0)]);
     expect(tile('Mail 0'), findsOneWidget);
     expect(row('Mail 0'), findsNothing);
   });
