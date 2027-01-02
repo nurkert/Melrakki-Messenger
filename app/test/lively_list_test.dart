@@ -2,8 +2,10 @@
 import 'dart:math' as math;
 
 import 'package:app/src/brand.g.dart';
+import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/home/chat_list.dart';
 import 'package:app/src/home/conversation_view.dart';
+import 'package:app/src/home/list_lights.dart';
 import 'package:app/src/shared/action_button.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
@@ -30,6 +32,7 @@ void main() {
     EdgeInsets safe = EdgeInsets.zero,
     bool isGroup = false,
     bool movesLights = false,
+    bool? hasLights,
     AccountState state = AccountState.online,
   }) async {
     final app = await AppTester.create(tester);
@@ -53,6 +56,12 @@ void main() {
     app.power.value = !movesLights;
     await app.start(size: size, textScale: textScale, safe: safe);
     await app.unlock();
+    if (hasLights ?? movesLights) {
+      (app.phase as Unlocked).content
+          .read(listLightsProvider.notifier)
+          .set(isOn: true);
+      await tester.pump();
+    }
     return app;
   }
 
@@ -236,13 +245,51 @@ void main() {
   testApp('what stands on the lights has the colours made for them', (
     tester,
   ) async {
-    final app = await open(tester);
+    final app = await open(tester, hasLights: true);
     AppColors colors(Finder at) => AppTheme.of(tester.element(at)).colors;
     expect(colors(row('Chat 0')), same(AppColors.lightOver));
     expect(colors(inList(AppSearchField)), same(AppColors.lightOver));
     await app.tap(find.text('Chat 0'));
     // There are no lights here.
     expect(colors(inChat(AppTitlePill)), same(AppColors.light));
+  }, platform: TargetPlatform.iOS);
+
+  testApp('the ground is plain until somebody wants the lights', (
+    tester,
+  ) async {
+    final app = await open(tester);
+    AppColors colors() => AppTheme.of(tester.element(row('Chat 0'))).colors;
+    expect(find.byType(AppNorthernLights), findsNothing);
+    expect(colors(), same(AppColors.light));
+    await app.run(AppAction.openAccount);
+    final wish = find.text('Northern lights behind the chats');
+    await tester.ensureVisible(wish);
+    await tester.pumpAndSettle();
+    await app.tap(wish);
+    expect(find.byType(AppNorthernLights, skipOffstage: false), findsOneWidget);
+    await app.tap(wish);
+    expect(find.byType(AppNorthernLights, skipOffstage: false), findsNothing);
+  }, platform: TargetPlatform.iOS);
+
+  testApp('the user chooses the ground of their own bubbles', (tester) async {
+    final app = await open(tester);
+    AppOwnBubbles now() =>
+        AppTheme.of(tester.element(find.byType(ChatList, skipOffstage: false)))
+            .ownBubbles;
+    expect(now(), AppOwnBubbles.lights);
+    await app.run(AppAction.openAccount);
+    final line = find.text('Your bubbles');
+    await tester.ensureVisible(line);
+    await tester.pumpAndSettle();
+    await app.tap(line);
+    await app.tap(find.text('Indigo').last);
+    expect(now(), AppOwnBubbles.indigo);
+    final sample = find.text('See you at the hut');
+    expect(AppTheme.of(tester.element(sample)).ownGrounds, [
+      AppOwnColors.indigo,
+    ]);
+    final content = (app.phase as Unlocked).content;
+    expect(content.read(localStoreProvider)['own_bubbles'], 'indigo');
   }, platform: TargetPlatform.iOS);
 
   testApp('light and dark still have a key', (tester) async {
@@ -513,7 +560,7 @@ void main() {
   }, platform: TargetPlatform.iOS);
 
   testApp('the lights reach the edge of a phone on its side', (tester) async {
-    await open(tester, size: const Size(700, 393));
+    await open(tester, size: const Size(700, 393), hasLights: true);
     const side = FakeViewPadding(left: 118, right: 118);
     tester.view
       ..padding = side

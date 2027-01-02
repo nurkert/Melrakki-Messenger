@@ -26,7 +26,8 @@ final class ServiceName {
 /// Everybody else is called as anywhere in Matrix, whatever their ID or their
 /// name says. In this order:
 ///
-/// 1. The name that the user has given them. Nobody can give one yet.
+/// 1. The name that the user has given them, or the contacts of the device. The
+///    app puts these before, see `Chat.givenName` and `Chat.entry`.
 /// 2. What the bridge calls them, without the ending that it adds itself.
 /// 3. Their telephone number, if their ID is one.
 /// 4. Their user name, if their ID is one.
@@ -96,6 +97,38 @@ final class PersonNames {
       service,
       isByNumber: id['phone'] != null,
     );
+  }
+
+  /// The telephone number of [user] with its country, as [numberToSend] writes
+  /// it. Null where nobody but the person says it, such as in a name.
+  ///
+  /// Only what the program itself has made counts: the ID, where the profile
+  /// knows that it is a number, the [topic] that the bot has given the private
+  /// chat with them, and at last what the bridge itself has [told] of them, see
+  /// `BridgeNumbers`. An internal number of a service is none.
+  String? numberOf(
+    String user, {
+    ConfirmedBridge? madeBy,
+    ({String sender, Object? text})? topic,
+    String? told,
+  }) {
+    final bridge = _bridgeOf(user, madeBy);
+    if (bridge == null) return null;
+    final rules = _registry.profileOf(bridge)!.people;
+    final first = partsOfUserId(user)!.name;
+    final digits =
+        rules.ids?.read(first)?['phone'] ??
+        switch (topic) {
+          (:final sender, :final String text)
+              when sender == bridge.bot &&
+                  (rules.ids?.matches(first) ?? false) =>
+            rules.topic?.read(text)?['phone'],
+          _ => null,
+        };
+    if (digits != null) return numberToSend('+$digits');
+    return told == null || !(rules.ids?.matches(first) ?? true)
+        ? null
+        : numberToSend(told);
   }
 
   static final _separators = RegExp(r'[ ().\-]');

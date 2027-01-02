@@ -24,6 +24,10 @@ final class LocalStore {
   static const _pause = Duration(milliseconds: 400);
 
   final Database _database;
+
+  /// The main database of the vault, for something larger that this device
+  /// remembers beside this.
+  Database get database => _database;
   final Map<String, String> _values;
   final _changed = <String>{};
   Timer? _timer;
@@ -54,6 +58,8 @@ final class LocalStore {
     'hidden:',
     'new_words:',
     'full_swipe',
+    'own_bubbles',
+    'list_lights',
     'notice_level',
     'notice_asked',
     'notice_ids',
@@ -64,17 +70,28 @@ final class LocalStore {
     'identity_later',
     protectLater,
     'lane_hint',
+    'matrix_sign',
+    'sender_logos',
+    'contacts',
+    'contacts_chosen',
+    'contacts_refused',
+    'bridge_numbers',
+    'mail_tidy_closed',
+    'mail_spam_closed',
     'link_previews',
     'link_previews_encrypted',
     'bridge_bots',
-    'ways_apart',
+    'used_ways',
+    'mail_way',
     'services_asked',
     'signed_out_chats',
     'thread:',
     'poll:',
     'pollChange:',
     'mail_draft:',
-    // Of earlier versions, see `former_drafts.dart`.
+    // Of earlier versions.
+    'ways_apart',
+    // The same, see `former_drafts.dart`.
     'draft:',
     'draftFor:',
     'draftBehind:',

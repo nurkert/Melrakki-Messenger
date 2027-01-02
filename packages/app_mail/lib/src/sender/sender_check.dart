@@ -101,24 +101,34 @@ final class SenderCheck {
       null => const <VerdictReason>{},
       final from => await _box.checks.oddNames(from, ownNames: [account.name]),
     };
-    var finding = await _examine(raw, account.trustedServers, const {});
+    final trusted = account.trustedServers;
+    // The user can change whom he trusts meanwhile.
+    Future<bool> isOutdated() async =>
+        !trustsSame((await _account()).trustedServers, trusted);
+    var finding = await _examine(raw, trusted, const {});
     if (finding is NeedsWhole && mail.size > SenderLimits.mail) {
       finding = const Found(VerdictResult.unverified, [VerdictReason.tooMuch]);
     } else if (finding is NeedsWhole && odd.isEmpty) {
+      if (await isOutdated()) return check(mailId, occasion);
       await _box.checks.rest(mailId);
       return (end: CheckEnd.needsWhole, verdict: mail.verdict);
     }
     if (finding case NeedsKeys(:final names) when odd.isEmpty) {
       final refusal = await _refusal(known, account, occasion);
       if (refusal != null) {
+        if (await isOutdated()) return check(mailId, occasion);
         if (refusal == CheckEnd.waitsForUser) await _box.checks.rest(mailId);
         return (end: refusal, verdict: mail.verdict);
       }
       final answers = await _keys.of(names);
-      finding = await _examine(raw, account.trustedServers, answers);
+      finding = await _examine(raw, trusted, answers);
     }
+    if (await isOutdated()) return check(mailId, occasion);
     return _save(known, finding, odd, occasion);
   }
+
+  static bool trustsSame(List<TrustedServer> a, List<TrustedServer> b) =>
+      a.length == b.length && a.every(b.contains);
 
   static CheckResult _end(CheckEnd end) => (end: end, verdict: null);
 
@@ -245,9 +255,9 @@ final class SenderCheck {
   Future<ServerProposal?> proposal() async {
     final account = await _account();
     if (account.trustedServers.isNotEmpty) return null;
-    return proposeServer(
-      await _box.checks.newestHeads(),
-      account.incoming.host,
-    );
+    final heads = await _box.checks.newestHeads();
+    return heads.length < fewestMails
+        ? null
+        : proposeServer(heads, account.incoming.host);
   }
 }

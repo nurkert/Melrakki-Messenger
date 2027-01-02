@@ -15,9 +15,9 @@ import 'app_mail_pictures.dart';
 import 'app_mail_piece.dart';
 import 'app_mail_texts.dart';
 
-/// Reads a mail. What the sender wrote stands within a frame. Everything that the
-/// app says about it, such as the note or [above], stands outside of it, so that
-/// no mail can say such a thing itself.
+/// Reads a mail. What the sender wrote stands below a line. What the app says
+/// about it, such as the note or [above], stands above that, so that no mail can
+/// say such a thing itself.
 ///
 /// It scrolls by itself and builds only what is on the screen.
 class AppMailView extends StatefulWidget {
@@ -146,7 +146,6 @@ class _AppMailViewState extends State<AppMailView> {
           left: padding.left + side,
           right: padding.right + side,
         );
-        final edge = free < 480 ? 12.0 : 20.0;
         Widget ours(List<Widget> children) => SliverPadding(
           padding: sides,
           sliver: SliverToBoxAdapter(
@@ -167,6 +166,8 @@ class _AppMailViewState extends State<AppMailView> {
           ),
           child: CustomScrollView(
             controller: widget.controller,
+            // A short mail makes a low sheet.
+            shrinkWrap: true,
             slivers: [
               SliverPadding(
                 padding: EdgeInsets.only(top: padding.top),
@@ -179,46 +180,44 @@ class _AppMailViewState extends State<AppMailView> {
                     listenable: widget.pictures,
                     builder: (context, _) => AppMailFacts(
                       texts: texts,
-                      edge: edge,
+                      edge: 0,
                       mayHideText: widget.mayHideText,
-                      waiting: {
-                        for (final picture in _remote)
-                          if (!widget.pictures.mayOpen(picture)) picture.remote,
-                      }.length,
+                      waiting: !widget.pictures.mayAsk
+                          ? 0
+                          : {
+                              for (final picture in _remote)
+                                if (!widget.pictures.mayOpen(picture))
+                                  picture.remote,
+                            }.length,
                       onLoad: () => widget.pictures.ask(_remote),
                       isPlain: widget.plain == null ? null : _isPlain,
                       onVersion: _choose,
                       onSource: widget.onSource,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  // Above it is what the app says, and below it only the sender.
+                  SizedBox(
+                    height: 1,
+                    child: ColoredBox(color: colors.separator),
+                  ),
                 ]),
               ),
               SliverPadding(
                 padding: sides,
-                sliver: DecoratedSliver(
-                  decoration: BoxDecoration(
-                    border: Border.all(color: colors.separator),
-                    borderRadius: theme.radius(AppRadii.l),
-                  ),
-                  sliver: SliverPadding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: edge,
-                      vertical: 10,
-                    ),
-                    sliver: SliverSemantics(
-                      container: true,
-                      explicitChildNodes: true,
-                      label: texts.content,
-                      sliver: SliverList.builder(
-                        itemCount: count,
-                        itemBuilder: (context, index) => AppMailPiece(
-                          key: ValueKey((_isPlain, index)),
-                          piece: pieces[index],
-                          texts: texts,
-                          pictures: widget.pictures,
-                          onLink: widget.onLink,
-                        ),
+                sliver: SliverPadding(
+                  padding: const EdgeInsets.only(top: 10, bottom: 2),
+                  sliver: SliverSemantics(
+                    container: true,
+                    explicitChildNodes: true,
+                    label: texts.content,
+                    sliver: SliverList.builder(
+                      itemCount: count,
+                      itemBuilder: (context, index) => AppMailPiece(
+                        key: ValueKey((_isPlain, index)),
+                        piece: pieces[index],
+                        texts: texts,
+                        pictures: widget.pictures,
+                        onLink: widget.onLink,
                       ),
                     ),
                   ),
@@ -231,7 +230,7 @@ class _AppMailViewState extends State<AppMailView> {
                     _QuoteButton(
                       label: _isOpen ? texts.hideQuote : texts.showQuote,
                       isOpen: _isOpen,
-                      edge: edge,
+                      edge: 0,
                       onPressed: () => setState(() => _isOpen = !_isOpen),
                     ),
                   if (widget.isCut) ...[

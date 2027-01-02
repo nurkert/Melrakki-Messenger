@@ -17,6 +17,7 @@ import 'package:test/test.dart';
 import '../../app_matrix/test/support/stepped_database.dart';
 import 'support/invented.dart';
 import 'support/mail_storage.dart';
+import 'support/older_files.dart';
 import 'support/talks.dart';
 
 /// Notes what is asked.
@@ -176,6 +177,7 @@ void main() {
       await storage.closeAll();
       if (!asBefore) return;
       await storage.inspect('mail_1', (db) async {
+        await asOfVersion(db, 3);
         for (final row in await db.query(
           'sqlite_master',
           where: "type = 'trigger'",
@@ -211,6 +213,12 @@ void main() {
       await storage.inspect('mail', (db) async {
         await db.execute('DROP TABLE own_addresses');
         await db.execute('DROP TABLE filed_with');
+        await db.execute('DROP TABLE known_servers');
+        for (final column in [
+          'out_user_name', 'answered_servers', 'has_old_verdicts', //
+        ]) {
+          await db.execute('ALTER TABLE accounts DROP COLUMN $column');
+        }
         await db.execute('PRAGMA user_version = 1');
       });
     }
@@ -297,8 +305,7 @@ void main() {
           "verdict_asked_for = 0, verdict_covered = '[]', "
           "verdict_reasons = '[\"noClearSender\"]' WHERE id IN (1, 2, 4)",
         );
-        await db.execute('ALTER TABLE links DROP COLUMN read_with');
-        await db.execute('PRAGMA user_version = 3');
+        await asOfVersion(db, 3);
       });
       store = await storage.openStore(now: () => start);
       box = await store.box((await store.accounts()).single.id);

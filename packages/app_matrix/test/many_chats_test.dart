@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/bridge_book.dart';
 import 'support/bridged_world.dart';
 import 'support/fake_server.dart';
+import 'support/pinning.dart';
 import 'support/storage.dart';
 import 'support/waiting.dart';
 

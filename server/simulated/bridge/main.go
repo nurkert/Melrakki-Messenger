@@ -41,6 +41,21 @@ const (
 	rightCookie   = "invented-right"
 )
 
+// People whose ID is no telephone number, as many have at WhatsApp, with the
+// number that the service says to the bridge. The second has none.
+var inner = map[networkid.UserID]string{
+	"lid-91827364550111": "+4915550100200",
+	"lid-91827364550112": "",
+}
+
+// What the framework passes on as identifiers, in the form of mautrix-whatsapp.
+func identifiers(person networkid.UserID) []string {
+	if number := inner[person]; number != "" {
+		return []string{"tel:" + number}
+	}
+	return nil
+}
+
 type connector struct {
 	br *bridgev2.Bridge
 	// By the user who has said it.
@@ -394,7 +409,7 @@ func (a *account) IsThisUser(_ context.Context, user networkid.UserID) bool {
 }
 func (a *account) GetUserInfo(_ context.Context, ghost *bridgev2.Ghost) (*bridgev2.UserInfo, error) {
 	name := "Person " + string(ghost.ID)
-	return &bridgev2.UserInfo{Name: &name}, nil
+	return &bridgev2.UserInfo{Name: &name, Identifiers: identifiers(ghost.ID)}, nil
 }
 func (a *account) GetCapabilities(context.Context, *bridgev2.Portal) *event.RoomFeatures {
 	if said, ok := a.connector.features.Load(a.ul.UserMXID); ok {
@@ -602,7 +617,7 @@ func (a *account) ResolveIdentifier(ctx context.Context, identifier string, _ bo
 	// People choose their names themselves, so this one tries to be a link.
 	name := "Person [" + identifier + "](x) *y*"
 	return &bridgev2.ResolveIdentifierResponse{
-		Ghost: ghost, UserID: person, UserInfo: &bridgev2.UserInfo{Name: &name},
+		Ghost: ghost, UserID: person, UserInfo: &bridgev2.UserInfo{Name: &name, Identifiers: identifiers(person)},
 		Chat: &bridgev2.CreateChatResponse{
 			PortalKey:  networkid.PortalKey{ID: networkid.PortalID(person), Receiver: a.ul.ID},
 			PortalInfo: a.chat(database.RoomTypeDM, person),
@@ -611,7 +626,18 @@ func (a *account) ResolveIdentifier(ctx context.Context, identifier string, _ bo
 }
 
 func (a *account) GetContactList(ctx context.Context) ([]*bridgev2.ResolveIdentifierResponse, error) {
-	return a.SearchUsers(ctx, "")
+	people, err := a.SearchUsers(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, person := range []string{"lid-91827364550111", "lid-91827364550112"} {
+		found, err := a.ResolveIdentifier(ctx, person, false)
+		if err != nil {
+			return nil, err
+		}
+		people = append(people, found)
+	}
+	return people, nil
 }
 
 func (a *account) SearchUsers(ctx context.Context, query string) (out []*bridgev2.ResolveIdentifierResponse, err error) {

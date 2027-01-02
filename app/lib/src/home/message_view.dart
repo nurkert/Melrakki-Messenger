@@ -121,6 +121,7 @@ class MessageView extends ConsumerWidget {
     this.showsLane = true,
     this.startsLane = false,
     this.startsChat = false,
+    this.spokenWay,
     this.beside,
     this.silence,
     this.seenBy,
@@ -177,6 +178,10 @@ class MessageView extends ConsumerWidget {
 
   /// Nothing came before it in this chat.
   final bool startsChat;
+
+  /// The service through which it came, for a screen reader: it does not see the
+  /// line beside it. Null where there is only one.
+  final String? spokenWay;
 
   /// What the lanes do beside it. Null where none are shown.
   final RowLanes? beside;
@@ -236,6 +241,37 @@ class MessageView extends ConsumerWidget {
     ),
   );
 
+  /// Nobody has written it, so it is no bubble.
+  Widget _call(BuildContext context, AppLocalizations texts, CallContent call) {
+    final message = row.message;
+    final chat = this.chat;
+    final names =
+        chat != null && !message.isMine && texts.namesSender(chat, message);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: side),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (row.startsDay) AppDayLabel(texts.day(message.time, now)),
+          ?wayLabel,
+          if (startsNew) AppNewLabel(texts.newMessages),
+          AppEventLine(
+            text: [
+              if (names) texts.senderIn(chat, message),
+              texts.call(
+                call,
+                isNow: !message.isMine && call.isRinging(message.time, now),
+              ),
+              texts.clock(context, message.time),
+            ].join(' · '),
+            onPressed: () => actions.openDetails(message),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// Those before the first new one, if there are any, and the others.
   List<List<Message>> get _lockedParts {
     final all = row.messages;
@@ -250,6 +286,10 @@ class MessageView extends ConsumerWidget {
     final message = row.message;
     final chat = this.chat;
     if (row.isLocked) return _locked(texts);
+    if (message.content case final CallContent call
+        when !gone.contains(message.id)) {
+      return _call(context, texts, call);
+    }
     final isMine = message.isMine;
     final isFirst = row.isFirst || startsNew;
     final isLast = row.isLast || endsBlock;
@@ -417,7 +457,10 @@ class MessageView extends ConsumerWidget {
     final readers = [
       for (final receipt in messages.expand((m) => m.readBy))
         if (receipt.person.id != message.senderId &&
-            (isMine || !(chat?.isDirect ?? false)))
+            (isMine ||
+                !(chat?.looksDirect ?? false) ||
+                chat!.isUnexpected(receipt.person.id)) &&
+            (showsReaders || (chat?.isUnexpected(receipt.person.id) ?? false)))
           receipt,
     ];
     final read = texts.readBy(
@@ -519,14 +562,15 @@ class MessageView extends ConsumerWidget {
                 : AppBubbleSign.sent
           : null,
     );
-    final isGroup = chat != null && !chat.isDirect;
+    final isGroup = chat != null && !chat.looksDirect;
     final sender =
         chat != null && texts.namesSender(chat, message) && !isMine && isFirst
         ? texts.nameInBubble(chat, message)
         : null;
     // What a bridge calls theirs has no page of its own.
     final leadsToSender =
-        isGroup &&
+        chat != null &&
+        !chat.isDirect &&
         sender != null &&
         !(chat.bridge?.own.contains(message.senderId) ?? false);
     final silence = beside == null || this.silence == null
@@ -643,7 +687,7 @@ class MessageView extends ConsumerWidget {
             corner: corner,
             gapAbove: isFirst ? theme.space(_gap) : _near,
             isInGroup: isGroup,
-            readers: readers.isEmpty || isGone || !showsReaders
+            readers: readers.isEmpty || isGone
                 ? null
                 : AppReaders(
                     people: [
@@ -724,11 +768,19 @@ class MessageView extends ConsumerWidget {
               if (canStartThread)
                 texts.actionReplyInThread: () => actions.replyInThread(message),
               if (lane case final lane?) texts.laneToFirst: lane.onPressed,
-              if (own != null) ...{
-                isInThread ? texts.threadNext : texts.laneMainNext: () =>
+              if (own != null || spokenWay != null) ...{
+                spokenWay != null
+                    ? texts.wayNext
+                    : isInThread
+                    ? texts.threadNext
+                    : texts.laneMainNext: () =>
                     actions.followLane(message, -1),
-                isInThread ? texts.threadPrevious : texts.laneMainPrevious:
-                    () => actions.followLane(message, 1),
+                spokenWay != null
+                    ? texts.wayPrevious
+                    : isInThread
+                    ? texts.threadPrevious
+                    : texts.laneMainPrevious: () =>
+                    actions.followLane(message, 1),
               },
               if (file != null && !isAlbum)
                 (file.kind == AttachmentKind.video
@@ -773,6 +825,7 @@ class MessageView extends ConsumerWidget {
             semanticLabel: [
               // With every message, not only above the first: a screen reader
               // can begin at any of them.
+              ?spokenWay,
               ?lane?.text,
               texts.messageSpoken(
                 isMine ? texts.you : texts.senderIn(chat, message),
@@ -917,6 +970,7 @@ class MessageView extends ConsumerWidget {
                 for (final p in [...before.people, ...reaction.people]) p.id: p,
               }.values.toList(),
               isMine: before.isMine || reaction.isMine,
+              ownAtService: {...before.ownAtService, ...reaction.ownAtService},
             );
     }
     return merged.values.toList();
@@ -954,7 +1008,7 @@ class MessageView extends ConsumerWidget {
           AppReaction(
             symbol: reaction.symbol,
             count: reaction.count,
-            isMine: reaction.isMine,
+            isMine: reaction.isOwn,
             isPending: waiting.contains(reaction.symbol),
             label: switch (texts.reaction(
               reaction,

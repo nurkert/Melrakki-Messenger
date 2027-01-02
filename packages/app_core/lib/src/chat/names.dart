@@ -247,3 +247,44 @@ final class PersonTails {
     return _end(core, length);
   }
 }
+
+/// How much [name] looks like what the user would call somebody: the lower the
+/// more. Services name people differently. One takes the name from the address
+/// book of the user, another what somebody has made up for their own page, and a
+/// number or a handle is hardly a name at all.
+///
+/// It says nothing about who that is.
+int nameRank(String name) {
+  final clean = name.trim();
+  if (!_letter.hasMatch(clean)) return 5;
+  // "lena.b_92" and "@lena"
+  if (!clean.contains(' ') && _handle.hasMatch(clean)) return 4;
+  final words = _word.allMatches(clean).map((word) => word[0]!).toList();
+  final isOrnate = _ornament.hasMatch(clean);
+  // Scripts without small and capital letters say nothing by them, and write a
+  // whole name in one word.
+  final hasCase = clean.toLowerCase() != clean.toUpperCase();
+  final isWhole =
+      !hasCase || words.where((word) => word.length > 1).length >= 2;
+  final isHandle =
+      hasCase &&
+      words.length == 1 &&
+      // "lenab" and "LB"
+      (clean == clean.toLowerCase() || words.single.length <= 2);
+  return switch ((isWhole, isOrnate)) {
+    (true, false) => 0,
+    (false, false) when !isHandle => 1,
+    (_, true) when !isHandle => 2,
+    _ => 3,
+  };
+}
+
+final _word = RegExp(r'\p{L}[\p{L}\p{M}\u2019\x27-]*', unicode: true);
+final _letter = RegExp(r'\p{L}', unicode: true);
+final _handle = RegExp(r'^@|[_\d]|\p{L}\.\p{L}', unicode: true);
+
+/// Pictures, and the letters that are drawn as ornaments.
+final _ornament = RegExp(
+  r'[\p{So}\u{1D400}-\u{1D7FF}\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]',
+  unicode: true,
+);

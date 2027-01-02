@@ -10,16 +10,21 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/chat_actions.dart';
 import '../chats/partings.dart';
 import '../chats/session_providers.dart';
+import '../chats/used_ways.dart';
+import '../mail/mail_providers.dart';
+import '../mail/mail_texts.dart';
 import '../media/attachment_texts.dart';
 import '../media/avatar_store.dart';
 import '../media/recording.dart';
 import '../people/chat_dialog.dart';
+import '../people/chat_rename_dialog.dart';
 import '../people/same_person_dialog.dart';
 import '../services/services_providers.dart';
 import '../shared/apart.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import 'full_swipe.dart';
+import 'kept_entries.dart';
 
 /// What can be done with a chat in the list, by its menu, by a screen reader
 /// and in part by a swipe.
@@ -43,22 +48,9 @@ List<AppContextMenuEntry> _entriesFor(
       isMuted ? AppIcons.bell : AppIcons.bellOff,
       () => unawaited(actions.toggleMute(chat)),
     ),
-    AppContextMenuEntry(
-      chat.isPinned ? texts.menuUnpinChat : texts.menuPinChat,
-      AppIcons.top,
-      () => unawaited(actions.setPinned(chat.id, isPinned: !chat.isPinned)),
-    ),
-    for (final (label, icon, by) in [
-      (texts.menuPinForward, AppIcons.above, -1),
-      (texts.menuPinBack, AppIcons.below, 1),
-    ])
-      if (actions.canMovePin(chat.id, by))
-        AppContextMenuEntry(
-          label,
-          icon,
-          () => unawaited(actions.movePin(chat.id, by)),
-        ),
-    if (chat.isQuiet || chat.goesOnIn == null)
+    ...keptEntries(texts, ref, chat.id, now: chat.kept),
+    // What is kept at the end stands out of the way already.
+    if (!chat.isAtEnd && (chat.isQuiet || chat.goesOnIn == null))
       AppContextMenuEntry(
         chat.isQuiet ? texts.menuNotQuiet : texts.menuQuiet,
         AppIcons.archive,
@@ -66,7 +58,19 @@ List<AppContextMenuEntry> _entriesFor(
       ),
     // Nobody means all of the ways with one press.
     if (chat.joined.isEmpty) _goodbye(texts, ref, chat),
+    if (canRename(ref, chat))
+      AppContextMenuEntry(
+        texts.mailRename,
+        AppIcons.edit,
+        () => unawaited(openChatRename(context, chat.id)),
+      ),
     if (canJoin(ref, chat)) _same(context, texts, chat),
+    for (final talk in chat.mails)
+      AppContextMenuEntry(
+        texts.mailWith(readableAddress(talk.address)),
+        AppIcons.mail,
+        () => ref.read(openChatProvider.notifier).open(talk.id),
+      ),
     AppContextMenuEntry(
       texts.actionChatDetails,
       AppIcons.info,
@@ -129,8 +133,8 @@ class ChatTile extends ConsumerStatefulWidget {
     this.isAway = false,
   }) : isRow = true;
 
-  /// Only the picture and the name, for the chats at the top.
-  const ChatTile.pinned({
+  /// Only the picture and the name, for the chats at the top and at the end.
+  const ChatTile.kept({
     super.key,
     required this.chat,
     required this.isNarrow,
@@ -191,7 +195,7 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     final texts = AppLocalizations.of(context);
     final chat = widget.chat;
     final isNarrow = widget.isNarrow;
-    final last = chat.lastMessage;
+    final last = chat.lastTime;
     final watched = ref.watch(
       watchedChatProvider.select(
         (now) => chat.all.any((one) => one.id == now?.id) ? now : null,
@@ -199,7 +203,14 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     );
     final isOpen = ref.watch(openChatProvider.select(chat.holds));
     // What is recorded and not sent is said before what is typed.
-    final typed = ref.watch(draftPreviewProvider(chat.id));
+    final typed = [
+      ref.watch(draftPreviewProvider(chat.id)),
+      if (!isOpen)
+        for (final talk in chat.mails)
+          (ref.read(localStoreProvider)[mailDraftName(talk.id)] ?? '')
+              .replaceAll(RegExp(r'\s+'), ' ')
+              .trim(),
+    ].firstWhere((text) => text.isNotEmpty, orElse: () => '');
     final voice = ref.watch(
       recordingProvider.select((view) => view.kept[chat.id]?.duration),
     );
@@ -216,13 +227,18 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     // name apart.
     final shownAddress = chat.all.any(signSaysService) ? null : address;
     final actions = ref.read(chatToastProvider.notifier);
-    final unread = WatchedChat.unreadIn(chat, watched);
+    final unread = WatchedChat.unreadIn(chat, watched) + chat.unreadMails;
     final isUnread = actions.isUnread(chat);
     final isMarked = chat.isMarkedUnread && watched == null;
     final isMuted = chat.notices == ChatNotices.none;
     final entries = _entriesFor(context, ref, chat);
     final spokenActions = {
       for (final entry in entries) entry.label: entry.onPressed,
+    };
+    // Of somebody who is reached in several ways.
+    final services = {
+      for (final way in chat.joined) way.bridge?.name ?? texts.wayMatrix,
+      if (chat.mails.isNotEmpty) texts.mailService,
     };
     final isOut = switch (chat.bridge) {
       null => false,
@@ -233,17 +249,25 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     final preview = draft.isEmpty
         ? [
             if (isOut) texts.serviceNotConnectedRow,
-            texts.preview(chat),
+            chat.isNewestMail
+                ? [
+                    // Below the name of a person it would look like their words.
+                    ?texts.mailMark(chat.newestMail!.newest.mark),
+                    texts.mailPreview(chat.newestMail!),
+                  ].join(' · ')
+                : texts.preview(chat),
           ].join(' · ')
         : texts.previewDraft(draft);
     final timeLabel = last == null
         ? null
-        : texts.listTimeSpoken(last.time, widget.now);
+        : texts.listTimeSpoken(last, widget.now);
     final pinnedSize = AppPinnedGrid.avatarSize(touch: isNarrow);
     final colors = AppTheme.of(context).colors;
     // The words on the button say what will happen.
     final hides = onlyHides(chat, ref.watch(isFromBridgeProvider(chat.id)));
-    void open() => ref.read(openChatProvider.notifier).open(chat.id);
+    void open() => ref
+        .read(openChatProvider.notifier)
+        .open(ref.read(usedWaysProvider.notifier).toOpen(chat));
     void openMenu(Rect place) => openChatMenu(context, ref, chat, place);
     return Focus(
       canRequestFocus: false,
@@ -261,7 +285,10 @@ class _ChatTileState extends ConsumerState<ChatTile> {
               hasDraft: draft.isNotEmpty,
               spoken: [
                 if (shownAddress == null) ?address,
-                if (apart is! ApartByService) ?chat.bridge?.name,
+                if (chat.joined.isNotEmpty)
+                  ...services
+                else if (apart is! ApartByService)
+                  ?chat.bridge?.name,
                 if (isMuted) texts.noticesNone,
                 if (unread > 0)
                   texts.unread(unread)
@@ -283,11 +310,7 @@ class _ChatTileState extends ConsumerState<ChatTile> {
                 isUnread ? AppIcons.check : AppIcons.unread,
                 () => unawaited(actions.toggleRead(chat)),
               ),
-              furtherTowardsEnd: AppSwipeAction(
-                chat.isPinned ? texts.swipeUnpinChat : texts.swipePinChat,
-                AppIcons.top,
-                () => unawaited(actions.togglePin(chat.id)),
-              ),
+              furtherTowardsEnd: topSwipe(texts, ref, chat.id, now: chat.kept),
               towardsStart: [
                 AppSwipeAction(
                   isMuted ? texts.swipeUnmute : texts.swipeMute,
@@ -324,16 +347,15 @@ class _ChatTileState extends ConsumerState<ChatTile> {
                 address: shownAddress,
                 service: [
                   if (shownAddress == null) ?address,
-                  if (chat.joined.isNotEmpty) ...{
-                    for (final way in chat.joined)
-                      way.bridge?.name ?? texts.wayMatrix,
-                  } else if (apart is! ApartByService)
+                  if (chat.joined.isNotEmpty)
+                    ...services
+                  else if (apart is! ApartByService)
                     ?chat.bridge?.name,
                 ].join(', '),
                 preview: preview,
                 time: last == null
                     ? ''
-                    : texts.listTime(context, last.time, widget.now),
+                    : texts.listTime(context, last, widget.now),
                 timeLabel: timeLabel,
                 unread: unread,
                 unreadLabel: texts.unread(unread),

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-/// TXT records from the name server, for the keys of signatures. Each system is
-/// asked by its own function, so whatever the user has set there stays in charge:
+/// Records from the name server: TXT for the keys of signatures, MX and SRV for
+/// the servers of a domain. Each system is asked by its own function, so whatever the user has set there stays in charge:
 /// a VPN, the network of a company or an encrypted resolver.
 library;
 
@@ -43,7 +43,62 @@ bool isTxtName(String name) => _name.hasMatch(name);
 ({Future<TxtAnswer> answer, Future<void> done}) askForTxt(
   String name, {
   required Duration limit,
-}) => askApart(name, limit, askSystem);
+}) => askApart(name, limit, _askTxt);
+
+TxtAnswer _askTxt(String name, Duration limit) =>
+    askSystem(name, limit, RecordKind.txt);
+TxtAnswer _askMx(String name, Duration limit) =>
+    askSystem(name, limit, RecordKind.mx);
+TxtAnswer _askSrv(String name, Duration limit) =>
+    askSystem(name, limit, RecordKind.srv);
+
+/// What is asked for, with its number in the protocol.
+enum RecordKind {
+  txt(16),
+
+  /// Who takes mail for a domain.
+  mx(15),
+
+  /// Where a service of a domain is.
+  srv(33);
+
+  const RecordKind(this.number);
+  final int number;
+}
+
+/// A server that the name server names. [host] is empty where it says that there
+/// is none. An MX record has no weight and no port.
+typedef NamedServer = ({int order, int weight, int port, String host});
+
+/// [state] also tells "none" from "nobody has answered".
+typedef ServerAnswer = ({TxtState state, List<NamedServer> servers});
+
+/// Asks the system for the records of [kind], which is not [RecordKind.txt]. The
+/// answer comes at the latest after [limit]. It is mostly not signed, so whoever
+/// controls the network can give another one.
+Future<ServerAnswer> askForServers(
+  String name,
+  RecordKind kind, {
+  required Duration limit,
+}) async {
+  final (:state, :records) = await askApart(
+    name,
+    limit,
+    kind == RecordKind.mx ? _askMx : _askSrv,
+  ).answer;
+  return (state: state, servers: [for (final one in records) readServer(one)]);
+}
+
+/// One record, as [readRecords] and [readRecordData] give it.
+NamedServer readServer(Uint8List record) {
+  final reader = AnswerReader(record);
+  return (
+    order: reader.number(),
+    weight: reader.number(),
+    port: reader.number(),
+    host: reader.text(),
+  );
+}
 
 /// The same with [ask] instead of the system, for tests.
 ({Future<TxtAnswer> answer, Future<void> done}) askApart(
@@ -90,17 +145,34 @@ void _work(
 
 /// Reads an answer as name servers send it.
 TxtAnswer readTxtAnswer(Uint8List message) =>
-    askAbout(Question.txtAnswer, message, extraOf([mostTxtRecords]), (answer) {
-      final reader = AnswerReader(answer);
-      return (
-        state: TxtState.values[reader.number()],
-        records: [
-          for (var i = reader.number(); i > 0; i--)
-            Uint8List.fromList(reader.bytes()),
-        ],
-      );
-    });
+    readRecords(message, RecordKind.txt);
+
+TxtAnswer readRecords(Uint8List message, RecordKind kind) {
+  final (question, extra) = kind == RecordKind.txt
+      ? (Question.txtAnswer, [mostTxtRecords])
+      : (Question.serverAnswer, [kind.number, mostTxtRecords]);
+  return askAbout(question, message, extraOf(extra), (answer) {
+    final reader = AnswerReader(answer);
+    return (
+      state: TxtState.values[reader.number()],
+      records: [
+        for (var i = reader.number(); i > 0; i--)
+          Uint8List.fromList(reader.bytes()),
+      ],
+    );
+  });
+}
 
 /// Reads the data of one record.
+Uint8List readRecordData(Uint8List data, RecordKind kind) =>
+    kind == RecordKind.txt
+    ? readTxtPieces(data)
+    : askAbout(
+        Question.serverData,
+        data,
+        extraOf([kind.number]),
+        Uint8List.fromList,
+      );
+
 Uint8List readTxtPieces(Uint8List data) =>
     askAbout(Question.txtPieces, data, extraOf([]), Uint8List.fromList);

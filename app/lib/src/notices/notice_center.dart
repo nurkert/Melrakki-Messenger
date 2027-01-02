@@ -128,7 +128,9 @@ final class NoticeCenter {
     _system;
     void watch<T>(ProviderListenable<T> provider, void Function(T) action) =>
         _ref.listen(provider, (_, next) => action(next), fireImmediately: true);
-    watch(chatsProvider, (chats) => _keeper.chats = chats);
+    // The system keeps what it has shown, so nothing of the address book goes
+    // there.
+    watch(serviceChatsProvider, (chats) => _keeper.chats = chats);
     // What is shown of a chat goes when the chat goes out of the list.
     _ref.listen(asideChatsProvider, (last, next) {
       for (final id in next.difference(last ?? const {})) {
@@ -141,12 +143,22 @@ final class NoticeCenter {
     watch(identityPageProvider, (_) => _updateWatched());
     watch(hiddenLanesProvider, (_) => _updateWatched());
     watch(waysBesideProvider, (_) => _updateWatched());
+    watch(aloneWayProvider, (_) => _updateWatched());
     watch(noticeLevelProvider, (_) => _updateLevel());
     watch(noticePermissionProvider, (_) => _updateLevel());
     watch(scheduledTroubleProvider, (_) => _updateScheduled());
+    watch(linesOfMailProvider, (lines) {
+      _keeper.mutedMails = {
+        for (final MapEntry(key: id, value: line) in lines.entries)
+          if (line.notices == ChatNotices.none) id,
+      };
+    });
     _lifecycle = AppLifecycleListener(onStateChange: (_) => _updateWatched());
     unawaited(DeviceHelp.stayAttentive(on: true));
-    _news = _ref.read(accountProvider).news.listen(_keeper.take);
+    _news = _ref
+        .read(accountProvider)
+        .news
+        .listen((news) => _keeper.take(_called(news)));
     _mail = _ref.read(mailDeskProvider)?.news.listen(_keeper.takeMail);
   }
 
@@ -167,6 +179,25 @@ final class NoticeCenter {
   static const _goesOn = '+goes-on';
   static const _goesOnTold = 'goes_on_told';
   bool _saysGoesOn = false;
+
+  /// [news] with the names that the user gives, as [serviceChatsProvider] has
+  /// them, and without the address book.
+  AccountNews _called(AccountNews news) {
+    final people = _ref.read(joinedPeopleProvider);
+    if (people.names.isEmpty) return news;
+    return AccountNews(
+      news.arrival,
+      invitations: news.invitations,
+      chats: [
+        for (final ChatNews(:chat, :unread, :arrived) in news.chats)
+          ChatNews(
+            people.called([chat]).single,
+            unread: unread,
+            arrived: arrived,
+          ),
+      ],
+    );
+  }
 
   /// The window is gone and nothing else shows that the app goes on, so a
   /// notice says it, once.
@@ -197,9 +228,13 @@ final class NoticeCenter {
       _saysGoesOn = false;
       _withdraw(_goesOn);
     }
-    final chatId = isInFront && !_ref.read(identityPageProvider)
-        ? _ref.read(openChatProvider)
-        : null;
+    final chatId = !isInFront || _ref.read(identityPageProvider)
+        ? null
+        // Only the mails of a person can be shown, and not the chat.
+        : switch (_ref.read(aloneWayProvider)) {
+            final id? when MailTalk.isIdOf(id) => id,
+            _ => _ref.read(openChatProvider),
+          };
     // A lane that is hidden is as far away as another chat.
     final hidden = _ref.read(hiddenLanesProvider);
     _keeper.watch(
@@ -241,7 +276,7 @@ final class NoticeCenter {
     final texts = this.texts;
     if (texts == null) return;
     final names = notice is ChatNotice && notice.chat != null
-        ? _ref.read(namesakesProvider)
+        ? _ref.read(serviceNamesakesProvider)
         : const <String, Apart>{};
     unawaited(
       _system.show(
@@ -389,7 +424,7 @@ extension NoticeTexts on AppLocalizations {
       // The address always stands beside the name that somebody has chosen.
       MailNotice(:final count, mail: MailItem(:final from?, :final subject)) =>
         (
-          _counted(mailSender(from), count),
+          _counted(mailNoticeSender(from), count),
           mailSubject(cleanName(subject, longest: 200)),
         ),
       MailNotice() => (plain, ''),

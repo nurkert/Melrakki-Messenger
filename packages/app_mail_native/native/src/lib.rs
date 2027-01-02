@@ -18,7 +18,7 @@ mod signature;
 mod structure;
 
 pub use answer::{Answer, Refusal};
-pub use dns::{txt_pieces, txt_records};
+pub use dns::{server_data, server_records, txt_pieces, txt_records};
 pub use domain::domain;
 pub use field::{Form, field};
 pub use lookalike::looks;

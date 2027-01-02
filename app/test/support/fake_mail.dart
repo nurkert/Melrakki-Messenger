@@ -46,11 +46,16 @@ final class FakeMailItem {
     this.mark = SenderMark.none,
     this.reasons = const [],
     this.domain,
+    this.passedBy,
     this.answersTo,
     this.canAnswer = true,
     this.sending = MailSendState.sent,
     this.problem,
     this.size,
+    this.ways = const [],
+    this.doubt,
+    this.ended,
+    this.answers,
     Map<String, List<int>> files = const {},
   }) : raw = raw ?? plainMail(text, subject: subject, files: files);
 
@@ -65,15 +70,26 @@ final class FakeMailItem {
   final List<MailContact> to;
   final List<MailContact> others;
   SenderMark mark;
+
+  /// It lies in the folder for spam, and is still here.
+  bool isSpam = false;
   final List<VerdictReason> reasons;
-  final String? domain;
+  final String? domain, passedBy;
   final MailContact? answersTo;
   final bool canAnswer;
   MailSendState sending;
   MailFailure? problem;
   DateTime? sendsAt;
   final int? size;
+
+  /// How to unsubscribe, or why nothing is offered though the mail names a way.
+  final List<UnsubscribeWay> ways;
+  final UnsubscribeDoubt? doubt;
+  DateTime? ended;
   late String id;
+
+  /// The mail that this one answers.
+  final FakeMailItem? answers;
 }
 
 /// A conversation by mail that is there from the beginning.
@@ -86,19 +102,124 @@ final class FakeMailTalk {
     this.accountId = 'one',
     required this.mails,
     this.older = const [],
-  });
+    this.endless,
+    this.logoDomain,
+    this.logo,
+    this.pinOrder,
+    this.endOrder,
+    List<String>? addresses,
+  }) : addresses = addresses ?? [address];
+
+  /// Whose logo it may have, and the one that is here.
+  final String? logoDomain;
+  Uint8List? logo;
 
   final String id;
   final String address;
   final String? name;
+  String? ownName;
   final ConversationKind kind;
   final String accountId;
+
+  /// All that are one in it.
+  List<String> addresses;
 
   /// The newest first.
   List<FakeMailItem> mails;
 
   /// Come with each call for older ones.
   List<FakeMailItem> older;
+
+  /// Gives every page of a conversation that never ends.
+  List<FakeMailItem> Function()? endless;
+
+  /// Where the user keeps it, see [MailTalk.pinOrder].
+  int? pinOrder, endOrder;
+}
+
+MailServer mailServer(String host, int port) => MailServer(
+  host: host,
+  port: port,
+  security: port == 587 ? TransportSecurity.startTls : TransportSecurity.tls,
+);
+
+final ownSettings = MailSettings(
+  userName: ownMail,
+  incoming: mailServer('imap.example.org', 993),
+  outgoing: mailServer('smtp.example.org', 465),
+);
+
+/// What a search ends with. Without an [incoming] or [outgoing] failure they are
+/// good.
+MailServersFound foundAt({
+  String incoming = 'imap.example.org',
+  String outgoing = 'smtp.example.org',
+  MailFailure? incomingFailure,
+  MailFailure? outgoingFailure,
+  MailFailure? failure,
+  String? otherName,
+  String? didYouMean,
+  List<String> strangers = const [],
+  Uri? help,
+}) => MailServersFound(
+  incoming: MailServerFinding(
+    host: incoming,
+    server: incomingFailure == null ? mailServer(incoming, 993) : null,
+    failure: incomingFailure,
+    otherName: otherName,
+    didYouMean: didYouMean,
+  ),
+  outgoing: MailServerFinding(
+    host: outgoing,
+    server: outgoingFailure == null ? mailServer(outgoing, 465) : null,
+    failure: outgoingFailure,
+  ),
+  source: MailSettingsSource.guess,
+  failure: failure,
+  strangers: strangers,
+  help: help,
+);
+
+/// A folder with mails that are there from the beginning.
+final class FakeMailFolder {
+  FakeMailFolder(
+    this.kind, {
+    String? name,
+    this.accountId = 'one',
+    this.above = const [],
+    this.mails = const [],
+    this.older = const [],
+    this.beyond = 0,
+  }) : name = name ?? kind.name;
+
+  MailFolderKind kind;
+  bool isChosen = false;
+  final String name;
+  final String accountId;
+  final List<String> above;
+
+  /// The newest first. Each says itself who sent it.
+  List<FakeMailItem> mails;
+
+  /// Come with each call for older ones.
+  List<FakeMailItem> older;
+
+  /// Unread ones that only the server has.
+  int beyond;
+
+  String get id => '$accountId:${above.join()}$name';
+
+  MailFolderInfo get info => MailFolderInfo(
+    id: id,
+    accountId: accountId,
+    kind: kind,
+    isChosen: isChosen,
+    name: name,
+    above: above,
+    unread: kind == MailFolderKind.spam || kind == MailFolderKind.own
+        ? beyond + mails.where((mail) => mail.isUnread).length
+        : 0,
+  );
 }
 
 /// Mail without a server. Nothing waits: what the real one does in the
@@ -114,21 +235,50 @@ final class FakeMailDesk implements MailDesk {
       ),
     ],
     List<FakeMailTalk> talks = const [],
+    this.folderList = const [],
     this.now = DateTime.now,
   }) : stored = [...talks];
 
   final DateTime Function() now;
   List<FakeMailTalk> stored;
+  List<FakeMailFolder> folderList;
+  final openedFolders = <FakeOpenFolder>[];
+
+  /// What the next call of these fails with.
+  MailFailure? folderFailure, readFailure, moveFailure;
+
+  /// An open folder asks its server until this is done.
+  Completer<void>? reads;
+
+  /// IDs of mails in spam that say they are from somebody the user knows.
+  final knownSpam = <FakeMailItem>{};
   final opened = <FakeOpenTalk>[];
   final _updates = StreamController<void>.broadcast(sync: true);
   final _news = StreamController<MailNews>.broadcast(sync: true);
   final _arrived = <FakeMailItem>{};
   var _next = 1;
 
+  /// Mails are marked as read, and whoever asked still waits for this.
+  Future<void> Function()? reading;
+
+  /// The same for an answer, which is shown already.
+  Future<void> Function()? answering;
+
   /// What the next call of these fails with.
-  MailFailure? addFailure, sendFailure, sourceFailure, openFailure;
-  List<MailSettingsProposal> proposals = const [];
-  List<MailSettingsProposal> published = const [];
+  MailFailure? addFailure, findFailure, sendFailure, sourceFailure, openFailure;
+  MailFailure? lookFailure, unsubscribeFailure;
+  MailProviderHint hint = const MailProviderHint();
+
+  /// What the search finds, and what it finds of servers that were typed in.
+  MailServersFound found = foundAt();
+  MailServersFound? typed;
+
+  /// Opening a conversation waits for it.
+  Future<void>? opening;
+
+  /// The next search waits for it.
+  Future<void>? searching;
+  Future<void>? signingIn;
 
   /// What the desk was told, in words.
   final said = <String>[];
@@ -172,9 +322,7 @@ final class FakeMailDesk implements MailDesk {
             talk.id,
             unread: [
               for (final mail in talk.mails)
-                if (_arrived.contains(mail) &&
-                    mail.isUnread &&
-                    mail.mark != SenderMark.isFalse)
+                if (_arrived.contains(mail) && mail.isUnread)
                   itemOf(talk, mail),
             ],
             arrived: arrived,
@@ -184,7 +332,80 @@ final class FakeMailDesk implements MailDesk {
     for (final one in opened) {
       one._tell();
     }
+    for (final one in openedFolders) {
+      one._tell();
+    }
   }
+
+  MailItem itemIn(FakeMailFolder folder, FakeMailItem mail) {
+    final isSpam = folder.kind == MailFolderKind.spam;
+    return MailItem(
+      id: mail.id = _idOf(mail),
+      laneId: '0',
+      subject: mail.subject,
+      // Spam is not read before somebody opens it.
+      preview: isSpam ? null : mail.text,
+      time: mail.time,
+      size: mail.raw.length,
+      from: mail.isOwn ? const MailContact(ownMail, 'Anna') : mail.from,
+      to: mail.to,
+      peopleCount: mail.to.length,
+      isOwn: mail.isOwn,
+      isUnread: mail.isUnread,
+      mark: mail.mark,
+      reasons: mail.reasons,
+      isSpam: isSpam,
+    );
+  }
+
+  @override
+  Future<List<MailFolderInfo>> folders() async => [
+    for (final folder in folderList) folder.info,
+  ];
+
+  @override
+  Future<void> lookForFolders() async => said.add('look for folders');
+
+  @override
+  Future<OpenMailFolder> openFolder(String folderId) async {
+    if (folderFailure case final failure?) throw MailException(failure);
+    final folder = folderList.where((one) => one.id == folderId).firstOrNull;
+    if (folder == null) throw const MailException(MailFailure.noFolder);
+    final open = FakeOpenFolder._(this, folder);
+    openedFolders.add(open);
+    unawaited(open.read());
+    return open;
+  }
+
+  @override
+  Future<void> chooseSpam(String accountId, String? folderId) async {
+    for (final folder in folderList) {
+      if (folder.accountId != accountId) continue;
+      if (folder.isChosen || folder.id == folderId) {
+        folder
+          ..isChosen = folder.id == folderId
+          ..kind = folder.isChosen ? MailFolderKind.spam : MailFolderKind.own;
+      }
+    }
+    said.add('spam is $folderId');
+    tell();
+  }
+
+  @override
+  Future<List<KnownInSpam>> knownInSpam({
+    Set<String> people = const {},
+  }) async => [
+    for (final folder in folderList)
+      if (folder.kind == MailFolderKind.spam)
+        for (final mail in folder.mails)
+          if (mail.isUnread &&
+              (knownSpam.contains(mail) || people.contains(mail.from!.address)))
+            KnownInSpam(
+              accountId: folder.accountId,
+              folderId: folder.id,
+              mail: itemIn(folder, mail),
+            ),
+  ];
 
   MailItem itemOf(FakeMailTalk talk, FakeMailItem mail) {
     mail.id = _idOf(mail);
@@ -204,9 +425,11 @@ final class FakeMailDesk implements MailDesk {
       peopleCount: 1 + mail.others.length,
       isOwn: mail.isOwn,
       isUnread: mail.isUnread,
+      isSpam: mail.isSpam,
       mark: mail.mark,
       reasons: mail.reasons,
       domain: mail.domain,
+      passedBy: mail.passedBy,
       mayCheck: mail.mark == SenderMark.notChecked,
       answersTo: mail.canAnswer && talk.kind != ConversationKind.unclear
           ? mail.answersTo ?? other
@@ -215,6 +438,14 @@ final class FakeMailDesk implements MailDesk {
       sending: mail.sending,
       sendingProblem: mail.problem,
       sendsAt: mail.sendsAt,
+      messageId: '${mail.id}@example.org',
+      answeredId: switch (mail.answers) {
+        null => null,
+        final one => '${_idOf(one)}@example.org',
+      },
+      subscription: mail.ways.isEmpty && mail.doubt == null
+          ? null
+          : MailSubscription(mail.id, ended: mail.ended),
     );
   }
 
@@ -228,10 +459,26 @@ final class FakeMailDesk implements MailDesk {
           accountId: talk.accountId,
           kind: talk.kind,
           address: talk.address,
-          name: talk.name,
+          addresses: talk.addresses,
+          name: talk.ownName ?? talk.name,
+          ownName: talk.ownName,
+          claimedName: talk.name,
           count: talk.mails.length,
           unread: talk.mails.where((mail) => mail.isUnread).length,
           newest: itemOf(talk, talk.mails.first),
+          subscription: switch (talk.mails.where((one) => !one.isOwn)) {
+            final got when got.isEmpty => null,
+            final got => itemOf(talk, got.first).subscription,
+          },
+          logo: switch (talk.logoDomain) {
+            null => null,
+            final domain => SenderLogo(
+              domain,
+              talk.logo == null ? null : DateTime(2026),
+            ),
+          },
+          pinOrder: talk.pinOrder,
+          endOrder: talk.endOrder,
         );
 
   @override
@@ -239,13 +486,31 @@ final class FakeMailDesk implements MailDesk {
       [for (final talk in stored) ?talkOf(talk)]
         ..sort((a, b) => b.newest.time.compareTo(a.newest.time));
 
+  /// The conversations whose logo was asked for.
+  final wantedLogos = <String>[];
+
   @override
-  Future<List<MailSettingsProposal>> proposeSettings(
+  void wantLogo(MailTalk talk) => wantedLogos.add(talk.id);
+
+  @override
+  Future<Uint8List?> logo(MailTalk talk) async =>
+      stored.where((one) => one.id == talk.id).firstOrNull?.logo;
+
+  @override
+  Future<MailProviderHint> hintFor(String address) async => hint;
+
+  @override
+  Future<MailServersFound> findServers(
     String address, {
-    bool asksProvider = false,
+    String? incoming,
+    String? outgoing,
   }) async {
-    if (asksProvider) said.add('asked');
-    return asksProvider ? published : proposals;
+    said.add(
+      incoming == null ? 'search $address' : 'look at $incoming, $outgoing',
+    );
+    await searching;
+    if (findFailure case final failure?) throw MailException(failure);
+    return incoming == null ? found : typed ?? found;
   }
 
   @override
@@ -253,9 +518,14 @@ final class FakeMailDesk implements MailDesk {
     required String address,
     required String password,
     required MailSettings settings,
+    Set<String> confirmed = const {},
     String name = '',
   }) async {
-    said.add('add $address at ${settings.incoming.host}');
+    said.add(
+      'add $address at ${settings.incoming.host}'
+      '${confirmed.isEmpty ? '' : ', seen ${confirmed.join(' ')}'}',
+    );
+    await signingIn;
     if (addFailure case final failure?) throw MailException(failure);
     this.password = password;
     final added = OwnMailAccount(
@@ -264,16 +534,22 @@ final class FakeMailDesk implements MailDesk {
       name: name,
       state: MailAccountState.connecting,
       isFirstSync: true,
+      settings: settings,
     );
     accounts = [...accounts, added];
     tell();
     return added;
   }
 
-  @override
-  Future<void> renewPassword(String accountId, String password) async {
-    if (addFailure case final failure?) throw MailException(failure);
-    this.password = password;
+  void _change(
+    String accountId, {
+    String? name,
+    MailSettings? settings,
+    MailAccountState? state,
+    MailChecker? checker,
+    bool? asksForKeys,
+    String? signature,
+  }) {
     accounts = [
       for (final one in accounts)
         one.id != accountId
@@ -281,11 +557,77 @@ final class FakeMailDesk implements MailDesk {
             : OwnMailAccount(
                 id: one.id,
                 address: one.address,
-                state: MailAccountState.online,
+                name: name ?? one.name,
+                state: state ?? one.state,
+                settings: settings ?? one.settings,
+                checker: checker ?? one.checker,
+                asksForKeys: asksForKeys ?? one.asksForKeys,
+                signature: signature ?? one.signature,
               ),
     ];
     tell();
   }
+
+  @override
+  Future<void> renewPassword(String accountId, String password) async {
+    if (addFailure case final failure?) throw MailException(failure);
+    this.password = password;
+    _change(accountId, state: MailAccountState.online);
+  }
+
+  @override
+  Future<void> changeServers(
+    String accountId,
+    MailSettings settings, {
+    Set<String> confirmed = const {},
+  }) async {
+    said.add(
+      'move to ${settings.incoming.host} ${settings.outgoing.host} '
+      'as ${settings.userName}',
+    );
+    if (addFailure case final failure?) throw MailException(failure);
+    _change(accountId, settings: settings);
+  }
+
+  @override
+  Future<void> rename(String accountId, String name) async {
+    said.add('call $name');
+    _change(accountId, name: name);
+  }
+
+  @override
+  Future<void> sign(String accountId, String signature) async {
+    said.add('sign $signature');
+    _change(accountId, signature: signature);
+  }
+
+  @override
+  Future<void> askForKeys(String accountId, {required bool isOn}) async {
+    said.add('ask for keys: $isOn');
+    _change(accountId, asksForKeys: isOn);
+  }
+
+  @override
+  Future<void> answerChecker(
+    String accountId,
+    String server,
+    CheckerAnswer answer,
+  ) async {
+    said.add('${answer.name} to $server');
+    if (answerFailure case final failure?) throw MailException(failure);
+    final before = accounts.firstWhere((one) => one.id == accountId).checker!;
+    _change(
+      accountId,
+      checker: MailChecker(
+        server,
+        isOfProvider: before.isOfProvider,
+        isTrusted: answer == CheckerAnswer.yes,
+      ),
+    );
+  }
+
+  /// What the next answer about a checker fails with.
+  MailFailure? answerFailure;
 
   @override
   Future<void> removeAccount(String accountId) async {
@@ -299,32 +641,236 @@ final class FakeMailDesk implements MailDesk {
         if (one.accountId != accountId) one,
     ];
     tell();
+    await removing?.call();
   }
+
+  /// An account is gone from the list, and its files still have to go.
+  Future<void> Function()? removing;
 
   @override
   Future<int> countUnsent(String accountId) async => unsent;
 
+  FakeMailTalk _talk(String id) => stored.firstWhere(
+    (one) => one.id == id,
+    orElse: () => throw const MailException(MailFailure.gone),
+  );
+
+  /// The list shows a place already, and the desk answers only after this.
+  Completer<void>? keeping;
+
+  @override
+  Future<void> keep(KeptPlace place, Map<String, int> numbers) async {
+    said.add('keep ${place.name} ${numbers.keys.join(' ')}');
+    for (final MapEntry(key: id, value: number) in numbers.entries) {
+      _talk(id)
+        ..pinOrder = place == KeptPlace.top ? number : null
+        ..endOrder = place == KeptPlace.end ? number : null;
+    }
+    tell();
+    await keeping?.future;
+  }
+
+  @override
+  Future<void> letGo(String talkId) async {
+    said.add('let go $talkId');
+    _talk(talkId)
+      ..pinOrder = null
+      ..endOrder = null;
+    tell();
+    await keeping?.future;
+  }
+
+  /// Come with the next call for more.
+  List<FakeMailTalk> older = [];
+
   @override
   Future<void> loadMoreTalks() async {
     said.add('more talks');
+    stored.addAll(older);
+    older = [];
     hasMoreTalks = false;
     tell();
   }
 
   @override
-  Future<MailTalk?> talkWith(String accountId, String address) async => stored
-      .where((one) => one.address == address && one.accountId == accountId)
-      .map(talkOf)
-      .firstOrNull;
+  Future<MailTalk?> talkWith(String accountId, String address) async =>
+      [...stored, ...older]
+          .where((one) => one.address == address && one.accountId == accountId)
+          .map(talkOf)
+          .firstOrNull;
+
+  @override
+  Future<FalseMails?> falseMailsFrom(
+    String accountId,
+    Iterable<String> addresses,
+  ) async {
+    final wanted = addresses.map(mailContact).toSet();
+    for (final talk in stored) {
+      if (talk.accountId != accountId) continue;
+      if (talk.kind != ConversationKind.unclear) continue;
+      final ids = [
+        for (final mail in talk.mails)
+          if (mail.mark == SenderMark.isFalse &&
+              wanted.contains(mailContact(mail.from?.address ?? '')))
+            _idOf(mail),
+      ];
+      if (ids.isNotEmpty) return (talkId: talk.id, mailIds: ids);
+    }
+    return null;
+  }
 
   @override
   Future<OpenMailTalk> openTalk(String talkId) async {
+    await opening;
     if (openFailure case final failure?) throw MailException(failure);
-    final talk = stored.where((one) => one.id == talkId).firstOrNull;
+    final talk = [
+      ...stored,
+      ...older,
+    ].where((one) => one.id == talkId).firstOrNull;
     if (talk == null) throw const MailException(MailFailure.gone);
     final open = FakeOpenTalk._(this, talk);
     opened.add(open);
     return open;
+  }
+
+  /// What the next call of [joinTalks] or [separateTalk] fails with.
+  MailFailure? joinFailure;
+
+  FakeMailTalk _stored(String id) => stored.firstWhere(
+    (one) => one.id == id,
+    orElse: () => throw const MailException(MailFailure.gone),
+  );
+
+  @override
+  Future<MailCandidates> candidatesFor(
+    String talkId, {
+    String query = '',
+  }) async {
+    final talk = _stored(talkId);
+    final found = [
+      for (final one in talks)
+        if (one.id != talkId &&
+            one.accountId == talk.accountId &&
+            one.kind != ConversationKind.unclear &&
+            '${one.name} ${one.address}'.toLowerCase().contains(
+              query.trim().toLowerCase(),
+            ))
+          one,
+    ];
+    return (
+      likely: [
+        for (final one in found)
+          if (one.name == talk.name) one,
+      ],
+      others: [
+        for (final one in found)
+          if (one.name != talk.name) one,
+      ],
+    );
+  }
+
+  @override
+  Future<Future<void> Function()> joinTalks(
+    List<String> talkIds, {
+    String? name,
+  }) async {
+    if (joinFailure case final failure?) throw MailException(failure);
+    said.add('join ${talkIds.join(' ')}${name == null ? '' : ' as $name'}');
+    final [one, ...others] = [for (final id in talkIds) _stored(id)]
+      ..sort((a, b) => a.id.compareTo(b.id));
+    final before = (one.mails, one.addresses, one.ownName);
+    one
+      ..ownName = name ?? one.ownName
+      ..mails = ([...one.mails, for (final other in others) ...other.mails]
+        ..sort((a, b) => b.time.compareTo(a.time)))
+      ..addresses = [
+        ...one.addresses,
+        for (final other in others) ...other.addresses,
+      ];
+    stored = [
+      for (final talk in stored)
+        if (!others.contains(talk)) talk,
+    ];
+    tell();
+    return () async {
+      // In whichever order things are taken back.
+      stored = [...stored, ...others];
+      one
+        ..mails = before.$1
+        ..addresses = before.$2
+        ..ownName = before.$3;
+      tell();
+    };
+  }
+
+  /// Without the mails of the others, which the test does not ask for.
+  @override
+  Future<Future<void> Function()> separateTalk(
+    String talkId, {
+    String? address,
+  }) async {
+    if (joinFailure case final failure?) throw MailException(failure);
+    said.add('separate $talkId${address == null ? '' : ' $address'}');
+    final talk = _stored(talkId);
+    final before = talk.addresses;
+    talk.addresses = address == null
+        ? [talk.address]
+        : [
+            for (final one in before)
+              if (one != address) one,
+          ];
+    tell();
+    return () async {
+      talk.addresses = before;
+      tell();
+    };
+  }
+
+  @override
+  Future<Future<void> Function()> renameTalk(
+    String talkId,
+    String? name,
+  ) async {
+    if (joinFailure case final failure?) throw MailException(failure);
+    said.add('rename $talkId $name');
+    final talk = _stored(talkId);
+    final before = talk.ownName;
+    talk.ownName = name;
+    tell();
+    return () async {
+      talk.ownName = before;
+      tell();
+    };
+  }
+
+  /// By name. Those that the user keeps apart are in [apart].
+  final apart = <String>{};
+
+  @override
+  Future<List<MailGroup>> groupsToTidy() async {
+    final byName = <(String, String), List<MailTalk>>{};
+    for (final talk in talks) {
+      if (talk.claimedName case final name? when !apart.contains(name)) {
+        (byName[(talk.accountId, name)] ??= []).add(talk);
+      }
+    }
+    return [
+      for (final MapEntry(key: (account, name), value: some) in byName.entries)
+        if (some.length > 1)
+          MailGroup(accountId: account, likeness: {name}, talks: some),
+    ];
+  }
+
+  @override
+  Future<Future<void> Function()> keepApart(MailGroup group) async {
+    said.add('apart ${group.likeness.join(' ')}');
+    final fresh = group.likeness.difference(apart);
+    apart.addAll(fresh);
+    tell();
+    return () async {
+      apart.removeAll(fresh);
+      tell();
+    };
   }
 
   FakeMailItem _own(String text, String subject, String lane) => FakeMailItem(
@@ -398,7 +944,13 @@ final class FakeMailDesk implements MailDesk {
   }
 
   @override
-  Future<void> refresh() async => said.add('refresh');
+  Future<void> refresh() async {
+    said.add('refresh');
+    await looks?.future;
+  }
+
+  /// Holds [refresh] until it is completed.
+  Completer<void>? looks;
 
   @override
   Future<void> close() async {
@@ -429,7 +981,7 @@ final class FakeOpenTalk implements OpenMailTalk {
   ];
 
   @override
-  bool get hasOlder => _talk.older.isNotEmpty;
+  bool get hasOlder => _talk.older.isNotEmpty || _talk.endless != null;
 
   @override
   Stream<void> get updates => _changes.stream;
@@ -437,7 +989,7 @@ final class FakeOpenTalk implements OpenMailTalk {
   @override
   Future<void> loadOlder() async {
     _talk
-      ..mails = [..._talk.mails, ..._talk.older]
+      ..mails = [..._talk.mails, ..._talk.older, ...?_talk.endless?.call()]
       ..older = const [];
     _tell();
   }
@@ -475,14 +1027,59 @@ final class FakeOpenTalk implements OpenMailTalk {
         : 'Re: ${answered.subject}';
     _talk.mails = [_desk._own(text, subject, answered.lane), ..._talk.mails];
     _desk.tell();
+    await _desk.answering?.call();
   }
 
   @override
-  Future<void> markRead() async {
-    for (final mail in _talk.mails) {
-      mail.isUnread = false;
+  Future<UnsubscribeOffer> unsubscribeWays(String mailId) async {
+    _desk.said.add('look');
+    if (_desk.lookFailure case final failure?) throw MailException(failure);
+    final mail = _desk._find(mailId).$2;
+    return switch (mail.doubt) {
+      final doubt? => UnsubscribeOffer.doubtful(doubt),
+      null => UnsubscribeOffer(mail.ways),
+    };
+  }
+
+  @override
+  Future<MailStep?> unsubscribe(String mailId, UnsubscribeWay way) async {
+    _desk.said.add(
+      'unsubscribe ${switch (way) {
+        UnsubscribeByClick(:final address) => 'at ${address.host}',
+        UnsubscribeByMail(:final address) => 'by $address',
+        UnsubscribeOnPage(:final page) => 'on ${page.host}',
+      }}',
+    );
+    if (_desk.unsubscribeFailure case final failure?) {
+      throw MailException(failure);
+    }
+    final mail = _desk._find(mailId).$2..ended = _desk.now();
+    _desk.tell();
+    return way is! UnsubscribeByMail
+        ? null
+        : _FakeStep(1, _desk.now(), () {
+            mail.ended = null;
+            _desk
+              ..said.add('taken back')
+              ..tell();
+          });
+  }
+
+  @override
+  Future<void> markRead({
+    String? upTo,
+    bool Function(MailContact? from)? whose,
+  }) async {
+    final from = upTo == null
+        ? 0
+        : _talk.mails.indexWhere((mail) => _desk._idOf(mail) == upTo);
+    for (final mail in _talk.mails.skip(from)) {
+      if (whose?.call(_desk.itemOf(_talk, mail).from) ?? true) {
+        mail.isUnread = false;
+      }
     }
     _desk.tell();
+    await _desk.reading?.call();
   }
 
   @override
@@ -516,6 +1113,110 @@ final class FakeOpenTalk implements OpenMailTalk {
   Future<void> close() async {
     isClosed = true;
     _desk.opened.remove(this);
+    await _changes.close();
+  }
+}
+
+final class FakeOpenFolder implements OpenMailFolder {
+  FakeOpenFolder._(this._desk, this._folder);
+
+  final FakeMailDesk _desk;
+  final FakeMailFolder _folder;
+  final _changes = StreamController<void>.broadcast(sync: true);
+  var isClosed = false;
+
+  void _tell() {
+    if (!_changes.isClosed) _changes.add(null);
+  }
+
+  FakeMailItem _mail(String id) => _folder.mails.firstWhere(
+    (mail) => _desk._idOf(mail) == id,
+    orElse: () => throw const MailException(MailFailure.gone),
+  );
+
+  @override
+  MailFolderInfo? get folder => _folder.info;
+
+  @override
+  List<MailItem> get mails => [
+    for (final mail in _folder.mails) _desk.itemIn(_folder, mail),
+  ];
+
+  @override
+  bool get hasOlder => _folder.older.isNotEmpty;
+
+  @override
+  bool isReading = false;
+
+  @override
+  MailFailure? problem;
+
+  @override
+  Stream<void> get updates => _changes.stream;
+
+  @override
+  Future<void> read() async {
+    isReading = true;
+    problem = null;
+    await _desk.reads?.future;
+    isReading = false;
+    problem = _desk.readFailure;
+    _tell();
+  }
+
+  @override
+  Future<void> loadOlder() async {
+    _folder
+      ..mails = [..._folder.mails, ..._folder.older]
+      ..older = const [];
+    _tell();
+  }
+
+  @override
+  Future<Uint8List> source(String mailId) async {
+    if (_desk.sourceFailure case final failure?) throw MailException(failure);
+    return _mail(mailId).raw;
+  }
+
+  @override
+  Future<void> checkSender(String mailId) async => _desk.said.add('check');
+
+  @override
+  Future<void> mark(String mailId, {required bool isRead}) async {
+    _mail(mailId).isUnread = !isRead;
+    _desk
+      ..said.add(isRead ? 'read' : 'unread')
+      ..tell();
+  }
+
+  @override
+  List<MailShelf> shelvesFor(String mailId) => switch (_folder.kind) {
+    MailFolderKind.spam => const [MailShelf.back, MailShelf.trash],
+    MailFolderKind.trash => const [MailShelf.back],
+    MailFolderKind.sent || MailFolderKind.drafts => const [MailShelf.trash],
+    _ => const [MailShelf.back, MailShelf.spam, MailShelf.trash],
+  };
+
+  @override
+  Future<MailStep> move(String mailId, MailShelf shelf) async {
+    if (_desk.moveFailure case final failure?) throw MailException(failure);
+    final before = _folder.mails, mail = _mail(mailId);
+    _folder.mails = [...before]..remove(mail);
+    _desk
+      ..said.add('${shelf.name} "${mail.subject}"')
+      ..tell();
+    return _FakeStep(1, _desk.now(), () {
+      _folder.mails = before;
+      _desk
+        ..said.add('taken back')
+        ..tell();
+    });
+  }
+
+  @override
+  Future<void> close() async {
+    isClosed = true;
+    _desk.openedFolders.remove(this);
     await _changes.close();
   }
 }

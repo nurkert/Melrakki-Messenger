@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 
-import 'package:app_bridges/app_bridges.dart' show HasConnections;
+import 'package:app_bridges/app_bridges.dart' show HasConnections, HasNumbers;
 import 'package:app_core/app_core.dart';
 
 import 'fake_connections.dart';
@@ -9,6 +9,7 @@ import 'fake_directory.dart';
 import 'fake_identity.dart';
 import 'fake_joins.dart';
 import 'fake_kept_chats.dart';
+import 'fake_numbers.dart';
 import 'fake_pictures.dart';
 import 'fake_scheduled.dart';
 import 'fake_search.dart';
@@ -22,6 +23,7 @@ export 'fake_connections.dart';
 export 'fake_directory.dart';
 export 'fake_joins.dart';
 export 'fake_kept_chats.dart';
+export 'fake_numbers.dart';
 export 'fake_pictures.dart';
 export 'fake_scheduled.dart';
 export 'fake_search.dart';
@@ -40,6 +42,8 @@ Chat chat(
   int? count,
   bool isDirect = true,
   String? contactId,
+  String? likelyId,
+  String? number,
   String? pictureId,
   bool isEncrypted = true,
   int unread = 0,
@@ -47,6 +51,7 @@ Chat chat(
   bool isMarkedUnread = false,
   ChatNotices notices = ChatNotices.all,
   int? pinOrder,
+  int? endOrder,
   bool isQuiet = false,
   String? goesOnIn,
   Message? last,
@@ -62,6 +67,8 @@ Chat chat(
   count: count,
   isDirect: isDirect,
   contactId: contactId,
+  likelyId: likelyId,
+  number: number,
   pictureId: pictureId,
   isEncrypted: isEncrypted,
   unread: unread,
@@ -69,6 +76,7 @@ Chat chat(
   isMarkedUnread: isMarkedUnread,
   notices: notices,
   pinOrder: pinOrder,
+  endOrder: endOrder,
   isQuiet: isQuiet,
   goesOnIn: goesOnIn,
   lastMessage: last,
@@ -79,7 +87,9 @@ Chat chat(
 
 /// An account without a server. Everything it answers can be set, and what is
 /// done with it shows as with a real one.
-final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
+final class FakeAccount
+    with FakeCalls
+    implements ChatAccount, HasConnections, HasNumbers {
   FakeAccount({
     this._state = AccountState.online,
     this._chats = const [],
@@ -88,17 +98,25 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
     for (final MapEntry(:key, :value) in messages.entries) {
       timelines[key] = FakeTimeline(value);
     }
-    pins = [
-      for (final chat in [
-        ..._chats.where((c) => c.isPinned),
-      ]..sort((a, b) => a.pinOrder!.compareTo(b.pinOrder!)))
-        chat.id,
-    ];
+    for (final place in KeptPlace.values) {
+      kept[place] = {
+        for (final chat in _chats)
+          if (chat.orderAt(place) case final number?) chat.id: number,
+      };
+    }
   }
 
-  /// The IDs of the chats at the top, in their order. A chat that comes later
-  /// takes its place among them.
-  late List<String> pins;
+  /// The numbers of the chats at each place. A chat that comes later takes its
+  /// place among them.
+  final kept = {for (final place in KeptPlace.values) place: <String, int>{}};
+
+  /// The IDs of the chats at the top, in their order.
+  List<String> get pins => orderAt(KeptPlace.top).ids;
+  set pins(List<String> ids) =>
+      kept[KeptPlace.top] = {for (final (i, id) in ids.indexed) id: i << 20};
+
+  /// Those at the end.
+  List<String> get ends => orderAt(KeptPlace.end).ids;
 
   AccountState _state;
   List<Chat> _chats;
@@ -133,6 +151,9 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
   @override
   final FakeConnections connections = FakeConnections();
 
+  @override
+  late final FakeNumbers numbers = FakeNumbers(this);
+
   /// Null as on a device of the user's own.
   @override
   FakeKeptChats? keptChats;
@@ -166,7 +187,9 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
   set state(AccountState value) {
     if (value == AccountState.signedOut) {
       storedDrafts.clear();
-      pins = [];
+      for (final numbers in kept.values) {
+        numbers.clear();
+      }
       directory.entries = Entries();
       ignoredPeople = const {};
     }
@@ -182,21 +205,47 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
       : AccountIdentity(userId: userId, server: Uri.https('example.org'));
 
   @override
-  List<Chat> get chats => _chats;
+  List<Chat> get chats => [
+    for (final one in _chats)
+      switch (one.number == null ? numbers.of(one.contactId) : null) {
+        null => one,
+        final number => _copy(
+          one,
+          pinOrder: one.pinOrder,
+          endOrder: one.endOrder,
+          number: number,
+        ),
+      },
+  ];
   set chats(List<Chat> value) {
     _chats = [
       for (final c in value)
-        _copy(c, pinOrder: pins.contains(c.id) ? pins.indexOf(c.id) : null),
+        _copy(
+          c,
+          pinOrder: kept[KeptPlace.top]![c.id],
+          endOrder: kept[KeptPlace.end]![c.id],
+        ),
     ];
-    if (!_updates.isClosed) _updates.add(_chats);
+    tellChats();
   }
 
-  static Chat _copy(Chat c, {required int? pinOrder}) => chat(
+  void tellChats() {
+    if (!_updates.isClosed) _updates.add(chats);
+  }
+
+  static Chat _copy(
+    Chat c, {
+    required int? pinOrder,
+    required int? endOrder,
+    String? number,
+  }) => chat(
     c.id,
     name: c.name,
     people: c.people,
     isDirect: c.isDirect,
     contactId: c.contactId,
+    number: number ?? c.number,
+    likelyId: c.likelyId,
     pictureId: c.pictureId,
     isEncrypted: c.isEncrypted,
     unread: c.unread,
@@ -204,6 +253,7 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
     isMarkedUnread: c.isMarkedUnread,
     notices: c.notices,
     pinOrder: pinOrder,
+    endOrder: endOrder,
     isQuiet: c.isQuiet,
     goesOnIn: c.goesOnIn,
     last: c.lastMessage,
@@ -242,24 +292,47 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
   }
 
   @override
-  Future<void> pin(String chatId, {required String? after}) async {
-    await call('pin $chatId $after');
-    _chat(chatId);
-    final others = [...pins]..remove(chatId);
-    if (after != null && !others.contains(after)) {
-      throw const AccountException(AccountFailure.wrongState);
+  PinOrder orderAt(KeptPlace place) => PinOrder.of(kept[place]!, place: place);
+
+  @override
+  Future<void> keep(KeptPlace place, Map<String, int> numbers) async {
+    final before = {
+      for (final MapEntry(:key, :value) in kept.entries) key: {...value},
+    };
+    for (final MapEntry(key: id, value: number) in numbers.entries) {
+      _chat(id);
+      for (final one in KeptPlace.values) {
+        one == place ? kept[one]![id] = number : kept[one]!.remove(id);
+      }
     }
-    pins = others
-      ..insert(after == null ? 0 : others.indexOf(after) + 1, chatId);
+    final ids = orderAt(place).ids;
     chats = _chats;
+    try {
+      for (final id in numbers.keys) {
+        final at = ids.indexOf(id);
+        final word = place == KeptPlace.top ? 'pin' : 'end';
+        await call('$word $id ${at == 0 ? null : ids[at - 1]}');
+      }
+    } on AccountException {
+      kept.addAll(before);
+      chats = _chats;
+      rethrow;
+    }
   }
 
   @override
-  Future<void> unpin(String chatId) async {
+  Future<void> letGo(String chatId) async {
     await call('unpin $chatId');
-    pins = [...pins]..remove(chatId);
+    for (final numbers in kept.values) {
+      numbers.remove(chatId);
+    }
     chats = _chats;
   }
+
+  /// As another device does it, where nothing but chats is kept.
+  Future<void> pin(String chatId, {required String? after}) =>
+      keep(KeptPlace.top, orderAt(KeptPlace.top).place(chatId, after: after));
+  Future<void> unpin(String chatId) => letGo(chatId);
 
   @override
   Stream<List<Chat>> get chatUpdates => _updates.stream;
@@ -333,6 +406,7 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
           people: c.people,
           isDirect: c.isDirect,
           contactId: c.contactId,
+          number: c.number,
           pictureId: pictureId == null ? c.pictureId : pictureId(),
           isEncrypted: isEncrypted ?? c.isEncrypted,
           unread: unread ?? c.unread,
@@ -524,9 +598,13 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
     return 'new';
   }
 
+  /// Chats that take as long as this to open.
+  final opening = <String, Future<void>>{};
+
   @override
   Future<ChatTimeline> openTimeline(String chatId) async {
     await call('openTimeline $chatId');
+    await opening[chatId];
     return timelines.putIfAbsent(chatId, () => FakeTimeline([]))
       ..ignored = ignoredPeople
       ..closes = 0;
@@ -738,6 +816,19 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
 
   /// Reading them waits for this.
   Future<void> readingLaneNotes = Future.value();
+
+  /// What [useOf] says, and how often it was asked.
+  final Map<String, int> use = {};
+  int usesAsked = 0;
+
+  @override
+  Future<Map<String, int>> useOf(
+    Iterable<String> chatIds, {
+    required DateTime since,
+  }) async {
+    usesAsked++;
+    return {for (final id in chatIds) id: use[id] ?? 0};
+  }
 
   @override
   Future<List<LaneNote>> laneNotes(String chatId) async {

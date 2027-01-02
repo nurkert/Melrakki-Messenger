@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'bridge_text.dart';
+import 'call_words.dart';
 import 'connector.dart';
 import 'fail_reason.dart';
 import 'message_words.dart';
@@ -173,7 +174,12 @@ final class BotSigns {
 
 /// How a bridge calls the people of its service, see `PersonNames`.
 final class PeopleRules {
-  const PeopleRules({this.ids, this.endings = const {}, this.nameless});
+  const PeopleRules({
+    this.ids,
+    this.endings = const {},
+    this.nameless,
+    this.topic,
+  });
 
   /// Describes the first part of the Matrix ID of one of them. Its part `phone`
   /// is a telephone number with the country code, without a sign, and
@@ -186,6 +192,10 @@ final class PeopleRules {
 
   /// Describes what it says of somebody without a name.
   final SafePattern? nameless;
+
+  /// Describes the topic that the bot gives a private chat. Its part `phone` is
+  /// the telephone number of the person there, as in [ids].
+  final SafePattern? topic;
 }
 
 enum RiskLevel { low, normal, raised, high }
@@ -213,6 +223,7 @@ final class BotProfile {
     this.isAlonePrivate = false,
     this.chats,
     this.delivery,
+    this.calls = const [],
     this.elsewhere,
     this.isAdded = false,
   });
@@ -263,6 +274,10 @@ final class BotProfile {
   /// How the bot says that a message did not get through. Null if that is not
   /// known.
   final DeliveryRules? delivery;
+
+  /// How the program says that there is or was a call. The first that fits
+  /// counts.
+  final List<CallRule> calls;
 
   /// Describes the links of the service that only its own app can follow.
   final SafePattern? elsewhere;

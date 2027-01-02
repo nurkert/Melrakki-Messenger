@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
+import '../controls/app_choices.dart' show AppCheckMark;
 import '../controls/app_pressable.dart';
 import '../icons/app_icon.dart';
 import '../icons/icons.g.dart';
@@ -31,7 +32,9 @@ class AppConversationTile extends StatelessWidget {
     this.service,
     this.muted = false,
     this.mutedLabel,
+    this.calls = true,
     this.selected = false,
+    this.isChosen,
     this.focusNode,
     required this.onPressed,
     this.onMenu,
@@ -42,6 +45,10 @@ class AppConversationTile extends StatelessWidget {
        assert(!muted || mutedLabel != null);
 
   final Widget avatar;
+
+  /// While several are selected: whether this is one of them, which a mark at
+  /// its beginning shows.
+  final bool? isChosen;
   final String name;
   final String preview;
   final String time;
@@ -66,6 +73,10 @@ class AppConversationTile extends StatelessWidget {
   /// Shown by a symbol; what is new counts quietly, without the signal colour.
   final bool muted;
   final String? mutedLabel;
+
+  /// False where what is new is nothing to look at now, such as spam: then it
+  /// counts as quietly as if [muted], without the symbol.
+  final bool calls;
   final bool selected;
   final FocusNode? focusNode;
   final VoidCallback onPressed;
@@ -86,7 +97,7 @@ class AppConversationTile extends StatelessWidget {
     // Never by colour alone: a number or a point, heavier words, and the text
     // for a screen reader say it too.
     final isNew = unread > 0 || isMarked;
-    final isCalling = isNew && !muted;
+    final isCalling = isNew && !muted && calls;
     final line = theme.text(AppTextSizes.small);
     final beyond = math.max(
       0.0,
@@ -99,7 +110,7 @@ class AppConversationTile extends StatelessWidget {
     );
     final tile = AppPressable(
       onPressed: onPressed,
-      selected: selected,
+      selected: isChosen ?? selected,
       focusNode: focusNode,
       radius: AppRadii.l,
       label: [
@@ -124,6 +135,10 @@ class AppConversationTile extends StatelessWidget {
         ),
         child: Row(
           children: [
+            if (isChosen case final isOn?) ...[
+              AppCheckMark(isOn: isOn),
+              const SizedBox(width: 12),
+            ],
             avatar,
             const SizedBox(width: 12),
             Expanded(
@@ -206,7 +221,7 @@ class AppConversationTile extends StatelessWidget {
                         AppOverlap(
                           above: beyond,
                           below: beyond,
-                          child: AppUnreadMark(unread, muted: muted),
+                          child: AppUnreadMark(unread, muted: muted || !calls),
                         ),
                       ],
                     ],

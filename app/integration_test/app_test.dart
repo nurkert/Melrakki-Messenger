@@ -13,6 +13,8 @@ import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/home/chat_list.dart';
 import 'package:app/src/home/conversation_view.dart';
 import 'package:app/src/lanes/lanes_controller.dart';
+import 'package:app/src/mail/mail_accounts_dialog.dart';
+import 'package:app/src/mail/mail_tile.dart';
 import 'package:app/src/media/send_dialog.dart';
 import 'package:app/src/polls/poll_dialog.dart';
 import 'package:app/src/scheduled/schedule_dialog.dart';
@@ -44,9 +46,14 @@ import '../../packages/app_matrix/test/support/disk_search.dart';
 import '../../packages/app_matrix/test/support/kept_tables.dart';
 import 'support/files_with.dart';
 import 'support/generated_voice.dart';
+import 'support/real_mail.dart';
 
 const homeserver = String.fromEnvironment('HOMESERVER');
 const run = String.fromEnvironment('RUN');
+
+/// The mail servers of tool/with_mail_server.sh as JSON in base64, because the
+/// password has every sign that can go wrong. Empty without them.
+const mailServers = String.fromEnvironment('MAIL');
 
 /// In every message, so that it can be searched for everywhere.
 const marker = 'zebrafinch';
@@ -552,8 +559,12 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await app.waitFor(find.byType(AppDialog), isGone: true);
 
+    final mail = await app.beginMail();
+    _expectNothingReadable([...names, ...keys, passphrase, ?mail]);
+
     await ben.close();
     await app.end();
+    _expectNothingReadable([...names, ...keys, passphrase, ?mail]);
     note.writeAsStringSync('done');
   });
 
@@ -582,6 +593,7 @@ void main() {
       );
     }
     await timeline.close();
+    await app.findMail();
     // Long enough for tool/check_accessibility.swift to read this screen.
     await tester.pump(const Duration(seconds: 2));
     await app.send('$marker three');
@@ -1137,6 +1149,9 @@ final class _App {
               AppPlayer(microphone: GeneratedVoice.new, isSilent: true),
           openVault: (prompt) => platformVault(vaultFolder, prompt),
           startRecord: () async => StartRecord(folder),
+          openMail: mailServers.isEmpty
+              ? const AppEnvironment().openMail
+              : RealMail(mailServers).open,
           openAccount: (profile, openDatabase, openSearchIndex) =>
               MatrixAccount.open(
                 profile: profile,
@@ -1427,6 +1442,115 @@ final class _App {
     unawaited(_controller.lock());
     await closed();
     await waitFor(find.text('Unlock'));
+  }
+
+  // Mail
+
+  Finder _mailField(String label) => find.descendant(
+    of: find.byWidgetPredicate((w) => w is AppTextField && w.label == label),
+    matching: find.byType(EditableText),
+  );
+
+  /// Opens the one conversation by mail, and the chat that was open once [look]
+  /// is done.
+  Future<void> _inMail(Future<void> Function() look) async {
+    final open = (phase as Unlocked).content.read(openChatProvider.notifier);
+    final before = (phase as Unlocked).content.read(openChatProvider);
+    // Where the window is narrow, the list is a step back.
+    if (find.byType(ChatList).evaluate().isEmpty) {
+      await tap(find.byType(BackCorner));
+    }
+    // What was searched for before stands there still, and no mail has it.
+    final search = find.descendant(
+      of: find.byType(AppSearchField),
+      matching: find.byType(EditableText),
+    );
+    if (tester.widget<EditableText>(search).controller.text.isNotEmpty) {
+      await tester.enterText(search, '');
+    }
+    await tap(find.byType(MailTile).hitTestable());
+    await look();
+    open.open(before);
+    await waitFor(find.text('$marker draft'));
+  }
+
+  Finder _onCard(String text) => find.descendant(
+    of: find.byType(AppMailCard),
+    matching: find.textContaining(text, findRichText: true),
+  );
+
+  /// Adds an account with the servers of the test, reads the mail that waits
+  /// there and answers it. Returns the address, which nobody may find in a file.
+  /// Null without servers.
+  Future<String?> beginMail() async {
+    if (mailServers.isEmpty) return null;
+    final mail = RealMail(mailServers);
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final (me, other) = ('anna$stamp@example.org', 'ben$stamp@example.org');
+    await tester.runAsync(() => mail.deliver(me, other, marker));
+    await _runAction(this, AppAction.openAccount);
+    await tap(find.byType(MailRow));
+    await waitFor(_mailField('Email address'));
+    await tester.enterText(_mailField('Email address'), me);
+    await tester.enterText(_mailField('Password'), mail.password);
+    await press('Sign in');
+    await press('Enter the servers');
+    await waitFor(_mailField('Server for receiving (IMAP)'));
+    await tester.enterText(
+      _mailField('Server for receiving (IMAP)'),
+      mail.incoming,
+    );
+    await tester.enterText(
+      _mailField('Server for sending (SMTP)'),
+      mail.outgoing,
+    );
+    await tap(find.widgetWithText(AppButton, 'Sign in').last);
+    await waitFor(
+      find.descendant(
+        of: find.byType(MailAccountsDialog),
+        matching: find.text('Connected'),
+      ),
+    );
+    // One page lies behind the other.
+    for (var i = 0; find.byType(AppDialog).evaluate().isNotEmpty; i++) {
+      if (i == 200) fail('the dialog stays open');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await _inMail(() async {
+      await waitFor(_onCard('$marker by mail'));
+      await press('Answer');
+      await waitFor(find.byType(AppMailBar));
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AppComposer),
+          matching: find.byType(EditableText),
+        ),
+        '$marker answered',
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await waitFor(_onCard('$marker answered'));
+      await waitForValue(
+        () =>
+            tester
+                .widgetList<AppMailCard>(find.byType(AppMailCard))
+                .every((card) => !card.isPending)
+            ? true
+            : null,
+      );
+      expect(find.text('Not sent'), findsNothing);
+      await waitForLater(() => mail.hasOne(other, '$marker answered'));
+    });
+    return me;
+  }
+
+  /// What [beginMail] has left is there after the restart.
+  Future<void> findMail() async {
+    if (mailServers.isEmpty) return;
+    await _inMail(() async {
+      await waitFor(_onCard('$marker by mail'));
+      await waitFor(_onCard('$marker answered'));
+    });
   }
 
   Future<void> closed() async {

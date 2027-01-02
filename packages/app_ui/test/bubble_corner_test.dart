@@ -494,22 +494,29 @@ void main() {
               ),
             ),
           );
-          final ground = tester
-              .widgetList<CustomPaint>(
-                find.descendant(
-                  of: find.byType(AppBubbleLook),
-                  matching: find.byType(CustomPaint),
-                ),
-              )
-              .map((paint) => paint.painter)
-              .whereType<AppShapePainter>()
-              .single
-              .color!;
-          expect(
-            contrast(Color.alphaBlend(said(), ground), ground),
-            greaterThanOrEqualTo(4.5),
-            reason: 'mine: $isMine, lane: $lane',
-          );
+          final theme = AppTheme.of(tester.element(find.byType(AppBubbleLook)));
+          final grounds = isMine
+              ? theme.ownGroundsOf(lane)
+              : [
+                  tester
+                      .widgetList<CustomPaint>(
+                        find.descendant(
+                          of: find.byType(AppBubbleLook),
+                          matching: find.byType(CustomPaint),
+                        ),
+                      )
+                      .map((paint) => paint.painter)
+                      .whereType<AppShapePainter>()
+                      .single
+                      .color!,
+                ];
+          for (final ground in grounds) {
+            expect(
+              contrast(Color.alphaBlend(said(), ground), ground),
+              greaterThanOrEqualTo(4.5),
+              reason: 'mine: $isMine, lane: $lane, ground: $ground',
+            );
+          }
         }
       }
       // Snow is the worst that a picture can be.

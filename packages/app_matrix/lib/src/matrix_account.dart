@@ -6,12 +6,16 @@ import 'dart:io' show HttpDate;
 import 'package:app_bridges/app_bridges.dart'
     show
         ApiTokens,
+        AskedNumbers,
         BridgeInvitation,
         BridgeRegistry,
         ConfirmedBridge,
         HasConnections,
+        HasNumbers,
+        OpenBridgeApi,
         OpenConnections,
-        ResolvedRoom;
+        ResolvedRoom,
+        Unnumbered;
 import 'package:app_core/app_core.dart';
 import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
@@ -28,6 +32,7 @@ import 'bridge_sharing.dart';
 import 'bridged_chats.dart';
 import 'browser_attempt.dart';
 import 'chat_overviews.dart';
+import 'end_places.dart';
 import 'file_crypto.dart';
 import 'file_store.dart';
 import 'file_transfers.dart';
@@ -76,7 +81,7 @@ import 'workplace.dart';
 typedef OpenDatabase = Future<Database> Function(String name);
 
 /// A [ChatAccount] on a Matrix server.
-final class MatrixAccount implements ChatAccount, HasConnections {
+final class MatrixAccount implements ChatAccount, HasConnections, HasNumbers {
   MatrixAccount._(
     this._http,
     this._messages,
@@ -97,6 +102,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     this._scheduleTiming,
     this._picturePauses,
     this._loadProfiles,
+    this._openBridgeApi,
     OpenSearchIndex? openSearchIndex,
   ) : search = MatrixSearch(_messages, openSearchIndex);
 
@@ -121,6 +127,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
   final ScheduleTiming? _scheduleTiming;
   final List<Duration> _picturePauses;
   final LoadProfiles? _loadProfiles;
+  final OpenBridgeApi? _openBridgeApi;
 
   /// What a test has chosen for the first session.
   Set<String>? _firstChosen;
@@ -203,6 +210,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       _logins?.review();
     },
     shares: () => _bridgeShares,
+    told: (bridge, user) => numbers?.of(bridge, user),
     onBridges: () {
       connections.review();
       _arriving.look();
@@ -277,6 +285,41 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     _arriving,
     _logins,
   );
+
+  /// The telephone numbers that bridges were asked for. It begins and ends with
+  /// the contacts of this device, see `AddressBookKeeper` in the app.
+  @override
+  late final AskedNumbers? numbers = _limits != null
+      ? null
+      : AskedNumbers(
+          people: _unnumbered,
+          bridges: () => _bridged.confirmed,
+          holds: (bridge) => _bridged.openRegistry?.holds(bridge) ?? false,
+          isOnline: () => _client != null && state == AccountState.online,
+          open: _openBridgeApi,
+          now: _now,
+          // At once: what was kept stands in the first frame.
+          onChanged: () {
+            _connections.clear();
+            _publishChats();
+          },
+        );
+
+  /// Who is in a private chat of a bridge, and whose number it does not show.
+  Iterable<Unnumbered> _unnumbered() sync* {
+    for (final chat in chats) {
+      if (chat.contactId case final user? when chat.bridge != null) {
+        final room = _client?.getRoomById(RoomId(chat.id));
+        final bridge = _bridged.madeBy(chat.id);
+        if (room == null || bridge == null) continue;
+        final isKnown = [
+          user,
+          ...chat.formerIds,
+        ].any((id) => _bridged.numberIn(room, id, isSeen: true) != null);
+        if (!isKnown) yield (bridge: bridge, user: user);
+      }
+    }
+  }
 
   /// What the chats say of their bridges, as long as it is true.
   final _connections = <String, ChatBridge>{};
@@ -379,6 +422,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
   /// in the helper isolates that encrypt and open files. Without [preparePicture],
   /// which the app takes from `pictures.dart`, no picture can be set. Without
   /// [loadProfiles] nothing is known about bridges, so everybody is shown. Without
+  /// [openBridgeApi] no bridge is asked for numbers, see [numbers]. Without
   /// [openSearchIndex], or if it fails, nothing can be found.
   static Future<MatrixAccount> open({
     required DeviceProfile profile,
@@ -387,6 +431,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     http.Client? httpClient,
     PreparePicture? preparePicture,
     LoadProfiles? loadProfiles,
+    OpenBridgeApi? openBridgeApi,
     required LoadLibrary loadLibrary,
     @visibleForTesting int? fileBudget,
     @visibleForTesting Duration filePatience = FileTransfers.standardPatience,
@@ -464,6 +509,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
         scheduleTiming,
         picturePauses,
         loadProfiles,
+        openBridgeApi,
         openSearchIndex,
       );
       if (account._limits case final limits?) {
@@ -662,6 +708,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     _setState(AccountState.connecting);
     // The first list that is seen has its order already.
     await _overviews?.settleFirst(client.rooms).onError((_, _) {});
+    client.settle();
     _publishChats();
     _look([...client.rooms]);
     _arriving.attach(client);
@@ -684,11 +731,12 @@ final class MatrixAccount implements ChatAccount, HasConnections {
   void _onSync(SyncUpdate update) {
     _client
       ?..dropOthers()
-      ..recallNamedIn(update);
+      ..recallNamedIn(update)
+      ..settle(update);
     if (_client?.isAboutPeople(update) ?? false) {
       return _bridged.onSync(update, isAnswer: true);
     }
-    _bridged.onSync(update);
+    _bridged.onSync(update, isHistory: _client?.isHistory(update) ?? false);
     _logins?.onSync(update);
     _arriving
       ..onSync(update)
@@ -881,6 +929,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       _logins?.onOnline(again: isAgain);
       services.onOnline();
       _setState(AccountState.online);
+      if (isAgain) numbers?.look();
       _look(const []);
       keptChats?.onAnswer();
       unawaited(_listAgain().onError((_, _) {}));
@@ -941,10 +990,12 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     _sincePublished.reset();
   }
 
-  Map<String, int> get _pins => {
-    if (_identity case final identity?)
-      for (final (i, id) in _work.pinsOf(identity.userId).ids.indexed) id: i,
+  Map<String, int> get _pins => switch (_identity) {
+    final identity? => _work.pinsOf(identity.userId).numbers,
+    null => const {},
   };
+
+  late final _ends = EndPlaces(onChanged: _publishChats);
 
   /// Whether the list has a line for [room].
   bool _isListed(Room room) =>
@@ -956,17 +1007,9 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     final all = <({Chat chat, DateTime time})>[
       if (client != null)
         for (final room in client.rooms)
-          if (_isListed(room))
-            if (_toChat(client, room, pinOrder: pins[room.id]) case final chat)
-              (
-                chat: chat,
-                time: _cameAt(
-                  room,
-                  chat.lastMessage?.id,
-                  chat.lastMessage?.time ?? _beginOf(client, room),
-                ),
-              ),
+          if (_isListed(room)) ?_lineOf(client, room, pinOrder: pins[room.id]),
     ];
+    _lines = {for (final line in all) line.chat.id: line};
     // The newest activity first: that of the message which the list shows. The
     // order of the SDK also goes by marks of other apps, such as a favourite, by
     // edits and by whatever else has come last. So it does not decide between
@@ -976,9 +1019,48 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       return byTime != 0 ? byTime : a.chat.id.compareTo(b.chat.id);
     });
     chats = List.unmodifiable([for (final (:chat, time: _) in all) chat]);
+    if (client != null && _limits == null) joins.follow(chats);
     _chatUpdates.add(chats);
     directory.refresh(client);
     _lastMessages.onList(chats);
+    if (_limits == null) joins.carryNames(chats);
+    numbers?.look();
+  }
+
+  /// The list as it was shown last, by chat.
+  var _lines = const <String, ({Chat chat, DateTime time})>{};
+
+  /// What the list shows of [room], and the time that gives it its place. While
+  /// something of it is still to be read, a chat keeps its message and its
+  /// place, and a new one is not there yet: nothing is shown where it would not
+  /// stay.
+  ({Chat chat, DateTime time})? _lineOf(
+    MatrixClient client,
+    Room room, {
+    required int? pinOrder,
+  }) {
+    final last = _lines[room.id];
+    final isUnsettled = client.isUnsettled(room.id);
+    if (isUnsettled && last == null) return null;
+    final keeps =
+        last != null &&
+        (isUnsettled || (_overviews?.awaitsLook(room) ?? false));
+    final chat = _toChat(
+      client,
+      room,
+      pinOrder: pinOrder,
+      kept: keeps ? last.chat : null,
+    );
+    return (
+      chat: chat,
+      time: keeps
+          ? last.time
+          : _cameAt(
+              room,
+              chat.lastMessage?.id,
+              chat.lastMessage?.time ?? _beginOf(client, room),
+            ),
+    );
   }
 
   /// How far ahead the clocks of others may be.
@@ -1143,27 +1225,41 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     });
   }
 
-  Chat _toChat(MatrixClient client, Room room, {required int? pinOrder}) {
+  /// With [kept] its last message is that of before, see [_lineOf].
+  Chat _toChat(
+    MatrixClient client,
+    Room room, {
+    required int? pinOrder,
+    Chat? kept,
+  }) {
     final contact = client.contactIn(room);
     final look = _bridged[room.id];
+    // How it is called and looks does not wait until everybody is known.
+    final likely = client.likelyIn(room);
+    final person = contact ?? likely;
     final people = [
       for (final id
           in look != null && look.isResolved
               ? look.people.take(_mostNamed)
+              : likely != null
+              ? [likely]
               : {?room.directChatMatrixID, ...?room.summary.mHeroes})
         if (id != client.userID) _personIn(client, room, id),
     ];
     // The name that a bridge gives a private chat is that of the person, who has
     // one of their own here.
-    final name = contact != null && look != null && client.isNamedByBridge(room)
+    final name = person != null && look != null && client.isNamedByBridge(room)
         ? ''
         : switch (cleanName(room.name)) {
             // As if it were the number of the person.
-            final number when contact != null && isNumberLike(number) =>
+            final number when person != null && isNumberLike(number) =>
               statedNumber(number),
             final name => name,
           };
     final isWithBot = _isBotRoom(room);
+    final former = contact == null
+        ? const <String>[]
+        : _bridged.formerIn(room.id);
     return Chat(
       id: room.id,
       name: name.isEmpty ? null : name,
@@ -1175,21 +1271,35 @@ final class MatrixAccount implements ChatAccount, HasConnections {
         for (final person in people)
           if (person.name.isEmpty) ?person.mark,
       ],
-      contactMark: people.where((p) => p.id == contact).firstOrNull?.mark,
+      contactMark: people.where((p) => p.id == person).firstOrNull?.mark,
       count: _countIn(room, look),
       isDirect: contact != null,
       contactId: contact,
-      pictureId: client.pictureOfChat(room, contactId: contact),
+      likelyId: likely,
+      pictureId: client.pictureOfChat(room, contactId: person),
+      formerIds: former,
+      number: person == null
+          ? null
+          // Also the one that the bridge had for them before.
+          : [
+              person,
+              ...former,
+            ].map((id) => _bridged.numberIn(room, id)).nonNulls.firstOrNull,
       isEncrypted: client.isEncrypted(room),
       unread: isWithBot ? 0 : _overviews!.unread(room),
       mentions: isWithBot ? 0 : _overviews!.mentions(room),
       isMarkedUnread: !isWithBot && _queue!.isMarkedUnread(room),
       notices: _noticeRules.of(client, room.id),
       pinOrder: pinOrder,
+      endOrder: isWithBot ? null : _ends.orderOf(room),
       goesOnIn: isWithBot ? null : _successorOf(client, room),
       isQuiet: !isWithBot && room.tags.containsKey(TagType.lowPriority),
-      lastMessage: isWithBot ? null : _overviews!.lastMessage(room),
-      isLastUnknown: LastEvent.isUnknown(room),
+      lastMessage: isWithBot
+          ? null
+          : kept != null
+          ? kept.lastMessage
+          : _overviews!.lastMessage(room),
+      isLastUnknown: kept?.isLastUnknown ?? LastEvent.isUnknown(room),
       isWithBot: isWithBot,
       bridge: look == null
           ? null
@@ -1256,6 +1366,11 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       bot: person(bot),
       hidden: [for (final id in look.hidden) person(id)],
       own: _bridged.ownOf(look),
+      ownNumber: _bridged
+          .ownOf(look)
+          .map((id) => _bridged.numberIn(room, id))
+          .nonNulls
+          .firstOrNull,
       people: look.people,
       botChatId: _bridged.botChatWith(bot),
     );
@@ -1852,6 +1967,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     }
     _subscriptions.clear();
     await connections.close();
+    numbers?.pause();
     await scheduled.detach();
     await search.detach();
     _sharing.detach();
@@ -2112,25 +2228,73 @@ final class MatrixAccount implements ChatAccount, HasConnections {
   StateSharing? get sharing => _sharing.isAttached ? _sharing : null;
 
   @override
-  Future<void> pin(String chatId, {required String? after}) =>
-      quietly(() async {
-        _joined(chatId);
-        if (!_mayKeep(chatId) ||
-            _isBotChat(chatId) ||
-            after == chatId ||
-            after != null && !_work.pinsOf(_writer).ids.contains(after)) {
-          throw const AccountException(AccountFailure.wrongState);
-        }
-        final writing = _work.pin(_writer, chatId, after: after);
-        _publishChats();
-        await writing;
-      });
+  PinOrder orderAt(KeptPlace place) => switch (place) {
+    KeptPlace.top => PinOrder.of(_pins),
+    KeptPlace.end => PinOrder.of({
+      for (final room in _client?.rooms ?? const <Room>[])
+        if (_isListed(room)) room.id: ?_ends.orderOf(room),
+    }, place: place),
+  };
 
   @override
-  Future<void> unpin(String chatId) => quietly(() async {
+  Future<void> keep(KeptPlace place, Map<String, int> numbers) => quietly(
+    () async {
+      final pins = _pins;
+      final rooms = <Room, int>{};
+      for (final MapEntry(key: chatId, :value) in numbers.entries) {
+        // One that stands there already may be on another device only.
+        if (place == KeptPlace.top && pins.containsKey(chatId)) {
+          if (_client?.getRoomById(RoomId(chatId)) case final room?) {
+            rooms[room] = value;
+          }
+          continue;
+        }
+        rooms[_joined(chatId)] = value;
+        if (!_mayKeep(chatId) || _isBotChat(chatId)) {
+          throw const AccountException(AccountFailure.wrongState);
+        }
+      }
+      if (place == KeptPlace.top) {
+        final writing = _work.pin(_writer, numbers);
+        _publishChats();
+        await writing;
+        final ends = {
+          for (final room in rooms.keys)
+            if (_ends.orderOf(room) != null) room: null,
+        };
+        // Without a connection it stays there, and the top counts.
+        if (ends.isNotEmpty) _ends.set(ends).ignore();
+        return;
+      }
+      final before = {
+        for (final id in numbers.keys)
+          if (pins[id] case final order?) id: order,
+      };
+      final writing = [for (final id in before.keys) _work.unpin(_writer, id)];
+      final telling = _ends.set(rooms);
+      try {
+        await telling;
+      } on Object {
+        if (before.isNotEmpty) {
+          await _work.pin(_writer, before);
+          _publishChats();
+        }
+        rethrow;
+      } finally {
+        await writing.wait;
+      }
+    },
+  );
+
+  @override
+  Future<void> letGo(String chatId) => quietly(() async {
     final writing = _work.unpin(_writer, chatId);
     _publishChats();
     await writing;
+    final room = _client?.getRoomById(RoomId(chatId));
+    if (room != null && _ends.orderOf(room) != null) {
+      await _ends.set({room: null});
+    }
   });
 
   /// Also while the account is closing: a message that was just stored takes its
@@ -2218,6 +2382,26 @@ final class MatrixAccount implements ChatAccount, HasConnections {
   });
 
   @override
+  Future<Map<String, int>> useOf(
+    Iterable<String> chatIds, {
+    required DateTime since,
+  }) => quietly(() async {
+    final client = _signedIn;
+    final found = <String, int>{};
+    for (final id in chatIds) {
+      final room = client.getRoomById(RoomId(id));
+      if (room == null) continue;
+      final look = client.bridged?[id];
+      final own = {
+        ?client.userID,
+        if (look != null) ...client.bridged!.ownOf(look),
+      };
+      found[id] = await client.store.useOf(room, since, own);
+    }
+    return found;
+  });
+
+  @override
   Future<List<LaneNote>> laneNotes(String chatId) =>
       quietly(() async => _work.laneNotes(_writer, chatId));
 
@@ -2252,6 +2436,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
 
   @override
   Future<void> close() => _closing ??= quietly(() async {
+    numbers?.pause();
     // What was typed is safe before anything can take long.
     await _work.finish().onError((_, _) {});
     // A sign-in that is running can still end its session on the server, and

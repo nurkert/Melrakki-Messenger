@@ -20,10 +20,20 @@ import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../chats/timeline_rows.dart';
 import '../chats/way_rows.dart';
+import '../lanes/lane_choice.dart';
 import '../lanes/lane_lines.dart';
 import '../lanes/lane_tabs.dart';
 import '../lanes/lane_texts.dart';
 import '../lanes/lanes_controller.dart';
+import '../lanes/way_lanes.dart';
+import '../mail/mail_doings.dart';
+import '../mail/mail_item_view.dart';
+import '../mail/mail_origin.dart';
+import '../mail/mail_part.dart';
+import '../mail/mail_providers.dart' show mailDraftName;
+import '../mail/mail_texts.dart';
+import '../mail/mail_write_dialog.dart';
+import '../mail/person_mail_field.dart';
 import '../media/attachment_dialog.dart';
 import '../media/attachment_status.dart';
 import '../media/chosen_files.dart';
@@ -57,6 +67,7 @@ import '../shared/clock.dart';
 import '../shared/failure_text.dart';
 import '../shared/people_texts.dart';
 import '../workplace/kept_chats.dart';
+import 'bottom_heights.dart';
 import 'chat_toast.dart';
 import 'composer_area.dart';
 import 'composer_bars.dart' show barrierIn;
@@ -67,11 +78,61 @@ import 'message_view.dart';
 import 'service_report.dart';
 import 'threads_dialog.dart';
 
-/// One open chat.
-class ConversationView extends ConsumerStatefulWidget {
-  const ConversationView({super.key, required this.chatId});
+/// The open chat, or all chats with one person. Whoever chooses another way to
+/// them gets the field of that one, and everything else stays where it is.
+class ConversationPage extends StatefulWidget {
+  const ConversationPage({super.key, required this.chatId});
 
   final String chatId;
+
+  @override
+  State<ConversationPage> createState() => _ConversationPageState();
+}
+
+class _ConversationPageState extends State<ConversationPage> {
+  final _stays = ConversationStays();
+
+  @override
+  Widget build(BuildContext context) => ConversationView(
+    key: ValueKey(widget.chatId),
+    chatId: widget.chatId,
+    stays: _stays,
+  );
+}
+
+/// What goes over from one way to a person to the next.
+final class ConversationStays {
+  final timeline = GlobalKey();
+  final tabs = GlobalKey<AppLaneTabsState>();
+
+  /// The heights that were measured last, so that nothing jumps for a frame.
+  double bottom = 74, titleEnd = 0;
+
+  /// The keyboard was in the field that goes.
+  bool hadFocus = false;
+
+  /// What the next field has to say, because it writes something else than the
+  /// one before.
+  String? kindNote;
+
+  /// The first message that was new in any way when the conversation was opened.
+  /// Choosing another way changes nothing about that.
+  String? firstNew;
+  bool hasBegun = false;
+
+  /// What was shown last of each way.
+  final views = <String, TimelineView>{};
+
+  /// See [_ConversationViewState._fruitless].
+  final fruitless = <String, int>{};
+}
+
+/// One open chat.
+class ConversationView extends ConsumerStatefulWidget {
+  const ConversationView({super.key, required this.chatId, this.stays});
+
+  final String chatId;
+  final ConversationStays? stays;
 
   @override
   ConsumerState<ConversationView> createState() => _ConversationViewState();
@@ -110,7 +171,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   late final ChatFinder _finder = ref.read(chatFinderProvider.notifier);
   late final StreamSubscription<FinderGoal> _goals;
   final _scroll = AppTimelineController();
-  final _tabs = GlobalKey<AppLaneTabsState>();
+  late final _tabs = widget.stays?.tabs ?? GlobalKey<AppLaneTabsState>();
   final _toTabs = AppLaneTabsLink();
   final _room = LaneRoom();
   final _look = AppLaneLook();
@@ -144,7 +205,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   /// Height of what floats at the bottom. It can change with every frame, and
   /// then only the place of the messages follows, not what is in them.
-  final _bottom = ValueNotifier(74.0);
+  late final _bottom = ValueNotifier(
+    widget.stays?.bottom ??
+        ref
+            .read(bottomHeightsProvider)
+            .of(widget.chatId, usual: 74, others: (id) => !MailTalk.isIdOf(id)),
+  );
 
   /// How much of it stands above the tabs of the lanes.
   double _aboveTabs = 0;
@@ -155,7 +221,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   /// Where the title ends, for the symbols of the lanes below it.
   final _title = GlobalKey();
-  double _titleEnd = 0;
+  late double _titleEnd = widget.stays?.titleEnd ?? 0;
 
   /// Height of what plays, on a phone.
   double _playing = 0;
@@ -186,6 +252,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   /// The first message that came while nobody was looking.
   String? _firstNew;
+
+  /// The same over all ways when they were shown first, and what it was of the
+  /// open one then.
+  String? _firstOfAll, _ownAtFirst;
   bool _hasBegun = false;
   bool _hasSeenAll = false;
 
@@ -218,12 +288,23 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         _checkRead();
       },
     );
-    if (!isTouchPlatform) {
+    final hadFocus = widget.stays?.hadFocus ?? false;
+    widget.stays?.hadFocus = false;
+    if (!isTouchPlatform || hadFocus) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        // A search can lead here from outside.
-        if (mounted && ref.read(chatFinderProvider) == null) {
+        // A search can lead here from outside. The field for a mail takes the
+        // keyboard itself.
+        if (mounted &&
+            ref.read(chatFinderProvider) == null &&
+            ref.read(mailWayProvider) == null) {
           composerFocus.requestFocus();
         }
+      });
+    }
+    if (widget.stays?.kindNote case final note?) {
+      widget.stays!.kindNote = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) say(note, isFragile: false);
       });
     }
   }
@@ -248,6 +329,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final watched = _watched;
     // Nothing may change while widgets go.
     scheduleMicrotask(() => watched.leave(widget.chatId));
+    _hint.hide();
     final beside = _beside;
     scheduleMicrotask(() => beside.show(widget.chatId, const {}));
     unawaited(_draftChanges.cancel());
@@ -286,6 +368,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       return _watched.leave(widget.chatId);
     }
     _readElsewhere();
+    // Only mails are shown: nobody sees what comes into the chat.
+    if (_aloneMail != null) return _watched.leave(widget.chatId);
     _hasSeenAll = _unseen.isEmpty;
     final chat = _chatIn(ref.read(chatsProvider));
     final lanes = ref.read(lanesProvider(widget.chatId));
@@ -373,7 +457,81 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   @override
   void send() => unawaited(_send());
 
+  /// The conversation by mail that the field writes to, or null while it writes
+  /// messages.
+  MailTalk? _mailWay;
+  final _mailField = GlobalKey<PersonMailFieldState>();
+
+  /// The field writes something else from now on. If something stood in the one
+  /// that goes, it is said where that waits; a screen reader always hears it.
+  void _onKind(String? last, String? next) {
+    if (last == null && next == null) return;
+    final texts = AppLocalizations.of(context);
+    final mails = ref.read(mailsBesideProvider(widget.chatId));
+    MailTalk? talkOf(String? id) =>
+        mails.where((talk) => talk.id == id).firstOrNull;
+    final to = talkOf(next);
+    final from = talkOf(last);
+    final openId = ref.read(openChatProvider);
+    final ways = ref.read(waysProvider(widget.chatId));
+    // Without the mail it can be the only way that is left.
+    final chat = ways.isEmpty && openId == widget.chatId
+        ? _lastChat
+        : ways.where((way) => way.id == openId).firstOrNull;
+    // Somebody else is open now.
+    if (to == null && chat == null) return;
+    String wayOf(Chat chat) => ways.contains(chat)
+        ? texts.wayNames(ways)[ways.indexOf(chat)]
+        : texts.way(chat);
+    final now = to != null
+        ? texts.kindMail(readableAddress(to.address))
+        : texts.kindMessage(wayOf(chat!));
+    final store = ref.read(localStoreProvider);
+    final wasBegun = last != null
+        ? (store[mailDraftName(last)] ?? '').trim().isNotEmpty
+        : _text.text.trim().isNotEmpty;
+    unawaited(
+      SemanticsService.sendAnnouncement(
+        View.of(context),
+        now,
+        Directionality.of(context),
+      ),
+    );
+    if (!wasBegun) return;
+    final here = ways.where((way) => way.id == widget.chatId).firstOrNull;
+    final note = [
+      last != null
+          ? from == null
+                ? texts.kindMailGone
+                : texts.kindMailWaits(readableAddress(from.address))
+          : texts.kindMessageWaits(here == null ? '' : wayOf(here)),
+      now,
+    ].join(' ');
+    openId == widget.chatId
+        ? say(note, isFragile: false)
+        : widget.stays?.kindNote = note;
+  }
+
+  /// The keyboard was in the field that goes, so the next one gets it.
+  bool _hadKeyboard = false;
+
+  /// What is typed is a message again, in this chat.
+  void _toMessages() => ref.read(mailWayProvider.notifier).choose(null);
+
+  /// The field writes mails to [talkId]. Nothing of a text goes along.
+  void _toMail(String talkId) {
+    _look.end();
+    _hadKeyboard = composerFocus.hasFocus;
+    if (ref.read(lanesProvider(widget.chatId)).wholeId != null) {
+      _lanes.showAll();
+    }
+    ref.read(mailWayProvider.notifier).choose(talkId);
+  }
+
   Future<void> _send() async {
+    // Every way here, not only the button: what stands before the user is the
+    // field for a mail.
+    if (ref.read(mailWayProvider) != null) return;
     final view = ref.read(timelineProvider(widget.chatId));
     if (_isSending || !view.canSend) return;
     final isEdit = drafts.targetOf(widget.chatId)?.use == DraftUse.edit;
@@ -382,7 +540,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     if (!isEdit && ref.read(lanesProvider(widget.chatId)).block != null) return;
     _isSending = true;
     final held = isEdit ? null : await whyHeld(_text.text);
-    if (held != null || !mounted) {
+    if (held != null || !mounted || ref.read(mailWayProvider) != null) {
       _isSending = false;
       return mounted ? say(held) : null;
     }
@@ -467,8 +625,28 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   }
 
   /// The oldest message of somebody else that is not read yet.
-  String? _firstUnread(TimelineView view) {
-    final unread = _chatIn(ref.read(chatsProvider))?.unread ?? 0;
+  String? _firstUnread(TimelineView view) =>
+      _firstOf(view, _chatIn(ref.read(chatsProvider))?.unread ?? 0);
+
+  /// The same over all ways, by the time. [own] is that of the open one.
+  String? _firstUnreadOfAll(TimelineView view, String? own) {
+    final found = <Message>[
+      if (own != null) ?view.find(own),
+      for (final way in _otherWays)
+        if (_shownOf(way.id) case final other)
+          if (_firstOf(other, way.unread) case final key?) ?other.find(key),
+    ];
+    final all = [
+      for (final message in found) (message.time, message.key),
+      for (final (:id, :mails, hasOlder: _) in _mailsShown)
+        if (mails.where((mail) => mail.isUnread).lastOrNull case final mail?)
+          (mail.time, MailRow.keyOf(id, mail.id)),
+    ];
+    if (all.isEmpty) return own;
+    return all.reduce((a, b) => b.$1.isBefore(a.$1) ? b : a).$2;
+  }
+
+  static String? _firstOf(TimelineView view, int unread) {
     if (unread == 0) return null;
     bool isNew(Message m) => !m.isMine && m.content.isNews;
     // It can also have been read up to something that is no news.
@@ -482,8 +660,14 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
-    final view = ref.watch(timelineProvider(widget.chatId));
+    final view = _shownOf(
+      widget.chatId,
+      ref.watch(timelineProvider(widget.chatId)),
+    );
+    final ways = ref.watch(waysProvider(widget.chatId));
     final chat = _lastChat =
+        // Of somebody with several ways nothing is forgotten for a moment.
+        _chatIn(ways) ??
         ref.watch(chatsProvider.select(_chatIn)) ??
         ref.watch(chatsWithBotsProvider.select(_chatIn)) ??
         _lastChat;
@@ -496,6 +680,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       _onTimeline(next);
       if (last != null) {
         _holdForChanges(last, next);
+        // What is said about a gap has another height then.
+        if (_merged != null &&
+            (last.loadFailure != next.loadFailure ||
+                last.hasOlder != next.hasOlder)) {
+          _holdUnlessAtEnd();
+        }
         _moveSent(last, next);
       }
       if (last?.messages != next.messages || last?.gone != next.gone) {
@@ -508,6 +698,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     // Its command comes and goes with the server.
     ref.watch(scheduleLimitsProvider);
     final lanes = ref.watch(lanesProvider(widget.chatId));
+    ref.watch(laneTabsProvider);
     ref.listen(lanesProvider(widget.chatId), (last, next) {
       if (next.lost > (last?.lost ?? 0)) say(texts.threadLost);
       // At the opening nothing has changed yet.
@@ -583,23 +774,97 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final typing = view.isOpen && view.state.isMember
         ? texts.typing(
             view.state.typing,
-            isDirect: chat?.isDirect ?? false,
+            isDirect:
+                chat != null &&
+                !view.state.typing.any((p) => chat.namesPerson(p.id)),
             shared: _sharedNames,
           )
         : null;
     final pins = view.state.pins.length;
-    // Another chat has the same name.
-    final ways = ref.watch(waysProvider(widget.chatId));
-    if (ways.isNotEmpty && ref.watch(waysTogetherProvider)) {
-      for (final way in ways) {
-        if (way.id != widget.chatId) ref.watch(timelineProvider(way.id));
-      }
-      WidgetsBinding.instance.addPostFrameCallback((_) => _catchUp());
+    final mails = ref.watch(mailsBesideProvider(widget.chatId));
+    final aloneId = ways.isEmpty ? null : ref.watch(aloneWayProvider);
+    final isAlone = aloneId == widget.chatId;
+    ref.listen(aloneWayProvider, (last, next) {
+      if (ref.read(openChatProvider) != widget.chatId) return;
+      bool isOne(String? id) =>
+          id == widget.chatId || id != null && MailTalk.isIdOf(id);
+      if (isOne(last) || isOne(next)) _followWays(isAlone: next != null);
+    });
+    for (final talk in mails) {
+      ref
+        ..watch(mailPartProvider(talk.id))
+        ..listen(mailPartProvider(talk.id), (last, next) {
+          if (last?.mails != next.mails ||
+              last?.loadFailure != next.loadFailure ||
+              last?.failure != next.failure ||
+              last?.hasOlder != next.hasOlder) {
+            // Those that come late stand between what somebody reads already.
+            _hasGrown && !(last?.isOpen ?? false)
+                ? _holdPlace()
+                : _holdUnlessAtEnd();
+          }
+          // The line above the messages is far away in a long conversation.
+          if (next.failure case final failure?
+              when last?.failure != failure && failure != MailFailure.gone) {
+            say(
+              texts.mailFailure(failure),
+              way: (
+                label: texts.tryAgain,
+                go: () {
+                  say(null);
+                  ref.read(mailPartProvider(talk.id).notifier).again();
+                },
+              ),
+            );
+          }
+        });
     }
+    for (final way in ways) {
+      if (way.id == widget.chatId) continue;
+      ref
+        ..watch(timelineProvider(way.id))
+        ..listen(timelineProvider(way.id), (last, next) {
+          // Older ones can come between those that somebody reads.
+          if (last?.messages != next.messages ||
+              last?.loadFailure != next.loadFailure ||
+              last?.hasOlder != next.hasOlder) {
+            _holdUnlessAtEnd();
+          }
+        });
+    }
+    final mailWay = ref.watch(mailWayProvider);
+    final parts = {
+      for (final talk in mails) talk.id: ref.read(mailPartProvider(talk.id)),
+    };
+    _mailWay = mails
+        .where((talk) => talk.id == mailWay && !parts[talk.id]!.isOver)
+        .firstOrNull;
+    if (mailWay != null && _mailWay == null && view.isOpen) {
+      // It is gone, and not by the user. The field for messages gets no
+      // keyboard: whoever goes on typing must not send a message.
+      scheduleMicrotask(() {
+        if (!mounted || ref.read(mailWayProvider) != mailWay) return;
+        FocusManager.instance.primaryFocus?.unfocus();
+        _toMessages();
+      });
+    }
+    ref.listen(mailWayProvider, (last, next) => _onKind(last, next));
+    final writesMail = _mailWay != null;
+    final wayLanes = _wayLanes = _lanesOfWays(
+      texts,
+      ways,
+      view,
+      lanes,
+      finder,
+      mails,
+      aloneId: aloneId,
+    );
     // Who the person is does not change with the way.
-    final shownAs = ways.firstOrNull ?? chat;
+    final shownAs =
+        ref.watch(joinedPeopleProvider).join(ways, mails: mails).firstOrNull ??
+        chat;
     final address = ways.isNotEmpty
-        // Said below the title.
+        // The tabs tell them apart.
         ? null
         : texts.apart(ref.watch(namesakesProvider)[widget.chatId]);
     final isInside =
@@ -613,8 +878,13 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     ) => message == null || !isPossible(message) ? null : () => action(message);
     // Without the field there are no tabs either.
     final canSend = view.state.isMember && view.state.rights.canSend;
+    MailRow? mailAt(String? key) => key == null
+        ? null
+        : _merged?.where((one) => one.key == key).firstOrNull?.mail;
     final handlers = <AppAction, VoidCallback?>{
-      AppAction.focusComposer: composerFocus.requestFocus,
+      AppAction.focusComposer: () => writesMail
+          ? _mailField.currentState?.answerFocus.requestFocus()
+          : composerFocus.requestFocus(),
       AppAction.retryFailed: hasFailed
           ? () => unawaited(_timeline.retryFailed())
           : null,
@@ -637,9 +907,17 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       ),
       AppAction.reply: on(about, view.canReply, reply),
       AppAction.replyInThread: on(about, view.canReplyInThread, replyInThread),
-      AppAction.nextLane: _laneBeside(1),
-      AppAction.previousLane: _laneBeside(-1),
-      AppAction.laneMenu: lanes.selected == null || !canSend
+      AppAction.nextLane: wayLanes == null ? _laneBeside(1) : _wayBeside(1),
+      AppAction.previousLane: wayLanes == null
+          ? _laneBeside(-1)
+          : _wayBeside(-1),
+      AppAction.laneMenu: wayLanes != null
+          ? () => _openWayMenu(
+              wayLanes.open,
+              _tabs.currentState?.placeOf(wayLanes.open.id) ??
+                  (writesMail ? Rect.zero : fieldPlace()),
+            )
+          : lanes.selected == null || !canSend
           ? null
           : () => openLaneMenu(
               lanes.selected!,
@@ -648,11 +926,16 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       AppAction.finishLane: lanes.selected?.threadId == null || !canSend
           ? null
           : () => _finishLane(lanes.selected!),
-      AppAction.highlightLane: _onlyChosen(lanes, canSend: canSend),
-      AppAction.showAllLanes: lanes.filter.isAll ? null : _lanes.showAll,
+      AppAction.highlightLane: wayLanes == null
+          ? _onlyChosen(lanes, canSend: canSend)
+          : () => _pressWay(wayLanes.open),
+      AppAction.showAllLanes: lanes.filter.isAll && aloneId == null
+          ? null
+          : showAllLanes,
       for (final (i, action) in AppAction.toggleLanes.indexed)
         action: switch (lanes.tabs.elementAtOrNull(i)) {
-          final tab? when canSend && tab.isLane => () => _toggleLane(tab),
+          final tab? when canSend && tab.isLane && wayLanes == null =>
+            () => _toggleLane(tab),
           _ => null,
         },
       AppAction.react: on(about, view.canReact, _reactByKey),
@@ -696,28 +979,63 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           ? on(focused, _hasFile, (m) => _handOut(m, WayOut.share))
           : null,
       AppAction.forward: on(focused, _isSticker, _forward),
+      // What belongs to the field for messages.
+      if (writesMail)
+        for (final action in const [
+          AppAction.recordVoiceMessage,
+          AppAction.shareLocation,
+          AppAction.newPoll,
+          AppAction.scheduleMessage,
+        ])
+          action: null,
+      if (writesMail)
+        AppAction.attachFiles: () => _mailField.currentState?.attach(Rect.zero),
+      if (writesMail && _focused == null)
+        AppAction.reply: () =>
+            _mailField.currentState?.answerFocus.requestFocus(),
+      if (mailAt(_focused) case final row?) ..._handlersOfMail(row),
       AppAction.searchChat: _openFinder,
       AppAction.nextHit: finder?.hasOlder ?? false ? _finder.older : null,
       AppAction.previousHit: finder?.hasNewer ?? false ? _finder.newer : null,
     };
     // The keys mean what lies on top.
     final isCovered = AppStage.isCovered(context);
-    final canDrop = canAttach(view) && (!isCovered || isPreviewing);
+    final canDrop =
+        canAttach(view) && !writesMail && (!isCovered || isPreviewing);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       canDrop ? drops.take(takeDropped) : drops.leave(takeDropped);
       showWaiting();
     });
+    final wayTabs = !_hasWayTabs(lanes)
+        ? null
+        : wayLanes?.tabs(
+            context,
+            lanes,
+            isStill: !_hasGrown,
+            key: _tabs,
+            link: _toTabs,
+            onPressed: _pressWay,
+            onMenu: _openWayMenu,
+            onLook: _lookAtWay,
+            onThread: chooseLane,
+            onThreadMenu: openLaneMenu,
+            onRest: _openOtherWays,
+          );
     final toast = _toast(texts, view);
     // Beside the title there is only room for it in a wide window.
     final width = media.size.width - (isNarrow ? 0 : AppSplit.listWidth);
     final scale = media.textScaler.scale(1);
     final barWidth = 400 * scale;
+    final hasBar =
+        !lanes.filter.isAll ||
+        aloneId != null && _wayLanes != null && finder == null ||
+        isAlone && finder == null;
     final hasBarInRow =
-        !lanes.filter.isAll &&
+        hasBar &&
         finder == null &&
         width - safe.horizontal - 28 > barWidth + 300 * scale;
-    if (lanes.filter.isAll || hasBarInRow) _laneBar = 0;
+    if (!hasBar || hasBarInRow) _laneBar = 0;
     final built = <int, Widget>{};
     final out = ref.watch(outServiceProvider(widget.chatId));
     final title = Row(
@@ -732,7 +1050,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             avatar: (size) => ChatAvatar(
               chat: shownAs,
               id: widget.chatId,
-              hasSign: ways.isEmpty,
               size: size,
               isEnd: true,
             ),
@@ -753,8 +1070,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                                     foreignName(out.name),
                                   ))
                           : ways.isNotEmpty
-                          ? texts.wayWritesIn(texts.way(chat!))
-                          : chat == null || chat.isDirect
+                          ? texts.wayNames(ways, mails: mails).join(' · ')
+                          : chat == null || chat.looksDirect
                           ? chat?.bridge?.name
                           : texts.members(chat)),
             warns: isUnencrypted || isUnsigned,
@@ -831,14 +1148,14 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                           const SizedBox(width: 12),
                           ConstrainedBox(
                             constraints: BoxConstraints(maxWidth: barWidth),
-                            child: _laneBarOf(texts, lanes),
+                            child: _barOf(texts, lanes, ways),
                           ),
                         ],
                       )
                     : title,
               ),
             ),
-            if (!lanes.filter.isAll && !hasBarInRow)
+            if (hasBar && !hasBarInRow)
               Positioned(
                 top: safe.top + _barTop(safe, finder),
                 left: safe.left + 14,
@@ -847,7 +1164,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                   onHeight: (height) {
                     if (height != _laneBar) setState(() => _laneBar = height);
                   },
-                  child: _laneBarOf(texts, lanes, isWide: true),
+                  child: _barOf(texts, lanes, ways, isWide: true),
                 ),
               ),
             Positioned(
@@ -862,11 +1179,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (ways.isNotEmpty && finder == null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: _waysBar(texts, ways),
-                      ),
                     if (isNarrow)
                       PlayingBar(
                         slot: widget.chatId,
@@ -883,29 +1195,58 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               child: AppMeasured(
                 onHeight: (height) {
                   final above = _measureAboveTabs(height, media, safe);
-                  if ((above > 0) != (_aboveTabs > 0) &&
-                      _room.columns.isNotEmpty) {
+                  if ((above > 0) != (_aboveTabs > 0) && _columns.isNotEmpty) {
                     // The field may grow higher or less high now.
                     setState(() {});
                   }
                   _aboveTabs = above;
                   _bottom.value = height;
+                  ref.read(bottomHeightsProvider).note(widget.chatId, height);
+                  widget.stays?.bottom = height;
                 },
                 onLayout: _toTabs.moved,
-                child: ComposerArea(
-                  chatId: widget.chatId,
-                  ending: ending,
-                  maxHeight: _roomForField(media, safe, finder),
-                  controller: _text,
-                  focusNode: composerFocus,
-                  voice: _voice,
-                  canAttach: canAttach(view),
-                  canRecord: canRecord(view),
-                  isTargetLost: _hasBegun && !_isFinding,
-                  tabsKey: _tabs,
-                  tabsLink: _toTabs,
-                  actions: this,
-                ),
+                child: _mailWay != null
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ?wayTabs,
+                          PersonMailField(
+                            takesFocus: !isTouchPlatform || _hadKeyboard,
+                            key: _mailField,
+                            talk: _mailWay!,
+                            maxHeight:
+                                _roomForField(media, safe, finder) -
+                                (wayTabs == null
+                                    ? 0
+                                    : AppLaneTabs.heightOf(context)),
+                            onStored: _onMailStored,
+                          ),
+                        ],
+                      )
+                    : ComposerArea(
+                        chatId: widget.chatId,
+                        ending: ending,
+                        maxHeight: _roomForField(media, safe, finder),
+                        controller: _text,
+                        focusNode: composerFocus,
+                        voice: _voice,
+                        canAttach: canAttach(view),
+                        canRecord: canRecord(view),
+                        isTargetLost: _hasBegun && !_isFinding,
+                        tabsKey: _tabs,
+                        tabsLink: _toTabs,
+                        way: switch (wayLanes?.open) {
+                          null => null,
+                          final way => (
+                            name: way.name,
+                            color: way.colorIn(AppTheme.of(context)),
+                          ),
+                        },
+                        hidesTabs: wayLanes != null && !_hasWayTabs(lanes),
+                        wayTabs: wayTabs,
+                        actions: this,
+                      ),
               ),
             ),
             Positioned.fill(
@@ -936,43 +1277,136 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   List<Object?>? _mergedOf;
   List<WayRow>? _merged;
 
+  /// The ways beside the messages. Null with only one, and where the lanes of
+  /// its threads stand in their place.
+  WayLanes? _wayLanes;
+  List<Object?>? _wayLanesOf;
+
+  /// The columns that have room beside the messages.
+  List<int> get _columns => _wayLanes?.columns ?? _room.columns;
+  int _bends(LanesView lanes) =>
+      _wayLanes?.bends ?? bendsOf(lanes, _room.columns);
+
+  WayLanes? _lanesOfWays(
+    AppLocalizations texts,
+    List<Chat> ways,
+    TimelineView view,
+    LanesView lanes,
+    FinderView? finder,
+    List<MailTalk> mails, {
+    required String? aloneId,
+  }) {
+    final isAlone = aloneId == widget.chatId;
+    final merged = _mergedWith(view, lanes, finder, mails, aloneId: aloneId);
+    if (ways.isEmpty ||
+        lanes.rows != null ||
+        lanes.wholeId != null ||
+        // Alone it is a chat like any other, with its own lanes.
+        isAlone && lanes.tabs.isNotEmpty) {
+      return _wayLanes = null;
+    }
+    final others = {
+      if (merged != null)
+        for (final way in ways)
+          if (way.id != widget.chatId) way.id: _shownOf(way.id),
+    };
+    final from = [
+      texts.localeName,
+      merged,
+      merged == null ? view.rows : null,
+      view.hasOlder,
+      aloneId,
+      _mailWay?.id,
+      ...ways,
+      ...mails,
+      for (final part in _mailsShown) part.hasOlder,
+      for (final other in others.values) other.isOpen && !other.hasOlder,
+    ];
+    if (_wayLanes != null && listEquals(from, _wayLanesOf)) return _wayLanes;
+    _wayLanesOf = from;
+    return WayLanes(
+      ways,
+      mails,
+      texts,
+      openId: _mailWay?.id ?? widget.chatId,
+      alone: merged == null ? widget.chatId : aloneId,
+      rows: merged == null
+          ? [for (final key in view.rows.keys) (key, widget.chatId)]
+          : [for (final one in merged) (one.key, _wayIdOf(one))],
+      hasOlder: {
+        if (view.hasOlder) widget.chatId,
+        for (final MapEntry(key: id, value: other) in others.entries)
+          if (!other.isOpen || other.hasOlder) id,
+        for (final part in _mailsShown)
+          if (part.hasOlder) part.id,
+      },
+    );
+  }
+
+  String _wayIdOf(WayRow one) =>
+      one.mail?.talkId ?? one.way?.chat.id ?? widget.chatId;
+
+  /// The mails that stand in the conversation now.
+  List<MailWayView> _mailsShown = const [];
+
+  MailPartView _partOf(String talkId) => ref.read(mailPartProvider(talkId));
+
+  /// The conversation by mail that is the only one shown, or null.
+  String? get _aloneMail => switch (_wayLanes?.alone) {
+    final id? when MailTalk.isIdOf(id) => id,
+    _ => null,
+  };
+
   /// What is shown with the messages of all ways to this person. Null where only
   /// this chat is shown: while somebody searches in it or looks at one thread,
-  /// and beside lanes, which belong to one chat alone.
+  /// and if nobody wants to see the other ways.
   List<WayRow>? _mergedWith(
     TimelineView view,
     LanesView lanes,
     FinderView? finder,
-  ) {
+    List<MailTalk> mails, {
+    required String? aloneId,
+  }) {
     final ways = ref.read(waysProvider(widget.chatId));
     if (ways.isEmpty ||
         finder != null ||
         lanes.rows != null ||
         lanes.wholeId != null ||
-        _room.columns.isNotEmpty ||
-        !ref.read(waysTogetherProvider)) {
+        aloneId == widget.chatId) {
       _elsewhere = const [];
+      _mailsShown = const [];
       _merged = _mergedOf = null;
       return null;
     }
+    final isOnlyMail = aloneId != null;
     final others = <WayView>[
-      for (final chat in ways)
-        if (chat.id != widget.chatId)
-          (chat: chat, view: ref.read(timelineProvider(chat.id))),
+      if (!isOnlyMail)
+        for (final chat in ways)
+          if (chat.id != widget.chatId) (chat: chat, view: _shownOf(chat.id)),
+    ];
+    final parts = [
+      for (final talk in mails)
+        if (!isOnlyMail || aloneId == talk.id)
+          if (_partOf(talk.id) case final part when !part.isOver)
+            (id: talk.id, mails: part.mails, hasOlder: part.hasOlder),
     ];
     final from = [
+      aloneId,
       view.rows,
       view.hasOlder,
       for (final way in others) ...[way.view, way.chat],
+      for (final part in parts) ...[part.id, part.mails, part.hasOlder],
     ];
     if (_merged case final same? when listEquals(from, _mergedOf)) return same;
     _mergedOf = from;
+    _mailsShown = parts;
     final merged = _merged = mergeWays(
-      view.rows.rows,
+      isOnlyMail ? null : view.rows.rows,
       others,
       hasOlder: view.hasOlder,
+      mails: parts,
     );
-    final keys = [for (final one in merged) one.row.message.key];
+    final keys = [for (final one in merged) one.key];
     if (!listEquals(keys, _mergedKeys)) _mergedKeys = keys;
     _elsewhere = [
       for (final one in merged)
@@ -981,55 +1415,137 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     return merged;
   }
 
-  /// So many pages of another way are loaded by themselves until it reaches as
-  /// far back as what is shown.
-  static const _mostPagesBeside = 10;
-  final _pagesBeside = <String, int>{};
-
   Iterable<Chat> get _otherWays => ref
       .read(waysProvider(widget.chatId))
       .where((chat) => chat.id != widget.chatId);
 
-  /// Called after each change of one of the ways.
-  void _catchUp() {
-    if (!mounted || !ref.read(waysTogetherProvider)) return;
-    final own = ref.read(timelineProvider(widget.chatId));
-    if (!own.isOpen) return;
-    for (final chat in _otherWays) {
-      final pages = _pagesBeside[chat.id] ?? 0;
-      if (pages >= _mostPagesBeside ||
-          !isBehind(own, ref.read(timelineProvider(chat.id)))) {
-        continue;
-      }
-      _pagesBeside[chat.id] = pages + 1;
-      unawaited(ref.read(timelineProvider(chat.id).notifier).loadOlder());
-    }
+  late final _views = widget.stays?.views ?? <String, TimelineView>{};
+
+  /// The messages of a way. One that was open once is never empty again: until
+  /// it is back, what was there stays.
+  TimelineView _shownOf(String chatId, [TimelineView? now]) {
+    final TimelineView view = now ?? ref.read(timelineProvider(chatId));
+    if (view.isOpen) return _views[chatId] = view;
+    return _views[chatId] ?? view;
   }
 
-  void _loadElsewhere() {
+  static bool _canLoadOlder(TimelineView view) =>
+      view.isOpen &&
+      view.hasOlder &&
+      !view.isLoadingOlder &&
+      view.loadFailure == null;
+
+  /// How many pages in a row of each way brought nothing. A server can go on
+  /// like that for ever, so after a few of them only a press loads more.
+  late final _fruitless = widget.stays?.fruitless ?? <String, int>{};
+  bool _isFruitful(String chatId) =>
+      (_fruitless[chatId] ?? 0) < _mostEmptyPages;
+  bool _loadsByItself(String id) => _isFruitful(id) && _canLoadMoreOf(id);
+
+  /// [id] is that of a chat or of a conversation by mail.
+  bool _canLoadMoreOf(String id) => MailTalk.isIdOf(id)
+      ? _partOf(id).canLoadOlder
+      : _canLoadOlder(ref.read(timelineProvider(id)));
+  int _loadedOf(String id) => MailTalk.isIdOf(id)
+      ? _partOf(id).mails.length
+      : ref.read(timelineProvider(id)).messages.length;
+  Future<void> _loadOlderOf(String id) => MailTalk.isIdOf(id)
+      ? ref.read(mailPartProvider(id).notifier).loadOlder()
+      : ref.read(timelineProvider(id).notifier).loadOlder();
+
+  /// Loads more of one way, wherever it ends among the others.
+  Future<void> _loadWay(String chatId, {bool isAskedFor = false}) async {
     if (!mounted) return;
-    for (final chat in _otherWays) {
-      final view = ref.read(timelineProvider(chat.id));
-      if (view.isOpen && view.hasOlder && !view.isLoadingOlder) {
-        unawaited(ref.read(timelineProvider(chat.id).notifier).loadOlder());
-      }
+    if (isAskedFor) _fruitless.remove(chatId);
+    if (!_loadsByItself(chatId)) return;
+    final count = _loadedOf(chatId);
+    await _loadOlderOf(chatId);
+    // The state with the new messages comes a moment later.
+    await Future<void>.delayed(Duration.zero);
+    if (!mounted) return;
+    final isMore = _loadedOf(chatId) > count;
+    _holdUnlessAtEnd();
+    setState(
+      () => isMore
+          ? _fruitless.remove(chatId)
+          : _fruitless[chatId] = (_fruitless[chatId] ?? 0) + 1,
+    );
+    _scroll.lookAgain();
+  }
+
+  /// Above the oldest message that is here of a way, where those of others go on
+  /// further up: nobody may think that there was nothing. More come by
+  /// themselves as soon as this is near.
+  Widget _gapOf(AppLocalizations texts, String chatId) {
+    if (_loadsByItself(chatId)) {
+      scheduleMicrotask(() => unawaited(_loadWay(chatId)));
     }
+    final isMail = MailTalk.isIdOf(chatId);
+    final failure = isMail
+        ? null
+        : ref.read(timelineProvider(chatId)).loadFailure;
+    final mailFailure = isMail ? _partOf(chatId).loadFailure : null;
+    final older = isMail
+        ? texts.mailsOlder
+        : texts.wayOlder(_wayLanes?.of(chatId)?.name ?? '');
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      child: Center(
+        child: mailFailure != null
+            ? _mailFailure(texts, mailFailure, () => _loadOlderOf(chatId))
+            : failure != null
+            ? _failure(
+                texts,
+                failure,
+                ref.read(timelineProvider(chatId).notifier).loadOlder,
+              )
+            : !_isFruitful(chatId)
+            ? AppTextLink(
+                label: older,
+                onPressed: () => unawaited(_loadWay(chatId, isAskedFor: true)),
+              )
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const AppSpinner(),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      older,
+                      style: AppTheme.of(context).text(
+                        AppTextSizes.caption,
+                        color: AppTheme.of(context).colors.textMuted,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
   }
 
   /// To the same message in the way in which it was written. There everything
   /// can be done with it.
-  void _goTo(String chatId, Message message) =>
-      ref.read(jumpProvider.notifier).open(chatId, messageId: message.id);
+  void _goTo(String chatId, Message message) {
+    widget.stays?.hadFocus = composerFocus.hasFocus;
+    ref.read(jumpProvider.notifier).open(chatId, messageId: message.id);
+  }
 
   final _readBeside = <String, String>{};
 
   /// What stands in the conversation in sight is read, in whatever way it came.
   void _readElsewhere() {
+    final isOnlyMail = _aloneMail != null;
     _beside.show(widget.chatId, {
-      if (_merged != null)
+      if (_merged != null && !isOnlyMail) ...[
         for (final chat in _otherWays) chat.id,
+        for (final part in _mailsShown) part.id,
+      ],
     });
-    if (_elsewhere.isEmpty) return;
+    for (final part in _mailsShown) {
+      unawaited(ref.read(mailPartProvider(part.id).notifier).markRead());
+    }
+    if (_elsewhere.isEmpty || isOnlyMail) return;
     for (final chat in _otherWays) {
       final newest = ref
           .read(timelineProvider(chat.id))
@@ -1057,54 +1573,252 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     }
   }
 
-  static AppIconData _iconOf(Chat chat) => switch (chat.bridge) {
-    null => AppIcons.chat,
-    final bridge => ServiceLook.named(bridge.service).icon ?? AppIcons.chat,
-  };
+  // Ways.
 
-  Widget? _wayLabel(AppLocalizations texts, WayView? way, Message message) {
-    final chat = way?.chat ?? _chatIn(ref.read(chatsProvider));
-    return chat == null
-        ? null
-        : AppWayLabel(
-            icon: _iconOf(chat),
-            name: texts.way(chat),
-            hint: way == null ? null : texts.wayOpen,
-            onPressed: way == null ? null : () => _goTo(chat.id, message),
-          );
+  void _switchTo(String chatId, {bool isAlone = false}) {
+    widget.stays?.hadFocus =
+        composerFocus.hasFocus ||
+        (_mailField.currentState?.answerFocus.hasFocus ?? false);
+    // None of what is shown now stays.
+    if (isAlone) _scroll.holdNewest(part: AppBubble.boxBelow, moves: true);
+    ref.read(openChatProvider.notifier).open(chatId);
+    if (isAlone) ref.read(aloneWayProvider.notifier).show(chatId);
   }
 
-  /// The ways in which this person is reached. What is written goes the way that
-  /// is open, and to no other.
-  Widget _waysBar(AppLocalizations texts, List<Chat> ways) {
-    final names = ways.map(texts.way).toList();
-    final said = <String, int>{};
-    return AppWays(
-      open: widget.chatId,
-      onOpen: ref.read(openChatProvider.notifier).open,
-      isTogether: ref.watch(waysTogetherProvider),
-      togetherLabel: texts.waysTogether,
-      onTogether: ref.read(waysTogetherProvider.notifier).toggle,
-      ways: [
-        for (final (i, way) in ways.indexed)
-          if ((said[names[i]] = (said[names[i]] ?? 0) + 1) case final number)
-            if (names.where((name) => name == names[i]).length == 1
-                    ? names[i]
-                    : '${names[i]} $number'
-                case final name)
-              AppWay(
-                id: way.id,
-                name: name,
-                icon: _iconOf(way),
-                label: [
-                  name,
-                  if (way.unread > 0 && way.id != widget.chatId)
-                    texts.unread(way.unread),
-                ].join(', '),
-                unread: way.id == widget.chatId ? 0 : way.unread,
-                muted: way.notices == ChatNotices.none,
+  /// The field writes to this way from now on. Of the one that it writes to
+  /// already only the messages are shown, and after that all again.
+  void _pressWay(WayLane way) {
+    _look.end();
+    final isAlone = _wayLanes?.alone != null;
+    if (way.isMail && way.id == _mailWay?.id) return _showOnlyMail(way.id);
+    if (way.isMail) {
+      _toMail(way.id);
+      if (isAlone) ref.read(aloneWayProvider.notifier).show(way.id);
+      return;
+    }
+    if (way.id != widget.chatId) return _switchTo(way.id, isAlone: isAlone);
+    if (_mailWay != null) {
+      final hadKeyboard =
+          _mailField.currentState?.answerFocus.hasFocus ?? false;
+      _toMessages();
+      if (isAlone) ref.read(aloneWayProvider.notifier).show(widget.chatId);
+      if (!isTouchPlatform || hadKeyboard) _focusComposer();
+      return;
+    }
+    if (ref.read(lanesProvider(widget.chatId)).selected?.threadId != null) {
+      _choose(null);
+    } else {
+      ref.read(aloneWayProvider.notifier).show(isAlone ? null : widget.chatId);
+    }
+    if (!isTouchPlatform) composerFocus.requestFocus();
+  }
+
+  /// The field for messages comes with the next frame.
+  void _focusComposer() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) composerFocus.requestFocus();
+  });
+
+  /// Shows only the mails of a conversation, and all again if it is so already.
+  void _showOnlyMail(String talkId) => ref
+      .read(aloneWayProvider.notifier)
+      .show(_wayLanes?.alone == talkId ? null : talkId);
+
+  /// Without tabs the lines themselves are pressed, see [laneTabsProvider]. A
+  /// thread of the open way is left by its tab, so then they are there.
+  bool _hasWayTabs(LanesView lanes) =>
+      ref.read(laneTabsProvider) ||
+      _mailWay == null && lanes.selected?.threadId != null;
+
+  final _hint = AppLaneHint();
+
+  /// From a line, at [place], or from a screen reader.
+  void _chooseWay(WayLane way, Offset? place) {
+    AppHaptics.of(context).mark();
+    if (place != null) {
+      _hint.show(
+        context,
+        at: place,
+        symbol: AppLaneSymbol(way.look.icon),
+        name: way.name,
+        color: way.colorIn(AppTheme.of(context)),
+      );
+    }
+    _pressWay(way);
+  }
+
+  VoidCallback? _wayBeside(int by) {
+    final ways = _wayLanes!.ways;
+    final to = ways.indexOf(_wayLanes!.open) + by;
+    return to < 0 || to >= ways.length ? null : () => _pressWay(ways[to]);
+  }
+
+  void _lookAtWay(WayLane? way, {required bool isHeld}) {
+    final canLook = way != null && _wayLanes?.alone == null;
+    if (!isHeld) return _look.rest(canLook ? way.lane : null);
+    if (canLook) {
+      _look.hold(way.lane);
+    } else {
+      _look
+        ..end()
+        ..rest(null);
+    }
+  }
+
+  void _openWayMenu(WayLane way, Rect place) {
+    _look.end();
+    final texts = AppLocalizations.of(context);
+    final isOpen = way.id == (_mailWay?.id ?? widget.chatId);
+    final isAlone = _wayLanes?.alone == way.id;
+    unawaited(
+      showAppContextMenu(
+        context,
+        place: place,
+        label: '${texts.wayMenu}: ${way.name}',
+        closeLabel: texts.close,
+        entries: [
+          if (!isOpen)
+            AppContextMenuEntry(
+              texts.laneWrite,
+              AppIcons.edit,
+              () => _pressWay(way),
+            ),
+          isAlone
+              ? AppContextMenuEntry(
+                  texts.laneShowAll,
+                  AppIcons.eye,
+                  showAllLanes,
+                )
+              : AppContextMenuEntry(texts.wayOnlyThis, AppIcons.laneOnly, () {
+                  if (way.isMail) {
+                    _toMail(way.id);
+                  } else if (way.id != widget.chatId) {
+                    return _switchTo(way.id, isAlone: true);
+                  } else {
+                    _toMessages();
+                  }
+                  ref.read(aloneWayProvider.notifier).show(way.id);
+                }),
+          if (way.talk case final talk?)
+            AppContextMenuEntry(
+              texts.mailNewTo,
+              AppIcons.mail,
+              () => unawaited(writeMail(context, ref, address: talk.address)),
+            ),
+          AppContextMenuEntry(
+            texts.samePerson,
+            AppIcons.person,
+            () => unawaited(
+              openSamePerson(context, way.chat?.id ?? widget.chatId),
+            ),
+          ),
+          if (way.talk case final talk?)
+            if (shownAddress(talk.address) case final address)
+              AppContextMenuEntry(
+                texts.mailLaneCopy(address),
+                AppIcons.copy,
+                () => _copy(talk.address),
               ),
-      ],
+        ],
+      ),
+    );
+  }
+
+  void _openOtherWays(List<WayLane> ways, Rect place) {
+    final texts = AppLocalizations.of(context);
+    unawaited(
+      showAppContextMenu(
+        context,
+        place: place,
+        label: texts.waysLabel,
+        closeLabel: texts.close,
+        entries: [
+          for (final way in ways)
+            AppContextMenuEntry(
+              _wayLanes!.spoken(texts, way),
+              way.look.icon,
+              () => _pressWay(way),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Only this way is shown from now on, or all of them. Whoever reads keeps the
+  /// place, and gets back to exactly the first one unless they scrolled.
+  void _followWays({required bool isAlone}) {
+    const part = AppBubble.boxBelow;
+    if (isAlone) _home = _scroll.placeNow(part: part);
+    final home = _home;
+    final isStill = home != null && _scroll.isStillAt(home);
+    if (!isAlone) {
+      _home = null;
+      isStill && home.isAtEnd || !isStill && _scroll.isAtNewest
+          ? _scroll.holdNewest(part: part, moves: true)
+          : _scroll.hold(
+              part: part,
+              backTo: isStill ? home : null,
+              hasHidden: true,
+              moves: true,
+            );
+    } else if (isStill ? home.isAtNewest : _isAtNewest) {
+      _scroll.holdNewest(part: part, moves: true);
+    } else {
+      _scroll.hold(part: part, hasHidden: true, moves: true);
+    }
+    // The view says it again once it stands.
+    _isAtNewest = false;
+    final texts = AppLocalizations.of(context);
+    unawaited(
+      SemanticsService.sendAnnouncement(
+        View.of(context),
+        isAlone
+            ? texts.wayOnly(
+                _wayLanes?.of(ref.read(aloneWayProvider) ?? '')?.name ?? '',
+              )
+            : texts.laneAllShown,
+        Directionality.of(context),
+      ),
+    );
+  }
+
+  /// Says that not everything is shown.
+  Widget _barOf(
+    AppLocalizations texts,
+    LanesView lanes,
+    List<Chat> ways, {
+    bool isWide = false,
+  }) {
+    if (!lanes.filter.isAll) return _laneBarOf(texts, lanes, isWide: isWide);
+    final lanesNow = _wayLanes;
+    final mails = ref.read(mailsBesideProvider(widget.chatId));
+    final aloneId = lanesNow?.alone ?? widget.chatId;
+    final talk = mails.where((talk) => talk.id == aloneId).firstOrNull;
+    final at = talk == null
+        ? ways.indexWhere((way) => way.id == widget.chatId)
+        : ways.length + mails.indexOf(talk);
+    final look = talk == null ? lookOfWay(ways[at]) : ServiceLook.mail;
+    final unread = [
+      for (final way in ways)
+        if (way.id != aloneId) way.unread,
+      for (final talk in mails)
+        if (talk.id != aloneId) talk.unread,
+    ].fold(0, (a, b) => a + b);
+    final news = unread == 0 ? null : texts.laneUnread(unread);
+    return AppLaneBar(
+      symbol: AppLaneSymbol(look.icon),
+      color: look.color(AppTheme.of(context).colors),
+      title: texts.wayOnly(texts.wayNames(ways, mails: mails)[at]),
+      detail: [
+        ?news,
+        texts.waysHidden(ways.length + mails.length - 1),
+      ].join(' · '),
+      news: news,
+      actionLabel: texts.laneShowAll,
+      shortcut: isTouchPlatform
+          ? const []
+          : shortcutOf(context, AppAction.showAllLanes),
+      isWide: isWide,
+      onAction: showAllLanes,
     );
   }
 
@@ -1119,15 +1833,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         _coveredTop(safe, f) -
         AppTopEdge.reach -
         // The bends of the lanes, unless a bar covers them.
-        (_room.columns.isEmpty || _aboveTabs > 0
+        (_columns.isEmpty || _aboveTabs > 0
             ? 0
             : AppLaneLines.turnOf(
                 math.max(
-                  _room.columns.length - 1,
-                  bendsOf(
-                    ref.read(lanesProvider(widget.chatId)),
-                    _room.columns,
-                  ),
+                  _columns.length - 1,
+                  _bends(ref.read(lanesProvider(widget.chatId))),
                 ),
               ));
     return height * (1 - _shareOfMessages) - 12 - safe.bottom;
@@ -1138,8 +1849,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   void _growOnce() {
     if (_hasGrown) return;
     _hasGrown = true;
-    if (ref.read(grownChatsProvider).add(widget.chatId) &&
-        _room.columns.isNotEmpty) {
+    final ways = ref.read(waysProvider(widget.chatId));
+    if (ref
+            .read(grownChatsProvider)
+            .add(ways.firstOrNull?.id ?? widget.chatId) &&
+        _columns.isNotEmpty) {
       _motion.grow();
     }
   }
@@ -1170,13 +1884,14 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   /// With large text the title is higher than the room that it has.
   void _measureTitle() {
     final title = _title.currentContext?.findRenderObject();
-    if (!mounted || title is! RenderBox || _room.columns.isEmpty) return;
+    if (!mounted || title is! RenderBox || _columns.isEmpty) return;
     final end = title.localToGlobal(
       Offset(0, title.size.height),
       ancestor: context.findRenderObject(),
     );
     if ((end.dy + 4 - _titleEnd).abs() > 0.5) {
       setState(() => _titleEnd = end.dy + 4);
+      widget.stays?.titleEnd = _titleEnd;
     }
   }
 
@@ -1204,7 +1919,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     required bool canSend,
   }) {
     final least = height + 24 + safe.bottom;
-    if (!canSend || _room.columns.isEmpty || lanes.tabs.isEmpty) return least;
+    final hasTabs = _wayLanes != null
+        ? _hasWayTabs(lanes)
+        : canSend && lanes.tabs.isNotEmpty;
+    if (!hasTabs || _columns.isEmpty) return least;
     return math.max(
       least,
       height -
@@ -1212,7 +1930,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           AppLaneTabs.rimOf(context) +
           12 +
           safe.bottom +
-          AppLaneLines.turnOf(bendsOf(lanes, _room.columns)) * _tabsShare,
+          AppLaneLines.turnOf(_bends(lanes)) * _tabsShare,
     );
   }
 
@@ -1252,7 +1970,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     required Map<int, Widget> built,
   }) {
     final theme = AppTheme.of(context);
-    if (!view.isOpen || waitsForLanes(lanes, view.state)) {
+    if (!view.isOpen || !_hasGrown && waitsForLanes(lanes, view.state)) {
       // The reason stands at the lower edge.
       if (ending != null) return const SizedBox();
       return Center(
@@ -1265,17 +1983,45 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       );
     }
     final shown = lanes.rows ?? view.rows;
-    final merged = _mergedWith(view, lanes, finder);
-    final rows = merged == null
-        ? shown.rows
-        : [for (final one in merged) one.row];
+    final wayLanes = _wayLanes;
+    final merged = _merged;
+    final count = merged?.length ?? shown.rows.length;
+    // Null for a mail.
+    MessageRow? rowAt(int i) =>
+        merged == null ? shown.rows[i] : merged[i].message;
+    String keyAt(int i) =>
+        merged == null ? shown.rows[i].message.key : merged[i].key;
+    DateTime timeAt(int i) =>
+        merged == null ? shown.rows[i].message.time : merged[i].time;
+    final isOnlyMail = _aloneMail != null;
     WayView? wayOf(int i) => merged?[i].way;
     final ownId = ref.read(accountProvider).identity?.userId;
+    final others = [
+      if (merged != null && !isOnlyMail)
+        for (final way in _otherWays) _shownOf(way.id),
+    ];
+    final parts = [
+      if (merged != null)
+        for (final talk in ref.read(mailsBesideProvider(widget.chatId)))
+          if (!isOnlyMail || talk.id == _aloneMail)
+            if (_partOf(talk.id) case final part when !part.isOver)
+              (id: talk.id, part: part),
+    ];
+    final notOpen = parts.where((one) => one.part.failure != null).firstOrNull;
+    final waysHere = [
+      if (!isOnlyMail) ...[widget.chatId, for (final way in _otherWays) way.id],
+      for (final one in parts) one.id,
+    ];
+    final stuck = [
+      if (merged != null)
+        for (final id in waysHere)
+          if (!_isFruitful(id) && _canLoadMoreOf(id)) id,
+    ];
     final hasOlder = view.hasOlder && lanes.reachesFurther;
     final canLoad = hasOlder && view.loadFailure == null;
     final isWhole = lanes.wholeId != null;
     final reach = lanes.whole?.reach ?? ThreadReach.loading;
-    if (rows.isEmpty && isWhole && reach == ThreadReach.loading) {
+    if (count == 0 && isWhole && reach == ThreadReach.loading) {
       return Center(
         child: Semantics(
           label: texts.threadLoading,
@@ -1283,7 +2029,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         ),
       );
     }
-    if (rows.isEmpty && (!view.hasOlder || isWhole)) {
+    if (count == 0 &&
+        (!view.hasOlder || isWhole || isOnlyMail) &&
+        parts.every((one) => one.part.isOpen && !one.part.hasOlder) &&
+        others.every((other) => other.isOpen && !other.hasOlder)) {
       return Stack(
         fit: StackFit.expand,
         children: [
@@ -1313,19 +2062,49 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         ],
       );
     }
+    final ownNew = _firstNewIn(view, lanes);
+    if (!_hasGrown && merged != null) {
+      // Otherwise a part of the conversation would come a moment later.
+      if (others.any((other) => !other.isOpen && other.loadFailure == null) ||
+          parts.any((one) => one.part.isAwaited)) {
+        return const Center(child: AppLateSpinner());
+      }
+      final stays = widget.stays;
+      _ownAtFirst = ownNew;
+      _firstOfAll = stays != null && stays.hasBegun
+          ? stays.firstNew
+          : _firstUnreadOfAll(view, ownNew);
+      stays
+        ?..firstNew = _firstOfAll
+        ..hasBegun = true;
+    }
     _growOnce();
     final now = clockTime();
     final said = <int, RowLanes>{};
     RowLanes lanesOf(int i) =>
-        said[i] ??= RowLanes.of(rows[i], _lanes.graphOf, _room.columns);
-    final firstNew = _firstNewIn(view, lanes);
-    bool startsNew(int i) => firstNew != null && rows[i].contains(firstNew);
+        said[i] ??= RowLanes.of(rowAt(i)!, _lanes.graphOf, _room.columns);
+    // What came while nobody looked counts again by itself.
+    final firstNew = merged != null && ownNew == _ownAtFirst
+        ? _firstOfAll
+        : ownNew;
+    bool startsNew(int i) =>
+        firstNew != null &&
+        (rowAt(i)?.contains(firstNew) ?? keyAt(i) == firstNew);
     final single = lanes.single;
     // Only with one other person is there one place where they are.
-    final seenUpTo = single == null || !(chat?.isDirect ?? false)
+    final seenUpTo = single == null || !(chat?.looksDirect ?? false)
         ? null
         : view.state.seenUpToOf[single.threadId];
-    final firstOfThread = _firstOfThreads(rows.map((row) => row.message));
+    final firstOfThread = _firstOfThreads([
+      for (var i = 0; i < count; i++) ?rowAt(i)?.message,
+    ]);
+    MessageRow? rowOf(String key) {
+      for (var i = 0; i < count; i++) {
+        if (keyAt(i) == key) return rowAt(i);
+      }
+      return null;
+    }
+
     // Asked for in every frame while the messages move.
     final days = <(int, int, int), String>{};
     String day(DateTime time) {
@@ -1333,34 +2112,60 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       return days[(year, month, day)] ??= texts.day(time, now);
     }
 
+    final topOfLanes = _laneBar == 0
+        ? _titleEnd + _playing
+        : safe.top + _besideTop(safe, finder) + _playing;
     final query = finder?.query;
     final found = query == null || query.isTooShort ? null : query;
     return FocusTraversalGroup(
       child: AppTimelineView(
+        key: widget.stays?.timeline,
         controller: _scroll,
         ids: merged == null ? shown.keys : _mergedKeys,
         startAt: firstNew == null ? null : shown.rowOf(firstNew),
         notice: toast,
-        lanes: laneLines(
-          context,
-          lanes,
-          _lanes,
-          columns: _room.columns,
-          rowAt: (i) => AppLaneRow(
-            lanesOf(i).graph,
-            hasNode: rows[i].isFirst || startsNew(i),
-          ),
-          tabs: _toTabs,
-          edge: 14 + (_isRtl ? safe.right : safe.left),
-          side: MessageView.side,
-          top: _laneBar == 0
-              ? _titleEnd + _playing
-              : safe.top + _besideTop(safe, finder) + _playing,
-          onRoot: (threadId) => unawaited(_show(threadId)),
-          look: _look,
-          motion: _motion,
-          onMenu: (tab, place) => openLaneMenu(tab, place),
-        ),
+        lanes: wayLanes != null
+            ? wayLanes.lines(
+                context,
+                rowAt: (i) => AppLaneRow(
+                  wayLanes.graphOf(keyAt(i)),
+                  // Each mail stands for itself.
+                  hasNode: (rowAt(i)?.isFirst ?? true) || startsNew(i),
+                ),
+                tabs: _hasWayTabs(lanes) ? _toTabs : null,
+                edge: 14 + (_isRtl ? safe.right : safe.left),
+                side: MessageView.side,
+                top: topOfLanes,
+                look: _look,
+                motion: _motion,
+                onChosen: _chooseWay,
+                onFirst: (way) {
+                  for (var i = count - 1; i >= 0; i--) {
+                    if (wayLanes.graphOf(keyAt(i))?.own == way.lane) {
+                      return _scroll.show(keyAt(i));
+                    }
+                  }
+                },
+                onMenu: _openWayMenu,
+              )
+            : laneLines(
+                context,
+                lanes,
+                _lanes,
+                columns: _room.columns,
+                rowAt: (i) => AppLaneRow(
+                  lanesOf(i).graph,
+                  hasNode: rowAt(i)!.isFirst || startsNew(i),
+                ),
+                tabs: _toTabs,
+                edge: 14 + (_isRtl ? safe.right : safe.left),
+                side: MessageView.side,
+                top: topOfLanes,
+                onRoot: (threadId) => unawaited(_show(threadId)),
+                look: _look,
+                motion: _motion,
+                onMenu: (tab, place) => openLaneMenu(tab, place),
+              ),
         toNewestLabel: (arrived) =>
             arrived == 0 ? texts.toNewest : texts.arrived(arrived),
         // The field stands 14 from the edge.
@@ -1371,8 +2176,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           covered: _coveredTop(safe, finder),
           isOverBubbles: true,
         ),
-        dayAt: (i) =>
-            (text: day(rows[i].message.time), isLabelled: rows[i].startsDay),
+        dayAt: (i) => (
+          text: day(timeAt(i)),
+          isLabelled: merged?[i].startsDay ?? shown.rows[i].startsDay,
+        ),
         bottomPadding: bottom,
         // After a failure only the button tries again.
         onAtNewest: (isAtNewest) {
@@ -1387,7 +2194,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         }),
         onSideways: (key, by) {
           final playing = ref.read(playingProvider);
-          final row = rows.where((r) => r.message.key == key).firstOrNull;
+          final row = rowOf(key);
           if (row != null &&
               isAudible(row.message) &&
               (playing.now?.key == key || playing.places.containsKey(key))) {
@@ -1406,12 +2213,18 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         },
         onUpDown: stepAnswer,
         onActivate: (key, item) {
-          if (merged?.where((r) => r.row.message.key == key).firstOrNull
-              case WayRow(:final way?, :final row)) {
-            return _goTo(way.chat.id, row.message);
+          switch (merged?.where((r) => r.key == key).firstOrNull) {
+            case WayRow(:final way?, :final row):
+              return _goTo(way.chat.id, row.message);
+            case WayRow(:final mail?):
+              if (item.findRenderObject() case final RenderBox box) {
+                _openMailMenu(mail, box.localToGlobal(Offset.zero) & box.size);
+              }
+              return;
+            default:
           }
           if (chooseHere(key)) return;
-          final row = rows.where((r) => r.message.key == key).firstOrNull;
+          final row = rowOf(key);
           if (row != null && row.isLocked) {
             return showLockedDialog(context, widget.chatId, row.messages);
           }
@@ -1423,12 +2236,16 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               : openMenu(row.message, place);
         },
         onLeave: composerFocus.requestFocus,
-        onNearTop:
-            canLoad && !view.isLoadingOlder && _emptyPages < _mostEmptyPages
+        onNearTop: merged != null
+            ? waysHere.any(_loadsByItself)
+                  ? () => scheduleMicrotask(() {
+                      for (final id in waysHere) {
+                        unawaited(_loadWay(id));
+                      }
+                    })
+                  : null
+            : canLoad && !view.isLoadingOlder && _emptyPages < _mostEmptyPages
             ? () => scheduleMicrotask(() => unawaited(_loadShown()))
-            // The open way is at its beginning, and others can go on.
-            : !hasOlder && merged != null
-            ? () => scheduleMicrotask(_loadElsewhere)
             : null,
         header: Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
@@ -1437,15 +2254,33 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 ? _aboveThread(texts, lanes.whole)
                 : view.loadFailure != null
                 ? _failure(texts, view.loadFailure!, _timeline.loadOlder)
-                : view.isLoadingOlder
+                : notOpen != null
+                ? _mailFailure(
+                    texts,
+                    notOpen.part.failure!,
+                    () async =>
+                        ref.read(mailPartProvider(notOpen.id).notifier).again(),
+                  )
+                : view.isLoadingOlder ||
+                      parts.any((one) => one.part.isLoadingOlder) ||
+                      others.any((other) => other.isLoadingOlder)
                 ? Semantics(
                     label: texts.loadingOlder,
                     child: const AppSpinner(),
                   )
-                : canLoad && _emptyPages >= _mostEmptyPages
+                : stuck.isNotEmpty ||
+                      merged == null &&
+                          canLoad &&
+                          _emptyPages >= _mostEmptyPages
                 ? AppTextLink(
                     label: texts.loadOlder,
                     onPressed: () {
+                      if (stuck.isNotEmpty) {
+                        for (final id in stuck) {
+                          unawaited(_loadWay(id, isAskedFor: true));
+                        }
+                        return;
+                      }
                       _emptyPages = 0;
                       unawaited(_loadShown());
                     },
@@ -1465,35 +2300,71 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         ),
         itemBuilder: (context, i) {
           if (built[i] case final same?) return same;
-          final row = rows[i];
-          final message = row.message;
           final way = wayOf(i);
-          final label = merged != null && merged[i].startsWay
-              ? _wayLabel(texts, way, message)
+          final chatHere = merged == null ? widget.chatId : _wayIdOf(merged[i]);
+          final lane = wayLanes?.of(chatHere);
+          // Those that share a place say which one it is.
+          final label = lane != null && lane.isShared && merged![i].startsWay
+              ? AppWayLabel(icon: lane.look.icon, name: lane.name)
               : null;
+          final spokenWay = wayLanes?.alone == null ? lane?.name : null;
+          Widget withGap(Widget child) => !(merged?[i].lacksOlder ?? false)
+              ? child
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [_gapOf(texts, chatHere), child],
+                );
+          if (merged?[i].mail case final mail?) {
+            return built[i] = withGap(
+              _mailAt(
+                texts,
+                mail,
+                isNew: startsNew(i),
+                day: mail.startsDay ? day(mail.mail.time) : null,
+                label: label,
+                lane: lane,
+                spokenLane: spokenWay,
+                isBelowOwn:
+                    i + 1 < count &&
+                    (rowAt(i + 1)?.message.isMine ??
+                            merged![i + 1].mail!.mail.isOwn) ==
+                        mail.mail.isOwn,
+              ),
+            );
+          }
+          final row = rowAt(i)!;
+          final message = row.message;
           if (way != null) {
-            return built[i] = MessageView(
-              chatId: way.chat.id,
-              row: row,
-              gone: way.view.gone,
-              startsNew: false,
-              endsBlock: i > 0 && startsNew(i - 1),
-              now: now,
-              chat: way.chat,
-              ownId: ownId,
-              sharedNames: const {},
-              isMember: way.view.state.isMember,
-              canReply: way.view.canReply(message),
-              wayLabel: label,
-              startsChat: false,
-              startsLane: false,
-              beside: null,
-              silence: null,
-              seenBy: null,
-              showsReaders: false,
-              canReact: false,
-              arriving: null,
-              actions: _Elsewhere(this, (m) => _goTo(way.chat.id, m)),
+            return built[i] = withGap(
+              MessageView(
+                chatId: way.chat.id,
+                row: row,
+                gone: way.view.gone,
+                startsNew: startsNew(i),
+                endsBlock: i > 0 && startsNew(i - 1),
+                now: now,
+                chat: way.chat,
+                ownId: ownId,
+                sharedNames: const {},
+                isMember: way.view.state.isMember,
+                canReply: way.view.canReply(message),
+                wayLabel: label,
+                spokenWay: spokenWay,
+                startsChat: false,
+                startsLane: false,
+                beside: null,
+                silence: null,
+                seenBy: null,
+                showsReaders: false,
+                canReact: false,
+                arriving: null,
+                actions: _Elsewhere(
+                  this,
+                  (m) => _goTo(way.chat.id, m),
+                  (m, by) => _followWay(m.key, by),
+                ),
+              ),
             );
           }
           final item = MessageView(
@@ -1505,6 +2376,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 : row.album.elementAtOrNull(_tile!)?.key,
             startsNew: startsNew(i),
             wayLabel: label,
+            spokenWay: spokenWay,
             newFrom: firstNew,
             endsBlock: i > 0 && startsNew(i - 1),
             now: now,
@@ -1519,17 +2391,26 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               context,
               lanes,
               message,
-              beside: lanesOf(i),
+              // Threads have no line between the ways.
+              beside: wayLanes == null
+                  ? lanesOf(i)
+                  : const RowLanes(null, own: null, isDrawn: false),
               onPressed: (threadId) => unawaited(_show(threadId)),
             ),
             startsChat:
-                !view.hasOlder && lanes.rows == null && i == rows.length - 1,
+                !view.hasOlder &&
+                lanes.rows == null &&
+                i == count - 1 &&
+                parts.every((one) => !one.part.hasOlder) &&
+                others.every((other) => !other.hasOlder),
             startsLane: firstOfThread[message.threadId] == message.key,
             // The bar says it once for all.
             showsLane:
                 single?.threadId == null ||
                 single!.threadId != message.threadId,
-            beside: _room.columns.isEmpty ? null : lanesOf(i),
+            beside: wayLanes != null || _room.columns.isEmpty
+                ? null
+                : lanesOf(i),
             silence: lanes.rows == null
                 ? row.silence
                 // Somebody may have written in a lane that is hidden.
@@ -1541,7 +2422,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 seenUpTo != null && row.messages.any((m) => m.id == seenUpTo)
                 ? texts.chatName(chat)
                 : null,
-            showsReaders: single == null || !(chat?.isDirect ?? false),
+            showsReaders: single == null || !(chat?.looksDirect ?? false),
             canReact: view.canReact(message),
             poll: pollWays(view, message),
             found: found,
@@ -1552,16 +2433,224 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             arriving: row.contains(_arriving?.key) ? _arriving!.symbol : null,
             actions: this,
           );
-          return built[i] = _unseen.any(row.contains)
-              ? AppSight(
-                  onChanged: (isSeen) => _onSight(row, isSeen: isSeen),
-                  child: item,
-                )
-              : item;
+          return built[i] = withGap(
+            _unseen.any(row.contains)
+                ? AppSight(
+                    onChanged: (isSeen) => _onSight(row, isSeen: isSeen),
+                    child: item,
+                  )
+                : item,
+          );
         },
       ),
     );
   }
+
+  MailDoings? _doingsOf(String talkId) {
+    final part = _partOf(talkId);
+    final talk =
+        part.talk ??
+        ref
+            .read(mailsBesideProvider(widget.chatId))
+            .where((talk) => talk.id == talkId)
+            .firstOrNull;
+    return talk == null || !part.isOpen
+        ? null
+        : MailDoings(
+            context,
+            ref,
+            talk: talk,
+            open: part.open!,
+            read: part.read!,
+          );
+  }
+
+  Map<AppAction, VoidCallback?> _handlersOfMail(MailRow row) {
+    final doings = _doingsOf(row.talkId);
+    final MailRow(:mail, :talkId, :answered) = row;
+    final isOut = mail.sending == MailSendState.sent;
+    return {
+      AppAction.reply: isOut && mail.answersTo != null
+          ? () => _answerMail(talkId, mail)
+          : null,
+      AppAction.copyMessage: doings == null ? null : () => doings.copy(mail),
+      AppAction.openAttachment: doings == null
+          ? null
+          : () => doings.openPage(mail),
+      AppAction.deleteMessage: doings == null || !isOut
+          ? null
+          : () => doings.putAway(mail, MailShelf.trash),
+      AppAction.showAnswered: answered == null
+          ? null
+          : () => _scroll.show(MailRow.keyOf(talkId, answered.id)),
+      // A mail has none of these, and no message may take its place.
+      for (final action in const [
+        AppAction.react,
+        AppAction.replyInThread,
+        AppAction.editLastMessage,
+        AppAction.pinMessage,
+        AppAction.messageDetails,
+        AppAction.forward,
+      ])
+        action: null,
+    };
+  }
+
+  List<MailWayOut> _waysOfMail(AppLocalizations texts, MailRow row) =>
+      _doingsOf(row.talkId)?.waysOf(
+        texts,
+        row.mail,
+        onAnswer: () => _answerMail(row.talkId, row.mail),
+        onUnread: () =>
+            ref.read(mailPartProvider(row.talkId).notifier).staysUnread = true,
+      ) ??
+      const [];
+
+  void _openMailMenu(MailRow row, Rect place) =>
+      _doingsOf(row.talkId)?.openMenu(
+        mailSpoken(context, row.mail, namesOrigin: true),
+        _waysOfMail(AppLocalizations.of(context), row),
+        place,
+      );
+
+  /// The field is there with the next frame.
+  void _inMailField(
+    String talkId,
+    void Function(PersonMailFieldState field) go,
+  ) {
+    _toMail(talkId);
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (_mailField.currentState case final field? when mounted) go(field);
+      })
+      ..scheduleFrame();
+  }
+
+  void _answerMail(String talkId, MailItem mail) =>
+      _inMailField(talkId, (field) {
+        field
+          ..answerMail(mail)
+          ..answerFocus.requestFocus();
+      });
+
+  void _takeBackMail(String talkId, MailItem mail) =>
+      _inMailField(talkId, (field) => unawaited(field.takeBackMail(mail)));
+
+  /// Whoever sends something looks at what was sent.
+  void _onMailStored(MailItem sent) {
+    final talk = _mailWay;
+    if (talk == null) return;
+    if (_columns.isNotEmpty) _motion.sent(MailRow.keyOf(talk.id, sent.id));
+    final alone = _wayLanes?.alone;
+    if (alone != null && alone != talk.id) showAllLanes();
+    _scroll.toNewest();
+  }
+
+  /// A mail between the messages, as it stands in its own conversation. Below
+  /// each that is not confirmed it is said here in words, also that nobody has
+  /// looked yet: it stands beside messages of which it is known who wrote them.
+  Widget _mailAt(
+    AppLocalizations texts,
+    MailRow row, {
+    required bool isNew,
+    required String? day,
+    required Widget? label,
+    required WayLane? lane,
+    required String? spokenLane,
+    required bool isBelowOwn,
+  }) {
+    final theme = AppTheme.of(context);
+    final doings = _doingsOf(row.talkId)!;
+    final MailRow(:mail, :origin, :answered) = row;
+    final saidOrigin = isNew ? MailOrigin.of(mail) : origin;
+    return Padding(
+      padding: EdgeInsets.only(
+        left: MessageView.side,
+        right: MessageView.side,
+        top: theme.space(isBelowOwn ? 6 : 10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (day != null) ...[AppDayLabel(day), const SizedBox(height: 8)],
+          if (isNew) ...[
+            AppNewLabel(texts.newMessages),
+            const SizedBox(height: 8),
+          ],
+          ?label,
+          if (saidOrigin != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: mailOriginLine(
+                  context,
+                  mail,
+                  saidOrigin,
+                  color: theme.laneText(
+                    lane?.colorIn(theme) ?? theme.laneColor(null),
+                  ),
+                  // The words stand below each mail.
+                  isBrief: true,
+                  onDoubt: () => doings.explain(mail),
+                ),
+              ),
+            ),
+          MailItemView(
+            key: ValueKey(row.key),
+            talk: doings.talk,
+            mail: mail,
+            read: doings.read,
+            showsSubject: row.showsSubject,
+            answered: answered,
+            onAnswered: answered == null
+                ? null
+                : () => _scroll.show(MailRow.keyOf(row.talkId, answered.id)),
+            saysUnchecked: true,
+            isFocused: _focused == row.key,
+            label: mailSpoken(
+              context,
+              mail,
+              lane: spokenLane,
+              namesOrigin: true,
+            ),
+            ways: [
+              ..._waysOfMail(texts, row),
+              if (spokenLane != null) ...[
+                (texts.wayNext, AppIcons.below, () => _followWay(row.key, -1)),
+                (
+                  texts.wayPrevious,
+                  AppIcons.above,
+                  () => _followWay(row.key, 1),
+                ),
+              ],
+            ],
+            onMenu: (place) => _openMailMenu(row, place),
+            onCheck: () => doings.check(mail),
+            onTakeBack: () => _takeBackMail(row.talkId, mail),
+            onSendAgain: ({mayRepeat = false}) =>
+                doings.sendAgain(mail, mayRepeat: mayRepeat),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _mailFailure(
+    AppLocalizations texts,
+    MailFailure failure,
+    Future<void> Function() again,
+  ) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 420),
+    child: AppNotice(
+      icon: AppIcon(AppIcons.warning),
+      text: texts.mailFailure(failure),
+      actions: [
+        AppButton(label: texts.tryAgain, onPressed: () => unawaited(again())),
+      ],
+    ),
+  );
 
   /// What stands above a thread that is read on its own: how much of it is here.
   Widget _aboveThread(
@@ -1751,6 +2840,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         AppBubble.boxBelow(row) ?? row.findRenderObject() as RenderBox?,
     first: first,
   );
+
+  /// Whoever looks at the end goes on to see it, also if something comes there.
+  void _holdUnlessAtEnd() {
+    if (!_scroll.isAtNewest) _holdPlace();
+  }
 
   /// The oldest message here of each thread. [messages] begin with the newest.
   static Map<String, String> _firstOfThreads(Iterable<Message> messages) => {
@@ -2073,6 +3167,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   /// All of a thread, wherever it is. The field writes to it from now on.
   void _openThread(String threadId) {
     _look.end();
+    _toMessages();
     _leaveEdit(() => _lanes.openThread(threadId));
     if (!isTouchPlatform) composerFocus.requestFocus();
   }
@@ -2082,18 +3177,20 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   @override
   void reply(Message message) {
+    _toMessages();
     var isInLane = true;
     _keepChange(() => isInLane = _lanes.reply(message));
     if (!isInLane) say(AppLocalizations.of(context).threadPlainReply);
-    composerFocus.requestFocus();
+    _focusComposer();
   }
 
   // Lanes.
 
   @override
   void replyInThread(Message message) {
+    _toMessages();
     _choose(message.threadId ?? message.id);
-    composerFocus.requestFocus();
+    _focusComposer();
   }
 
   @override
@@ -2146,7 +3243,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   }
 
   @override
-  void showAllLanes() => _lanes.showAll();
+  void showAllLanes() => ref.read(lanesProvider(widget.chatId)).filter.isAll
+      ? ref.read(aloneWayProvider.notifier).show(null)
+      : _lanes.showAll();
 
   void _toggleLane(LaneTab tab) {
     _look.end();
@@ -2461,6 +3560,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   /// in between. Later is negative, as in the list.
   @override
   void followLane(Message message, int by) {
+    if (_wayLanes != null) return _followWay(message.key, by);
     final rows = _rows.rows;
     LaneId? laneOf(MessageRow row) => _lanes.graphOf(row.message.id)?.own;
     final from = rows.indexWhere((row) => row.contains(message.key));
@@ -2469,6 +3569,20 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     for (var i = from + by; i >= 0 && i < rows.length; i += by) {
       if (laneOf(rows[i]) == lane) {
         return _scroll.show(rows[i].message.key, takesFocus: true);
+      }
+    }
+    say(AppLocalizations.of(context).laneNoMore);
+  }
+
+  /// The same along the messages that came through one service.
+  void _followWay(String key, int by) {
+    final lanes = _wayLanes;
+    final keys = _merged == null ? _rows.keys : _mergedKeys;
+    final from = keys.indexOf(key);
+    final own = lanes?.graphOf(key)?.own;
+    for (var i = from + by; from >= 0 && i >= 0 && i < keys.length; i += by) {
+      if (lanes?.graphOf(keys[i])?.own == own) {
+        return _scroll.show(keys[i], takesFocus: true);
       }
     }
     say(AppLocalizations.of(context).laneNoMore);
@@ -2645,6 +3759,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   void edit(Message message) {
     // The time for it can have run out while a menu was open.
     final view = ref.read(timelineProvider(widget.chatId));
+    _toMessages();
     if (view.editBarrier(message) case final barrier?
         when TimelineView.failedEditOf(message) == null) {
       final texts = AppLocalizations.of(context);
@@ -3224,10 +4339,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 /// links open, and everything else leads to where it was written. So nobody
 /// answers in a way that the other person did not use, without seeing it.
 final class _Elsewhere implements MessageActions {
-  const _Elsewhere(this._here, this._go);
+  const _Elsewhere(this._here, this._go, this._follow);
 
   final MessageActions _here;
   final void Function(Message message) _go;
+  final void Function(Message message, int by) _follow;
 
   @override
   void openLink(Uri address) => _here.openLink(address);
@@ -3279,7 +4395,7 @@ final class _Elsewhere implements MessageActions {
   void showAnswered(Message message) => _go(message);
 
   @override
-  void followLane(Message message, int by) => _go(message);
+  void followLane(Message message, int by) => _follow(message, by);
 
   @override
   void toggleReaction(Message message, String symbol, {Rect? from}) =>

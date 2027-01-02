@@ -12,6 +12,7 @@ void main() {
   late StateSetter update;
   late AppTimelineController controller;
   final atNewest = <bool>[];
+  final seen = <String>[];
   final activated = <String>[];
   String? focused;
   var leaves = 0;
@@ -47,6 +48,7 @@ void main() {
                 startAt: startAt,
                 toNewestLabel: (n) => n == 0 ? 'Newest' : '$n new',
                 onAtNewest: atNewest.add,
+                onSeen: seen.add,
                 onFocus: (id) => focused = id,
                 onActivate: (id, _) => activated.add(id),
                 onLeave: () => leaves++,
@@ -812,6 +814,73 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('60')).dy, closeTo(50, 1));
     expect(atNewest, isNot(contains(true)));
+  });
+
+  testWidgets('counts down what somebody has come to', (tester) async {
+    seen.clear();
+    await pump(tester, newestFirst(1, 100), startAt: '60');
+    await tester.pumpAndSettle();
+    int left() {
+      final all = [
+        for (var n = 1; n < 100; n++)
+          if (find.bySemanticsLabel('$n new').evaluate().isNotEmpty) n,
+      ];
+      return all.isEmpty ? 0 : all.single;
+    }
+
+    // What stands below the first new one was seen at once.
+    var before = left();
+    expect(before, inInclusiveRange(25, 39));
+    expect(seen.last, '${100 - before}');
+    for (var i = 0; i < 4; i++) {
+      await tester.drag(find.byType(AppTimelineView), const Offset(0, -200));
+      await tester.pumpAndSettle();
+      expect(left(), lessThan(before));
+      before = left();
+      expect(seen.last, '${100 - before}');
+      // The newest that can be seen is the one that is counted from.
+      final edge = tester.getRect(find.byType(AppTimelineView)).bottom - bottom;
+      expect(topOf(tester, seen.last), lessThan(edge));
+    }
+    // The way back up brings none of them back.
+    await tester.drag(find.byType(AppTimelineView), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    expect(left(), before);
+    // Nor does what goes by quickly stay uncounted.
+    await tester.fling(
+      find.byType(AppTimelineView),
+      const Offset(0, -300),
+      4000,
+    );
+    await tester.pumpAndSettle();
+    expect(left(), lessThan(before - 8));
+    controller.toNewest();
+    await tester.pumpAndSettle();
+    expect(left(), 0);
+    expect(atNewest.last, isTrue);
+  });
+
+  testWidgets('counts down also where nothing at all was seen before', (
+    tester,
+  ) async {
+    seen.clear();
+    await pump(tester, newestFirst(1, 100), startAt: '1');
+    await tester.pumpAndSettle();
+    String left() => tester
+        .widgetList<Text>(find.textContaining(RegExp(r'^\d+ new$')))
+        .single
+        .data!;
+    final before = left();
+    expect(before, '${100 - int.parse(seen.last)} new');
+    await tester.drag(find.byType(AppTimelineView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(left(), isNot(before));
+    expect(left(), '${100 - int.parse(seen.last)} new');
+    // What is loaded above is not new.
+    final now = left();
+    update(() => ids = newestFirst(-20, 100));
+    await tester.pumpAndSettle();
+    expect(left(), now);
   });
 
   testWidgets('starts at the newest if everything below fits', (tester) async {

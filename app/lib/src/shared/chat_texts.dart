@@ -20,7 +20,10 @@ bool saysSomething(MessageContent content) => switch (content) {
   StickerContent() ||
   PlaceContent() ||
   LivePlaceContent() => true,
-  RedactedContent() || UndecryptableContent() || UnsupportedContent() => false,
+  CallContent() ||
+  RedactedContent() ||
+  UndecryptableContent() ||
+  UnsupportedContent() => false,
 };
 
 /// Chats, messages and times in words.
@@ -32,9 +35,9 @@ extension ChatTexts on AppLocalizations {
     if (name.isNotEmpty) return name;
     final people = chat == null ? const <String>[] : chatPeople(chat);
     return switch (people) {
-      [] => switch (chat?.contact) {
+      [] => switch (chat?.personId) {
         // Nobody could tell whose name that is.
-        final person? => personName(Person(person.id, '')),
+        final id? => personName(Person(id, '')),
         null => chatNameless,
       },
       [final one] => one,
@@ -45,7 +48,8 @@ extension ChatTexts on AppLocalizations {
   /// The same in a row of the list, which is narrow. The end of an ID tells two
   /// people apart, so it must not be cut off. The service is said beside it.
   String chatRowName(Chat chat) => switch (chat) {
-    Chat(isDirect: true, nameless: [final mark]) when chat.shownName.isEmpty =>
+    Chat(looksDirect: true, nameless: [final mark])
+        when chat.shownName.isEmpty =>
       personShort(foreignId(mark.tail)),
     _ => chatName(chat),
   };
@@ -150,12 +154,26 @@ extension ChatTexts on AppLocalizations {
   /// it does not, unless somebody else wrote it, who has left since.
   bool namesSender(Chat chat, Message message) => chat.namesSenderOf(message);
 
+  /// A call at a service. Only for a moment, [isNow], somebody can still take it.
+  String call(CallContent call, {bool isNow = false}) => [
+    switch (call) {
+      CallContent(step: CallStep.missed, isVideo: true) =>
+        contentCallMissedVideo,
+      CallContent(step: CallStep.missed) => contentCallMissed,
+      CallContent(isVideo: true) => contentCallVideo,
+      _ => contentCall,
+    },
+    if (isNow) callAnswerIn(foreignName(call.service)),
+    ?call.length,
+  ].join(' · ');
+
   /// A message on a line anywhere: in the list, a quote, a notice. Where
   /// somebody is belongs only into the conversation, see [contentInFull].
   String content(MessageContent content) => switch (content) {
     TextContent(:final text) => text,
     final AttachmentContent file => attachment(file),
     PollContent(:final question) => contentPoll(_oneLine(question)),
+    final CallContent call => this.call(call),
     PollEndedContent(isConfirmed: false) => contentPollEndClaimed,
     PollEndedContent(:final question?) => contentPollEndedOf(
       _oneLine(question),
@@ -311,10 +329,12 @@ extension ChatTexts on AppLocalizations {
   }) {
     final symbol = _symbol(reaction.symbol);
     final others = personNames(
-      reaction.people.where((p) => p.id != ownId),
+      reaction.people.where(
+        (p) => p.id != ownId && !reaction.ownAtService.contains(p.id),
+      ),
       shared: shared,
     );
-    return !reaction.isMine
+    return !reaction.isOwn
         ? reactionTheirs(others, symbol)
         : others.isEmpty
         ? reactionOnlyMine(symbol)
@@ -327,9 +347,9 @@ extension ChatTexts on AppLocalizations {
     required String? ownId,
     Set<String> shared = const {},
   }) => [
-    if (reaction.isMine) you,
+    if (reaction.isOwn) you,
     ...reaction.people
-        .where((p) => p.id != ownId)
+        .where((p) => p.id != ownId && !reaction.ownAtService.contains(p.id))
         .take(12)
         .map((p) => personName(p, shared: shared)),
     if (reaction.count > 13) '+${reaction.count - 13}',

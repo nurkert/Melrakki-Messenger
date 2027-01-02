@@ -128,6 +128,36 @@ void main() {
       await app.picture('top-5-${look.name}', isCut: true);
     }, variant: platform);
 
+    testWidgets('end ${look.name}', (tester) async {
+      final app = await open(
+        tester,
+        look,
+        prepare: (account) {
+          for (var i = 5; i < 11; i++) {
+            account.kept[KeptPlace.end]!['c$i'] = i << 20;
+          }
+          account.chats = account.chats;
+        },
+      );
+      final list = tester
+          .widget<CustomScrollView>(
+            find.byWidgetPredicate((w) => w is CustomScrollView).first,
+          )
+          .controller!;
+      list.jumpTo(list.position.maxScrollExtent);
+      await app.settle();
+      final tile = find.widgetWithText(AppPinnedTile, 'Oskar');
+      expect(tile, findsOneWidget);
+      await app.picture('end-1-${look.name}');
+      if (isDesktop) {
+        await tester.tap(tile, buttons: kSecondaryButton);
+      } else {
+        await tester.longPress(tile);
+      }
+      await app.settle();
+      await app.picture('end-2-${look.name}');
+    }, variant: platform);
+
     testWidgets('top full ${look.name}', (tester) async {
       final app = await open(tester, look, pinned: mostPins);
       await app.picture('full-1-${look.name}');
@@ -167,8 +197,30 @@ void main() {
     );
     void sameNames(FakeAccount account) =>
         account.changeChat('c2', name: () => 'Lena Brandt');
-    final app = await open(tester, look(360, 2), prepare: sameNames);
+    final app = await open(
+      tester,
+      look(360, 2),
+      prepare: (account) {
+        sameNames(account);
+        for (var i = 5; i < 14; i++) {
+          account.kept[KeptPlace.end]!['c$i'] = i;
+        }
+        account.chats = account.chats;
+      },
+    );
     await app.picture('odd-1-twice', isCut: true);
+    Future<void> toEnd() async {
+      final list = tester
+          .widget<CustomScrollView>(
+            find.byWidgetPredicate((w) => w is CustomScrollView).first,
+          )
+          .controller!;
+      list.jumpTo(list.position.maxScrollExtent);
+      await app.settle();
+    }
+
+    await toEnd();
+    await app.picture('odd-1-twice-end', isCut: true);
     tester.platformDispatcher.textScaleFactorTestValue = 1;
     final focus = FocusNode();
     addTearDown(focus.dispose);
@@ -184,6 +236,8 @@ void main() {
       ),
     );
     await app.picture('odd-2-mirrored', isCut: true);
+    await toEnd();
+    await app.picture('odd-2-mirrored-end', isCut: true);
     tester.view.physicalSize = const Size(740, 740) * 2;
     await app.settle();
     await app.picture('odd-3-tablet', isCut: true);

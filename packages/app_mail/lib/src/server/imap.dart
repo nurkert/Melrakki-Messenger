@@ -13,6 +13,7 @@ import 'package:enough_mail/enough_mail.dart'
         MailboxFlag,
         MessageSequence,
         QResyncParameters,
+        StatusFlags,
         StoreAction;
 // Not exported, but needed to hand over a connection of our own. The version
 // is pinned.
@@ -102,7 +103,66 @@ final class ImapSession {
     SecurityContext? trusted,
     ServerLimits limits = const ServerLimits(),
     Ending? ending,
+    Dial dial = dialHost,
   }) async {
+    final session = await _connect(server, trusted, limits, ending, dial);
+    try {
+      session._signingIn = true;
+      await session._run((client) => client.login(userName, password));
+      session._signingIn = false;
+      // Asked again: before signing in a server tells only half of it.
+      await session._run((client) => client.capability());
+      // Nobody may use it without having said so (RFC 7162).
+      if (session.canResync) {
+        try {
+          await session._run((client) => client.enable(['QRESYNC']));
+        } on MailFault {
+          if (!session.isOpen) rethrow;
+          // It only says that it can.
+          session._isResyncRefused = true;
+        }
+      }
+      return session;
+    } on Object {
+      session.close();
+      rethrow;
+    }
+  }
+
+  /// Whether an IMAP server with a good certificate is there, and takes
+  /// passwords. It hears no name.
+  static Future<bool> takesPasswords(
+    MailServer server, {
+    SecurityContext? trusted,
+    ServerLimits limits = const ServerLimits(),
+    Ending? ending,
+    Dial dial = dialHost,
+    void Function(X509Certificate certificate)? refused,
+  }) async {
+    final session = await _connect(
+      server,
+      trusted,
+      limits,
+      ending,
+      dial,
+      refused,
+    );
+    try {
+      await session._run((client) => client.capability());
+      return !session._can('LOGINDISABLED');
+    } finally {
+      session.close();
+    }
+  }
+
+  static Future<ImapSession> _connect(
+    MailServer server,
+    SecurityContext? trusted,
+    ServerLimits limits,
+    Ending? ending,
+    Dial dial, [
+    void Function(X509Certificate certificate)? refused,
+  ]) async {
     final session = ImapSession._(limits);
     final socket = session._socket = await openGuarded(
       server.host,
@@ -112,6 +172,8 @@ final class ImapSession {
       trusted: trusted,
       limits: limits,
       ending: ending,
+      dial: dial,
+      refused: refused,
     );
     final client = session._client = _Client(session);
     socket
@@ -133,21 +195,6 @@ final class ImapSession {
       await Future.any([session._greeted.future, socket.ended])
           .timeout(limits.connect);
       if (socket.problem case final problem?) throw problem;
-      session._signingIn = true;
-      await session._run((client) => client.login(userName, password));
-      session._signingIn = false;
-      // Asked again: before signing in a server tells only half of it.
-      await session._run((client) => client.capability());
-      // Nobody may use it without having said so (RFC 7162).
-      if (session.canResync) {
-        try {
-          await session._run((client) => client.enable(['QRESYNC']));
-        } on MailFault {
-          if (!session.isOpen) rethrow;
-          // It only says that it can.
-          session._isResyncRefused = true;
-        }
-      }
       return session;
     } on TimeoutException {
       session.close();
@@ -170,6 +217,11 @@ final class ImapSession {
   final _told = <ToldMail>[];
   final _gone = <UidRange>[];
   bool _signingIn = false, _idling = false, _searched = false;
+  int? _unseen;
+
+  /// The marks that the open folder keeps for good, in small letters. Empty if
+  /// the server has not said it.
+  Set<String> _keeps = const {};
 
   /// What [_wanted] names is asked for with its bytes.
   Map<int, Uint8List>? _bodies;
@@ -212,6 +264,10 @@ final class ImapSession {
   static final _word = RegExp(r'^\* (?:\d+ )?([A-Za-z]+)');
   static final _search = RegExp(
     r'^\* SEARCH(?: \d{1,10})*(?: \(MODSEQ \d{1,19}\))? ?\r\n$',
+  );
+  static final _status = RegExp(
+    r'[( ]UNSEEN (\d{1,10})(?: [^()]*)?\) ?\r\n$',
+    caseSensitive: false,
   );
   static final _range = RegExp(r'(\d{1,18}):(\d{1,18})');
   static final _newPlace = RegExp(
@@ -290,6 +346,12 @@ final class ImapSession {
     if (word == 'SEARCH') {
       if (!_search.hasMatch(line)) return wrong();
       _searched = true;
+    }
+    if (word == 'STATUS') {
+      // enough_mail prints what it does not know, and that has the name of the
+      // folder in it.
+      _unseen = int.tryParse(_status.firstMatch(answer.flat)?[1] ?? '');
+      return true;
     }
     if (word == 'LIST' &&
         answer.literals.length == 1 &&
@@ -529,6 +591,9 @@ final class ImapSession {
       if (asksForAppPassword(error.message!)) {
         return const MailFault(MailProblem.appPasswordNeeded);
       }
+      if (saysThatImapIsOff(error.message!)) {
+        return const MailFault(MailProblem.imapOff);
+      }
       // These say that the server cannot, not that the password is wrong.
       if (const {
         'UNAVAILABLE', 'INUSE', 'SERVERBUG', 'LIMIT', //
@@ -653,7 +718,43 @@ final class ImapSession {
     );
     _forgetTold();
     _selected = (path: path, uidValidity: validity);
+    _keeps = {for (final name in box.permanentMessageFlags) name.toLowerCase()};
+    _reaches = next;
     return opened;
+  }
+
+  /// Whether the open folder keeps marks of [flags]. One that has not said so
+  /// has to be tried.
+  bool keeps(MailFlags flags) =>
+      _keeps.isEmpty ||
+      _keeps.contains(r'\*') ||
+      _namesOf(flags).every((name) => _keeps.contains(name.toLowerCase()));
+
+  /// How many mails in the folder [path] nobody has read, by the count of the
+  /// server. Null if it does not say so. The open folder stays open.
+  Future<int?> unseenIn(String path) async {
+    _unseen = null;
+    await _run(
+      (client) => client.statusMailbox(_boxOf(path), [StatusFlags.unseen]),
+    );
+    return _unseen;
+  }
+
+  /// The name of a folder in the letters that people read.
+  static String readablePath(String path) => _boxOf(path).path;
+
+  /// The open folder is known up to here, without this one.
+  var _reaches = 0;
+
+  /// Lets the server look again if the open folder was smaller when it was
+  /// opened. Of a mail that has come since then it says nothing until it is
+  /// asked what is new: it reads none, marks none and moves none, and calls each
+  /// of these done.
+  Future<void> reach(int uid) async {
+    if (uid < _reaches) return;
+    await ask();
+    _forgetTold();
+    _reaches = uid + 1;
   }
 
   MailFault _unreadable() {

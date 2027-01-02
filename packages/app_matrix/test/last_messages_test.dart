@@ -536,6 +536,142 @@ void main() {
     expect(shown.first.lastMessage, isNull);
   });
 
+  group('a list that is shown in the middle of a sync', () {
+    /// Shows the list again and again, as a setting, an answer or a bridge can
+    /// at any moment, and returns the lists until [isOver].
+    Future<List<List<Chat>>> showAgain(Future<void> Function() during) async {
+      final lists = <List<Chat>>[];
+      final updates = account!.chatUpdates.listen(lists.add);
+      var isOver = false;
+      Future<void> again() async {
+        while (!isOver) {
+          account!.hidesBots = !account!.hidesBots;
+          await Future<void>.delayed(Duration.zero);
+        }
+      }
+
+      final showing = again();
+      await during();
+      isOver = true;
+      await showing;
+      await updates.cancel();
+      return lists;
+    }
+
+    Map<String, Object?> both() {
+      final now = DateTime.now();
+      return {
+        old: chat('Old', [
+          at(now.subtract(const Duration(days: 3)), text('one', sender: bob)),
+        ]),
+        other: chat('Other', [
+          at(now.subtract(const Duration(days: 1)), text('two', sender: bob)),
+        ]),
+      };
+    }
+
+    for (final (what, profile) in const <(String, DeviceProfile)>[
+      ('a personal device', PersonalProfile()),
+      ('a workplace device', WorkplaceProfile(KeptDays.seven)),
+    ]) {
+      test('has every chat at its place after a gap on $what', () async {
+        const low = '!low:example.test';
+        refuses = (_) => (403, {'errcode': 'M_FORBIDDEN'});
+        account = await storage.openAccount(
+          httpClient: server,
+          profile: profile,
+          chosenChats: {old, other, low},
+        );
+        // One above and one below, so that it can leave its place both ways.
+        push({
+          ...both(),
+          low: chat('Low', [
+            at(
+              DateTime.now().subtract(const Duration(days: 5)),
+              text('three', sender: bob),
+            ),
+          ]),
+        });
+        await account!.signInTo(server);
+        await shows(
+          (c) => c.length == 3 && c.every((c) => c.lastMessage != null),
+        );
+        final lists = await showAgain(() async {
+          push({
+            old: chat('Old', [renamed('Old')], isFirst: false),
+          });
+          await shows((c) => c.any((c) => c.isLastUnknown));
+        });
+        expect(lists.length, greaterThan(3));
+        for (final list in lists) {
+          expect(names(list), ['Other', 'Old', 'Low']);
+        }
+      });
+    }
+
+    test('has no chat of which not even the name is known', () async {
+      await open();
+      await account!.signInTo(server);
+      final lists = await showAgain(() async {
+        push({
+          ...both(),
+          for (var i = 0; i < 30; i++)
+            '!$i:example.test': chat('$i', [
+              at(longAgo.add(Duration(days: i)), text('x', sender: bob)),
+            ]),
+        });
+        await shows((c) => c.length == 32);
+      });
+      final wanted = ['Other', 'Old', for (var i = 29; i >= 0; i--) '$i'];
+      for (final list in lists.where((list) => list.isNotEmpty)) {
+        expect(names(list), wanted);
+      }
+    });
+
+    test('has no chat at the time of an edit', () async {
+      await open();
+      final chats = both();
+      push(chats);
+      await account!.signInTo(server);
+      await shows(
+        (c) => c.length == 2 && c.every((c) => c.lastMessage != null),
+      );
+      final said =
+          ((chats[old]! as Map)['timeline'] as Map)['events'] as List<Object?>;
+      final lists = await showAgain(() async {
+        push({
+          old: chat(
+            'Old',
+            [
+              at(
+                today,
+                event('m.room.message', {
+                  'msgtype': 'm.text',
+                  'body': '* other words',
+                  'm.new_content': {'msgtype': 'm.text', 'body': 'other words'},
+                  'm.relates_to': {
+                    'rel_type': 'm.replace',
+                    'event_id': (said.single! as Map)['event_id'],
+                  },
+                }, sender: bob),
+              ),
+            ],
+            isFirst: false,
+            isLimited: false,
+          ),
+        });
+        await shows(
+          (c) => c.any(
+            (c) => c.lastMessage?.content == const TextContent('other words'),
+          ),
+        );
+      });
+      for (final list in lists) {
+        expect(names(list), ['Other', 'Old']);
+      }
+    });
+  });
+
   test('offline it waits, and a server that refuses is left alone', () async {
     await open();
     push({

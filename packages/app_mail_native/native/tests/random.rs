@@ -222,7 +222,7 @@ fn no_mail_breaks_it() {
         let text = String::from_utf8_lossy(&mail);
         assert!(answer(8, text.as_bytes(), &[]).is_ok(), "seed {seed}");
         assert_ne!(
-            answer(random.below(10) as u32, &mail, &mail),
+            answer(random.below(12) as u32, &mail, &mail),
             Err(Refusal::Crashed),
             "seed {seed}"
         );

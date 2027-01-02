@@ -56,6 +56,20 @@ void main() {
     ]);
   });
 
+  test('who was taken apart is known, until they are one again', () async {
+    bool areApart() => account.joins.now.areApart('a', 'b');
+    await account.joins.join(['a', 'b']);
+    final undo = await account.joins.separate('a');
+    expect(areApart(), isTrue);
+    await undo();
+    expect(areApart(), isFalse);
+    await account.joins.separate('a');
+    await account.joins.join(['a', 'c']);
+    expect(areApart(), isTrue);
+    await account.joins.join(['b', 'a']);
+    expect(areApart(), isFalse);
+  });
+
   test('two persons become one, and two again', () async {
     await account.joins.join(['a', 'b']);
     await account.joins.join(['c', 'd']);
@@ -71,6 +85,51 @@ void main() {
         ['c', 'd'],
       ]),
     );
+  });
+
+  test('mail addresses are kept by whoever knows nothing of them', () async {
+    // Everything here is what a version before mail does: it reads and writes
+    // the contacts as texts.
+    const mail = 'mailto:lena@example.net';
+    await account.joins.join(['a', mail]);
+    expect(all(), [
+      ['a', mail],
+    ]);
+    await account.joins.join(['a', 'b']);
+    expect(all().single, unorderedEquals(['a', 'b', mail]));
+    await account.joins.rename({'a', 'b'}, 'Lena');
+    expect(all().single, hasLength(3));
+    await account.close();
+    account = await storage.openAccount(httpClient: server);
+    expect(all().single, unorderedEquals(['a', 'b', mail]));
+    final undo = await account.joins.separate('a');
+    expect(all().single, unorderedEquals(['b', mail]));
+    await undo();
+    expect(all().single, unorderedEquals(['a', 'b', mail]));
+  });
+
+  test('a conversation by mail leaves with all of its addresses', () async {
+    const mails = ['mailto:l@example.net', 'mailto:l@example.org'];
+    await account.joins.join(['a', ...mails]);
+    final undo = await account.joins.separate(mails.first, along: mails);
+    expect(all(), isEmpty);
+    for (final one in mails) {
+      expect(account.joins.now.areApart('a', one), isTrue);
+    }
+    await undo();
+    expect(all(), [
+      ['a', ...mails],
+    ]);
+    // Mails alone are nobody here.
+    await account.joins.separate('a');
+    expect(all(), isEmpty);
+  });
+
+  test('a name by hand is never stored with a mail address', () async {
+    await account.joins.rename({'a'}, 'Lena');
+    await account.joins.join(['a', 'mailto:l@example.net', 'b']);
+    expect(account.joins.now.names['b'], 'Lena');
+    expect(account.joins.now.names['mailto:l@example.net'], isNull);
   });
 
   test('one leaves, and the others stay together', () async {
@@ -99,5 +158,49 @@ void main() {
     expect(all(), isEmpty);
     final rows = await storage.opened['matrix_work']!.query('shared');
     expect(rows, isEmpty);
+  });
+
+  group('a name by hand', () {
+    String? nameOf(String contact) => account.joins.now.names[contact];
+
+    test('holds after a start, and can be taken back', () async {
+      final undo = await account.joins.rename({'a'}, 'Lena');
+      expect(nameOf('a'), 'Lena');
+      await undo();
+      expect(nameOf('a'), isNull);
+      await account.joins.rename({'a'}, 'Lena');
+      await account.close();
+      account = await storage.openAccount(httpClient: server);
+      expect(nameOf('a'), 'Lena');
+      await account.joins.rename({'a'}, null);
+      expect(nameOf('a'), isNull);
+    });
+
+    test('goes along when somebody is joined, and stays with both', () async {
+      await account.joins.rename({'b'}, 'Lena');
+      final undo = await account.joins.join(['a', 'b']);
+      expect((nameOf('a'), nameOf('b')), ('Lena', 'Lena'));
+      await undo();
+      expect((nameOf('a'), nameOf('b')), (null, 'Lena'));
+      await account.joins.join(['a', 'b']);
+      await account.joins.separate('a');
+      expect((nameOf('a'), nameOf('b')), ('Lena', 'Lena'));
+      // From now on each has one of its own.
+      await account.joins.rename({'a'}, 'Mira');
+      expect((nameOf('a'), nameOf('b')), ('Mira', 'Lena'));
+    });
+
+    test('of whom the user started from comes first', () async {
+      await account.joins.rename({'a'}, 'Lena');
+      await account.joins.rename({'b'}, 'Lenchen');
+      await account.joins.join(['b', 'a']);
+      expect((nameOf('a'), nameOf('b')), ('Lenchen', 'Lenchen'));
+    });
+
+    test('goes when the user signs out', () async {
+      await account.joins.rename({'a'}, 'Lena');
+      await account.signOut();
+      expect(nameOf('a'), isNull);
+    });
   });
 }

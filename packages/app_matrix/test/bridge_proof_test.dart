@@ -1157,6 +1157,25 @@ void main() {
     // Its level is still said.
     expect(said(state, 'forged')!.protection, Protection.unconfirmed);
 
+    // What they did there to a message is their own too.
+    world.happens(
+      _dm,
+      events: [
+        reaction(said(state, 'by her')!.id, '👍', sender: self),
+        reaction(said(state, 'by her')!.id, '🎉', sender: lena),
+      ],
+    );
+    final reacted = said(
+      await timeline.shows(
+        (s) => (said(s, 'by her')?.reactions.length ?? 0) == 2,
+      ),
+      'by her',
+    )!.reactions;
+    expect(reacted.map((r) => (r.symbol, r.isMine, r.isOwn)), [
+      ('👍', false, true),
+      ('🎉', false, false),
+    ]);
+
     // It is no news and no number, though the server counts it.
     final key = share(bridge);
     server.push({

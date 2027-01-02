@@ -9,26 +9,23 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../chats/used_ways.dart';
 import '../media/avatar_store.dart';
 import 'chat_names.dart';
 import 'chat_texts.dart';
+import 'matrix_sign.dart';
 
 /// The picture of a chat in every list and title.
-class ChatAvatar extends StatelessWidget {
+class ChatAvatar extends ConsumerWidget {
   const ChatAvatar({
     super.key,
     required this.chat,
     this.id = '',
     this.size = 40,
     this.isEnd = false,
-    this.hasSign = true,
   });
 
   final Chat? chat;
-
-  /// Whether the sign of the service stands on it. Not where a person is meant
-  /// whom the user reaches in several ways.
-  final bool hasSign;
 
   /// If the chat is not in the list yet.
   final String id;
@@ -42,25 +39,59 @@ class ChatAvatar extends StatelessWidget {
       name.replaceAll(RegExp('[\u2068\u2069]'), '');
 
   @override
-  Widget build(BuildContext context) => PictureAvatar(
-    // The colour somebody has everywhere else too.
-    id: chat?.contactId ?? chat?.id ?? id,
-    name: _letters(AppLocalizations.of(context).chatName(chat)),
-    service: switch (hasSign ? chat?.bridge : null) {
-      null => ServiceLook.matrix,
-      final bridge => ServiceLook.named(bridge.service),
-    },
-    pictureId: chat?.pictureId,
-    chatId: chat?.id,
-    size: size,
-    isEnd: isEnd,
-    icon: switch (chat) {
-      null => null,
-      Chat(isDirect: false) => AppIcons.group,
-      final chat when chat.shownName.isNotEmpty => null,
-      final chat => _iconOf(chat.shownPeople.firstOrNull ?? ''),
-    },
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ways = chat?.joined ?? const [];
+    final hasMail = chat?.mails.isNotEmpty ?? false;
+    if (ways.length > 1) ref.watch(usedWaysProvider);
+    final signs = [
+      if (ways.length > 1)
+        // The one that is used most lies on top.
+        for (final way in ref.read(usedWaysProvider.notifier).sorted(ways))
+          _lookOf(way)
+      else if (chat case final chat?
+          when hasMail ||
+              chat.bridge != null ||
+              ref.watch(showsMatrixSignProvider))
+        _lookOf(chat),
+      if (hasMail) ServiceLook.mail,
+    ];
+    return _picture(context, signs);
+  }
+
+  static ServiceLook _lookOf(Chat chat) => switch (chat.bridge) {
+    null => ServiceLook.matrix,
+    final bridge => ServiceLook.named(bridge.service),
+  };
+
+  Widget _picture(BuildContext context, List<ServiceLook> signs) =>
+      PictureAvatar(
+        // The colour somebody has everywhere else too.
+        id:
+            // Of somebody with several chats the same, whoever wrote last.
+            chat?.joined
+                .map((way) => way.personId)
+                .nonNulls
+                .fold<String?>(
+                  null,
+                  (a, b) => a == null || b.compareTo(a) < 0 ? b : a,
+                ) ??
+            chat?.personId ??
+            chat?.id ??
+            id,
+        name: _letters(AppLocalizations.of(context).chatName(chat)),
+        service: signs.firstOrNull,
+        others: signs.skip(1).toList(),
+        pictureId: chat?.pictureId,
+        chatId: chat?.id,
+        size: size,
+        isEnd: isEnd,
+        icon: switch (chat) {
+          null => null,
+          Chat(looksDirect: false) => AppIcons.group,
+          final chat when chat.shownName.isNotEmpty => null,
+          final chat => _iconOf(chat.shownPeople.firstOrNull ?? ''),
+        },
+      );
 }
 
 /// Whoever has no name, or only a number, has no letters.
@@ -111,7 +142,8 @@ class PictureAvatar extends ConsumerStatefulWidget {
     required this.pictureId,
     required this.chatId,
     this.icon,
-    this.service = ServiceLook.matrix,
+    this.service,
+    this.others = const [],
     this.label,
     this.size = 40,
     this.isEnd = false,
@@ -124,7 +156,10 @@ class PictureAvatar extends ConsumerStatefulWidget {
   final String? pictureId;
   final String? chatId;
   final AppIconData? icon;
-  final ServiceLook service;
+  final ServiceLook? service;
+
+  /// See [AppAvatar.others].
+  final List<ServiceLook> others;
 
   /// Where no name stands beside it.
   final String? label;
@@ -291,6 +326,7 @@ class _PictureAvatarState extends ConsumerState<PictureAvatar> {
       fadesIn: _fadesIn,
       icon: widget.icon,
       service: widget.service,
+      others: widget.others,
       label: widget.label,
       size: widget.size,
       isEnd: widget.isEnd,

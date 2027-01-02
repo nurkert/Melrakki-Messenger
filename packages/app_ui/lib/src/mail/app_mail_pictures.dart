@@ -17,7 +17,11 @@ import 'app_mail_texts.dart';
 /// The pictures of one mail. What lies in the web waits until somebody asks for
 /// it, and is asked for once.
 class AppMailPictures extends ChangeNotifier {
-  AppMailPictures(this.open);
+  AppMailPictures(this.open, {this.mayAsk = true});
+
+  /// False of a mail of which nothing is loaded from the web at all, such as one
+  /// in spam. Then nobody is offered it either.
+  final bool mayAsk;
 
   /// Opens a picture of the mail, of which neither side has more than [side]
   /// points: a mail can hold hundreds of large ones in small places, and each
@@ -35,6 +39,7 @@ class AppMailPictures extends ChangeNotifier {
 
   /// Somebody wants to see them.
   void ask(Iterable<ShownPicture> pictures) {
+    if (!mayAsk) return;
     final before = _wanted.length;
     _wanted.addAll(pictures.map((picture) => picture.remote).nonNulls);
     if (_wanted.length != before) notifyListeners();
@@ -199,7 +204,6 @@ class _AppMailPictureState extends State<AppMailPicture> {
               color: colors.fill,
               borderRadius: theme.radius(AppRadii.xs),
             ),
-            foregroundDecoration: frame,
             clipBehavior: Clip.antiAlias,
             child: RawImage(
               image: image,
@@ -217,6 +221,45 @@ class _AppMailPictureState extends State<AppMailPicture> {
                   radius: AppRadii.xs,
                   shrinks: false,
                   builder: (_, _) => shown,
+                );
+        }
+        if (!_isOpening && !_hasFailed) {
+          final onLink = widget.onLink;
+          // Only its words, if it has any: an empty frame says nothing, and the
+          // line above the mail counts them.
+          if (alt.isEmpty && onLink == null) return const SizedBox.shrink();
+          final words = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppIcon(
+                AppIcons.picture,
+                size: AppTextSizes.body,
+                color: colors.textMuted,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  alt.isEmpty ? texts.picture : alt,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme
+                      .text(AppTextSizes.small, color: colors.textMuted)
+                      .copyWith(
+                        decoration: onLink != null
+                            ? TextDecoration.underline
+                            : null,
+                      ),
+                ),
+              ),
+            ],
+          );
+          return onLink == null
+              ? words
+              : AppPressable(
+                  onPressed: onLink,
+                  radius: AppRadii.xs,
+                  shrinks: false,
+                  builder: (_, _) => words,
                 );
         }
         final line = Container(

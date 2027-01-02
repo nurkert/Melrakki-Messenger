@@ -13,7 +13,11 @@ import '../chats/chat_actions.dart';
 import '../chats/partings.dart';
 import '../chats/session_providers.dart';
 import '../identity/identity_note.dart';
+import '../mail/mail_checker.dart';
 import '../mail/mail_providers.dart';
+import '../mail/mail_selection.dart';
+import '../mail/mail_spam_note.dart';
+import '../mail/mail_tidy_dialog.dart';
 import '../mail/mail_tile.dart';
 import '../media/avatar_store.dart';
 import '../media/sound_views.dart';
@@ -34,6 +38,7 @@ import '../start/system_power.dart';
 import '../workplace/kept_chats.dart';
 import 'account_dialog.dart';
 import 'chat_tile.dart';
+import 'list_lights.dart';
 
 class ChatList extends ConsumerStatefulWidget {
   const ChatList({super.key, required this.searchFocus});
@@ -138,7 +143,7 @@ class _ChatListState extends ConsumerState<ChatList> {
       return false;
     }
     if (chats.firstOrNull?.id ?? mails.firstOrNull?.id case final id?) {
-      ref.read(openChatProvider.notifier).open(id);
+      ref.read(openChatProvider.notifier).openLine(id);
       _toComposer();
     } else {
       ref.read(searchResultsProvider.notifier).open(view.hits.single);
@@ -200,6 +205,9 @@ class _ChatListState extends ConsumerState<ChatList> {
     final isPhone = isNarrow && isTouchPlatform;
     final isLeaving = isPhone && _hasSearchFocus && !isSearching;
     final canClose = isPhone && (_hasSearchFocus || isSearching);
+    final isSelecting = ref.watch(
+      mailSelectionProvider.select((ids) => ids != null),
+    );
     final ground = isNarrow ? theme.colors.window : theme.colors.pane;
     final search = Focus(
       canRequestFocus: false,
@@ -250,6 +258,9 @@ class _ChatListState extends ConsumerState<ChatList> {
           if (!isSearching) const ServicesNote(),
           if (!isSearching) const ProtectNotes(),
           if (!isSearching) const NoticesNote(),
+          if (!isSearching && !isSelecting) const MailSpamNote(),
+          if (!isSearching && !isSelecting) const MailCheckerNote(),
+          if (!isSearching && !isSelecting) const MailTidyNote(),
         ],
       ),
     );
@@ -277,18 +288,27 @@ class _ChatListState extends ConsumerState<ChatList> {
                 14,
                 12 + safe.bottom + MediaQuery.viewInsetsOf(context).bottom,
               ),
-              child: search,
+              child: isSelecting ? const MailSelectionBar() : search,
+            )
+          else if (isSelecting)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: MailSelectionBar(),
             ),
         ],
       ),
     );
+    final hasLights = ref.watch(listLightsProvider);
     final list = AppActions(
       handlers: {AppAction.scrollToTop: _toTop},
       child: Stack(
         fit: StackFit.expand,
         children: [
-          AppNorthernLights(mayMove: ref.watch(mayWanderProvider)),
+          if (hasLights)
+            AppNorthernLights(mayMove: ref.watch(mayWanderProvider)),
           AppOverLights(
+            key: const ValueKey('on the ground'),
+            isOn: hasLights,
             child: AppFloating(
               top: top,
               bottom: bottom,
@@ -362,10 +382,11 @@ class _ChatListState extends ConsumerState<ChatList> {
     );
     return PopScope(
       // An open chat lies above this and goes first.
-      canPop: !canClose || ref.watch(openChatProvider) != null,
+      canPop: !canClose && !isSelecting || ref.watch(openChatProvider) != null,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop || !canClose || ref.read(openChatProvider) != null) return;
-        _closeSearch();
+        if (didPop || ref.read(openChatProvider) != null) return;
+        if (isSelecting) return ref.read(mailSelectionProvider.notifier).end();
+        if (canClose) _closeSearch();
       },
       child: list,
     );
@@ -466,6 +487,11 @@ class _Head extends StatelessWidget {
   }
 }
 
+/// Whether what is kept at the top stands in one line that scrolls sideways, as
+/// at the end, or in a grid that shows all of it. The maintainer has not
+/// decided it for good.
+const _topIsRow = false;
+
 class _Chats extends ConsumerStatefulWidget {
   const _Chats({
     required this.isNarrow,
@@ -493,6 +519,64 @@ class _ChatsState extends ConsumerState<_Chats> {
 
   /// The request that the keyboard is at.
   String? _asked;
+
+  /// The line that somebody was led to, until its light is out, and how often
+  /// there was one.
+  String? _lit;
+  int _lights = 0;
+
+  /// Goes to the line of the chat that is sought, as soon as the list can be
+  /// seen: what was joined can stand somewhere else now, and be called
+  /// otherwise. It lights up once, like a message that somebody went to.
+  Future<void> _seek() async {
+    final id = ref.read(soughtChatProvider);
+    if (id == null || widget.isNarrow && ref.read(openChatProvider) != null) {
+      return;
+    }
+    Chat? line;
+    // The news of the joining comes a moment after the answer.
+    for (var tries = 0; tries < 30 && line == null; tries++) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || ref.read(soughtChatProvider) != id) return;
+      line =
+          [
+                for (final kept in ref.read(keptRowsProvider(KeptPlace.top)))
+                  kept.row,
+                ...ref.read(listedChatsProvider),
+                ...ref.read(quietChatsProvider),
+              ]
+              .whereType<Chat>()
+              .where((chat) => chat.joined.isNotEmpty && chat.holds(id))
+              .firstOrNull;
+      if (line == null) WidgetsBinding.instance.scheduleFrame();
+    }
+    ref.read(soughtChatProvider.notifier).found();
+    if (line == null) return;
+    if (line.isFolded && !ref.read(quietOpenProvider)) {
+      ref.read(quietOpenProvider.notifier).toggle();
+    }
+    await _reveal(line.id);
+    if (!mounted) return;
+    setState(() {
+      _lit = line!.id;
+      _lights++;
+    });
+  }
+
+  Widget _light(String id, Widget tile) => AppLightUp(
+    shows: id == _lit ? _lights : null,
+    onDone: () {
+      if (_lit != id) return;
+      // It can end while the line goes.
+      scheduleMicrotask(() {
+        if (mounted && _lit == id) setState(() => _lit = null);
+      });
+    },
+    child: AppLit(
+      corners: AlwaysStoppedAnimation(AppTheme.of(context).radius(AppRadii.l)),
+      child: tile,
+    ),
+  );
 
   static String _idOf(Object row) => switch (row) {
     Chat(:final id) => id,
@@ -550,22 +634,20 @@ class _ChatsState extends ConsumerState<_Chats> {
   EdgeInsets get _covered =>
       widget.covered + const EdgeInsets.only(top: AppTopEdge.clear);
 
-  /// A chat that has the keyboard keeps it, whether it goes to the top, leaves
-  /// it or moves there, and the list goes along.
-  void _follow(List<Chat>? last, List<Chat> next) {
+  /// A conversation that has the keyboard keeps it, whether it goes to the top
+  /// or the end, leaves it or moves there, and the list goes along.
+  void _follow(_Places? last, _Places next) {
     final id = ref.read(focusedChatProvider);
     if (id == null || last == null) return;
-    int? placeIn(List<Chat> chats) =>
-        chats.where((chat) => chat.id == id).firstOrNull?.pinOrder;
-    if (!next.any((chat) => chat.id == id)) {
+    if (!next.ids.contains(id)) {
       // It has gone: the keyboard stays at its place in the list.
-      final at = last.indexWhere((chat) => chat.id == id);
-      if (at >= 0 && next.isNotEmpty) {
-        unawaited(_reveal(next[at.clamp(0, next.length - 1)].id));
+      final at = last.ids.indexOf(id);
+      if (at >= 0 && next.ids.isNotEmpty) {
+        unawaited(_reveal(next.ids[at.clamp(0, next.ids.length - 1)]));
       }
       return;
     }
-    if (placeIn(last) == placeIn(next)) return;
+    if (last.kept[id] == next.kept[id]) return;
     unawaited(_reveal(id));
   }
 
@@ -578,20 +660,42 @@ class _ChatsState extends ConsumerState<_Chats> {
         return _bringIntoView(node);
       }
       // Rows are only built near the screen.
-      final chats = ref.read(listedChatsProvider);
-      final at = chats.indexWhere((chat) => chat.id == id);
+      final ids = ref.read(listedIdsProvider);
+      final at = ids.indexOf(id);
       if (at < 0) return;
       final position = widget.scroll.position;
       final all = position.maxScrollExtent + position.viewportDimension;
       widget.scroll.jumpTo(
-        (all * (at + 0.5) / chats.length - position.viewportDimension / 2)
-            .clamp(0, position.maxScrollExtent),
+        (all * (at + 0.5) / ids.length - position.viewportDimension / 2).clamp(
+          0,
+          position.maxScrollExtent,
+        ),
       );
     }
   }
 
   void _bringIntoView(FocusNode node) {
     final list = context.findRenderObject()! as RenderBox;
+    final duration = AppTheme.of(context).duration(AppDurations.base);
+    // A line that scrolls sideways first.
+    final line = Scrollable.of(node.context!);
+    if (axisDirectionToAxis(line.axisDirection) == Axis.horizontal) {
+      final start = list.globalToLocal(node.rect.topLeft).dx;
+      final end = list.globalToLocal(node.rect.bottomRight).dx;
+      if (start < 0 || end > list.size.width) {
+        unawaited(
+          line.position.ensureVisible(
+            node.context!.findRenderObject()!,
+            duration: duration,
+            curve: Curves.easeOutCubic,
+            alignmentPolicy:
+                (start < 0) == (line.axisDirection == AxisDirection.right)
+                ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+                : ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          ),
+        );
+      }
+    }
     final top = list.globalToLocal(node.rect.topLeft).dy;
     final bottom = list.globalToLocal(node.rect.bottomLeft).dy;
     final EdgeInsets(top: least, bottom: below) = _covered;
@@ -599,7 +703,7 @@ class _ChatsState extends ConsumerState<_Chats> {
     unawaited(
       Scrollable.ensureVisible(
         node.context!,
-        duration: AppTheme.of(context).duration(AppDurations.base),
+        duration: duration,
         curve: Curves.easeOutCubic,
         alignmentPolicy: top < least
             ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
@@ -610,7 +714,12 @@ class _ChatsState extends ConsumerState<_Chats> {
 
   /// What stands behind the ordinary chats, part by part in this order. The
   /// list leaves the room below the last of them.
-  List<Widget> _endOfList(List<Chat> quiet, List<Chat> shown, DateTime now) => [
+  List<Widget> _endOfList(
+    List<Chat> quiet,
+    List<Chat> shown,
+    List<KeptRow> kept,
+    DateTime now,
+  ) => [
     if (quiet.isNotEmpty)
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
@@ -623,22 +732,107 @@ class _ChatsState extends ConsumerState<_Chats> {
         itemBuilder: (context, i) => Padding(
           key: ValueKey(shown[i].id),
           padding: const EdgeInsets.only(top: 2),
-          child: ChatTile(
-            chat: shown[i],
-            isNarrow: widget.isNarrow,
-            now: now,
-            nodes: _nodes,
+          child: _light(
+            shown[i].id,
+            _Aside(
+              child: ChatTile(
+                chat: shown[i],
+                isNarrow: widget.isNarrow,
+                now: now,
+                nodes: _nodes,
+              ),
+            ),
           ),
         ),
       ),
     ),
+    MoreMail(waits: kept.isNotEmpty),
+    if (kept.isNotEmpty) _kept(KeptPlace.end, kept, now),
   ];
+
+  /// What the user keeps at [place], as tiles.
+  Widget _kept(KeptPlace place, List<KeptRow> rows, DateTime now) {
+    final texts = AppLocalizations.of(context);
+    final isNarrow = widget.isNarrow;
+    void move(String id, {required String? after}) => unawaited(
+      ref.read(chatToastProvider.notifier).placePin(id, after: after),
+    );
+    final items = [
+      for (final KeptRow(:row, :id) in rows)
+        AppPinnedItem(
+          id,
+          onMenu: (at) => switch (row) {
+            final MailTalk talk => openMailTalkMenu(context, ref, talk, at),
+            _ => openChatMenu(context, ref, row as Chat, at),
+          },
+          child: switch (row) {
+            final MailTalk talk => MailTile.kept(
+              talk: talk,
+              isNarrow: isNarrow,
+              now: now,
+              nodes: _nodes,
+            ),
+            _ => _light(
+              id,
+              _Aside(
+                child: ChatTile.kept(
+                  chat: row as Chat,
+                  isNarrow: isNarrow,
+                  now: now,
+                  nodes: _nodes,
+                ),
+              ),
+            ),
+          },
+        ),
+    ];
+    const sides = EdgeInsets.symmetric(horizontal: 8);
+    final isRow = place == KeptPlace.end || _topIsRow;
+    return SliverPadding(
+      // A line goes to the edges, so that it is seen that there is more.
+      padding: (isRow ? EdgeInsets.zero : sides).add(
+        place == KeptPlace.top
+            ? const EdgeInsets.only(top: 2, bottom: 8)
+            : const EdgeInsets.only(top: 12),
+      ),
+      sliver: SliverToBoxAdapter(
+        child: Semantics(
+          container: true,
+          explicitChildNodes: true,
+          label: switch (place) {
+            KeptPlace.top => texts.pinnedChats,
+            KeptPlace.end => texts.endChats,
+          },
+          child: isRow
+              ? AppPinnedGrid.row(
+                  touch: isNarrow,
+                  padding: sides,
+                  onMove: move,
+                  items: items,
+                )
+              : AppPinnedGrid(touch: isNarrow, onMove: move, items: items),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
     final isNarrow = widget.isNarrow;
-    ref.listen(listedChatsProvider, _follow);
+    ref
+      ..listen(_placesProvider, _follow)
+      ..listen(soughtChatProvider, (_, id) {
+        if (id != null) unawaited(_seek());
+      })
+      ..listen(openChatProvider, (_, open) {
+        if (open == null) unawaited(_seek());
+      })
+      // What was joined stands at the place of its newest mail, which can be
+      // somewhere else.
+      ..listen(foundMailProvider, (_, next) {
+        if (next != null) unawaited(_reveal(next.id));
+      });
     // A request that was accepted is still that row for a moment.
     ref.listen(joiningProvider, (last, next) {
       final id = _asked;
@@ -650,7 +844,10 @@ class _ChatsState extends ConsumerState<_Chats> {
     final listed = ref.watch(listedChatsProvider);
     final chats = [
       for (final chat in listed)
-        if (!chat.isFolded && !joining.containsKey(chat.id)) chat,
+        if (!chat.isFolded &&
+            chat.kept == null &&
+            !joining.containsKey(chat.id))
+          chat,
     ];
     final quiet = ref.watch(quietChatsProvider);
     final shownQuiet = [
@@ -658,136 +855,164 @@ class _ChatsState extends ConsumerState<_Chats> {
         if (chat.isFolded) chat,
     ];
     // The news of a chat and the end of its request need not come together.
-    final here = {for (final chat in chats) chat.id};
+    final here = {
+      for (final chat in listed)
+        if (!chat.isFolded && !joining.containsKey(chat.id)) chat.id,
+    };
     final waiting = [
       for (final row in ref.watch(waitingRowsProvider))
         if (!here.contains(row.id)) row,
     ];
-    final pinned = [
-      for (final chat in chats)
-        if (chat.isPinned) chat,
+    List<KeptRow> keptAt(KeptPlace place) => [
+      for (final row in ref.watch(keptRowsProvider(place)))
+        if (!joining.containsKey(row.id)) row,
     ];
-    final talks = ref.watch(mailTalksProvider);
+    final atTop = keptAt(KeptPlace.top);
+    final atEnd = keptAt(KeptPlace.end);
+    final talks = ref.watch(listedMailProvider);
     final rows = _withGoing(
       mixMail(
-        mixRows(chats.sublist(pinned.length), waiting),
+        mixRows(chats, waiting),
         talks,
         (row) => switch (row) {
-          Chat(:final lastMessage) => lastMessage?.time,
+          Chat(:final lastTime) => lastTime,
           WaitingRow(:final time) => time,
           _ => null,
         },
       ),
-      {for (final chat in pinned) chat.id, for (final chat in quiet) chat.id},
+      {
+        for (final row in [...atTop, ...atEnd]) row.id,
+        for (final chat in quiet) chat.id,
+      },
     );
     final now = clockTime();
     return Semantics(
       container: true,
       explicitChildNodes: true,
       label: texts.chats,
-      child: _ListOfChats(
-        controller: widget.scroll,
-        covered: _covered,
-        slivers: [
-          SliverToBoxAdapter(child: SizedBox(height: _covered.top)),
-          if (rows.isEmpty && pinned.isEmpty && quiet.isEmpty)
+      child: AppPull(
+        onPull:
+            !isTouchPlatform ||
+                ref.watch(mailNowProvider.select((m) => m.accounts.isEmpty))
+            ? null
+            : () => ref
+                  .read(mailDeskProvider)!
+                  .refresh()
+                  .timeout(AppDurations.wait),
+        top: _covered.top,
+        releaseText: texts.pullRelease,
+        lookingText: texts.pullLooks,
+        doneText: texts.pullDone,
+        builder: (context, room) => _ListOfChats(
+          controller: widget.scroll,
+          covered: _covered,
+          physics: isTouchPlatform ? AppPull.physics : null,
+          slivers: [
+            SliverToBoxAdapter(child: SizedBox(height: _covered.top + room)),
+            if (rows.isEmpty && atTop.isEmpty && atEnd.isEmpty && quiet.isEmpty)
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 20,
+                ),
+                sliver: SliverToBoxAdapter(child: _NoChats(isNarrow: isNarrow)),
+              ),
+            if (atTop.isNotEmpty) _kept(KeptPlace.top, atTop, now),
             SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-              sliver: SliverToBoxAdapter(child: _NoChats(isNarrow: isNarrow)),
-            ),
-          if (pinned.isNotEmpty)
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
-              sliver: SliverToBoxAdapter(
-                child: Semantics(
-                  container: true,
-                  explicitChildNodes: true,
-                  label: texts.pinnedChats,
-                  child: AppPinnedGrid(
-                    touch: isNarrow,
-                    onMove: (id, {required after}) => unawaited(
-                      ref
-                          .read(chatToastProvider.notifier)
-                          .placePin(id, after: after),
-                    ),
-                    items: [
-                      for (final chat in pinned)
-                        AppPinnedItem(
-                          chat.id,
-                          onMenu: (place) =>
-                              openChatMenu(context, ref, chat, place),
-                          child: ChatTile.pinned(
-                            chat: chat,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              sliver: SliverKeepPlace(
+                covered: widget.covered.top,
+                ids: [for (final row in rows) _idOf(row)],
+                sliver: SliverList.builder(
+                  itemCount: rows.length,
+                  findChildIndexCallback: (key) {
+                    final i = rows.indexWhere((r) => ValueKey(_idOf(r)) == key);
+                    return i < 0 ? null : i;
+                  },
+                  itemBuilder: (context, i) {
+                    final row = rows[i];
+                    final id = _idOf(row);
+                    return AppCollapse(
+                      key: ValueKey(id),
+                      isGone: _going.contains(id),
+                      onGone: () => _onGone(id),
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: switch (row) {
+                          final Chat chat => _light(
+                            id,
+                            _Aside(
+                              child: ChatTile(
+                                isAway: _going.contains(id),
+                                chat: chat,
+                                isNarrow: isNarrow,
+                                now: now,
+                                nodes: _nodes,
+                              ),
+                            ),
+                          ),
+                          final MailTalk talk => MailTile(
+                            talk: talk,
                             isNarrow: isNarrow,
                             now: now,
                             nodes: _nodes,
                           ),
-                        ),
-                    ],
-                  ),
+                          final WaitingRow row => Focus(
+                            canRequestFocus: false,
+                            skipTraversal: true,
+                            onFocusChange: (hasFocus) => _asked = hasFocus
+                                ? id
+                                : _asked == id
+                                ? null
+                                : _asked,
+                            child: WaitingTile(
+                              row,
+                              avatarSize: listedAvatar(isNarrow: isNarrow),
+                            ),
+                          ),
+                          _ => const SizedBox(),
+                        },
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            sliver: SliverKeepPlace(
-              covered: widget.covered.top,
-              ids: [for (final row in rows) _idOf(row)],
-              sliver: SliverList.builder(
-                itemCount: rows.length,
-                findChildIndexCallback: (key) {
-                  final i = rows.indexWhere((r) => ValueKey(_idOf(r)) == key);
-                  return i < 0 ? null : i;
-                },
-                itemBuilder: (context, i) {
-                  final row = rows[i];
-                  final id = _idOf(row);
-                  return AppCollapse(
-                    key: ValueKey(id),
-                    isGone: _going.contains(id),
-                    onGone: () => _onGone(id),
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: switch (row) {
-                        final Chat chat => ChatTile(
-                          isAway: _going.contains(id),
-                          chat: chat,
-                          isNarrow: isNarrow,
-                          now: now,
-                          nodes: _nodes,
-                        ),
-                        final MailTalk talk => MailTile(
-                          talk: talk,
-                          isNarrow: isNarrow,
-                          now: now,
-                        ),
-                        final WaitingRow row => Focus(
-                          canRequestFocus: false,
-                          skipTraversal: true,
-                          onFocusChange: (hasFocus) => _asked = hasFocus
-                              ? id
-                              : _asked == id
-                              ? null
-                              : _asked,
-                          child: WaitingTile(
-                            row,
-                            avatarSize: listedAvatar(isNarrow: isNarrow),
-                          ),
-                        ),
-                        _ => const SizedBox(),
-                      },
-                    ),
-                  );
-                },
-              ),
+            ..._endOfList(quiet, shownQuiet, atEnd, now),
+            SliverToBoxAdapter(
+              child: SizedBox(height: widget.covered.bottom + 12),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A chat steps back while conversations by mail are selected: what can be done
+/// with those cannot be done with it.
+class _Aside extends ConsumerWidget {
+  const _Aside({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isAside = ref.watch(
+      mailSelectionProvider.select((ids) => ids != null),
+    );
+    return ExcludeFocus(
+      excluding: isAside,
+      child: ExcludeSemantics(
+        excluding: isAside,
+        child: IgnorePointer(
+          ignoring: isAside,
+          child: AnimatedOpacity(
+            opacity: isAside ? 0.45 : 1,
+            duration: AppTheme.of(context).duration(AppDurations.fast),
+            child: child,
           ),
-          ..._endOfList(quiet, shownQuiet, now),
-          const MoreMail(),
-          SliverToBoxAdapter(
-            child: SizedBox(height: widget.covered.bottom + 12),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -823,9 +1048,31 @@ class _QuietRow extends ConsumerWidget {
   }
 }
 
+/// The conversations of the list in their order, and where some are kept.
+typedef _Places = ({
+  List<String> ids,
+  Map<String, (KeptPlace place, int number)> kept,
+});
+
+final _placesProvider = Provider<_Places>(
+  (ref) => (
+    ids: ref.watch(listedIdsProvider),
+    kept: {
+      for (final place in KeptPlace.values)
+        for (final row in ref.watch(keptRowsProvider(place)))
+          row.id: (place, row.number),
+    },
+  ),
+);
+
 /// A type of its own: beside it, an open chat scrolls its messages.
 class _ListOfChats extends AppCoveredScroll {
-  const _ListOfChats({super.controller, super.slivers, required super.covered});
+  const _ListOfChats({
+    super.controller,
+    super.slivers,
+    super.physics,
+    required super.covered,
+  });
 }
 
 class _NoChats extends ConsumerWidget {

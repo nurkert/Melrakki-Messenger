@@ -142,7 +142,11 @@ void main() {
     await _measure('a whole thread', 100, (_) async {
       await talks.thread(1 + random.nextInt(_count));
     });
-    await _measure('suggestions', 10, (_) => talks.suggestions());
+    await _measure(
+      'whom to join with the largest one',
+      10,
+      (_) => talks.candidates(large.first.id),
+    );
 
     var uid = _count;
     await _measure('one new mail, stored and filed', 300, (_) async {

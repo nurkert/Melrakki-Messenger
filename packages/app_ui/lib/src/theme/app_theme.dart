@@ -3,6 +3,17 @@ import 'package:flutter/widgets.dart';
 
 import '../tokens.g.dart';
 
+/// The ground of what the user has written themself.
+enum AppOwnBubbles {
+  /// Northern lights across the screen.
+  lights,
+  green,
+  indigo,
+
+  /// Black in the light mode, white in the dark one.
+  plain,
+}
+
 /// What a person sets under "Appearance". Factors apply on top of all tokens.
 @immutable
 final class AppearanceSettings {
@@ -57,6 +68,8 @@ final class AppThemeData {
     this.reduceMotion = false,
     this.reduceTransparency = false,
     this.isOverLights = false,
+    this.ownBubbles = AppOwnBubbles.lights,
+    this.isOnOwn = false,
   });
 
   final Brightness brightness;
@@ -69,9 +82,60 @@ final class AppThemeData {
   /// green words stand out more, see [AppOverLights].
   final bool isOverLights;
 
+  final AppOwnBubbles ownBubbles;
+
+  /// Whether this place is on the coloured ground of an own message, see
+  /// [AppOnAccent].
+  final bool isOnOwn;
+
+  AppThemeData _with({
+    Brightness? brightness,
+    bool? isOverLights,
+    AppOwnBubbles? ownBubbles,
+    bool? isOnOwn,
+  }) => AppThemeData(
+    brightness: brightness ?? this.brightness,
+    radiusScale: radiusScale,
+    density: density,
+    reduceMotion: reduceMotion,
+    reduceTransparency: reduceTransparency,
+    isOverLights: isOverLights ?? this.isOverLights,
+    ownBubbles: ownBubbles ?? this.ownBubbles,
+    isOnOwn: isOnOwn ?? this.isOnOwn,
+  );
+
+  /// From the top of the screen to its bottom, or only one. Without motion the
+  /// colour does not change while somebody scrolls.
+  List<Color> get ownGrounds => switch (ownBubbles) {
+    AppOwnBubbles.lights when reduceMotion => [AppOwnColors.lights[1]],
+    AppOwnBubbles.lights => AppOwnColors.lights,
+    AppOwnBubbles.green => const [AppOwnColors.green],
+    AppOwnBubbles.indigo => const [AppOwnColors.indigo],
+    AppOwnBubbles.plain => [colors.accent],
+  };
+
+  /// The ground of an own reaction. It belongs to the own bubbles and is the same
+  /// wherever on the screen it stands.
+  Color get ownReaction => ownGrounds.first;
+
+  /// For words on an own bubble.
+  Color get ownText =>
+      ownBubbles == AppOwnBubbles.plain ? colors.onAccent : AppColors.own.text;
+
+  /// For quiet words there. The muted colour would be hard to read.
+  Color get ownMuted => ownBubbles == AppOwnBubbles.plain
+      ? colors.onAccent.withValues(alpha: 0.78)
+      : AppColors.own.textMuted;
+
+  /// For a surface there, such as that of a quote.
+  Color get ownQuote => ownBubbles == AppOwnBubbles.plain
+      ? colors.quoteOnAccent
+      : AppColors.own.quoteOnAccent;
+
   bool get isDark => brightness == Brightness.dark;
 
   AppColors get colors => switch ((isDark, isOverLights)) {
+    _ when isOnOwn => AppColors.own,
     (false, false) => AppColors.light,
     (true, false) => AppColors.dark,
     (false, true) => AppColors.lightOver,
@@ -120,7 +184,9 @@ final class AppThemeData {
       density == other.density &&
       reduceMotion == other.reduceMotion &&
       reduceTransparency == other.reduceTransparency &&
-      isOverLights == other.isOverLights;
+      isOverLights == other.isOverLights &&
+      ownBubbles == other.ownBubbles &&
+      isOnOwn == other.isOnOwn;
 
   @override
   int get hashCode => Object.hash(
@@ -130,6 +196,8 @@ final class AppThemeData {
     reduceMotion,
     reduceTransparency,
     isOverLights,
+    ownBubbles,
+    isOnOwn,
   );
 }
 
@@ -179,7 +247,10 @@ class AppTheme extends StatelessWidget {
 /// What stands on the northern lights. Their ground changes, so words that are
 /// quiet or green have colours of their own there.
 class AppOverLights extends StatelessWidget {
-  const AppOverLights({super.key, required this.child});
+  const AppOverLights({super.key, this.isOn = true, required this.child});
+
+  /// Whether they are there now.
+  final bool isOn;
 
   final Widget child;
 
@@ -187,22 +258,36 @@ class AppOverLights extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
     return _ThemeScope(
-      data: AppThemeData(
-        brightness: theme.brightness,
-        radiusScale: theme.radiusScale,
-        density: theme.density,
-        reduceMotion: theme.reduceMotion,
-        reduceTransparency: theme.reduceTransparency,
+      data: theme._with(
         // Without them the ground is the one that every colour is made for.
-        isOverLights: !theme.reduceTransparency,
+        isOverLights: isOn && !theme.reduceTransparency,
       ),
       child: child,
     );
   }
 }
 
-/// What stands on the ground of an own message: that is black in the light mode
-/// and white in the dark one, so the colours of the other mode belong on it.
+/// Gives own bubbles below it the ground that the user has chosen.
+class AppOwnBubblesScope extends StatelessWidget {
+  const AppOwnBubblesScope({
+    super.key,
+    required this.value,
+    required this.child,
+  });
+
+  final AppOwnBubbles value;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _ThemeScope(
+    data: AppTheme.of(context)._with(ownBubbles: value),
+    child: child,
+  );
+}
+
+/// What stands on the ground of an own message. Where that is black in the light
+/// mode and white in the dark one, the colours of the other mode belong on it,
+/// and on a coloured one those that are made for it.
 class AppOnAccent extends StatelessWidget {
   const AppOnAccent({super.key, required this.child});
 
@@ -212,13 +297,16 @@ class AppOnAccent extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
     return _ThemeScope(
-      data: AppThemeData(
-        brightness: theme.isDark ? Brightness.light : Brightness.dark,
-        radiusScale: theme.radiusScale,
-        density: theme.density,
-        reduceMotion: theme.reduceMotion,
-        reduceTransparency: theme.reduceTransparency,
-      ),
+      data: theme.ownBubbles == AppOwnBubbles.plain
+          ? theme._with(
+              brightness: theme.isDark ? Brightness.light : Brightness.dark,
+              isOverLights: false,
+            )
+          : theme._with(
+              brightness: Brightness.dark,
+              isOverLights: false,
+              isOnOwn: true,
+            ),
       child: child,
     );
   }

@@ -90,7 +90,8 @@ Discord is missing: the app does not sign in there, see the first decision.
 - ☐ Taking over the chats that are pinned at a service
 - ☐ A sign-in with a code that outlives leaving the app on a phone
 - ☐ A screen that uses the provisioning API
-- ☐ Names from the address book of the system
+- ☑ Names from the contacts of the system, or of a vCard file on Linux and Windows
+- ☐ The number of somebody whom WhatsApp knows only by an internal number, from the API of the bridge
 
 ## Decisions
 
@@ -104,7 +105,7 @@ For the maintainer. None is taken.
    - ☐ Security checks in frames of other companies, such as Instagram's. The window refuses them now.
    - ☐ Lockdown mode on Apple systems: keep it, though a service may not work in it?
    - ☐ Ubuntu 24.04: ship an AppArmor profile, open no page there, or go on without the engine's sandbox as now.
-3. ☐ **Names from the address book:** a piece of its own in stage 2, or stage 4 with the other suggestions from there.
+3. ☑ **Names from the address book:** a piece of its own, asked for on 2027-01-01.
 4. ☐ **A bridge that does not sign its device:** how loud the app is about it.
 5. ☐ **Blocking at the service:** the app asks each time now, with "Only here" first. Keep it so?
 6. ☐ **Chats of an account that the user signed out themselves** say "Not connected" now, without a card. Keep it?

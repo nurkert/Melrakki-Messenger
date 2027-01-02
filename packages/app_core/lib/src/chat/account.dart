@@ -12,6 +12,7 @@ import 'draft.dart';
 import 'joined_people.dart';
 import 'kept_chats.dart';
 import 'own_identity.dart';
+import 'pins.dart';
 import 'profile_pictures.dart';
 import 'scheduled.dart';
 import 'sign_up.dart';
@@ -411,12 +412,21 @@ abstract interface class ChatAccount {
   /// read it. A service that the chat comes from hears nothing of it.
   Future<void> setQuiet(String chatId, {required bool isQuiet});
 
-  /// Keeps a chat at the top of the list, directly behind the pinned chat
-  /// [after], or before all others without one. Also moves it there. [Chat.pinOrder]
-  /// changes at once. The server never learns which chats these are, see
-  /// [sharing]. Completes once it is stored.
-  Future<void> pin(String chatId, {required String? after});
-  Future<void> unpin(String chatId);
+  /// The numbers of the chats that the user keeps at [place], also of those
+  /// that are not on this device yet.
+  PinOrder orderAt(KeptPlace place);
+
+  /// Keeps chats at [place] with these [numbers], which [PinOrder.place] gives,
+  /// and nowhere else. Also moves them there. The list changes at once.
+  ///
+  /// The server never learns which chats are at the top, see [sharing]. Those at
+  /// the end have a tag of their own, which the server can read and other apps
+  /// pass over. Completes once it is stored, at the end by the server; if that
+  /// fails, the chat is where it was.
+  Future<void> keep(KeptPlace place, Map<String, int> numbers);
+
+  /// The chat goes back into the ordinary list.
+  Future<void> letGo(String chatId);
 
   /// What was written into a chat and not sent. Other people never see it, and
   /// the server cannot read it, see [sharing].
@@ -459,6 +469,15 @@ abstract interface class ChatAccount {
   /// works only once: later calls change nothing, because what is here is newer
   /// then.
   Future<void> moveDrafts(Map<String, Draft> drafts);
+
+  /// How much was written to and fro in each of these chats since then, where a
+  /// message of the user counts [ownCountsAs] times. Only from what this device
+  /// has: no server is asked. Of a chat with very much it is worked out from a
+  /// part. Empty for one that is not here.
+  Future<Map<String, int>> useOf(
+    Iterable<String> chatIds, {
+    required DateTime since,
+  });
 
   /// What this device remembers of the lanes of a chat: their columns and which
   /// the user has finished. Leaving the chat deletes it.

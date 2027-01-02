@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_server.dart';
 import 'support/matchers.dart';
+import 'support/pinning.dart';
 import 'support/storage.dart';
 
 const dan = '@dan:example.test';
@@ -189,8 +190,8 @@ void main() {
     }
     for (final after in ['a', 'b']) {
       await expectLater(
-        account!.pin(room('a'), after: room(after)),
-        failsWith(AccountFailure.wrongState),
+        Future(() => account!.pin(room('a'), after: room(after))),
+        throwsArgumentError,
       );
     }
     expect(await rows(), isEmpty);

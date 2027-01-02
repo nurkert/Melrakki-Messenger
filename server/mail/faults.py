@@ -18,8 +18,8 @@ An action is a text to send, in which {tag} is the first word of the client's li
   {"numbers": text, "times": n}  the same with {n} counted up
   {"sleep": s}  {"close": true}  {"reset": true}  {"tls": true, "also": text}
 
-"tls" says how a listener begins: "good" (the default), "wrongName", "expired", "stranger", "old" or null
-for none. Whatever a client sends is kept in the record of the connection, so that a test can show that
+"tls" says how a listener begins: "good" (the default), "wrongName", "expired", "stranger", "old", null for
+none, or "names:imap.example.org,mail.example.org" for a good certificate with exactly these names. Whatever a client sends is kept in the record of the connection, so that a test can show that
 nothing was said to a server that may not be trusted.
 """
 import asyncio

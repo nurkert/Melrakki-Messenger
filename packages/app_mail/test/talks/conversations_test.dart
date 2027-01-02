@@ -59,7 +59,7 @@ void main() {
         // So is the sign for Kelvin, which becomes a k elsewhere.
         'kim@example.net', '\u212Aim@example.net',
       ].indexed) {
-        await arrive(Letter(from: 'Bob <$address>', subject: '$i'));
+        await arrive(Letter(from: 'Bob $i <$address>', subject: '$i'));
       }
       expect(await talksOf(box), hasLength(9));
     });
@@ -667,7 +667,7 @@ void main() {
 
   group('what is shown', () {
     test('nothing out of spam, trash and drafts', () async {
-      final junk = await box.folder('Junk');
+      final junk = await box.folder('Junk', role: FolderRole.archive);
       await arrive(const Letter(subject: '1'), folder: junk);
       await arrive(
         const Letter(subject: '2'),
@@ -873,37 +873,53 @@ void main() {
     });
   });
 
-  group('suggestions', () {
-    Future<List<List<Object?>>> suggested() async => [
-      for (final one in await box.conversations.suggestions())
-        [
-          one.domain,
-          [
-            for (final id in one.conversations)
-              (await box.conversations.conversation(id))!.key,
-          ],
-        ],
-    ];
+  group('whom to join', () {
+    Future<(List<String>, List<String>)> offered(
+      String address, [
+      String query = '',
+    ]) async {
+      final one = (await box.conversations.withPerson(address))!;
+      final (:likely, :others) = await box.conversations.candidates(
+        one.id,
+        query: query,
+      );
+      return (
+        [for (final one in likely) one.key],
+        [for (final one in others) one.key],
+      );
+    }
 
-    test('an organisation by its domain, never people', () async {
-      for (final address in [
-        'orders@shop.co.uk', 'help@mail.shop.co.uk', 'other@else.co.uk', //
-        'one@gmail.com', 'two@gmail.com', 'one@posteo.de', 'two@posteo.de',
-        // Colleagues.
-        'ben@example.org', 'carol@example.org',
+    test('first the same house and the same name', () async {
+      for (final from in [
+        'Orders <orders.1234@shop.co.uk>', 'Lea <lea@mail.shop.co.uk>', //
+        'other@else.co.uk', 'Lea <lea@gmail.com>', 'two@gmail.com',
+        'Info <info@else.co.uk>', 'Info <info@shop.co.uk>',
         // Each user of a host has a part of its own.
-        'a@anna.github.io', 'b@bob.github.io', 'x@co.uk', 'y@co.uk',
+        'a@anna.github.io', 'b@bob.github.io',
       ]) {
-        await arrive(Letter(from: address));
+        await arrive(Letter(from: from));
       }
-      expect(await suggested(), [
-        [
-          'shop.co.uk',
-          ['orders@shop.co.uk', 'help@mail.shop.co.uk'],
-        ],
+      final (likely, others) = await offered('lea@mail.shop.co.uk');
+      expect(likely, [
+        'info@shop.co.uk', 'lea@gmail.com', 'orders.1234@shop.co.uk', //
       ]);
-      // Nothing is joined by itself.
-      expect(await conversationsOf(box), hasLength(13));
+      expect(others, [
+        'b@bob.github.io', 'a@anna.github.io', 'info@else.co.uk', //
+        'two@gmail.com', 'other@else.co.uk',
+      ]);
+      // Every other company has an "Info", and everybody can be at a provider.
+      expect((await offered('info@else.co.uk')).$1, ['other@else.co.uk']);
+      expect((await offered('two@gmail.com')).$1, isEmpty);
+      expect((await offered('a@anna.github.io')).$1, isEmpty);
+      // The search, without a meaning for signs.
+      final (found, rest) = await offered('lea@mail.shop.co.uk', ' LEA ');
+      expect(found, ['lea@gmail.com']);
+      expect(rest, isEmpty);
+      expect((await offered('lea@mail.shop.co.uk', 'github')).$2, hasLength(2));
+      for (final nothing in ['%', '_', r'\', 'nobody']) {
+        final (likely, others) = await offered('lea@mail.shop.co.uk', nothing);
+        expect([...likely, ...others], isEmpty);
+      }
     });
 
     test('the list of providers', () {

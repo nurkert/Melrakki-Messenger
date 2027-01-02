@@ -14,6 +14,8 @@ from pathlib import Path
 PERMISSIONS = {
     "android.permission.INTERNET", "android.permission.POST_NOTIFICATIONS", "android.permission.RECORD_AUDIO",
     "android.permission.USE_BIOMETRIC",
+    # For names and pictures from the contacts, after a press. The right to change them is none of the app's.
+    "android.permission.READ_CONTACTS",
     # From Media3, which plays sound and video. Android gives both without asking. The second one also makes the
     # screen dark while a voice message is heard at the ear.
     "android.permission.ACCESS_NETWORK_STATE", "android.permission.WAKE_LOCK"}

@@ -2,7 +2,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:app_core/app_core.dart' show KeptPlace;
 import 'package:app_mail/app_mail.dart';
+import 'package:app_mail/src/store/known_servers.dart';
 
 import '../../../app_matrix/test/support/disk_search.dart';
 import 'invented.dart';
@@ -25,8 +27,12 @@ final class MarkedAccount {
   /// Each by the table and column in which it has to be.
   Map<String, Mark> get marks => {
     for (final what in const [
-      'accounts.address', 'accounts.name', 'accounts.user_name', //
+      'accounts.address',
+      'accounts.name',
+      'accounts.user_name',
+      'accounts.out_user_name', //
       'accounts.in_host', 'accounts.out_host', 'accounts.trusted_servers',
+      'accounts.answered_servers',
       'identities.address', 'identities.name', 'identities.reply_to',
       'identities.signature', 'folders.path', 'folders.server_id',
       'mails.message_id', 'mails.provider_id', 'mails.from_address',
@@ -35,6 +41,7 @@ final class MarkedAccount {
       'parts.content_id', 'entries.sender', 'entries.recipients',
       'pieces.data', 'links.refs', 'links.list_id', 'links.list_name',
       'links.answers_to', 'conversations.name', 'topics.name',
+      'logos.domain', 'logos.picture',
     ])
       what: Mark('$word $what', text(_wordOf(what))),
     'owner.account_id': Mark('$word id', id),
@@ -46,6 +53,15 @@ final class MarkedAccount {
       ('conversations.domain', 'mails.from_address'),
       ('knots.ref', 'links.refs'),
       ('written_to.person', 'mails.to_people'),
+      ('unsubscribed.sender', 'mails.from_address'),
+      ('unsubscribed.list', 'links.list_id'),
+      ('logo_talks.domain', 'logos.domain'),
+      ('conversations.caller', 'mails.from_name'),
+      ('filed.caller', 'mails.from_name'),
+      ('conversations.bond', 'mails.from_name'),
+      ('conversations.together', 'mails.from_name'),
+      ('hands.bond', 'mails.from_name'),
+      ('apart.likeness', 'mails.from_name'),
     ])
       place: Mark('$word $place', text(_wordOf(source))),
   };
@@ -93,18 +109,32 @@ final class MarkedAccount {
       port: 993,
       security: TransportSecurity.tls,
     );
+    MailServer common(String name) => MailServer(
+      host: '$name.example.org',
+      port: 993,
+      security: TransportSecurity.tls,
+    );
     final account = await store.addAccount(
       MailAccount(
         address: '${_of('accounts.address')}@example.org',
         name: _of('accounts.name'),
         userName: _of('accounts.user_name'),
+        outgoingUserName: _of('accounts.out_user_name'),
         incoming: server('accounts.in_host'),
         outgoing: server('accounts.out_host'),
         trustedServers: [TrustedServer(_of('accounts.trusted_servers'))],
+        answeredServers: {_of('accounts.answered_servers'): null},
       ),
     );
     id = account.id;
     box = await store.box(id);
+    // Of the domain, so it has no word of anybody.
+    await store.servers.keep('example.org', (
+      incoming: common('imap'),
+      outgoing: common('smtp'),
+      incomingUser: UserNameForm.address,
+      outgoingUser: null,
+    ));
   }
 
   /// Fills every column of every table.
@@ -155,6 +185,13 @@ final class MarkedAccount {
         checked: start,
       ),
     );
+    await box.unsubscribed.note(
+      1,
+      Unsubscribed.keyOf(
+        mail.from!.address,
+        '${_of('links.list_id')}.example',
+      )!,
+    );
     for (var i = 1; i < 40; i++) {
       await box.saveRaw(i, Stream.value(_bytes(i == 1 ? mail : _mail(i))));
     }
@@ -163,6 +200,17 @@ final class MarkedAccount {
       talk.conversationId,
       _of('conversations.name'),
     );
+    await box.logos.keep(
+      _of('logos.domain'),
+      [talk.conversationId],
+      (
+        picture: utf8.encode(_of('logos.picture')),
+        loaded: start,
+        asked: start,
+        due: start.add(const Duration(days: 30)),
+      ),
+    );
+    await box.kept.keep(KeptPlace.top, {talk.conversationId: 1});
     // Two lanes, for the user to join.
     final alone = await box.send(
       NewMail(
@@ -200,6 +248,23 @@ final class MarkedAccount {
       (await box.allMails()).last.id - 1,
       SenderVerdict(VerdictResult.failed, checked: start),
     );
+    // Offices at two houses. Those of one the user has separated.
+    await box.arrive(inbox.id, {
+      for (final (i, address) in [
+        'info@example.net', 'news@example.net', //
+        'info@example.com', 'news@example.com',
+      ].indexed)
+        70 + i: NewMail(
+          head: utf8.encode('Received: by mx.example.org id ${70 + i}\r\n\r\n'),
+          size: 100,
+          received: start.add(const Duration(days: 40)),
+          from: MailAddress.of(address, _of('mails.from_name')),
+        ),
+    });
+    await box.conversations.separate(
+      (await box.conversations.withPerson('info@example.net'))!.id,
+    );
+    await box.conversations.keepApart({_of('mails.from_name')});
     await box.enqueue([
       (1, MoveWork(from: inbox.id, to: other.id)),
       (2, const FlagWork(add: MailFlags.seen)),

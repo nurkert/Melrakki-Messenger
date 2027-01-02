@@ -2,6 +2,7 @@
 /* Connect a service. Everything starts with sv, so that it cannot meet the rest of the draft. */
 .n-instagram{--n:var(--ig)}
 .n-discord{--n:var(--dc)}
+.n-matrix{--n:var(--mx)}
 .n-linkedin{--n:var(--li)}
 .n-messenger{--n:var(--me)}
 .n-matrix{--n:var(--l2)}

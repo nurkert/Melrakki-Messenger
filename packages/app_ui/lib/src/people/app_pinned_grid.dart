@@ -23,7 +23,7 @@ final class AppPinnedItem {
   final Widget child;
 }
 
-/// What the user keeps at the top of a list, in the order of the user. The
+/// What the user keeps at a place of a list, in the order of the user. The
 /// mouse drags a tile to another place, and so does a finger that has rested on
 /// it; the others make room. A menu has to offer the same.
 class AppPinnedGrid extends StatefulWidget {
@@ -32,9 +32,23 @@ class AppPinnedGrid extends StatefulWidget {
     required this.items,
     required this.touch,
     required this.onMove,
-  });
+  }) : isRow = false,
+       padding = EdgeInsets.zero;
+
+  /// All in one line that scrolls sideways.
+  const AppPinnedGrid.row({
+    super.key,
+    required this.items,
+    required this.touch,
+    required this.onMove,
+    required this.padding,
+  }) : isRow = true;
 
   final List<AppPinnedItem> items;
+  final bool isRow;
+
+  /// Around a row, and scrolled along with it.
+  final EdgeInsets padding;
 
   /// Whether the tiles have larger pictures, for fingers.
   final bool touch;
@@ -100,7 +114,8 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
     _place = _render.placeOf(_order.indexOf(id));
     _grip = _render.globalToLocal(pointer) - _place;
     setState(() => _held = id);
-    if (Scrollable.maybeOf(context) case final scrollable?) {
+    // In a row the one that scrolls sideways.
+    if (Scrollable.maybeOf(_grid.currentContext!) case final scrollable?) {
       _scroller = EdgeDraggingAutoScroller(
         scrollable,
         onScrollViewScrolled: _follow,
@@ -125,7 +140,9 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
     final held = _held;
     if (held == null || !_isDragged) return;
     final render = _render;
-    render.held = _place = render.globalToLocal(_pointer) - _grip;
+    final place = render.globalToLocal(_pointer) - _grip;
+    // A row has no other line to go to.
+    render.held = _place = widget.isRow ? Offset(place.dx, 0) : place;
     final to = render.nearest(_place);
     if (to != _order.indexOf(held)) {
       setState(
@@ -177,7 +194,7 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
     final order = _held == null ? items.keys.toList() : _order;
     // In large text two names side by side are worth more than three beginnings.
     final scale = MediaQuery.textScalerOf(context).scale(1);
-    return _Grid(
+    final grid = _Grid(
       key: _grid,
       slide: _slide,
       duration: theme.duration(AppDurations.base),
@@ -187,6 +204,35 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
       children: [
         for (final id in order) _tile(theme, items[id]!, isHeld: id == _held),
       ],
+    );
+    if (!widget.isRow) return grid;
+    return Listener(
+      onPointerSignal: _onSignal,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: widget.padding,
+        child: grid,
+      ),
+    );
+  }
+
+  /// A mouse wheel turns only up and down. Over a row it goes along it first,
+  /// and at its end the list around it goes on.
+  void _onSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent ||
+        event.kind != PointerDeviceKind.mouse ||
+        event.scrollDelta.dx != 0) {
+      return;
+    }
+    final position = Scrollable.of(_grid.currentContext!).position;
+    final to = (position.pixels + event.scrollDelta.dy).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (to == position.pixels) return;
+    GestureBinding.instance.pointerSignalResolver.register(
+      event,
+      (_) => position.jumpTo(to),
     );
   }
 
@@ -426,6 +472,7 @@ class _RenderGrid extends RenderBox
   }
 
   ({int columns, double width}) _columnsIn(double width) {
+    if (width.isInfinite) return (columns: childCount, width: _narrowest);
     final columns = ((width + _gap) / (_narrowest + _gap)).floor().clamp(
       2,
       _mostColumns,
@@ -442,6 +489,9 @@ class _RenderGrid extends RenderBox
     ChildLayouter layout,
   ) {
     final (:columns, :width) = _columnsIn(constraints.maxWidth);
+    final all = constraints.hasBoundedWidth
+        ? constraints.maxWidth
+        : math.max(0.0, columns * (width + _gap) - _gap);
     final places = <Offset>[];
     var top = 0.0;
     var height = 0.0;
@@ -454,9 +504,9 @@ class _RenderGrid extends RenderBox
       final size = layout(child, BoxConstraints.tightFor(width: width));
       height = math.max(height, size.height);
       final x = column * (width + _gap);
-      places.add(Offset(_isRtl ? constraints.maxWidth - width - x : x, top));
+      places.add(Offset(_isRtl ? all - width - x : x, top));
     }
-    return (size: Size(constraints.maxWidth, top + height), places: places);
+    return (size: Size(all, top + height), places: places);
   }
 
   @override

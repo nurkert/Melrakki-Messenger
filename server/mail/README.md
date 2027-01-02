@@ -37,7 +37,7 @@ Both servers take passwords, XOAUTH2 and OAUTHBEARER.
 | `change`, `cut`, `records`, `shut` | `port` | Another plan for later connections; ends those that are open now; what each connection sent, received and heard; closes it |
 | `logs` | `server`, also `postfix` | What the server wrote |
 
-A plan either passes everything on to a real server and cuts, delays or trickles it, or plays a server from a script, with a wrong, expired or unknown certificate, an old protocol or none. [`faults.py`](faults.py) describes both:
+A plan either passes everything on to a real server and cuts, delays or trickles it, or plays a server from a script, with a wrong, expired or unknown certificate, one for names of your choice, an old protocol or none. [`faults.py`](faults.py) describes both:
 
 ```json
 {"to": "imaps", "cutDown": 1200, "how": "reset"}

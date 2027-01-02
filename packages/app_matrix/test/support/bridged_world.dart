@@ -54,6 +54,13 @@ String _profile(String id, String name) => jsonEncode({
     {'when': 'Successfully logged in as (?P<name>.+)', 'then': 'done'},
     {'when': 'Login `.*` not found', 'then': 'fail', 'reason': 'notSignedIn'},
   ],
+  'calls': [
+    {
+      'when': r'Incoming call\. Use the WhatsApp app to answer\.',
+      'is': 'incoming',
+      'plain': true,
+    },
+  ],
   'delivery': {
     'refused': '⚠️ Your message was not bridged: (?P<why>.*)',
     'unsure': '⚠️ Your message may not have been bridged: (?P<why>.*)',
@@ -139,17 +146,20 @@ final class BridgedWorld {
       _asked = (room!['rooms']! as List).cast();
       return (200, {'filter_id': 'people'});
     };
-    server.overrides['/sync'] = (call) {
+    server.overrides['/sync'] = (call) async {
       if (call.url.queryParameters['filter'] != 'people') return null;
       questions.add(call);
+      asked.add(_asked);
       if (!answers) return (500, {'errcode': 'M_UNKNOWN'});
+      final ids = _asked;
+      await holdsMany;
       return (
         200,
         {
           'next_batch': 'aside',
           'rooms': {
             'join': {
-              for (final id in _asked)
+              for (final id in ids)
                 id: {
                   'state': {'events': _members(id)},
                   'timeline': {'events': <Object?>[], 'limited': true},
@@ -181,6 +191,12 @@ final class BridgedWorld {
 
   /// The answers about single rooms are held back until then.
   Future<void>? holds;
+
+  /// The same for the answers about many rooms.
+  Future<void>? holdsMany;
+
+  /// Of which rooms it was asked at once.
+  final asked = <List<String>>[];
 
   /// Whether it answers them.
   var answers = true;

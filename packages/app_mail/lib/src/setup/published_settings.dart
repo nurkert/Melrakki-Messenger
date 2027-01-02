@@ -12,26 +12,29 @@ typedef FetchSettings = Future<String?> Function(Uri address);
 
 /// What a provider publishes about its servers, in the form that Thunderbird has
 /// made common. Only the servers of the domain itself are asked, only over
-/// HTTPS, and they learn the domain and no address.
-Future<List<MailSettings>> publishedSettings(
-  String address,
+/// HTTPS, and they learn the domain and no address. Both places are asked at
+/// once, and the first one counts.
+Future<MailSettings?> publishedSettings(
   String domain, {
   FetchSettings fetch = fetchSettings,
 }) async {
-  for (final place in [
-    Uri.https('autoconfig.$domain', '/mail/config-v1.1.xml'),
-    Uri.https(domain, '/.well-known/autoconfig/mail/config-v1.1.xml'),
+  for (final text in [
+    for (final place in [
+      Uri.https('autoconfig.$domain', '/mail/config-v1.1.xml'),
+      Uri.https(domain, '/.well-known/autoconfig/mail/config-v1.1.xml'),
+    ])
+      fetch(place).onError((_, _) => null),
   ]) {
-    final text = await fetch(place);
-    final found = text == null ? null : readSettings(text, address);
-    if (found != null) return [found];
+    final found = await text;
+    if (found == null) continue;
+    if (readSettings(found, domain) case final settings?) return settings;
   }
-  return const [];
+  return null;
 }
 
 /// Limits of an answer that nobody has reason to pass.
 const _longest = 64 << 10;
-const _time = Duration(seconds: 10);
+const _time = Duration(seconds: 6);
 
 /// Nothing is sent but the request itself, and no step leaves HTTPS.
 Future<String?> fetchSettings(Uri address, {SecurityContext? trusted}) async {
@@ -73,9 +76,11 @@ Future<String?> fetchSettings(Uri address, {SecurityContext? trusted}) async {
   }
 }
 
-/// The best servers that [text] names for [address], or null. Without
-/// encryption none counts.
-MailSettings? readSettings(String text, String address) {
+/// The best servers that [text] names for [domain], or null. Without encryption
+/// none counts. The user name still has the words that stand for the address, see
+/// [filledIn]: whoever looks for servers does not know it, and no name of a server
+/// can have a part of it.
+MailSettings? readSettings(String text, String domain) {
   final XmlDocument document;
   try {
     document = XmlDocument.parse(text);
@@ -106,7 +111,7 @@ MailSettings? readSettings(String text, String address) {
       final MailServer server;
       try {
         server = MailServer(
-          host: _filled(textOf('hostname'), address),
+          host: textOf('hostname').replaceAll('%EMAILDOMAIN%', domain),
           port: int.tryParse(textOf('port')) ?? 0,
           security: security,
         );
@@ -118,10 +123,10 @@ MailSettings? readSettings(String text, String address) {
           InternetAddress.tryParse(server.host) != null) {
         continue;
       }
-      final userName = _filled(textOf('username'), address);
+      final userName = textOf('username');
       final candidate = (
         server: server,
-        userName: userName.isEmpty ? address : userName,
+        userName: userName.isEmpty ? '%EMAILADDRESS%' : userName,
       );
       if (security == TransportSecurity.tls) return candidate;
       found ??= candidate;
@@ -139,7 +144,8 @@ MailSettings? readSettings(String text, String address) {
   );
 }
 
-String _filled(String text, String address) {
+/// A published user name for [address].
+String filledIn(String text, String address) {
   final at = address.lastIndexOf('@');
   return text
       .replaceAll('%EMAILADDRESS%', address)

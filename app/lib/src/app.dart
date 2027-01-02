@@ -17,6 +17,7 @@ import 'brand.g.dart';
 import 'chats/session_providers.dart';
 import 'commands/shortcuts.dart';
 import 'home/home_screen.dart';
+import 'home/own_bubbles.dart';
 import 'lock/lock_screen.dart';
 import 'protection/protection.dart';
 import 'protection/protection_screens.dart';
@@ -326,10 +327,13 @@ class _Session extends ConsumerWidget {
   const _Session();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => AppStage(
-    key: ValueKey(
-      ref.watch(accountStateProvider.select((s) => s == AccountState.ended)),
+  Widget build(BuildContext context, WidgetRef ref) => AppOwnBubblesScope(
+    value: ref.watch(ownBubblesProvider),
+    child: AppStage(
+      key: ValueKey(
+        ref.watch(accountStateProvider.select((s) => s == AccountState.ended)),
+      ),
+      child: const HomeScreen(),
     ),
-    child: const HomeScreen(),
   );
 }

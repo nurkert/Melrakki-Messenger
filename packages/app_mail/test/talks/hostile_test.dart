@@ -274,6 +274,37 @@ void main() {
     expect(forged.isOwn, isFalse);
   });
 
+  test('false mails are found by the address that they name', () async {
+    await arrive([
+      const Letter(id: 'b@x', subject: 'bob'),
+      const Letter(from: 'Bob@EXAMPLE.net', subject: 'forged'),
+      const Letter(from: 'eve@example.net', subject: 'of somebody else'),
+      const Letter(from: 'bob@example.net', subject: 'forged again'),
+    ]);
+    Future<List<int>?> falseOf(String address) async =>
+        (await box.conversations.falseFrom([address]))?.mails;
+    expect(await falseOf('bob@example.net'), isNull);
+    final failed = SenderVerdict(VerdictResult.failed, checked: start);
+    for (final id in [2, 3, 4]) {
+      await box.saveVerdict(id, failed);
+    }
+    expect(await falseOf('bob@example.net'), [4, 2]);
+    expect(await falseOf('BOB@example.net'), [4, 2]);
+    expect(await falseOf('somebody@example.net'), isNull);
+    // They count nowhere with the person, and come back with another verdict.
+    Future<int> unread() async =>
+        (await conversationsOf(box))
+            .firstWhere((one) => one.key == 'bob@example.net')
+            .unread;
+    expect(await unread(), 1);
+    await box.saveVerdict(
+      4,
+      SenderVerdict(VerdictResult.unverified, checked: start),
+    );
+    expect(await falseOf('bob@example.net'), [2]);
+    expect(await unread(), 2);
+  });
+
   test('one ID in thousands of mails joins no two people', () async {
     for (var part = 0; part < 5; part++) {
       await arrive([
@@ -368,7 +399,6 @@ void main() {
     final said = <Object>[
       one, filed, lane, await box.conversations.thread(1), //
       filed.mail, filed.mail.from!, MailLinks(references: ['secret@x']),
-      const JoinSuggestion('secret.example', [1]),
       const Letter(subject: 'secret', id: 'secret@x').toMail(1).links,
     ];
     await storage.opened['mail_1']!.execute(
@@ -403,6 +433,7 @@ void main() {
     final head = utf8.encode(
       'From: ${'x' * 60}@example.net\r\n'
       'List-Id: <${'l' * 250}>\r\n'
+      'List-Post: <mailto:all@example.net>\r\n'
       'Reply-To: ${[for (var i = 0; i < 2000; i++) 'r$i@example.net'].join(', ')}\r\n'
       'References: ${[for (var i = 0; i < 90; i++) '<${'$i'.padRight(990, 'i')}>'].join(' ')}\r\n\r\n',
     );

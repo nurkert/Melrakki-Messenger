@@ -182,6 +182,15 @@ final class NoticeKeeper {
     _update();
   }
 
+  /// Conversations by mail of people who are muted. Of them nobody is told.
+  set mutedMails(Set<String> ids) {
+    _mutedMails = ids;
+    final told = [...ids.where(_news.containsKey)]..forEach(_forget);
+    if (told.isNotEmpty) _update();
+  }
+
+  Set<String> _mutedMails = const {};
+
   void takeMail(MailNews news) {
     for (final MailTalkNews(talkId: id, :unread, :arrived) in news.talks) {
       unread.isEmpty ? _mails.remove(id) : _mails[id] = unread;
@@ -189,12 +198,14 @@ final class NoticeKeeper {
       final known = _news[id] ?? const <String>{};
       _note(id, {
         for (final mail in unread)
-          if (known.contains(mail.id) ||
-              arrived.contains(mail.id) &&
-                  id != _watched &&
-                  !_beside.contains(id) &&
-                  _isNews(mail.time, news.arrival))
-            mail.id,
+          if (mail.mayStandWithPerson)
+            if (known.contains(mail.id) ||
+                arrived.contains(mail.id) &&
+                    id != _watched &&
+                    !_mutedMails.contains(id) &&
+                    !_beside.contains(id) &&
+                    _isNews(mail.time, news.arrival))
+              mail.id,
       });
     }
     _update();

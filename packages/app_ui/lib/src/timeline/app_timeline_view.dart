@@ -52,6 +52,7 @@ class AppTimelineView extends StatefulWidget {
     this.onUpDown,
     this.topPadding = 0,
     this.bottomPadding = 0,
+    this.onSeen,
   });
 
   /// One stable ID per item, newest first.
@@ -116,6 +117,10 @@ class AppTimelineView extends StatefulWidget {
   /// What floating controls cover at the edges.
   final double topPadding;
   final double bottomPadding;
+
+  /// The newest item that somebody has come to, each time it is a newer one. The
+  /// number of those that arrived goes down with it.
+  final ValueChanged<String>? onSeen;
 
   /// Whether the keyboard is at the item around [context].
   static bool isFocused(BuildContext context) =>
@@ -347,6 +352,20 @@ class _AppTimelineViewState extends State<AppTimelineView>
 
   /// What was there when the newest item was last in view.
   Set<String> _seen = const {};
+
+  /// The oldest one, if it is new as well, so that nothing was seen before.
+  String? _firstOfAll;
+
+  /// How many of the newest nobody has come to.
+  int get _unseen {
+    final known = widget.ids.indexWhere(_seen.contains);
+    if (known >= 0) return known;
+    final first = _firstOfAll;
+    return _seen.isNotEmpty || first == null
+        ? 0
+        : widget.ids.indexOf(first) + 1;
+  }
+
   List<String>? _seenIds;
   int _arrived = 0;
 
@@ -433,16 +452,40 @@ class _AppTimelineViewState extends State<AppTimelineView>
   bool _willLook = false;
 
   void _lookLater() {
-    if (_willLook || _sights.isEmpty && widget.dayAt == null) return;
+    if (_willLook || _sights.isEmpty && widget.dayAt == null && _arrived == 0) {
+      return;
+    }
     _willLook = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _willLook = false;
       if (!mounted) return;
       _findDay();
+      _seeNewer();
       for (final sight in [..._sights]) {
         sight._look();
       }
     });
+  }
+
+  /// What has come up from below was seen, also if it went by quickly.
+  void _seeNewer() {
+    final ids = widget.ids;
+    final known = _unseen;
+    if (known == 0 || _isPlacing || !_isPlaced) return;
+    final bottom = context.size!.height - widget.bottomPadding;
+    final room = bottom - widget.topPadding;
+    for (var i = 0; i < known; i++) {
+      final place = _placeOf(ids[i]);
+      // Of a long one it is enough to have begun.
+      if (place == null ||
+          place.top + math.min(place.height, room / 2) > bottom + 1) {
+        continue;
+      }
+      _seen = {..._seen, ids[i]};
+      if (_arrived != i) setState(() => _arrived = i);
+      widget.onSeen?.call(ids[i]);
+      return;
+    }
   }
 
   /// Whether at least half of [box] is neither outside nor below what floats at
@@ -497,6 +540,7 @@ class _AppTimelineViewState extends State<AppTimelineView>
     if (start > 0) {
       _newer = start;
       _seen = widget.ids.skip(start + 1).toSet();
+      if (_seen.isEmpty) _firstOfAll = widget.startAt;
       _isPlaced = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -578,6 +622,9 @@ class _AppTimelineViewState extends State<AppTimelineView>
     if (old.controller != widget.controller) {
       if (old.controller?._view == this) old.controller?._view = null;
       widget.controller?._view = this;
+      // Somebody else asks now, and has heard nothing yet.
+      _isAtNewest = null;
+      _checkLater();
     }
     if (old.notice == null && widget.notice != null) {
       _makesRoom = _isAtNewest ?? true;
@@ -1045,8 +1092,7 @@ class _AppTimelineViewState extends State<AppTimelineView>
       _seenIds = ids;
       _seen = ids.toSet();
     }
-    final known = isAtNewest ? 0 : ids.indexWhere(_seen.contains);
-    final arrived = math.max(0, known);
+    final arrived = isAtNewest ? 0 : _unseen;
     final isAway = distance > 240 || arrived > 0;
     if (isAway != _isAway || arrived != _arrived) {
       setState(() {
@@ -1115,6 +1161,25 @@ class _AppTimelineViewState extends State<AppTimelineView>
           isAbove: isAbove,
         ),
       ),
+    // For a screen reader, at the symbols of the lanes. Nothing of it is seen or
+    // takes a press.
+    if (isAbove)
+      if (widget.lanes case final lanes? when _isPlaced)
+        for (final (i, spoken) in lanes.spoken.indexed)
+          PositionedDirectional(
+            start: lanes.start + lanes.gap * (i - 0.5),
+            top: math.max(widget.topPadding, lanes.top),
+            width: lanes.gap,
+            height: 44,
+            child: Semantics(
+              container: true,
+              button: true,
+              selected: spoken.isSelected,
+              label: spoken.label,
+              onTap: spoken.onPressed,
+              child: const SizedBox.expand(),
+            ),
+          ),
   ];
 
   @override

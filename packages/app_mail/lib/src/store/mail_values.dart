@@ -47,17 +47,25 @@ final class MailAccount {
     required String address,
     String name = '',
     required String userName,
+    String? outgoingUserName,
     required this.incoming,
     required this.outgoing,
     this.signIn = SignInKind.password,
     this.sentCopy = SentCopy.server,
     List<TrustedServer> trustedServers = const [],
+    Map<String, DateTime?> answeredServers = const {},
+    this.hasOldVerdicts = false,
     this.checksSenders = true,
   }) : address = nameOrRefuse(address, MailLimits.address),
        name = cleanName(name),
        userName = nameOrRefuse(userName, MailLimits.address),
-       trustedServers = List.unmodifiable(trustedServers) {
-    if (trustedServers.length > MailLimits.trustedServers) {
+       outgoingUserName = outgoingUserName == null
+           ? null
+           : nameOrRefuse(outgoingUserName, MailLimits.address),
+       trustedServers = List.unmodifiable(trustedServers),
+       answeredServers = Map.unmodifiable(answeredServers) {
+    if (trustedServers.length > MailLimits.trustedServers ||
+        answeredServers.length > MailLimits.trustedServers) {
       refuse(RefusalReason.tooLong);
     }
   }
@@ -67,18 +75,115 @@ final class MailAccount {
   final String address;
   final String name;
   final String userName;
+
+  /// For sending, if it is another one.
+  final String? outgoingUserName;
   final MailServer incoming;
   final MailServer outgoing;
   final SignInKind signIn;
   final SentCopy sentCopy;
 
   /// Those of the provider that the user has confirmed. After a change the old
-  /// verdicts have to go, see `MailChecks.forgetVerdicts`.
+  /// verdicts have to go, see [hasOldVerdicts].
   final List<TrustedServer> trustedServers;
+
+  /// Servers that the user does not trust, by their names, and until when he is
+  /// not asked about them. Null is for good.
+  final Map<String, DateTime?> answeredServers;
+
+  /// [trustedServers] have changed, and there are verdicts from before. Two files
+  /// cannot change in one step, so it stands here until they have gone, see
+  /// `MailChecks.forgetVerdicts`.
+  final bool hasOldVerdicts;
 
   /// Whether the name server of a sender is asked for the key of a signature by
   /// itself when a mail arrives. It can learn from that that the mail did.
   final bool checksSenders;
+
+  /// The same account under another [name].
+  MailAccount renamed(String name) => _with(name: name);
+
+  /// The same account, where a mail that arrives [asks] the name server of its
+  /// sender or not.
+  MailAccount checking({required bool asks}) => _with(checksSenders: asks);
+
+  /// The same account, which goes by the word of [server] from now on.
+  MailAccount trusting(TrustedServer server) => _with(
+    trustedServers: [server],
+    answeredServers: {...answeredServers}..remove(server.name),
+    hasOldVerdicts: true,
+  );
+
+  /// The same account without trust in the server called [name]. Nobody asks
+  /// about it again before [until], or ever.
+  MailAccount withoutTrustIn(String name, {DateTime? until}) {
+    final answered = {...answeredServers}..remove(name);
+    // The oldest answer goes first.
+    while (answered.length >= MailLimits.trustedServers) {
+      answered.remove(answered.keys.first);
+    }
+    final left = [
+      for (final server in trustedServers)
+        if (server.name != name) server,
+    ];
+    return _with(
+      trustedServers: left,
+      answeredServers: {...answered, name: until},
+      hasOldVerdicts: hasOldVerdicts || left.length < trustedServers.length,
+    );
+  }
+
+  /// The same account once no verdict from before is left.
+  MailAccount withoutOldVerdicts() => _with(hasOldVerdicts: false);
+
+  /// The same account at other servers. Whoever has checked senders at the former
+  /// ones says nothing any more if they belong to somebody else.
+  MailAccount movedTo({
+    required MailServer incoming,
+    required MailServer outgoing,
+    required String userName,
+    required String? outgoingUserName,
+    required SentCopy sentCopy,
+    required bool keepsTrust,
+  }) => _with(
+    incoming: incoming,
+    outgoing: outgoing,
+    userName: userName,
+    outgoingUserName: outgoingUserName,
+    isMoved: true,
+    sentCopy: sentCopy,
+    trustedServers: keepsTrust ? trustedServers : const [],
+    answeredServers: keepsTrust ? answeredServers : const {},
+    hasOldVerdicts: hasOldVerdicts || !keepsTrust && trustedServers.isNotEmpty,
+  );
+
+  MailAccount _with({
+    String? name,
+    MailServer? incoming,
+    MailServer? outgoing,
+    String? userName,
+    String? outgoingUserName,
+    bool isMoved = false,
+    SentCopy? sentCopy,
+    List<TrustedServer>? trustedServers,
+    Map<String, DateTime?>? answeredServers,
+    bool? hasOldVerdicts,
+    bool? checksSenders,
+  }) => MailAccount(
+    id: id,
+    address: address,
+    name: name ?? this.name,
+    userName: userName ?? this.userName,
+    outgoingUserName: isMoved ? outgoingUserName : this.outgoingUserName,
+    incoming: incoming ?? this.incoming,
+    outgoing: outgoing ?? this.outgoing,
+    signIn: signIn,
+    sentCopy: sentCopy ?? this.sentCopy,
+    trustedServers: trustedServers ?? this.trustedServers,
+    answeredServers: answeredServers ?? this.answeredServers,
+    hasOldVerdicts: hasOldVerdicts ?? this.hasOldVerdicts,
+    checksSenders: checksSenders ?? this.checksSenders,
+  );
 }
 
 /// An address the user writes from.
@@ -244,6 +349,7 @@ final class MailLinks {
     String? listId,
     String listName = '',
     Iterable<String> answersTo = const [],
+    this.isMachineMade = false,
   }) : references = List.unmodifiable(_few(references)),
        listId = nameOrNull(listId, 255),
        listName = cleanName(listName),
@@ -256,14 +362,19 @@ final class MailLinks {
     : references = const [],
       listId = null,
       listName = '',
-      answersTo = const [];
+      answersTo = const [],
+      isMachineMade = false;
 
   /// Message IDs of earlier mails: `References`, then `In-Reply-To`.
   final List<String> references;
 
-  /// `List-Id`, in small letters.
+  /// `List-Id`, in small letters. Null of a newsletter, see
+  /// `MailList.isForMany`.
   final String? listId;
   final String listName;
+
+  /// See `MailHead.isMachineMade`.
+  final bool isMachineMade;
 
   /// Where answers go besides the sender: `Reply-To`, and the address of the
   /// list. For writing only, never to tell who somebody is.

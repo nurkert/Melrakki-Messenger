@@ -55,7 +55,7 @@ class _AppMailFactsState extends State<AppMailFacts> {
     final colors = theme.colors;
     final AppMailFacts(:texts, :edge, :mayHideText, :waiting, :isPlain) =
         widget;
-    final quiet = theme.text(AppTextSizes.small, color: colors.textMuted);
+    final quiet = theme.text(AppTextSizes.caption, color: colors.textMuted);
     final facts = [
       if (mayHideText) (AppIcons.eyeOff, texts.hidden),
       if (waiting > 0) (AppIcons.picture, texts.waiting(waiting)),
@@ -72,7 +72,7 @@ class _AppMailFactsState extends State<AppMailFacts> {
         child: Text(
           texts.source,
           style: theme
-              .text(AppTextSizes.small, weight: FontWeight.w600)
+              .text(AppTextSizes.caption, weight: FontWeight.w600)
               .copyWith(
                 decoration: state.hovered ? TextDecoration.underline : null,
               ),
@@ -103,7 +103,7 @@ class _AppMailFactsState extends State<AppMailFacts> {
                     children: [
                       AppIcon(
                         icon,
-                        size: AppTextSizes.title,
+                        size: AppTextSizes.body,
                         color: colors.textMuted,
                       ),
                       const SizedBox(width: 6),
@@ -147,46 +147,40 @@ class _AppMailFactsState extends State<AppMailFacts> {
         ],
       ),
     );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.card,
-        borderRadius: theme.radius(AppRadii.l),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Beside each other while there is room, below each other with large
-          // letters.
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [words, source],
-          ),
-          if (_isOpen) ...[
-            const SizedBox(height: 4),
-            if (mayHideText) detail(texts.mayHide),
-            if (waiting > 0)
-              detail(
-                texts.pictures,
-                AppButton(
-                  label: texts.loadPictures(waiting),
-                  onPressed: widget.onLoad,
-                ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Beside each other while there is room, below each other with large
+        // letters.
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [words, source],
+        ),
+        if (_isOpen) ...[
+          const SizedBox(height: 4),
+          if (mayHideText) detail(texts.mayHide),
+          if (waiting > 0)
+            detail(
+              texts.pictures,
+              AppButton(
+                label: texts.loadPictures(waiting),
+                onPressed: widget.onLoad,
               ),
-            if (isPlain != null)
-              detail(
-                texts.versions,
-                AppSegmented<bool>(
-                  touch: isTouchPlatform,
-                  options: {false: texts.formatted, true: texts.plain},
-                  value: isPlain,
-                  onChanged: widget.onVersion,
-                ),
+            ),
+          if (isPlain != null)
+            detail(
+              texts.versions,
+              AppSegmented<bool>(
+                touch: isTouchPlatform,
+                options: {false: texts.formatted, true: texts.plain},
+                value: isPlain,
+                onChanged: widget.onVersion,
               ),
-          ],
+            ),
         ],
-      ),
+      ],
     );
   }
 }

@@ -42,7 +42,9 @@ Row rowOfMail(NewMail mail, int received) => {
 ///
 /// 1. An address can be longer, and a `From` need not be written well to say
 ///    whose the mail is.
-const headRules = 1;
+/// 2. A newsletter is from its sender and no list, and programs are known.
+/// 3. Programs are known by more signs.
+const headRules = 3;
 
 Row rowOfLinks(int mailId, MailLinks links) => {
   'read_with': headRules,
@@ -51,6 +53,7 @@ Row rowOfLinks(int mailId, MailLinks links) => {
   'list_id': links.listId,
   'list_name': links.listName,
   'answers_to': jsonEncode(links.answersTo),
+  'is_machine_made': links.isMachineMade ? 1 : 0,
 };
 
 /// A list of texts, as it is in the columns `refs` and `answers_to`.
@@ -189,6 +192,7 @@ Row rowOfAccount(MailAccount account) => {
   'address': account.address,
   'name': account.name,
   'user_name': account.userName,
+  'out_user_name': account.outgoingUserName,
   for (final (place, server) in [
     ('in', account.incoming),
     ('out', account.outgoing),
@@ -203,6 +207,12 @@ Row rowOfAccount(MailAccount account) => {
     for (final server in account.trustedServers)
       [server.name, server.receivedAbove],
   ]),
+  'answered_servers': jsonEncode([
+    for (final MapEntry(key: name, value: until)
+        in account.answeredServers.entries)
+      [name, if (until != null) millisOf(until)],
+  ]),
+  'has_old_verdicts': account.hasOldVerdicts ? 1 : 0,
   'checks_senders': account.checksSenders ? 1 : 0,
 };
 
@@ -219,6 +229,7 @@ MailAccount accountIn(Row row) {
     address: row['address']! as String,
     name: row['name']! as String,
     userName: row['user_name']! as String,
+    outgoingUserName: row['out_user_name'] as String?,
     incoming: server('in'),
     outgoing: server('out'),
     signIn: SignInKind.values.byName(row['sign_in']! as String),
@@ -229,6 +240,16 @@ MailAccount accountIn(Row row) {
         if (server case [final String name, final int above])
           TrustedServer(name, receivedAbove: above),
     ],
+    answeredServers: {
+      for (final server
+          in jsonDecode(row['answered_servers']! as String) as List<Object?>)
+        ...switch (server) {
+          [final String name] => {name: null},
+          [final String name, final int until] => {name: timeOf(until)},
+          _ => const {},
+        },
+    },
+    hasOldVerdicts: row['has_old_verdicts'] == 1,
     checksSenders: row['checks_senders'] == 1,
   );
 }
@@ -249,12 +270,12 @@ Row rowOfWork(EntryWork work) => switch (work) {
     'add_flags': add.bits,
     'remove_flags': remove.bits,
   },
-  MoveWork(:final from, :final to) => {
+  MoveWork(:final from, :final to, :final add, :final remove) => {
     'kind': EntryKind.move,
     'from_folder': from,
     'to_folder': to,
-    'add_flags': 0,
-    'remove_flags': 0,
+    'add_flags': add.bits,
+    'remove_flags': remove.bits,
   },
   SendWork(:final sender, :final recipients) => {
     'kind': EntryKind.send,
@@ -273,16 +294,19 @@ Row rowOfWork(EntryWork work) => switch (work) {
 
 MailEntry entryIn(Row row) {
   final add = MailFlags.fromBits(row['add_flags']! as int);
+  final remove = MailFlags.fromBits(row['remove_flags']! as int);
   final to = row['to_folder'] as int?;
   return MailEntry(
     id: row['id']! as int,
     mailId: row['mail_id']! as int,
     work: switch (row['kind']) {
-      EntryKind.flags => FlagWork(
+      EntryKind.flags => FlagWork(add: add, remove: remove),
+      EntryKind.move => MoveWork(
+        from: row['from_folder'] as int?,
+        to: to,
         add: add,
-        remove: MailFlags.fromBits(row['remove_flags']! as int),
+        remove: remove,
       ),
-      EntryKind.move => MoveWork(from: row['from_folder'] as int?, to: to),
       EntryKind.send => SendWork(
         sender: row['sender']! as String,
         recipients: [

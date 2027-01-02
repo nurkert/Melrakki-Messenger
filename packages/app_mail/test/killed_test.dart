@@ -46,7 +46,7 @@ Future<List<String>> _seen(MailStorage storage, MailStore store) async {
     }
     for (final one in await conversationsOf(box)) {
       result.add(
-        'conversation ${one.kind.name} ${one.key} ${one.name} ${one.count} '
+        'conversation ${one.addresses} ${one.name} ${one.count} '
         '${one.unread} ${one.newest?.id}',
       );
       for (final lane in await lanesOf(box, one.id)) {
@@ -69,6 +69,10 @@ Future<List<String>> _seen(MailStorage storage, MailStore store) async {
         '${places.map((p) => '${p.folderId}/${p.uid} ${p.flags.bits} '
             '${p.shownFlags.bits} ${p.isLeaving}')}',
       );
+    }
+    for (final MapEntry(key: name, value: db) in storage.opened.entries) {
+      if (!RegExp(r'^mail_\d+$').hasMatch(name)) continue;
+      result.add('apart $name ${await db.query('apart')}');
     }
     result.add('due ${await box.checks.due(killedAt)}');
   }
@@ -108,7 +112,12 @@ Future<void> _expectWhole(MailStorage storage) async {
         'SELECT l.id FROM loans l JOIN topics t ON t.id = l.topic_id '
             'JOIN filed f ON f.mail_id = l.mail_id AND f.lane_id IS NOT NULL '
             'WHERE f.conversation_id = t.conversation_id',
-        'SELECT id FROM conversations c WHERE name IS NULL AND NOT EXISTS '
+        'SELECT * FROM unsettled',
+        'SELECT id FROM conversations WHERE talk_id IS NULL OR talk_id <> '
+            '(SELECT min(id) FROM conversations o WHERE o.id = '
+            'conversations.id OR o.together = conversations.together)',
+        'SELECT id FROM conversations c WHERE name IS NULL AND side IS NULL '
+            'AND NOT EXISTS '
             '(SELECT 1 FROM filed WHERE conversation_id = c.id) AND NOT EXISTS '
             '(SELECT 1 FROM topics WHERE conversation_id = c.id)',
         for (final (table, id) in [
@@ -120,6 +129,12 @@ Future<void> _expectWhole(MailStorage storage) async {
               'GROUP BY $id) f FULL JOIN $table c ON c.$id = f.$id '
               'WHERE f.n IS NOT c.mails OR f.u IS NOT c.unread '
               'OR f.t IS NOT c.newest_at',
+        'SELECT * FROM (SELECT talk_id, sum(mails) AS n, sum(unread) AS u, '
+            'max(newest_at) AS t FROM conversation_counts JOIN conversations '
+            'ON id = conversation_id GROUP BY talk_id) f '
+            'FULL JOIN talk_counts c ON c.talk_id = f.talk_id '
+            'WHERE f.n IS NOT c.mails OR f.u IS NOT c.unread '
+            'OR f.t IS NOT c.newest_at',
       ]) {
         expect(await ask(wrong), isEmpty, reason: wrong);
       }
@@ -218,8 +233,9 @@ void main() {
       'allMails', 'mail', 'placesOf', 'head', 'partsOf', 'raw', 'part',
       'entries', 'readyEntries', 'accounts', 'box', 'close', 'read',
       'conversation', 'withPerson', 'lanes', 'lane', 'mails', 'thread',
-      'suggestions', 'due', 'toCheck', 'hasWrittenTo', 'oddNames',
+      'candidates', 'alike', 'due', 'toCheck', 'hasWrittenTo', 'oddNames',
       'newestHeads', 'unreadContents', 'knownDomains', 'storedAfter',
+      'lost', 'looked', 'knownInSpam', 'falseFrom',
       // Only a part of what saveIdentity does.
       'setOwnAddresses',
     };
@@ -258,17 +274,20 @@ void main() {
       expect(after, switch (write) {
         'dropOldAtStart' => anything,
         // The mail that waits here is due already.
-        'rebuildConversations' || 'sendWithoutWaiting' => before,
+        'rebuildConversations' || 'sendWithoutWaiting' || 'restore' => before,
         _ => isNot(before),
       });
       for (final (point, (_, seen)) in results.indexed) {
         // A mail of which not all was here when it ended leads to nothing.
         final real = write == 'send' && seen.length == before.length + 1
-            ? (seen.where((line) => !line.startsWith('mail 10 ')).toList())
+            ? (seen.where((line) => !line.startsWith('mail 13 ')).toList())
             : seen;
         expect(
           real,
-          anyOf([equals(before), equals(after)]),
+          // To undo something, it has to be done first.
+          write == 'restore'
+              ? anyOf([equals(before), hasLength(before.length - 1)])
+              : anyOf([equals(before), equals(after)]),
           reason: 'point $point',
         );
       }

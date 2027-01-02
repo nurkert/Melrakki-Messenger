@@ -12,10 +12,13 @@ import '../content/mail_reader.dart';
 import '../content/stored_content.dart';
 import '../talks/filing.dart';
 import '../talks/filing_rules.dart';
+import '../talks/kept_talks.dart';
 import '../talks/mail_conversations.dart';
+import '../talks/together.dart';
 import 'mail_checks.dart';
 import 'mail_entries.dart';
 import 'mail_limits.dart';
+import 'mail_logos.dart';
 import 'mail_mirror.dart';
 import 'mail_news.dart';
 import 'mail_ports.dart';
@@ -23,6 +26,7 @@ import 'mail_rows.dart';
 import 'mail_steps.dart';
 import 'mail_values.dart';
 import 'raw_store.dart';
+import 'unsubscribed.dart';
 import 'written_to.dart';
 
 /// Takes the addresses of one account and returns those of all of them. With
@@ -62,8 +66,17 @@ final class MailBox {
   /// The mails by the people and lists they are from, instead of by folders.
   late final conversations = MailConversations(_read, _write, () => _own);
 
+  /// Those that the user keeps at the top or at the end of the list.
+  late final kept = KeptTalks(_read, _write);
+
   /// Which mails wait for a look at their sender, and whom the user knows.
   late final checks = MailChecks(_read, _write, () => _own);
+
+  /// From which lists the user has unsubscribed.
+  late final unsubscribed = Unsubscribed(_read, _write, _now);
+
+  /// The logos of those who write.
+  late final logos = MailLogos(_read, () => _own, checks);
 
   /// On a workplace device: mails from before are neither stored nor kept.
   DateTime? _oldest;
@@ -142,6 +155,7 @@ final class MailBox {
     await result._fileOlder();
     await result._findAuthors();
     await result._noteOlderFolders();
+    result.regrouped = result._regroup();
     return result;
   }
 
@@ -187,7 +201,7 @@ final class MailBox {
         (db) => db.rawQuery(
           'SELECT m.id, h.bytes FROM mails m JOIN links l ON l.mail_id = m.id '
           'JOIN heads h ON h.mail_id = m.id '
-          'WHERE l.read_with < $headRules AND m.from_address IS NULL LIMIT 200',
+          'WHERE l.read_with < 1 AND m.from_address IS NULL LIMIT 200',
         ),
       );
       if (rows.isEmpty) return;
@@ -227,6 +241,73 @@ final class MailBox {
     }
   }
 
+  /// Completes when all mails are filed by the rules of now, or the box closes.
+  /// Nothing waits for it: until then they stand as before.
+  late final Future<void> regrouped;
+
+  /// Brings mails of an older version of the app to where they belong now, a few
+  /// at a time, so that everything else goes on. Whoever is stopped does the rest
+  /// the next time.
+  Future<void> _regroup() async {
+    try {
+      await _readHeadsAgain();
+      await _write(
+        (t, changes) => Filing(t, changes, _own).renameNewsletters(),
+      );
+      for (var after = 0; ;) {
+        final mails = await _read(
+          (db) async => [
+            for (final row in await db.rawQuery(
+              'SELECT mail_id FROM filed WHERE rules < ${Filing.rules} '
+              'AND mail_id > ? ORDER BY mail_id LIMIT 100',
+              [after],
+            ))
+              row['mail_id']! as int,
+          ],
+        );
+        if (mails.isEmpty) return;
+        after = mails.last;
+        await _write((t, changes) async {
+          await Filing(t, changes, _own).refile(mails);
+          await Together(t, changes, _own).lookAgainAt(mails);
+        });
+      }
+    } on AccountException {
+      // It closes, or fails altogether.
+    }
+  }
+
+  Future<void> _readHeadsAgain() async {
+    while (true) {
+      final rows = await _read(
+        (db) => db.rawQuery(
+          'SELECT m.id, h.bytes FROM links l JOIN mails m ON m.id = l.mail_id '
+          'JOIN heads h ON h.mail_id = m.id '
+          'WHERE l.read_with < $headRules LIMIT 200',
+        ),
+      );
+      if (rows.isEmpty) return;
+      final heads = await readHeads([
+        for (final row in rows) row['bytes']! as Uint8List,
+      ]);
+      await _write((t, changes) async {
+        final updates = t.batch();
+        for (final (i, row) in rows.indexed) {
+          final id = row['id']! as int;
+          updates.update(
+            'links',
+            heads[i] == null
+                ? {'read_with': headRules}
+                : rowOfLinks(id, heads[i]!.links),
+            where: 'mail_id = ?',
+            whereArgs: [id],
+          );
+        }
+        await updates.commit(noResult: true);
+      });
+    }
+  }
+
   /// Looks once for what the user has sent before anybody took note of it.
   Future<void> _noteOlderFolders() async {
     final isDone = await _read((db) async {
@@ -251,9 +332,10 @@ final class MailBox {
     // Whatever comes from here on is filed with them.
     _own = ownIn(addresses);
     final mails = [
-      ...await _write(
-        (t, changes) => Filing(t, changes, _own).decidedBy(changed),
-      ),
+      ...await _write((t, changes) async {
+        await Together(t, changes, _own).ownChanged(changed);
+        return Filing(t, changes, _own).decidedBy(changed);
+      }),
     ]..sort();
     // Small ones: a page asks several times, and waits for one each time.
     final portion = min(Filing.portion, 50);
@@ -270,7 +352,20 @@ final class MailBox {
     for (final one in await identities()) one.address,
   };
 
-  Future<T> _read<T>(Future<T> Function(Database db) work) => guarded(() {
+  /// What is going on in the database, also what only reads: several questions at
+  /// once (`Database.batch`) are a transaction that keeps others from writing.
+  final _running = <Future<void>>{};
+
+  Future<T> _read<T>(Future<T> Function(Database db) work) {
+    final step = _whileOpen(work);
+    final end = step.then<void>((_) {}, onError: (_) {});
+    _running.add(end);
+    unawaited(end.whenComplete(() => _running.remove(end)));
+    return step;
+  }
+
+  /// The same for what also waits for the network. The end does not wait for it.
+  Future<T> _whileOpen<T>(Future<T> Function(Database db) work) => guarded(() {
     if (_isClosed) throw const AccountException(AccountFailure.wrongState);
     return work(_db);
   });
@@ -288,6 +383,7 @@ final class MailBox {
       };
       await WrittenTo(t, changes, _own).note(mails);
       await Filing(t, changes, _own).refile({...mails, ...changes.mails});
+      await Together(t, changes, _own).settle();
       return result;
     });
     if (!changes.isEmpty) _tell(changes.of(accountId));
@@ -407,8 +503,13 @@ final class MailBox {
     ];
   });
 
-  /// What is only in one of these stands in no conversation.
-  static const _hiding = {FolderRole.junk, FolderRole.trash, FolderRole.drafts};
+  /// What is only in one of these stands in no conversation. Those without a role
+  /// are the user's own: nobody reads them before somebody looks there, and a
+  /// look changes nothing.
+  static const _hiding = {
+    null, FolderRole.junk, FolderRole.trash, FolderRole.drafts, //
+    FolderRole.flagged,
+  };
 
   /// Notes for each folder whether it hides its mails and whether it holds what
   /// the user has sent, and returns the mails of those where one is different now.
@@ -418,7 +519,9 @@ final class MailBox {
     final changed = <int>[];
     for (final row in rows) {
       final id = row['id']! as int;
-      final hides = _hiding.contains(roles[id]) ? 1 : 0;
+      // An inbox is one, whether or not anybody has said so.
+      final isInbox = (row['path']! as String).toUpperCase() == 'INBOX';
+      final hides = !isInbox && _hiding.contains(roles[id]) ? 1 : 0;
       final isSent = roles[id] == FolderRole.sent ? 1 : 0;
       if (row['hides'] == hides && row['is_sent'] == isSent) continue;
       await t.rawUpdate(
@@ -492,6 +595,26 @@ final class MailBox {
   /// UIDVALIDITY by now, see [openFolder].
   Future<void> applyNews(FolderNews news) =>
       _write((t, changes) => _mirror(t, changes).apply(news));
+
+  /// Mails of the folder [folderId] that only somebody who looked into it has
+  /// brought here, the newest first.
+  Future<List<int>> looked(int folderId, {int limit = 200}) => _read(
+    (db) async => [
+      for (final row in await db.query(
+        'places',
+        columns: ['uid'],
+        where: 'folder_id = ? AND is_looked = 1',
+        whereArgs: [folderId],
+        orderBy: 'uid DESC',
+        limit: limit,
+      ))
+        row['uid']! as int,
+    ],
+  );
+
+  /// The mails with [uids] stand in their conversations from now on.
+  Future<void> showLooked(int folderId, List<int> uids) =>
+      _write((t, changes) => _mirror(t, changes).show(folderId, uids));
 
   /// What is known of the server, by UID.
   Future<Map<int, MailFlags>> knownUids(int folderId) => _read(
@@ -753,7 +876,7 @@ final class MailBox {
     Stream<List<int>> bytes, {
     required bool isOnlyCopy,
     bool isSame = false,
-  }) => _read((db) async {
+  }) => _whileOpen((db) async {
     final rows = await db.query(
       'heads',
       where: 'mail_id = ?',
@@ -773,7 +896,7 @@ final class MailBox {
   /// Stores one part of a mail that is too large to be loaded whole, as it came
   /// from the server.
   Future<void> savePart(int mailId, String path, Stream<List<int>> bytes) =>
-      _read((db) async {
+      _whileOpen((db) async {
         if (nameOrRefuse(path, 400) == RawStore.wholeMail) refuse();
         await _requireMail(db, mailId);
         await _saveBytes(mailId, path, bytes);
@@ -963,6 +1086,22 @@ final class MailBox {
       _composed.remove(mailId);
     }
   }
+
+  /// Those of [ids] that are in no folder although all were looked through stand
+  /// in no conversation any more. Not what the user has written: that can be the
+  /// only copy. If one is found later it comes back.
+  Future<void> hideLost(Set<int> ids) => _write((t, changes) async {
+    final rows = await t.rawQuery(
+      'SELECT id FROM mails WHERE id IN (SELECT value FROM json_each(?)) '
+      'AND lost_at IS NOT NULL AND is_hidden = 0 AND was_sent = 0 '
+      'AND NOT EXISTS (SELECT 1 FROM entries WHERE mail_id = mails.id)',
+      [idList(ids.difference(_composed))],
+    );
+    if (rows.isEmpty) return;
+    final gone = [for (final row in rows) row['id']! as int];
+    await _hide(t, gone);
+    changes.mails.addAll(gone);
+  });
 
   /// The mails [ids] stand in no conversation as long as they are in no folder.
   static Future<void> _hide(Transaction t, Iterable<int> ids) => t.rawUpdate(
@@ -1154,12 +1293,25 @@ final class MailBox {
       if (rows.single['kind'] == EntryKind.send) unsent.add(mail);
     }
     await _hide(t, unsent);
+    await Unsubscribed.forgetIn(t, unsent);
     await _removeEntries(t, ids, mails);
     changes.entries.addAll(ids);
     await _mirror(t, changes).showWithEntries(mails, wasChanged: true);
   });
 
   // Deleting
+
+  /// The mails that are in no folder. Those that wait to be sent are among them.
+  Future<Set<int>> lost() => _read(
+    (db) async => {
+      for (final row in await db.query(
+        'mails',
+        columns: ['id'],
+        where: 'lost_at IS NOT NULL',
+      ))
+        row['id']! as int,
+    },
+  );
 
   /// Deletes the mails that have been in no folder since [before]. To be called
   /// after all folders were compared: until then a mail that was moved
@@ -1274,6 +1426,7 @@ final class MailBox {
             [idList(mails)],
           );
           await _deleteMails(t, changes, mails);
+          await Together(t, changes, _own).settle();
           return mails;
         });
         if (some.isEmpty) break;
@@ -1284,6 +1437,7 @@ final class MailBox {
       final latest = now + MailLimits.ahead.inMilliseconds;
       await db.transaction((t) async {
         await Filing(t, changes, _own).removeEmptyForGood();
+        await Unsubscribed.dropOld(t, time);
         final early = {
           for (final row in await t.rawQuery(
             'SELECT id FROM mails WHERE received_at > ?',
@@ -1304,17 +1458,21 @@ final class MailBox {
           );
         }
         await Filing(t, changes, _own).refile(early);
+        await Together(t, changes, _own).settle();
       });
     });
     await _raw.removeForGood(gone);
     if (!changes.isEmpty) _tell(changes.of(accountId));
   });
 
-  /// Nothing more is read or written. The databases are closed by their owner.
+  /// Nothing more is read or written. Ends after what is going on: until then the
+  /// file can belong to that step, and whoever opens it again is refused. Bytes
+  /// that still come from the network are not waited for.
+  /// The databases are closed by their owner, who need not wait for this.
   @internal
-  Future<void> close() {
+  Future<void> close() async {
     _isClosed = true;
-    return _raw.close();
+    await Future.wait([_raw.close(), ..._running]);
   }
 
   @visibleForTesting

@@ -5,6 +5,7 @@ import '../store/mail_limits.dart';
 import '../store/mail_values.dart';
 import 'mail_content.dart';
 import 'mail_head.dart';
+import 'plain_text.dart';
 
 /// What the store keeps of the headers of a mail.
 extension StoredHead on MailHead {
@@ -35,8 +36,9 @@ extension StoredHead on MailHead {
   /// What decides about the conversation and the lane of the mail.
   MailLinks get links => MailLinks(
     references: [...references, ...inReplyTo],
-    listId: list?.id,
+    listId: list?.isForMany ?? false ? list!.id : null,
     listName: list?.name ?? '',
+    isMachineMade: isMachineMade,
     answersTo: [
       for (final person in [...replyTo, ?list?.post])
         if (person.identity != author?.identity) ?person.identity,
@@ -60,9 +62,11 @@ extension StoredContent on MailContent {
       if (part is TextPart) words.write('${_ownWords(part)} ');
       if (words.length > MailLimits.preview) return '$words';
     }
-    // Beside HTML the plain text is not in the body, and has no marks.
     final own = '$words'.trim();
-    return own.isEmpty ? _start(plain!) : own;
+    if (own.isNotEmpty) return own;
+    // Beside HTML the plain text is not in the body.
+    final beside = _ownWords(TextPart(plain!, marks: marksOf(plain!))).trim();
+    return beside.isEmpty ? _start(plain!) : beside;
   }
 
   static String _ownWords(TextPart part) {

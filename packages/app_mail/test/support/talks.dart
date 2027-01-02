@@ -20,6 +20,8 @@ final class Letter {
     this.references = const [],
     this.list,
     this.post,
+    this.unsubscribe,
+    this.isNewsletter = false,
     this.subject = 'Invented',
     this.written,
   });
@@ -35,6 +37,10 @@ final class Letter {
   final List<String> references;
   final String? list;
   final String? post;
+  final String? unsubscribe;
+
+  /// A [list] to which nobody can write. All others get a `List-Post`.
+  final bool isNewsletter;
   final String subject;
   final String? written;
 
@@ -55,7 +61,9 @@ final class Letter {
         if (answers.isNotEmpty) 'In-Reply-To: ${_ids(answers)}',
         if (references.isNotEmpty) 'References: ${_ids(references)}',
         if (list != null) 'List-Id: $list',
-        if (post != null) 'List-Post: $post',
+        if (post != null || list != null && !isNewsletter)
+          'List-Post: ${post ?? '<mailto:all@lists.example>'}',
+        if (unsubscribe != null) 'List-Unsubscribe: $unsubscribe',
         'Date: ${written ?? 'Tue, 01 Dec 2026 10:00:00 +0000'}',
         'Subject: $subject',
         '',

@@ -13,6 +13,7 @@ import '../store/mail_limits.dart';
 import 'html_reader.dart';
 import 'links.dart';
 import 'pieces.dart';
+import 'quoted_end.dart';
 import 'text_reader.dart';
 import 'view_limits.dart';
 
@@ -44,12 +45,17 @@ final class ViewedMail {
 final class MailView {
   const MailView({
     required this.pieces,
+    required this.own,
+    required this.quoted,
     required this.plain,
     required this.isCut,
     required this.text,
   });
 
   final List<ShownPiece> pieces;
+
+  /// What the sender wrote, and the older mail that is quoted below it, if any.
+  final List<ShownPiece> own, quoted;
 
   /// The plain text that came with the HTML, if its words are others.
   final List<ShownPiece>? plain;
@@ -63,7 +69,7 @@ final class MailView {
   /// The first words of the sender, without what is quoted.
   String get preview {
     final words = StringBuffer();
-    for (final piece in pieces) {
+    for (final piece in own) {
       if (piece.quotes > 0) continue;
       words.write('${plainTextOf([piece.block])} ');
       if (words.length > 3 * MailLimits.preview) break;
@@ -183,10 +189,17 @@ ViewedMail _view(
   if (blocks.isEmpty) return ViewedMail(mail, null, mayHideText: mayHide);
   final text = plainTextOf(blocks);
   final (:pieces, :isCut) = cutBlocks(blocks);
+  final (:own, :quoted) = partQuotedEnd(
+    pieces,
+    subject: mail.head.subject,
+    isAnswer: mail.head.inReplyTo.isNotEmpty,
+  );
   return ViewedMail(
     mail,
     MailView(
       pieces: pieces,
+      own: own,
+      quoted: quoted,
       plain: plain == null || saysTheSame(text, plainTextOf(plain))
           ? null
           : cutBlocks(plain).pieces,

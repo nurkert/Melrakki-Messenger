@@ -42,6 +42,7 @@ const _app = [
   [
     AppAction.openAccount,
     AppAction.openServices,
+    AppAction.openMailFolders,
     AppAction.openIgnored,
     AppAction.toggleBrightness,
     AppAction.lock,
@@ -87,6 +88,7 @@ const _conversation = [
     AppAction.muteChat,
     AppAction.quietChat,
     AppAction.leaveChat,
+    AppAction.unsubscribe,
   ],
 ];
 const _message = [

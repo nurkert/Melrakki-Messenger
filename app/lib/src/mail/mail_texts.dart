@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app_core/app_core.dart';
-import 'package:app_mail/app_mail.dart' show hiddenSender;
+import 'package:app_mail/app_mail.dart' show hiddenSender, realName;
 
 import '../../l10n/generated/app_localizations.dart';
 import '../shared/failure_text.dart';
@@ -42,13 +42,19 @@ extension MailWords on AppLocalizations {
   String mailFailure(MailFailure failure) => switch (failure) {
     MailFailure.invalidAddress => mailFailAddress,
     MailFailure.unknownSettings => mailFailSettings,
+    MailFailure.domainNotFound => mailFailDomain,
     MailFailure.noConnection => mailFailConnection,
+    MailFailure.portsBlocked => mailFailPorts,
     MailFailure.serverNotFound => mailFailServer,
     MailFailure.badCertificate => mailFailCertificate,
+    MailFailure.wrongName => mailFailName,
     MailFailure.notEncrypted => mailFailEncryption,
     MailFailure.wrongPassword => mailFailPassword,
     MailFailure.appPasswordNeeded => mailFailAppPassword,
     MailFailure.passwordNotTaken => mailFailNoPassword,
+    MailFailure.imapOff => mailFailImapOff,
+    MailFailure.passwordOrImapOff => mailFailPasswordOrImap,
+    MailFailure.sendingRefused => mailFailSending,
     MailFailure.tooManyAttempts => mailFailAttempts,
     MailFailure.alreadyAdded => mailFailAdded,
     MailFailure.noFolder => mailFailFolder,
@@ -58,6 +64,26 @@ extension MailWords on AppLocalizations {
     MailFailure.refused => mailFailRefused,
     MailFailure.closed || MailFailure.unexpected => mailFailUnexpected,
   };
+
+  /// What is wrong with a server, at the field with its name. Null if nothing is.
+  String? mailServerProblem(MailServerFinding finding) {
+    final host = foreignName(finding.host);
+    return switch (finding.failure) {
+      null => null,
+      MailFailure.unknownSettings => mailsServerMissing,
+      MailFailure.serverNotFound => mailsServerUnknown(host),
+      MailFailure.noConnection ||
+      MailFailure.portsBlocked => mailsServerSilent(host),
+      MailFailure.wrongName => switch (finding.otherName) {
+        null => mailsServerOtherName(host),
+        final other => mailsServerOther(host, foreignName(other)),
+      },
+      MailFailure.badCertificate => mailsServerUntrusted(host),
+      MailFailure.notEncrypted => mailsServerPlain(host),
+      MailFailure.passwordNotTaken => mailsServerNoPassword(host),
+      _ => mailsServerOdd(host),
+    };
+  }
 
   /// With the exact cause where the words alone help nobody.
   String mailFailureWith(MailFailure failure, String? code) =>
@@ -76,13 +102,43 @@ extension MailWords on AppLocalizations {
     ),
   };
 
+  String mailFolderName(MailFolderInfo folder) => switch (folder.kind) {
+    MailFolderKind.spam => mailFolderSpam,
+    MailFolderKind.trash => mailFolderTrash,
+    MailFolderKind.archive => mailFolderArchive,
+    MailFolderKind.sent => mailFolderSent,
+    MailFolderKind.drafts => mailFolderDrafts,
+    MailFolderKind.all => mailFolderAll,
+    MailFolderKind.flagged => mailFolderFlagged,
+    MailFolderKind.own => foreignName(folder.name),
+  };
+
+  /// What it is called to take a mail from a folder of [kind] to [shelf].
+  String mailShelfFrom(MailFolderKind kind, MailShelf shelf) => switch (shelf) {
+    MailShelf.archive => mailArchive,
+    MailShelf.trash => mailTrash,
+    MailShelf.spam => mailSpam,
+    MailShelf.back => switch (kind) {
+      MailFolderKind.spam => mailNotSpam,
+      MailFolderKind.trash => mailPutBack,
+      _ => mailToInbox,
+    },
+  };
+
   String mailTalkName(MailTalk talk) => switch (talk.kind) {
     ConversationKind.unclear => mailUnclear,
     ConversationKind.self => mailSelf,
     _ =>
-      (talk.name ?? '').trim().isNotEmpty
-          ? foreignName(talk.name!)
+      (talk.shownName ?? '').trim().isNotEmpty
+          ? foreignName(talk.shownName!)
           : readableAddress(talk.address),
+  };
+
+  /// What [talk] would be called without the user: as its mails say, or by its
+  /// address.
+  String mailClaimedName(MailTalk talk) => switch (talk.claimedName) {
+    null => readableAddress(talk.address),
+    final name => foreignName(name),
   };
 
   String mailSubject(String subject) =>
@@ -90,9 +146,17 @@ extension MailWords on AppLocalizations {
 
   /// What stands below the name in the list: trouble first, then the subject
   /// and the first words.
-  String mailPreview(MailTalk talk) {
-    final MailItem(:subject, :preview, :sending, :mark, :isOwn) = talk.newest;
-    final words = (preview ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+  String mailPreview(MailTalk talk) =>
+      mailLine(talk.newest, sender: talk.name ?? '');
+
+  /// The same of one mail. [sender] stands beside it already.
+  String mailLine(MailItem mail, {String sender = ''}) {
+    final MailItem(:subject, :preview, :sending, :mark, :isOwn) = mail;
+    final words = mailPreviewOf(
+      preview ?? '',
+      subject: subject,
+      sender: isOwn ? '' : sender,
+    );
     final line = subject.trim().isEmpty
         ? (words.isEmpty ? mailNoSubject : words)
         : words.isEmpty
@@ -109,9 +173,28 @@ extension MailWords on AppLocalizations {
     ].join(' · ');
   }
 
-  String mailPerson(MailContact person) => person.name.trim().isEmpty
-      ? shownAddress(person.address)
-      : foreignName(person.name);
+  /// How somebody is reached by mail, as [wayInFull] says it of a chat. With
+  /// several [accounts] also to which of them they write.
+  String mailInFull(MailTalk talk, List<OwnMailAccount> accounts) => [
+    mailWith(readableAddress(talk.address)),
+    if (talk.addresses.length > 1) mailAddresses(talk.addresses.length),
+    if (accounts.length > 1)
+      for (final account in accounts)
+        if (account.id == talk.accountId)
+          mailToOwn(shownAddress(account.address)),
+  ].join('\n');
+
+  String mailPerson(MailContact person) => switch (realName(person.name)) {
+    null => readableAddress(person.address),
+    final name => foreignName(name),
+  };
+
+  /// The same with the address, without that of a relay. An office without a name
+  /// is called by its domain, which the address has already.
+  String mailNoticeSender(MailContact person) => [
+    if (realName(person.name) case final name?) foreignName(name),
+    readableAddress(person.address),
+  ].join(' ');
 
   /// The name never stands without the address.
   String mailSender(MailContact person) => person.name.trim().isEmpty

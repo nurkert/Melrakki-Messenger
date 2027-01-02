@@ -19,6 +19,10 @@ final class RoomPeople {
   /// The names, as they are, of those who are in it or invited, by their ID.
   final present = <String, Object?>{};
 
+  /// The names of those of whom only older messages have told. They were in it
+  /// then, and nobody has said whether they still are.
+  final seen = <String, Object?>{};
+
   /// Who is not in it any more, was put out, or asks to be let in.
   final former = <String>{};
 }
@@ -34,6 +38,9 @@ final class KnownPeople {
 
   /// The database, as long as the session may use it.
   final Database Function() _open;
+
+  /// Stands in the part of a membership that says nothing to others.
+  static const ofHistory = 'of_history';
 
   static const _table = 'known_people';
 
@@ -121,6 +128,7 @@ final class KnownPeople {
       '''
       SELECT wanted.value AS room, substr(k, length(wanted.value) + 2) AS user,
         json_extract(v, '$membership') AS membership,
+        json_extract(v, '\$.unsigned.$ofHistory') AS of_history,
         CASE WHEN json_type(v, '$name') = 'text'
           THEN substr(json_extract(v, '$name'), 1, 300) END AS name
       FROM json_each(?) AS wanted JOIN box_room_members
@@ -137,6 +145,8 @@ final class KnownPeople {
       final people = result[row['room']]!;
       final user = row['user']! as String;
       switch (row['membership']) {
+        case 'join' || 'invite' when row['of_history'] != null:
+          people.seen[user] = row['name'];
         case 'join' || 'invite':
           people.present[user] = row['name'];
         default:

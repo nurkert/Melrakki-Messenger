@@ -34,6 +34,12 @@ extension LaneColors on AppThemeData {
   Color laneTrace(Color lane, {required Color on}) =>
       Color.alphaBlend(lane.withValues(alpha: isDark ? 0.1 : 0.08), on);
 
+  /// The ground of an own message, from the top of the screen to its bottom, or
+  /// only one. With the trace of a [lane], if it has one.
+  List<Color> ownGroundsOf(Color? lane) => lane == null
+      ? ownGrounds
+      : [for (final color in ownGrounds) laneTrace(lane, on: color)];
+
   static double _contrast(Color a, Color b) {
     final (one, other) = (a.computeLuminance(), b.computeLuminance());
     return one > other

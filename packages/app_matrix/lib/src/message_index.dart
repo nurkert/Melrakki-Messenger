@@ -2,7 +2,13 @@
 import 'dart:math';
 
 import 'package:app_bridges/app_bridges.dart'
-    show ConfirmedBridge, MessageWord, RoomWord, WhoWrote, whatBecameOf;
+    show
+        CallKind,
+        ConfirmedBridge,
+        MessageWord,
+        RoomWord,
+        WhoWrote,
+        whatBecameOf;
 import 'package:app_core/app_core.dart';
 import 'package:matrix/matrix.dart';
 
@@ -70,7 +76,7 @@ final class RoomNames {
     final counts = <String, int>{};
     final replaced = <String, int>{};
     for (final id in _members) {
-      if (own.contains(id)) continue;
+      if (own.contains(id) || standsFor(id) != id) continue;
       (_isLeftNumber(client, id) ? replaced : counts).update(
         comparableName(of(id)),
         (n) => n + 1,
@@ -96,6 +102,14 @@ final class RoomNames {
   Person _personOf(String userId) => _known[userId] ??=
       (_room.client as MatrixClient).personIn(_room, userId, tails: _tails);
 
+  final _persons = <String, String>{};
+
+  /// Who [userId] is here: themself, or the person whom they stood for, see
+  /// [BridgedChats.standsFor].
+  String standsFor(String userId) => _persons[userId] ??=
+      (_room.client as MatrixClient).bridged?.standsFor(_room.id, userId) ??
+      userId;
+
   /// See [Person.mark].
   PersonMark? markOf(String userId) => _personOf(userId).mark;
 
@@ -115,6 +129,7 @@ final class RoomNames {
 
   /// Whether nothing that was asked of these names is different in [other].
   bool isSameIn(RoomNames other) =>
+      _persons.entries.every((e) => other.standsFor(e.key) == e.value) &&
       _known.entries.every((e) => other._personOf(e.key) == e.value) &&
       _pictures.entries.every((e) => other.pictureOf(e.key) == e.value) &&
       _shared.entries.every((e) => other.isShared(e.key) == e.value);
@@ -478,7 +493,9 @@ final class MessageIndex {
   bool _isNameShared(String userId) =>
       userId != _me && !_isAtService(userId) && _names.isShared(userId);
 
-  Person person(String userId) => Person(
+  Person person(String userId) => _member(_names.standsFor(userId));
+
+  Person _member(String userId) => Person(
     userId,
     _name(userId),
     mark: _names.markOf(userId),
@@ -1792,11 +1809,38 @@ final class MessageIndex {
       return const UnsupportedContent();
     }
     final all = cleanText(content['body']);
+    if (_callIn(event, content, all) case final call?) return call;
     final text = named(isAnswer ? withoutQuote(all) : all);
     final found = source == null
         ? null
         : _previewIn(event, content, text, source);
     return TextContent(text, preview: found?.preview);
+  }
+
+  /// What the bridge of this chat says about a call there, in its words [said].
+  CallContent? _callIn(Event event, Map<String, Object?> content, String said) {
+    final bridged = _client.bridged;
+    final bridge = bridged?.madeBy(_room.id);
+    if (bridge == null) return null;
+    final word = bridged!.reader?.callWord(
+      bridge,
+      RoomWord(type: event.type, sender: event.senderId, content: content),
+    );
+    return word == null
+        ? null
+        : CallContent(
+            step: switch (word.kind) {
+              null => null,
+              CallKind.incoming => CallStep.incoming,
+              CallKind.started => CallStep.started,
+              CallKind.missed => CallStep.missed,
+              CallKind.ended => CallStep.ended,
+            },
+            isVideo: word.isVideo,
+            length: word.length,
+            service: bridged.serviceOf(bridge),
+            said: said,
+          );
   }
 
   /// None on a workplace device. If the message or the edit was encrypted, so
@@ -1845,7 +1889,7 @@ final class MessageIndex {
       content is Map ? content['reason'] : null,
       maxReason,
     )?.replaceAll('\n', ' ');
-    final byId = by is String && by.isNotEmpty ? by : null;
+    final byId = by is String && by.isNotEmpty ? _names.standsFor(by) : null;
     return RedactedContent(
       byId: byId,
       byName: byId == null ? null : _name(byId),
@@ -1869,14 +1913,16 @@ final class MessageIndex {
     final isDeleted = shown.content is RedactedContent;
     final answered = entry.answers;
     final unreached = isDeleted ? null : _unreachedOf(id, event);
+    final sender = _names.standsFor(event.senderId);
     return Message(
       id: id,
       key: _keyOf(event),
-      senderId: event.senderId,
-      senderName: _name(event.senderId),
-      senderMark: _names.markOf(event.senderId),
-      senderPictureId: _names.pictureOf(event.senderId),
-      isNameShared: _isNameShared(event.senderId),
+      senderId: sender,
+      senderName: _name(sender),
+      senderMark: _names.markOf(sender),
+      senderPictureId: _names.pictureOf(sender),
+      isNameShared: _isNameShared(sender),
+      writer: sender == event.senderId ? null : _member(event.senderId),
       time: event.originServerTs,
       content: _withResult(event, shown),
       protection: shown.protection,
@@ -1977,39 +2023,43 @@ final class MessageIndex {
     Event event,
     _Shown shown,
     String? thread,
-  ) => MessageReference(
-    id,
-    ReferenceState.found,
-    Message(
-      id: id,
-      key: _keyOf(event),
-      senderId: event.senderId,
-      senderName: _name(event.senderId),
-      senderMark: _names.markOf(event.senderId),
-      senderPictureId: _names.pictureOf(event.senderId),
-      isNameShared: _isNameShared(event.senderId),
-      time: event.originServerTs,
-      content: switch (shown.content) {
-        TextContent(:final text) => TextContent(
-          cleanText(text, _maxReferenceText),
-        ),
-        final AttachmentContent file => file.withCaption(
-          cleanText(file.caption, _maxReferenceText),
-        ),
-        final other => other,
-      },
-      protection: shown.protection,
-      isAtService: _isAtService(event.senderId),
-      delivery: _isAtService(event.senderId)
-          ? Delivery.sent
-          : event.senderId != _me
-          ? null
-          : _deliveryOf(event.status),
-      edit: shown.edit,
-      mentionsMe: shown.mentionsMe,
-      threadId: _nowThread(thread),
-    ),
-  );
+  ) {
+    final sender = _names.standsFor(event.senderId);
+    return MessageReference(
+      id,
+      ReferenceState.found,
+      Message(
+        id: id,
+        key: _keyOf(event),
+        senderId: sender,
+        senderName: _name(sender),
+        senderMark: _names.markOf(sender),
+        senderPictureId: _names.pictureOf(sender),
+        isNameShared: _isNameShared(sender),
+        writer: sender == event.senderId ? null : _member(event.senderId),
+        time: event.originServerTs,
+        content: switch (shown.content) {
+          TextContent(:final text) => TextContent(
+            cleanText(text, _maxReferenceText),
+          ),
+          final AttachmentContent file => file.withCaption(
+            cleanText(file.caption, _maxReferenceText),
+          ),
+          final other => other,
+        },
+        protection: shown.protection,
+        isAtService: _isAtService(event.senderId),
+        delivery: _isAtService(event.senderId)
+            ? Delivery.sent
+            : event.senderId != _me
+            ? null
+            : _deliveryOf(event.status),
+        edit: shown.edit,
+        mentionsMe: shown.mentionsMe,
+        threadId: _nowThread(thread),
+      ),
+    );
+  }
 
   List<Reaction> _reactionsOn(String id) {
     final entries = [
@@ -2022,7 +2072,7 @@ final class MessageIndex {
       if (symbol == null || entry.isRedacted || entry.status.isError) continue;
       if (_isTakenBack(entry)) continue;
       final (_, people) = groups[sameSymbol(symbol)] ??= (symbol, {});
-      final sender = entry.event.senderId as String;
+      final sender = _names.standsFor(entry.event.senderId);
       people[sender] ??= person(sender);
     }
     final order = _symbols[id] ??= []
@@ -2034,7 +2084,12 @@ final class MessageIndex {
     return List.unmodifiable([
       for (final symbol in order)
         if (groups[symbol] case (final shown, final people))
-          Reaction(shown, [...people.values], isMine: people.containsKey(_me)),
+          Reaction(
+            shown,
+            [...people.values],
+            isMine: people.containsKey(_me),
+            ownAtService: {...people.keys.where(_isAtService)},
+          ),
     ]);
   }
 

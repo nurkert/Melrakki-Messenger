@@ -15,6 +15,7 @@ import 'package:test/test.dart';
 
 import 'support/invented.dart';
 import 'support/mail_storage.dart';
+import 'support/waiting.dart';
 
 const _workplace = WorkplaceProfile(KeptDays.seven);
 
@@ -422,6 +423,62 @@ void main() {
     expect('$errors', isNot(contains(marker)));
     expect(printed, isEmpty);
   });
+
+  for (final (what, calls, work) in [
+    (
+      'written',
+      6,
+      (MailBox box, int inbox) => box.arrive(inbox, {2: inventedMail(2)}),
+    ),
+    // Several questions at once have the file for themselves as well.
+    ('read', 1, (MailBox box, int inbox) => box.conversations.page(limit: 50)),
+  ]) {
+    test('closing ends after what is being $what, and the next one opens at '
+        'once', () async {
+      Completer<void>? held;
+      final isWriting = Completer<void>();
+      var called = 0;
+      final slow = MailStorage(
+        storage.directory,
+        storage.key,
+        point: () async {
+          final now = held;
+          // In the middle of a step, which has the file for itself then.
+          if (now == null || ++called < calls) return;
+          if (!isWriting.isCompleted) isWriting.complete();
+          await now.future;
+        },
+      );
+      final store = await slow.openStore(now: () => now);
+      final account = await store.addAccount(inventedAccount());
+      final box = await store.box(account.id);
+      final inbox = await box.folder('INBOX', role: FolderRole.inbox);
+      await box.regrouped;
+      await box.arrive(inbox, {1: inventedMail(1)});
+      final end = held = Completer();
+      var isDone = false;
+      final writing = work(box, inbox).then((_) => isDone = true);
+      await isWriting.future;
+      var isClosed = false;
+      final closing = store.close().then((_) => isClosed = true);
+      await staysSo(
+        () => isClosed,
+        isFalse,
+        time: const Duration(milliseconds: 100),
+      );
+      end.complete();
+      await closing;
+      expect(isDone, isTrue);
+      await writing;
+
+      // The former one still has its connection to the file.
+      final next = await open();
+      final again = await next.box(account.id);
+      await again.folder('Archive');
+      expect(await again.allMails(), isNotEmpty);
+      await slow.closeAll();
+    });
+  }
 
   test('what the driver prints of a failure is not heard', () async {
     final printed = <String>[];

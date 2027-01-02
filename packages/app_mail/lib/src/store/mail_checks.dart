@@ -146,7 +146,18 @@ final class MailChecks {
     }
   }
 
-  /// The same for [ids] within a step.
+  /// The newest mails that rest without a verdict are looked at again: now there
+  /// is a word that says something about them without asking anybody.
+  Future<void> wakeResting({int most = 2000}) => _write(
+    (t, _) => t.rawUpdate(
+      'UPDATE mails SET check_due = 0 WHERE id IN (SELECT id FROM mails '
+      'WHERE verdict IS NULL AND check_due IS NULL AND was_sent = 0 '
+      'AND is_hidden = 0 ORDER BY received_at DESC, id DESC LIMIT ?)',
+      [most],
+    ),
+  );
+
+  /// The same as [forgetVerdicts] for [ids] within a step.
   static Future<void> forgetIn(
     Transaction t,
     Changes changes,
@@ -176,6 +187,38 @@ final class MailChecks {
   Future<bool> hasWrittenTo(String address) => _read((db) async {
     final person = Identities().of(address);
     return person != null && await _knows(db, person);
+  });
+
+  /// The newest mails in spam that nobody has read and that came after [since],
+  /// from an address to which the user has written or that is one of [people].
+  Future<List<StoredMail>> knownInSpam(
+    DateTime since, {
+    Set<String> people = const {},
+  }) => _read((db) async {
+    final identities = Identities();
+    final known = {for (final one in people) ?identities.of(one)};
+    final junk = rolesIn(await db.query('folders', orderBy: 'path')).entries
+        .where((entry) => entry.value == FolderRole.junk)
+        .firstOrNull
+        ?.key;
+    if (junk == null) return const [];
+    final rows = await db.rawQuery(
+      'SELECT * FROM mails WHERE id IN (SELECT mail_id FROM places '
+      'WHERE folder_id = ? AND is_leaving = 0 AND received_at > ? '
+      'AND shown_flags & ${MailFlags.seen.bits} = 0 '
+      'ORDER BY received_at DESC LIMIT 200) AND from_address IS NOT NULL '
+      'ORDER BY received_at DESC, id DESC',
+      [junk, millisOf(since)],
+    );
+    final found = <StoredMail>[];
+    for (final row in rows) {
+      final person = identities.of(row['from_address']! as String);
+      if (person == null || _own().contains(person)) continue;
+      if (known.contains(person) || await _knows(db, person)) {
+        found.add(mailIn(row));
+      }
+    }
+    return found;
   });
 
   /// The domains of everybody to whom the user has written, and the user's own.
@@ -318,8 +361,11 @@ final class MailChecks {
     (db) async => [
       for (final row in await db.rawQuery(
         'SELECT h.bytes FROM mails m JOIN heads h ON h.mail_id = m.id '
-        'WHERE m.id IN (SELECT id FROM mails WHERE is_hidden = 0 '
-        'AND was_sent = 0 ORDER BY id DESC LIMIT ?)',
+        // What the user has sent from elsewhere has passed no such server.
+        'WHERE m.id IN (SELECT m.id FROM mails m '
+        'LEFT JOIN filed f ON f.mail_id = m.id WHERE m.is_hidden = 0 '
+        'AND m.was_sent = 0 AND coalesce(f.is_own, 0) = 0 '
+        'ORDER BY m.received_at DESC, m.id DESC LIMIT ?)',
         [limit.clamp(1, MailLimits.page)],
       ))
         row['bytes']! as Uint8List,

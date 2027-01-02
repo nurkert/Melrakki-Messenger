@@ -29,9 +29,12 @@ final class MailPictureSource {
   final Uint8List _raw;
 
   /// Loads what the mail names in the web, see [WebPictures.load]. Called only
-  /// after a press.
-  final Future<Uint8List> Function(Uri address) _loadPicture;
-  late final AppMailPictures pictures = AppMailPictures(_open);
+  /// after a press. Null if nothing may be loaded.
+  final Future<Uint8List> Function(Uri address)? _loadPicture;
+  late final AppMailPictures pictures = AppMailPictures(
+    _open,
+    mayAsk: _loadPicture != null,
+  );
 
   /// Larger ones are made smaller, and of one that moves only the beginning is
   /// shown. See [profilePicture] for the limits.
@@ -64,8 +67,9 @@ final class MailPictureSource {
 
   Future<Uint8List> _load(Uri address) async {
     try {
-      if (_size > _mostLoaded) throw const WebPictureFailure();
-      final bytes = await _loadPicture(address);
+      final load = _loadPicture;
+      if (load == null || _size > _mostLoaded) throw const WebPictureFailure();
+      final bytes = await load(address);
       _size += bytes.length;
       return bytes;
     } on Object {
@@ -76,16 +80,23 @@ final class MailPictureSource {
   }
 }
 
-/// Shows where a link of a mail leads. Only a press there opens it.
-void openMailLink(BuildContext context, WidgetRef ref, ShownLink link) {
+/// Shows where a link of a mail leads. Only a press there opens it. With [isSpam]
+/// it also says so, and the app goes nowhere by itself.
+void openMailLink(
+  BuildContext context,
+  WidgetRef ref,
+  ShownLink link, {
+  bool isSpam = false,
+}) {
   final texts = AppLocalizations.of(context);
   final address = link.target;
   final inside = ref.read(accountProvider).directory.readLink('$address');
-  if (inside != null) {
+  if (inside != null && !isSpam) {
     return unawaited(openMatrixLink(context, ref, inside));
   }
   final isWeb = address.isScheme('https') || address.isScheme('http');
   final warnings = [
+    if (isSpam) texts.mailSpamLink,
     if (link.doubts.contains(LinkDoubt.otherPlace)) texts.mailLinkOther,
     if (link.doubts.contains(LinkDoubt.imitation)) texts.mailLinkImitation,
     if (link.doubts.contains(LinkDoubt.hiddenPlace)) texts.mailLinkHidden,

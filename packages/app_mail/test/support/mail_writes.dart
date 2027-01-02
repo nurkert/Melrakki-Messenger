@@ -28,7 +28,7 @@ Future<void> prepare(MailStorage storage) async {
   await box.saveIdentity(MailIdentity(address: 'anna@example.org'));
   await box.saveIdentity(MailIdentity(address: 'anna2@example.org'));
   final inbox = await box.folder('INBOX');
-  await box.folder('Archive');
+  await box.folder('Archive', role: FolderRole.archive);
   final mails = {
     for (var i = 1; i <= 8; i++) i: inventedMail(i, subject: '$i'),
   };
@@ -63,6 +63,21 @@ Future<void> prepare(MailStorage storage) async {
   await box.applyNews(
     FolderNews(folderId: inbox, uidValidity: 1, gone: [(8, 8)], uidNext: 9),
   );
+  // Two addresses as one conversation.
+  await box.arrive(inbox + 1, {
+    for (final (i, local) in ['info', 'news'].indexed)
+      i + 1: inventedMail(30 + i, sender: '$local@example.com'),
+  });
+  // Somebody has looked into the archive.
+  final old = inventedMail(40, subject: 'old');
+  await box.applyNews(
+    FolderNews(
+      folderId: inbox + 1,
+      uidValidity: 1,
+      arrived: [ArrivedMail(9, MailFlags.none, old)],
+      isLook: true,
+    ),
+  );
   await store.close();
   await storage.closeAll();
 }
@@ -95,6 +110,8 @@ typedef MailWrite = Future<void> Function(MailStore store, MailBox box);
 /// Every kind of write, by the method and, where it does different things, by
 /// what it does. `killed_test.dart` fails if a method is missing.
 final mailWrites = <String, MailWrite>{
+  'hideLost': (_, box) => box.hideLost({8}),
+  'showLooked': (_, box) => box.showLooked(2, [9]),
   // The steps of all three files are in these.
   'addAccount': (store, _) async {
     final added = await store.addAccount(inventedAccount('ben'));
@@ -143,6 +160,7 @@ final mailWrites = <String, MailWrite>{
   'saveVerdict': (_, box) =>
       box.saveVerdict(1, SenderVerdict(VerdictResult.failed, checked: start)),
   'forgetVerdicts': (_, box) => box.checks.forgetVerdicts(),
+  'wakeResting': (_, box) => box.checks.wakeResting(),
   'rest': (_, box) => box.checks.rest(2),
   'lookAgain': (_, box) => box.checks.lookAgain(3),
   'saveRaw': (_, box) =>
@@ -169,5 +187,27 @@ final mailWrites = <String, MailWrite>{
   'nameLane': (_, box) => box.conversations.nameLane(1, 'X'),
   'joinLanes': (_, box) => box.conversations.joinLanes(1, 3),
   'separateLanes': (_, box) => box.conversations.separateLanes(4),
+  'join': (_, box) async {
+    final [one, other, ...] = (await box.conversations.page()).conversations;
+    await box.conversations.join([one.id, other.id]);
+  },
+  'separate': (_, box) async => box.conversations.separate(
+    (await box.conversations.page()).conversations
+        .firstWhere((one) => one.addresses.length > 1)
+        .id,
+  ),
+  'separateOne': (_, box) async {
+    final one = (await box.conversations.page()).conversations.firstWhere(
+      (one) => one.addresses.length > 1,
+    );
+    await box.conversations.separateOne(one.id, one.addresses.first);
+  },
+  'rename': (_, box) => box.conversations.rename(1, 'X'),
+  'keepApart': (_, box) => box.conversations.keepApart({'x'}),
+  'restore': (_, box) async {
+    final [one, other, ...] = (await box.conversations.page()).conversations;
+    final before = await box.conversations.join([one.id, other.id]);
+    await box.conversations.restore(before);
+  },
   'rebuildConversations': (_, box) => box.conversations.rebuildConversations(),
 };

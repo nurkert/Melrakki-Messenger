@@ -51,6 +51,29 @@ void main() {
     ]);
   });
 
+  test('two of one moment stay as they are, whichever way is open', () {
+    final ways = {
+      for (final id in ['signal', 'matrix', 'telegram'])
+        id: way(id, [
+          message(id, time: start),
+          message(
+            'before $id',
+            time: start.subtract(const Duration(minutes: 1)),
+          ),
+        ]),
+    };
+    List<String> withOpen(String open) => [
+      for (final one in mergeWays(ways[open]!.view.rows.rows, [
+        for (final id in ['signal', 'matrix', 'telegram'])
+          if (id != open) ways[id]!,
+      ], hasOlder: false))
+        (one.row.message.content as TextContent).text,
+    ];
+    final order = withOpen('signal');
+    expect(withOpen('matrix'), order);
+    expect(withOpen('telegram'), order);
+  });
+
   test('two that wrote at once in two ways are no block', () {
     final rows = mergeWays(TimelineRows([at(3), at(1)]).rows, [
       way('signal', [at(2)]),
@@ -61,26 +84,63 @@ void main() {
     }
   });
 
-  test('nothing stands beside a gap', () {
-    final others = [
-      way('signal', [at(20), at(5)]),
+  test('a gap in one way is said where it is', () {
+    List<String> gaps(List<WayRow> rows) => [
+      for (final one in rows)
+        if (one.lacksOlder) one.way?.chat.id ?? 'own',
     ];
+    final own = TimelineRows([at(10)]).rows;
+    final whole = mergeWays(own, [
+      way('signal', [at(20), at(5)]),
+    ], hasOlder: false);
+    expect(said(whole), ['signal 20', 'own 10', 'signal 5']);
+    expect(gaps(whole), isEmpty);
+    // Below messages of the other way, those of this one may be missing.
+    final less = mergeWays(own, [
+      way('signal', [at(20), at(5)], hasOlder: true),
+    ], hasOlder: true);
+    expect(said(less), said(whole));
+    expect(gaps(less), ['own']);
+    expect(less[1].lacksOlder, isTrue);
     expect(
-      said(mergeWays(TimelineRows([at(10)]).rows, others, hasOlder: true)),
-      ['signal 20', 'own 10'],
-    );
-    expect(
-      said(mergeWays(TimelineRows([at(10)]).rows, others, hasOlder: false)),
-      ['signal 20', 'own 10', 'signal 5'],
+      gaps(
+        mergeWays(TimelineRows([at(10), at(5)]).rows, [
+          way('signal', [at(20)], hasOlder: true),
+        ], hasOlder: true),
+      ),
+      ['signal'],
     );
   });
 
-  test('another way loads on until it reaches as far back', () {
-    final own = viewOf([at(30), at(10)]);
-    expect(isBehind(own, viewOf([at(20)], hasOlder: true)), isTrue);
-    expect(isBehind(own, viewOf([at(20), at(5)], hasOlder: true)), isFalse);
-    expect(isBehind(own, viewOf([at(20)])), isFalse);
-    expect(isBehind(own, TimelineView.closed()), isFalse);
+  test('the same is there whichever way is open', () {
+    final random = Random(20270102);
+    for (var round = 0; round < 200; round++) {
+      List<Message> talk() => [
+        for (var i = 0, time = 900; i < random.nextInt(9); i++)
+          at(time -= 1 + random.nextInt(90)),
+      ];
+      final a = talk();
+      final b = talk().where((m) => a.every((o) => o.time != m.time)).toList();
+      final (isA, isB) = (random.nextBool(), random.nextBool());
+      List<String> look(List<WayRow> rows, String own) => [
+        for (final one in rows)
+          '${one.way?.chat.id ?? own} ${one.row.message.key} ${one.lacksOlder}',
+      ];
+      expect(
+        look(
+          mergeWays(TimelineRows(a).rows, [
+            way('b', b, hasOlder: isB),
+          ], hasOlder: isA),
+          'a',
+        ),
+        look(
+          mergeWays(TimelineRows(b).rows, [
+            way('a', a, hasOlder: isA),
+          ], hasOlder: isB),
+          'b',
+        ),
+      );
+    }
   });
 
   test('each way keeps its order, whatever its clock says', () {

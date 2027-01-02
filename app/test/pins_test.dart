@@ -41,7 +41,7 @@ void main() {
           chat(
             'c$i',
             name: 'Chat $i',
-            pinOrder: pins.contains('c$i') ? pins.indexOf('c$i') : null,
+            pinOrder: pins.contains('c$i') ? pins.indexOf('c$i') << 20 : null,
             last: message('text $i'),
           ),
       ],
@@ -653,7 +653,7 @@ void main() {
     expect(labels, {
       'Delete',
       'Mark as read', 'Unmute', 'Remove from the top', 'Move forward', //
-      'Move to quiet chats', 'About this chat',
+      'Keep at the end', 'Move to quiet chats', 'Rename', 'About this chat',
     });
     tester.binding.performSemanticsAction(
       SemanticsActionEvent(

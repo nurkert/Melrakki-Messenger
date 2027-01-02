@@ -25,7 +25,9 @@ class AppMeasured extends StatefulWidget {
 }
 
 class _AppMeasuredState extends State<AppMeasured> {
-  double _height = 0;
+  /// Null until it was measured: whoever asks may have guessed, and nothing at
+  /// all is a height too.
+  double? _height;
 
   void _measure() {
     if (!mounted) return;
@@ -45,7 +47,7 @@ class _AppMeasuredState extends State<AppMeasured> {
   void didUpdateWidget(AppMeasured old) {
     super.didUpdateWidget(old);
     if (old.of == widget.of) return;
-    _height = 0;
+    _height = null;
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
   }
 

@@ -109,6 +109,93 @@ void main() {
     });
   });
 
+  group('a number that the bridge itself knows', () {
+    const signal = 'signal_0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9';
+    const topic = 'Signal private chat with +4915550100200';
+
+    test('is the ID at WhatsApp, and no internal number', () async {
+      await confirm('whatsapp');
+      expect(names.numberOf(here(_phone)), '+491713920012');
+      for (final none in [
+        'whatsapp_lid-91827364550012',
+        'whatsapp_bot-718584497008509',
+        'mira',
+      ]) {
+        expect(names.numberOf(here(none)), isNull, reason: none);
+      }
+      expect(names.numberOf('@$_phone:elsewhere.test'), isNull);
+    });
+
+    test('is in the topic at Signal, if the bot has said it', () async {
+      final bridge = await confirm('signal');
+      String? by(String sender, Object? text) =>
+          names.numberOf(here(signal), topic: (sender: sender, text: text));
+      expect(by(bridge.bot, topic), '+4915550100200');
+      expect(names.numberOf(here(signal)), isNull);
+      // Anybody in the chat may change it.
+      expect(by(here(signal), topic), isNull);
+      expect(by(here('me'), topic), isNull);
+      for (final other in [
+        'Signal private chat',
+        'Call +4915550100200',
+        '$topic or so',
+        'Signal private chat with 015550100200',
+        null,
+        5,
+      ]) {
+        expect(by(bridge.bot, other), isNull, reason: '$other');
+      }
+      expect(
+        names.numberOf(here('mira'), topic: (sender: bridge.bot, text: topic)),
+        isNull,
+      );
+    });
+
+    test('is what its API has told, after the ID and the topic', () async {
+      const told = '+4915550100300';
+      const lid = 'whatsapp_lid-91827364550012';
+      expect(names.numberOf(here(lid), told: told), isNull, reason: 'no yes');
+      await confirm('whatsapp');
+      final bridge = await confirm('signal');
+      expect(names.numberOf(here(lid), told: told), told);
+      expect(names.numberOf(here(_phone), told: told), '+491713920012');
+      expect(names.numberOf(here(signal), told: told), told);
+      expect(
+        names.numberOf(
+          here(signal),
+          topic: (sender: bridge.bot, text: topic),
+          told: told,
+        ),
+        '+4915550100200',
+      );
+      // Nobody else, and nothing else.
+      expect(names.numberOf(here('mira'), told: told), isNull);
+      expect(names.numberOf('@$lid:elsewhere.test', told: told), isNull);
+      expect(names.numberOf(here(lid), told: '015550100300'), isNull);
+      expect(names.numberOf(here(lid), told: 'Lena'), isNull);
+    });
+
+    test('is no number without a yes to the bridge', () {
+      expect(names.numberOf(here(_phone)), isNull);
+    });
+
+    test('is never one of a service that names none', () async {
+      for (final id in ['telegram', 'instagram', 'discord', 'linkedin']) {
+        final bridge = await confirm(id);
+        for (final first in _forms[id]!) {
+          expect(
+            names.numberOf(
+              here(first),
+              topic: (sender: bridge.bot, text: topic),
+            ),
+            isNull,
+            reason: first,
+          );
+        }
+      }
+    });
+  });
+
   group('the name that the bridge reports', () {
     setUp(() => confirm('whatsapp'));
 

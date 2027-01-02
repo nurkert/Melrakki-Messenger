@@ -575,6 +575,19 @@ abstract final class AppIcons {
       fill: false,
     ),
   ]);
+  static final bottom = AppIconData('bottom', [
+    IconLayer(
+      Path()
+        ..moveTo(5, 19.5)
+        ..lineTo(19, 19.5)
+        ..moveTo(12, 4)
+        ..lineTo(12, 15)
+        ..moveTo(7, 10.5)
+        ..lineTo(12, 15.5)
+        ..lineTo(17, 10.5),
+      fill: false,
+    ),
+  ]);
   static final place = AppIconData('place', [
     IconLayer(
       Path()
@@ -1418,6 +1431,113 @@ abstract final class AppIcons {
       fill: false,
     ),
   ]);
+  static final folder = AppIconData('folder', [
+    IconLayer(
+      Path()
+        ..moveTo(4, 8)
+        ..arcToPoint(
+          const Offset(6, 6),
+          radius: const Radius.elliptical(2, 2),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(9.6, 6)
+        ..lineTo(11.8, 8.4)
+        ..lineTo(18, 8.4)
+        ..arcToPoint(
+          const Offset(20, 10.4),
+          radius: const Radius.elliptical(2, 2),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(20, 17)
+        ..arcToPoint(
+          const Offset(18, 19),
+          radius: const Radius.elliptical(2, 2),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(6, 19)
+        ..arcToPoint(
+          const Offset(4, 17),
+          radius: const Radius.elliptical(2, 2),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..close(),
+      fill: false,
+    ),
+  ]);
+  static final inbox = AppIconData('inbox', [
+    IconLayer(
+      Path()
+        ..moveTo(4, 13.5)
+        ..lineTo(6.6, 6.5)
+        ..arcToPoint(
+          const Offset(8.5, 5.2),
+          radius: const Radius.elliptical(2, 2),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(15.5, 5.2)
+        ..arcToPoint(
+          const Offset(17.4, 6.5),
+          radius: const Radius.elliptical(2, 2),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(20, 13.5)
+        ..lineTo(20, 17)
+        ..arcToPoint(
+          const Offset(18, 19),
+          radius: const Radius.elliptical(2, 2),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(6, 19)
+        ..arcToPoint(
+          const Offset(4, 17),
+          radius: const Radius.elliptical(2, 2),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..close()
+        ..moveTo(4, 13.5)
+        ..lineTo(8.5, 13.5)
+        ..lineTo(9.7, 15.8)
+        ..lineTo(14.3, 15.8)
+        ..lineTo(15.5, 13.5)
+        ..lineTo(20, 13.5),
+      fill: false,
+    ),
+  ]);
+  static final spam = AppIconData('spam', [
+    IconLayer(
+      Path()
+        ..moveTo(8.7, 4)
+        ..lineTo(15.3, 4)
+        ..lineTo(20, 8.7)
+        ..lineTo(20, 15.3)
+        ..lineTo(15.3, 20)
+        ..lineTo(8.7, 20)
+        ..lineTo(4, 15.3)
+        ..lineTo(4, 8.7)
+        ..close()
+        ..moveTo(12, 8.3)
+        ..lineTo(12, 12.7)
+        ..moveTo(12, 15.7)
+        ..lineTo(12.01, 15.7),
+      fill: false,
+    ),
+  ]);
   static final music = AppIconData('music', [
     IconLayer(
       Path()
@@ -1934,6 +2054,34 @@ abstract final class AppIcons {
       fill: false,
       strokeWidth: 2,
       cut: true,
+    ),
+  ]);
+  static final matrix = AppIconData('matrix', [
+    IconLayer(
+      Path()
+        ..moveTo(4.8, 4.5)
+        ..lineTo(10.4, 4.5)
+        ..lineTo(10.4, 7.2)
+        ..lineTo(7.7, 7.2)
+        ..lineTo(7.7, 16.8)
+        ..lineTo(10.4, 16.8)
+        ..lineTo(10.4, 19.5)
+        ..lineTo(4.8, 19.5)
+        ..close(),
+      fill: true,
+    ),
+    IconLayer(
+      Path()
+        ..moveTo(19.2, 4.5)
+        ..lineTo(13.6, 4.5)
+        ..lineTo(13.6, 7.2)
+        ..lineTo(16.3, 7.2)
+        ..lineTo(16.3, 16.8)
+        ..lineTo(13.6, 16.8)
+        ..lineTo(13.6, 19.5)
+        ..lineTo(19.2, 19.5)
+        ..close(),
+      fill: true,
     ),
   ]);
 }

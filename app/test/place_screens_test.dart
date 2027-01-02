@@ -4,6 +4,7 @@
 // in the looks of screens_test.dart, which also says how to see the pictures.
 // The coordinates are those of public landmarks.
 import 'package:app/l10n/generated/app_localizations.dart';
+import 'package:app/src/address_book/address_book.dart';
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/chats/timeline_controller.dart';
 import 'package:app/src/home/link_dialog.dart';
@@ -189,6 +190,9 @@ void main() {
         overrides: [
           accountProvider.overrideWithValue(_account(isGerman: false)),
           // They need the rest of the vault.
+          bookedPeopleProvider.overrideWithValue(
+            BookedPeople(AddressBook.none, joined: JoinedPeople.none),
+          ),
           lanesProvider.overrideWithBuild((_, _) => LanesView.none),
           // A service that takes no places: one sentence more.
           timelineProvider.overrideWithBuild(

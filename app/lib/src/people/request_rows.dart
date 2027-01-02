@@ -255,7 +255,7 @@ List<Object> mixRows(List<Chat> chats, List<WaitingRow> waiting) {
   final rows = <Object>[];
   var next = 0;
   for (final chat in chats) {
-    if (chat.lastMessage?.time case final time?) {
+    if (chat.lastTime case final time?) {
       while (next < waiting.length && !waiting[next].time.isBefore(time)) {
         rows.add(waiting[next++]);
       }

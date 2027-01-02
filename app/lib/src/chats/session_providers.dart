@@ -6,11 +6,13 @@ import 'package:app_core/app_core.dart';
 import 'package:app_player/app_player.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../address_book/address_book.dart';
 import '../commands/recent_commands.dart';
 import '../mail/mail_providers.dart';
 import '../media/chosen_files.dart';
 import '../media/file_drops.dart';
 import '../media/system_files.dart';
+import '../people/person_mail.dart';
 import '../polls/poll_drafts.dart';
 import '../shared/apart.dart';
 import '../shared/chat_names.dart';
@@ -20,6 +22,7 @@ import '../start/waiting_picture.dart';
 import 'deletions.dart';
 import 'drafts.dart';
 import 'partings.dart';
+import 'used_ways.dart';
 
 // These exist only in the container of an open vault, see AppController.
 
@@ -92,16 +95,35 @@ final userIdProvider = Provider<String?>((ref) {
   return ref.watch(accountProvider).identity?.userId;
 });
 
-/// Newest activity first.
-final chatsProvider = NotifierProvider<_Chats, List<Chat>>(_Chats.new);
+/// Newest activity first. Whoever stands in the address book of this device is
+/// called and looks as there.
+final chatsProvider = NotifierProvider<_Chats, List<Chat>>(
+  () => _Chats(isBooked: true),
+);
+
+/// The same without the address book, for what leaves the app, such as notices.
+final serviceChatsProvider = NotifierProvider<_Chats, List<Chat>>(
+  () => _Chats(isBooked: false),
+);
 
 final class _Chats extends Notifier<List<Chat>> {
+  _Chats({required this.isBooked});
+
+  final bool isBooked;
+
   @override
   List<Chat> build() {
     final account = ref.watch(accountProvider);
-    final updates = account.chatUpdates.listen((next) => state = next);
+    final people = isBooked ? ref.watch(bookedPeopleProvider) : null;
+    final joined = ref.watch(joinedPeopleProvider);
+    List<Chat> named(List<Chat> all) {
+      final chats = joined.called(all);
+      return people?.nameIn(chats) ?? chats;
+    }
+
+    final updates = account.chatUpdates.listen((next) => state = named(next));
     ref.onDispose(updates.cancel);
-    return account.chats;
+    return named(account.chats);
   }
 }
 
@@ -138,14 +160,206 @@ final class _JoinedPeople extends Notifier<JoinedPeople> {
   }
 }
 
+/// The conversation that is open, with all ways to the person. See [OpenWays].
+final openWaysProvider = NotifierProvider<OpenWaysKeeper, OpenWays?>(
+  OpenWaysKeeper.new,
+);
+
+/// An open conversation is that with a person and not one of its chats.
+final class OpenWays {
+  const OpenWays(this.page, this.ways, [this.mails = const []]);
+
+  /// The same for as long as it is open. It says nothing else.
+  final String page;
+
+  /// In an order that does not change. A new one comes last.
+  final List<Chat> ways;
+
+  /// The conversations by mail with the same person.
+  final List<MailTalk> mails;
+
+  bool holds(String chatId) => ways.any((way) => way.id == chatId);
+}
+
+/// Keeps what is open together until the user leaves it or says that these are
+/// different people. Whatever is not known for a moment stays as it was: while
+/// the members of a chat are loaded it can look like a group, have no bridge or
+/// be out of the list, and the conversation may not fall apart for that.
+///
+/// So somebody else who comes into one of the chats does not end it either.
+/// What they write has their name, and the next time that chat stands alone.
+final class OpenWaysKeeper extends Notifier<OpenWays?> {
+  OpenWays? _now;
+  String? _userId;
+
+  /// Who each way was with when it came, by the ID of the chat.
+  final _contacts = <String, String>{};
+
+  @override
+  OpenWays? build() {
+    final userId = ref.watch(userIdProvider);
+    final id = ref.watch(openChatProvider);
+    final people = ref.watch(joinedPeopleProvider);
+    final chats = ref.watch(chatsProvider);
+    // For a moment nobody is signed in, as while a session is renewed.
+    if (userId != null && userId != _userId) {
+      _userId = userId;
+      _now = null;
+    }
+    if (id == null || MailTalk.isIdOf(id)) return _now = null;
+    final now = _now;
+    final next = now == null || !_goesOnWith(now, id, people, chats)
+        ? _begin(id, people, chats)
+        : _next(now, id, people, chats);
+    return _now = _withMails(next, now?.page == next.page ? now : null, people);
+  }
+
+  /// With the mails of the same person. Those that were there stay, unless the
+  /// user has taken them apart or removed their account: one can be out of the
+  /// list while mails are filed anew.
+  OpenWays _withMails(OpenWays next, OpenWays? last, JoinedPeople people) {
+    final person = next.ways
+        .map((way) => people.of(_contacts[way.id]))
+        .nonNulls
+        .firstOrNull;
+    final now = person == null
+        ? const <MailTalk>[]
+        : people.mailsWith(person, ref.watch(personMailsProvider));
+    final byId = {for (final talk in now) talk.id: talk};
+    final accounts = ref
+        .watch(
+          mailNowProvider.select(
+            (now) => now.accounts.map((account) => account.id).join(' '),
+          ),
+        )
+        .split(' ');
+    final before = last?.mails ?? const <MailTalk>[];
+    final mails = [
+      for (final talk in before)
+        if (byId.remove(talk.id) case final newer?)
+          newer
+        else if (person != null &&
+            accounts.contains(talk.accountId) &&
+            identical(people.ofMail(talk), person))
+          talk,
+      ...byId.values,
+    ];
+    final isSame =
+        mails.length == before.length &&
+        mails.indexed.every((one) => identical(one.$2, before[one.$1]));
+    if (isSame && identical(next, last)) return next;
+    return OpenWays(next.page, next.ways, isSame ? before : mails);
+  }
+
+  /// Whether [id] belongs to what is open already.
+  bool _goesOnWith(
+    OpenWays now,
+    String id,
+    JoinedPeople people,
+    List<Chat> chats,
+  ) {
+    if (now.holds(id)) return true;
+    final chat = chats.where((chat) => chat.id == id).firstOrNull;
+    final person = people.of(chat?.personId);
+    return person != null &&
+        now.ways.any((way) => identical(people.of(_contacts[way.id]), person));
+  }
+
+  OpenWays _begin(String id, JoinedPeople people, List<Chat> chats) {
+    _contacts.clear();
+    final chat = chats.where((chat) => chat.id == id).firstOrNull;
+    final ways = chat == null ? const <Chat>[] : people.chatsWith(chat, chats);
+    for (final way in ways) {
+      if (way.personId case final contact?) _contacts[way.id] = contact;
+    }
+    return OpenWays(id, ways);
+  }
+
+  OpenWays _next(
+    OpenWays now,
+    String id,
+    JoinedPeople people,
+    List<Chat> chats,
+  ) {
+    final byId = {for (final chat in chats) chat.id: chat};
+    // It can have been opened before it was known with whom it is.
+    final contact = _contacts[id] ?? byId[id]?.personId;
+    final person = people.of(contact);
+    final ways = <Chat>[
+      for (final way in now.ways)
+        if (way.id == id ||
+            person != null && identical(people.of(_contacts[way.id]), person))
+          _newer(way, byId[way.id], isAlone: person == null),
+    ];
+    final here = {for (final way in ways) way.id};
+    if (person != null) {
+      for (final chat in chats) {
+        if (here.contains(chat.id) ||
+            !identical(people.of(chat.personId), person) ||
+            people.chatsWith(chat, chats).length < 2) {
+          continue;
+        }
+        ways.add(chat);
+      }
+    } else if (ways.isEmpty) {
+      if (byId[id] case final chat?) ways.add(chat);
+    }
+    for (final way in ways) {
+      if (way.personId case final contact?) _contacts[way.id] = contact;
+    }
+    final isSame =
+        ways.length == now.ways.length &&
+        ways.indexed.every((way) => identical(way.$2, now.ways[way.$1]));
+    return isSame ? now : OpenWays(now.page, ways, now.mails);
+  }
+
+  /// What is known of [way] now, unless less is known than before.
+  Chat _newer(Chat way, Chat? next, {required bool isAlone}) {
+    if (next == null) return way;
+    if (isAlone) return next;
+    final isLess =
+        !next.looksDirect ||
+        next.personId != _contacts[way.id] ||
+        next.bridge == null && way.bridge != null;
+    return isLess ? way : next;
+  }
+
+  @override
+  bool updateShouldNotify(OpenWays? previous, OpenWays? next) =>
+      !identical(previous, next);
+}
+
 /// The chats with the person of a chat, by the ID of that, in the order in which
-/// the user has joined them. Empty if there is only this one.
+/// the user has joined them. Empty if there is only this one, and no mail of the
+/// person either. Of what is open nothing goes, see [OpenWaysKeeper].
 final waysProvider = Provider.family<List<Chat>, String>((ref, chatId) {
+  final open = ref.watch(openWaysProvider);
+  if (open != null && open.holds(chatId)) {
+    return open.ways.length > 1 || open.mails.isNotEmpty ? open.ways : const [];
+  }
   final chats = ref.watch(chatsProvider);
   final chat = chats.where((chat) => chat.id == chatId).firstOrNull;
   if (chat == null) return const [];
   final ways = ref.watch(joinedPeopleProvider).chatsWith(chat, chats);
-  return ways.length > 1 ? ways : const [];
+  return ways.length > 1 || ref.watch(mailsBesideProvider(chatId)).isNotEmpty
+      ? ways
+      : const [];
+});
+
+/// The conversations by mail with the person of a chat, by the ID of that.
+final mailsBesideProvider = Provider.family<List<MailTalk>, String>((
+  ref,
+  chatId,
+) {
+  final open = ref.watch(openWaysProvider);
+  if (open != null && open.holds(chatId)) return open.mails;
+  return ref
+          .watch(linesOfMailProvider)
+          .values
+          .where((line) => line.holds(chatId))
+          .firstOrNull
+          ?.mails ??
+      const [];
 });
 
 /// The chats whose messages stand in the open conversation as well, because they
@@ -174,22 +388,63 @@ final class WaysBeside extends Notifier<({String chatId, Set<String> ids})?> {
   }
 }
 
-/// Whether a conversation shows what the person has written in all ways, and not
-/// only in the one that is open. The user can switch it, on this device.
-final waysTogetherProvider = NotifierProvider<WaysTogether, bool>(
-  WaysTogether.new,
-);
+/// The ID of the open chat, or of a conversation by mail with the same person,
+/// if only this way to them is shown, and not all in one conversation. All are back as soon as another chat is opened.
+final aloneWayProvider = NotifierProvider<AloneWay, String?>(AloneWay.new);
 
-final class WaysTogether extends Notifier<bool> {
-  static const _name = 'ways_apart';
+final class AloneWay extends Notifier<String?> {
+  @override
+  String? build() {
+    ref.listen(openChatProvider, (_, open) {
+      if (open != state) state = null;
+    });
+    return null;
+  }
+
+  /// Null shows all.
+  void show(String? chatId) => state = chatId;
+}
+
+/// The conversation by mail to which the field of the open chat writes, because
+/// the user has chosen it: then what is typed goes out as a mail, and never as a
+/// message. Null while it writes messages.
+///
+/// The open chat is always a chat. Whoever opens a mail of somebody with chats
+/// gets one of those and this.
+final mailWayProvider = NotifierProvider<MailWay, String?>(MailWay.new);
+
+final class MailWay extends Notifier<String?> {
+  static const _name = 'mail_way';
 
   @override
-  bool build() => ref.watch(localStoreProvider)[_name] == null;
-
-  void toggle() {
-    state = !state;
-    ref.read(localStoreProvider)[_name] = state ? null : 'yes';
+  String? build() {
+    ref.watch(userIdProvider);
+    return ref.watch(localStoreProvider)[_name];
   }
+
+  /// Only ever after a press of the user, or null when the mail is gone.
+  void choose(String? talkId) {
+    if (talkId == state) return;
+    state = talkId;
+    ref.read(localStoreProvider)[_name] = talkId;
+  }
+}
+
+/// A chat of a line that the list has to show and light up once, such as after
+/// two were joined: it can stand somewhere else then, and be called otherwise.
+final soughtChatProvider = NotifierProvider<SoughtChat, String?>(
+  SoughtChat.new,
+);
+
+final class SoughtChat extends Notifier<String?> {
+  @override
+  String? build() {
+    ref.watch(userIdProvider);
+    return null;
+  }
+
+  void seek(String chatId) => state = chatId;
+  void found() => state = null;
 }
 
 /// All but those that the user has put out of the list, see
@@ -206,16 +461,93 @@ final _presentChatsProvider = Provider<List<Chat>>((ref) {
                 for (final chat in chats)
                   if (!away.contains(chat.id)) chat,
               ],
+        mails: ref.watch(personMailsProvider),
       );
 });
 
+/// The conversations by mail that stand in the line of a person, by their IDs,
+/// with that line. They have none of their own.
+final linesOfMailProvider = Provider<Map<String, Chat>>(
+  (ref) => {
+    for (final line in ref.watch(_presentChatsProvider))
+      for (final talk in line.mails) talk.id: line,
+  },
+);
+
+/// A conversation that the user keeps at a place of the list.
+final class KeptRow {
+  const KeptRow(this.row, {required this.keptAs, required this.number});
+
+  /// A [Chat] or a [MailTalk].
+  final Object row;
+
+  /// What is kept there: of a person with several chats one of those, otherwise
+  /// the same as [id].
+  final String keptAs;
+
+  /// See [Chat.pinOrder].
+  final int number;
+
+  String get id => rowId(row);
+
+  /// Whether it is or stands for the conversation [id].
+  bool holds(String? id) => switch (row) {
+    final Chat chat => chat.holds(id),
+    _ => this.id == id,
+  };
+}
+
+/// The ID of a chat or of a conversation by mail.
+String rowId(Object row) => switch (row) {
+  Chat(:final id) || MailTalk(:final id) => id,
+  _ => throw ArgumentError.value(row),
+};
+
+/// What the user keeps at a place, chats and mail in one order, that of the
+/// user.
+final keptRowsProvider = Provider.family<List<KeptRow>, KeptPlace>((
+  ref,
+  place,
+) {
+  KeptRow rowOf(Chat line) {
+    final (number, id) = [
+      for (final chat in line.all)
+        if (chat.orderAt(place) case final number?) (number, chat.id),
+      for (final talk in line.mails)
+        if (talk.orderAt(place) case final number?) (number, talk.id),
+    ].reduce((a, b) => compareKept(a, b) <= 0 ? a : b);
+    return KeptRow(line, keptAs: id, number: number);
+  }
+
+  return [
+    for (final chat in ref.watch(_presentChatsProvider))
+      if (chat.kept == place) rowOf(chat),
+    for (final talk in ref.watch(mailTalksProvider))
+      if (talk.kept == place &&
+          !ref.watch(linesOfMailProvider).containsKey(talk.id))
+        KeptRow(talk, keptAs: talk.id, number: talk.orderAt(place)!),
+  ]..sort((a, b) => compareKept((a.number, a.keptAs), (b.number, b.keptAs)));
+});
+
+/// The conversations by mail that stand between the ordinary chats.
+final listedMailProvider = Provider<List<MailTalk>>(
+  (ref) => [
+    for (final talk in ref.watch(mailTalksProvider))
+      if (talk.kept == null &&
+          !ref.watch(linesOfMailProvider).containsKey(talk.id))
+        talk,
+  ],
+);
+
 /// The chats that the user keeps at the top, in the order of the user.
 final pinnedChatsProvider = Provider<List<Chat>>(
-  (ref) => [
-    for (final chat in ref.watch(_presentChatsProvider))
-      if (chat.isPinned) chat,
-  ]..sort((a, b) => a.pinOrder!.compareTo(b.pinOrder!)),
+  (ref) => _keptChats(ref, KeptPlace.top),
 );
+
+List<Chat> _keptChats(Ref ref, KeptPlace place) => [
+  for (final kept in ref.watch(keptRowsProvider(place)))
+    if (kept.row case final Chat chat) chat,
+];
 
 /// The chats that are folded away at the end of the list, see [Chat.isFolded].
 final quietChatsProvider = Provider<List<Chat>>(
@@ -238,21 +570,43 @@ final class QuietOpen extends Notifier<bool> {
   void toggle() => state = !state;
 }
 
-/// As the list shows them: first the pinned ones, and the quiet ones last, if
-/// they are unfolded. The open one is always there, or it would go in the moment
-/// in which it is read, and the keyboard would start again at the top.
+/// As the list shows them: first those at the top, then the ordinary ones, the
+/// quiet ones if they are unfolded, and last those that are kept at the end. The
+/// open one is always there, or it would go in the moment in which it is read,
+/// and the keyboard would start again at the top.
 final listedChatsProvider = Provider<List<Chat>>(
   (ref) => [
     ...ref.watch(pinnedChatsProvider),
     for (final chat in ref.watch(_presentChatsProvider))
-      if (!chat.isPinned && !chat.isFolded) chat,
+      if (chat.kept == null && !chat.isFolded) chat,
     ...ref.watch(quietOpenProvider)
         ? ref.watch(quietChatsProvider)
         : ref
               .watch(quietChatsProvider)
               .where((chat) => chat.holds(ref.watch(openChatProvider))),
+    ..._keptChats(ref, KeptPlace.end),
   ],
 );
+
+/// The IDs of all conversations of the list, from its beginning to its end.
+final listedIdsProvider = Provider<List<String>>((ref) {
+  final chats = ref.watch(listedChatsProvider);
+  return [
+    for (final kept in ref.watch(keptRowsProvider(KeptPlace.top))) kept.id,
+    for (final row in mixMail(
+      [
+        for (final chat in chats)
+          if (chat.kept == null && !chat.isFolded) chat,
+      ],
+      ref.watch(listedMailProvider),
+      (row) => row is Chat ? row.lastTime : null,
+    ))
+      rowId(row),
+    for (final chat in chats)
+      if (chat.isFolded) chat.id,
+    for (final kept in ref.watch(keptRowsProvider(KeptPlace.end))) kept.id,
+  ];
+});
 
 /// What was typed into the search field above the list.
 final chatSearchProvider = NotifierProvider<ChatSearch, String>(ChatSearch.new);
@@ -284,10 +638,16 @@ final shownChatsProvider = Provider<List<Chat>>((ref) {
     for (final chat in ref.watch(joinedPeopleProvider).join([
       for (final chat in ref.watch(chatsProvider))
         if (!leaving.containsKey(chat.id)) chat,
-    ]))
+    ], mails: ref.watch(personMailsProvider)))
       // Each way has its own name for the person.
       if ([
-            for (final one in chat.all) ...[?one.name, ...one.people],
+            for (final one in chat.all) ...one.allNames,
+            for (final talk in chat.mails) ...[
+              ?talk.ownName,
+              ?talk.name,
+              ...talk.addresses,
+              talk.address,
+            ],
           ].join(' ')
           case final names
           when words.every(SearchText.fold(names).contains) ||
@@ -309,13 +669,27 @@ final class OpenChat extends Notifier<String?> {
   }
 
   /// Ends the search in the list, unless it [keepsSearch].
+  ///
+  /// The mails of a person with chats open one of these, and the field writes a
+  /// mail then.
   void open(String? id, {bool keepsSearch = false}) {
+    String? mailId;
+    final line = id != null && MailTalk.isIdOf(id)
+        ? _list.read(linesOfMailProvider)[id]
+        : null;
+    if (line != null) {
+      mailId = id;
+      id = line.joined.any((chat) => chat.id == state)
+          ? state
+          : _list.read(usedWaysProvider.notifier).sorted(line.joined).first.id;
+    }
     if (id != null) {
       ref.read(recentUseProvider).addChat(id);
       if (!keepsSearch) ref.read(chatSearchProvider.notifier).search('');
     }
     state = id;
     ref.read(localStoreProvider)[_name] = id;
+    ref.read(mailWayProvider.notifier).choose(mailId);
     if (id != null) {
       // Whoever goes to a chat wants it in the list.
       ref.read(partingsProvider.notifier).takeBack(id);
@@ -328,34 +702,22 @@ final class OpenChat extends Notifier<String?> {
 
   /// In the order of the list. What a search finds has no mail yet.
   List<String> _shownIds() {
-    final chats = ref.read(shownChatsProvider);
-    if (ref.read(chatSearchProvider).trim().isNotEmpty) {
-      return [for (final chat in chats) chat.id];
+    if (ref.read(chatSearchProvider).trim().isEmpty) {
+      return _list.read(listedIdsProvider);
     }
-    final mixed = mixMail(
-      [
-        for (final chat in chats)
-          if (!chat.isPinned && !chat.isFolded) chat,
-      ],
-      ref.read(mailTalksProvider),
-      (row) => row is Chat ? row.lastMessage?.time : null,
-    );
-    return [
-      for (final chat in chats)
-        if (chat.isPinned) chat.id,
-      for (final row in mixed)
-        if (row case Chat(:final id) || MailTalk(:final id)) id,
-      for (final chat in chats)
-        if (!chat.isPinned && chat.isFolded) chat.id,
-    ];
+    return [for (final chat in _list.read(shownChatsProvider)) chat.id];
   }
+
+  /// For reading the list. A quiet chat can be in it only because it is open,
+  /// which `ref` would take for a circle.
+  ProviderContainer get _list => ref.container;
 
   /// Opens the chat [by] places further down the list, without going round.
   void move(int by) {
     final ids = _shownIds();
     if (ids.isEmpty) return;
     // A person with several chats is one line, whichever of them is open.
-    final open = ref
+    final open = _list
         .read(shownChatsProvider)
         .where((chat) => chat.holds(state))
         .firstOrNull;
@@ -363,7 +725,19 @@ final class OpenChat extends Notifier<String?> {
     final next = at < 0
         ? (by > 0 ? 0 : ids.length - 1)
         : (at + by).clamp(0, ids.length - 1);
-    this.open(ids[next]);
+    openLine(ids[next]);
+  }
+
+  /// Opens the line [id] of the list: of a person with several chats the one to
+  /// write to, see [UsedWays.toOpen].
+  void openLine(String id) {
+    final line = _list
+        .read(shownChatsProvider)
+        .where((chat) => chat.id == id)
+        .firstOrNull;
+    open(
+      line == null ? id : _list.read(usedWaysProvider.notifier).toOpen(line),
+    );
   }
 }
 
@@ -558,13 +932,22 @@ final namesakesProvider = Provider<Map<String, Apart>>(
   (ref) => _namesakesAmong(ref.watch(chatsProvider)),
 );
 
+/// The same for notices, which know nothing of the address book.
+final serviceNamesakesProvider = Provider<Map<String, Apart>>(
+  (ref) => _namesakesAmong(ref.watch(serviceChatsProvider)),
+);
+
 /// The same for the lines of the list, where the ways of one person need no
 /// telling apart.
 final lineNamesakesProvider = Provider<Map<String, Apart>>(
   (ref) => _namesakesAmong(
-    ref.watch(joinedPeopleProvider).join(ref.watch(chatsProvider)),
+    ref
+        .watch(joinedPeopleProvider)
+        .join(ref.watch(chatsProvider), mails: ref.watch(personMailsProvider)),
   ),
 );
+
+bool _isInUse(Chat chat) => !chat.isBlank && chat.goesOnIn == null;
 
 Map<String, Apart> _namesakesAmong(List<Chat> all) {
   final byName = <String, List<Chat>>{};
@@ -573,7 +956,13 @@ Map<String, Apart> _namesakesAmong(List<Chat> all) {
   }
   return {
     for (final chats in byName.values)
-      if (chats.length > 1) ...tellApart(chats),
+      if (chats.length > 1)
+        for (final MapEntry(key: id, value: apart) in tellApart(chats).entries)
+          // Nobody takes it for one in which nobody has ever written, or that
+          // has gone on elsewhere. Those say what they are themselves.
+          if (chats.where(_isInUse).length > 1 ||
+              chats.any((chat) => chat.id == id && !_isInUse(chat)))
+            id: apart,
   };
 }
 

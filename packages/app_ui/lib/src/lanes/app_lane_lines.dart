@@ -28,6 +28,14 @@ final class AppLaneSymbol {
   int get hashCode => Object.hash(icon, letter);
 }
 
+/// A lane that a screen reader can choose.
+typedef AppLaneSpoken = ({
+  LaneId lane,
+  String label,
+  bool isSelected,
+  VoidCallback onPressed,
+});
+
 /// What the row of a message says about the lanes.
 @immutable
 final class AppLaneRow {
@@ -51,10 +59,13 @@ final class AppLaneLines {
     required this.inset,
     required this.symbolOf,
     required this.isSelected,
+    this.colorOf,
     this.tabOf = const {},
     this.tabs,
     this.top = 0,
     this.onPin,
+    this.onLine,
+    this.spoken = const [],
     this.look,
     this.onMenu,
     this.motion,
@@ -83,6 +94,10 @@ final class AppLaneLines {
   /// Whether the field writes to this lane.
   final bool Function(RowLane lane) isSelected;
 
+  /// The colour of a lane that has one of its own, such as a service. Otherwise
+  /// it follows from the column.
+  final Color Function(RowLane lane)? colorOf;
+
   /// The [AppLaneTab.id] of each lane that has one: it runs there. Null is the
   /// column that many lanes share.
   final Map<LaneId?, Object> tabOf;
@@ -94,6 +109,15 @@ final class AppLaneLines {
 
   /// Somebody presses the symbol of a lane whose start has scrolled away.
   final ValueChanged<LaneId>? onPin;
+
+  /// Somebody presses a line, or its symbol at the upper edge, at this place on
+  /// the screen. Where that chooses a lane there need not be any tabs. A finger
+  /// is wider than a line, so the nearest one counts, over the whole room that
+  /// the lanes have beside the messages.
+  final void Function(LaneId lane, Offset place)? onLine;
+
+  /// The same for a screen reader: what each of [columns] says, in their order.
+  final List<AppLaneSpoken> spoken;
 
   /// A pointer that rests on a line looks at its lane. Null where only one is
   /// shown.
@@ -107,6 +131,9 @@ final class AppLaneLines {
 
   /// Whether [lane] has no line of its own.
   bool isShared(LaneId lane) => !tabOf.containsKey(lane);
+
+  /// Of [start], from the edge, where no tab says it.
+  static const freeStart = 12.0;
 
   static double gapOf(BuildContext context) =>
       AppSplit.isNarrow(context) ? AppSizes.laneGapNarrow : AppSizes.laneGap;

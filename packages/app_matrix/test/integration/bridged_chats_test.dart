@@ -63,24 +63,24 @@ void main() {
     return (registry, await registry.confirm(one!, accepted: one.warnings));
   }
 
-  /// Signs in at the service, with a telephone number that nobody else uses.
-  Future<(BridgeRegistry, ConfirmedBridge, BridgeConnector, LoginId)> connect(
-    MatrixAccount account, {
+  Future<ApiOpening> openWith(
+    MatrixAccount account,
+    ConfirmedBridge bridge,
+    WatchedLine line, {
     bool Function()? holds,
-  }) async {
-    final (registry, bridge) = await confirm(account);
+  }) {
     final address = ApiAddress(
       bridgeApi!,
       isNamedByServer: true,
       allowLoopback: true,
     );
-    final opening = await openApi(
+    return openApi(
       bridge: bridge,
       address: address,
       profile: book['example']!,
-      line: WatchedLine(),
+      line: line,
       tokens: account.apiTokens,
-      holds: holds ?? () => registry.holds(bridge),
+      holds: holds ?? () => true,
       looksLikeOwnKey: (_) => false,
       hasPasskeys: false,
       consent: ApiConsent(
@@ -89,6 +89,20 @@ void main() {
         address: address.value,
         risks: const {ApiRisk.newAddress},
       ),
+    );
+  }
+
+  /// Signs in at the service, with a telephone number that nobody else uses.
+  Future<(BridgeRegistry, ConfirmedBridge, BridgeConnector, LoginId)> connect(
+    MatrixAccount account, {
+    bool Function()? holds,
+  }) async {
+    final (registry, bridge) = await confirm(account);
+    final opening = await openWith(
+      account,
+      bridge,
+      WatchedLine(),
+      holds: holds ?? () => registry.holds(bridge),
     );
     final connector = way = (opening as ApiOpened).connector;
     final done = await goThrough(
@@ -201,6 +215,58 @@ void main() {
     await its.remove(same.id);
     final plain = await looks(second, private, (chat) => chat.bridge == null);
     expect(plain.isDirect, isFalse);
+  });
+
+  test('somebody without a number in their ID gets it from the API', () async {
+    const inner = '@example_lid-91827364550111:matrix.test';
+    const silent = '@example_lid-91827364550112:matrix.test';
+    final storage = await accounts.newStorage();
+    late final MatrixAccount account;
+    final lines = <WatchedLine>[];
+    Future<BridgeConnector?> openWay(ConfirmedBridge bridge) async {
+      final line = WatchedLine();
+      lines.add(line);
+      final opening = await openWith(account, bridge, line);
+      return opening is ApiOpened ? opening.connector : null;
+    }
+
+    account = await storage.openAccount(
+      loadProfiles: () async => book,
+      openBridgeApi: openWay,
+    );
+    accounts.accounts.add(account);
+    await account.signInAs(await register('numbers'));
+    await account.reaches(AccountState.online);
+    final (registry, bridge, connector, login) = await connect(account);
+    final chatId = await connector.people!.startChat(
+      login,
+      'lid-91827364550111',
+    );
+    final other = await connector.people!.startChat(
+      login,
+      'lid-91827364550112',
+    );
+    for (final (id, person) in [(chatId, inner), (other, silent)]) {
+      final chat = await looks(account, id, (chat) => chat.isDirect);
+      expect(chat.contactId, person);
+      expect(chat.number, isNull);
+    }
+    expect(lines, isEmpty);
+
+    String? kept;
+    account.numbers!
+      ..use(null, keep: (text) => kept = text)
+      ..ask();
+    await looks(account, chatId, (chat) => chat.number == '+4915550100200');
+    await looks(account, other, (chat) => chat.number == null);
+    expect(lines.single.paths.where((path) => path.endsWith('/contacts')), [
+      '/v3/contacts',
+    ]);
+    expect(kept, contains(inner));
+
+    await registry.remove(bridge.id);
+    await looks(account, chatId, (chat) => chat.number == null);
+    await eventually('the end of it', () async => kept == null ? true : null);
   });
 
   test('without double puppeting the bridge says who the user is', () async {

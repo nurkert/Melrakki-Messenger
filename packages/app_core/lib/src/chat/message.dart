@@ -8,6 +8,7 @@ import 'service_report.dart';
 import 'values.dart';
 
 part 'attachment_content.dart';
+part 'call.dart';
 part 'link_preview.dart';
 part 'place.dart';
 part 'poll.dart';
@@ -184,8 +185,12 @@ final class Person {
 /// Reactions are not encrypted, also not in encrypted chats: the server can
 /// read them and could invent some.
 final class Reaction {
-  Reaction(this.symbol, List<Person> people, {required this.isMine})
-    : people = List.unmodifiable(people);
+  Reaction(
+    this.symbol,
+    List<Person> people, {
+    required this.isMine,
+    this.ownAtService = const {},
+  }) : people = List.unmodifiable(people);
 
   final String symbol;
 
@@ -195,6 +200,13 @@ final class Reaction {
   /// Whether the own account is among [people].
   final bool isMine;
 
+  /// Those of [people] who stand for the user themself at a service: they have
+  /// reacted in its own app. It cannot be taken back from here.
+  final Set<String> ownAtService;
+
+  /// Whether the user has reacted, wherever that was.
+  bool get isOwn => isMine || ownAtService.isNotEmpty;
+
   int get count => people.length;
 
   @override
@@ -202,6 +214,7 @@ final class Reaction {
       other is Reaction &&
       other.symbol == symbol &&
       other.isMine == isMine &&
+      other.isOwn == isOwn &&
       sameItems(other.people, people);
 
   @override
@@ -361,6 +374,7 @@ final class Message {
     this.senderMark,
     this.senderPictureId,
     this.isNameShared = false,
+    this.writer,
     required this.time,
     required this.content,
     required this.protection,
@@ -396,6 +410,11 @@ final class Message {
   /// Whether somebody else in the chat has the same name. Then only
   /// [senderId] tells the two apart.
   final bool isNameShared;
+
+  /// Who has written it, where a bridge had another user for the person of
+  /// [senderId] then. Null if that is the same one. The details name them, and
+  /// whatever is said about encryption goes by them.
+  final Person? writer;
   final DateTime time;
 
   /// Of the newest version.
@@ -461,6 +480,7 @@ final class Message {
           other.senderMark == senderMark &&
           other.senderPictureId == senderPictureId &&
           other.isNameShared == isNameShared &&
+          other.writer == writer &&
           other.time == time &&
           other.content == content &&
           other.protection == protection &&

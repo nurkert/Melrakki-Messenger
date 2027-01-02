@@ -5,6 +5,7 @@ import 'package:app_core/app_core.dart' show ServiceFault;
 
 import 'bot_profile.dart';
 import 'bridge_text.dart';
+import 'call_words.dart';
 import 'connector.dart';
 import 'fail_reason.dart';
 import 'message_words.dart';
@@ -124,6 +125,7 @@ final class ProfileReader {
     }
     result['reserved'] = _joined(base['reserved'], own['reserved']);
     result['replies'] = _joined(own['replies'], base['replies']);
+    result['calls'] = _joined(own['calls'], base['calls']);
     if ((base['delivery'], own['delivery']) case (
       final Map<String, Object?> before,
       final Map<String, Object?> now,
@@ -341,6 +343,7 @@ final class _Build {
       people: _people(),
       chats: _chats(_top.node('chats')),
       delivery: _delivery(_top.node('delivery')),
+      calls: [for (final rule in _top.nodes('calls')) _call(rule)],
       elsewhere: _elsewhere(),
       isAdded: isAdded,
     );
@@ -408,6 +411,7 @@ final class _Build {
               : node.fail('endings', 'not allowed'),
       },
       nameless: _pattern(node, 'nameless'),
+      topic: _pattern(node, 'topic', also: {'phone'}),
     );
     node.done();
     return rules;
@@ -527,6 +531,17 @@ final class _Build {
     }
     node.done();
     return rules;
+  }
+
+  CallRule _call(_Node node) {
+    final rule = CallRule(
+      node.need('when', _pattern(node, 'when', also: {'video', 'length'})),
+      node.need('is', node.oneOf('is', CallKind.values)),
+      isPlain: node.flag('plain'),
+    );
+    if (rule.when.matches('')) node.fail('when', 'fits everything');
+    node.done();
+    return rule;
   }
 
   (SafePattern, ServiceFault) _reason(_Node node) {

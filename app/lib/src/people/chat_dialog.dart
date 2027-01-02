@@ -9,12 +9,15 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../address_book/book_texts.dart';
+import '../address_book/person_entry.dart';
 import '../chats/chat_actions.dart';
 import '../chats/chat_settings_controller.dart';
 import '../chats/partings.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../home/identity_dialog.dart';
+import '../home/kept_entries.dart';
 import '../home/reach_note.dart';
 import '../identity/identity_providers.dart';
 import '../identity/person_dialog.dart';
@@ -31,9 +34,11 @@ import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 import '../shared/people_texts.dart';
 import 'avatar_viewer.dart';
+import 'chat_rename_dialog.dart';
 import 'contact_dialog.dart';
 import 'member_pages.dart';
 import 'people_chooser.dart';
+import 'person_mail.dart';
 import 'picture_dialog.dart';
 import 'same_person_dialog.dart';
 
@@ -106,6 +111,31 @@ class ChatDialog extends ConsumerStatefulWidget {
 }
 
 class _ChatDialogState extends ConsumerState<ChatDialog> {
+  /// What the others call it, wherever the user calls it otherwise: each
+  /// service of a person, or the group itself.
+  List<String> _realNames(AppLocalizations texts, Chat chat) {
+    if (!chat.looksDirect) {
+      return [
+        if (chat.givenName != null)
+          texts.renameGroupReal(foreignName(texts.chatName(chat.called(null)))),
+      ];
+    }
+    final ways = ref.watch(waysProvider(chat.id));
+    return ways.isEmpty
+        ? [?texts.nameThere(chat)]
+        : [
+            for (final way in ways)
+              if (texts.nameThere(way) case final name?)
+                '${texts.way(way)}: $name',
+          ];
+  }
+
+  bool _hasMail(Chat chat) => ref.watch(
+    linesOfMailProvider.select(
+      (lines) => lines.values.any((line) => line.holds(chat.id)),
+    ),
+  );
+
   late final _pages = <_Page>[
     if (widget.asksToLeave) const _Leave(),
     if (widget.person case final person?) _Member(person.id),
@@ -654,16 +684,19 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                   weight: FontWeight.w700,
                 ),
               ),
-              if (chat.isDirect && chat.bridge != null
-                      ? chat.bridge!.name
-                      : switch ((chat.contact, state.address)) {
-                          (final person?, _) => texts.personAddress(person),
-                          (_, final id?) => foreignId(id),
-                          _ => null,
-                        }
-                  case final about?)
+              if ([
+                    ?chat.isDirect && chat.bridge != null
+                        ? chat.bridge!.name
+                        : switch ((chat.contact, state.address)) {
+                            (final person?, _) => texts.personAddress(person),
+                            (_, final id?) => foreignId(id),
+                            _ => null,
+                          },
+                    ..._realNames(texts, chat),
+                  ]
+                  case final about when about.isNotEmpty)
                 Text(
-                  about,
+                  about.join('\n'),
                   style: theme.text(
                     AppTextSizes.small,
                     color: theme.colors.textMuted,
@@ -687,6 +720,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: head,
             ),
+            EntryOffer(chat: chat),
             if (state.topic case final topic?)
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
@@ -753,26 +787,53 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                 Navigator.pop(context);
               },
             ),
-            AppRow(
-              icon: AppIcons.top,
-              title: chat.isPinned ? texts.menuUnpinChat : texts.menuPinChat,
-              leads: false,
-              onPressed: () {
-                unawaited(
-                  ref.read(chatToastProvider.notifier).togglePin(chat.id),
-                );
-                Navigator.pop(context);
-              },
-            ),
+            for (final place in KeptPlace.values)
+              AppRow(
+                icon: keptIcon(place),
+                title: texts.keepAt(place, isThere: chat.kept == place),
+                leads: false,
+                onPressed: () {
+                  unawaited(
+                    ref
+                        .read(chatToastProvider.notifier)
+                        .toggleKept(chat.id, place),
+                  );
+                  Navigator.pop(context);
+                },
+              ),
+            if (canRename(ref, chat))
+              AppRow(
+                icon: AppIcons.edit,
+                title: texts.mailRename,
+                text: texts.renameRow,
+                value: chat.givenName,
+                onPressed: () => unawaited(openChatRename(context, chat.id)),
+              ),
             if (canJoin(ref, chat))
               AppRow(
                 icon: AppIcons.person,
                 title: texts.samePerson,
-                text: switch (ref.watch(waysProvider(chat.id))) {
-                  [] => texts.samePersonHint,
-                  final ways => ways.map(texts.way).toSet().join(', '),
+                text: switch ({
+                  ...ref.watch(waysProvider(chat.id)).map(texts.way),
+                  if (_hasMail(chat)) ...[texts.way(chat), texts.mailService],
+                }) {
+                  final ways when ways.isEmpty => texts.samePersonHint,
+                  final ways => ways.join(', '),
                 },
                 onPressed: () => unawaited(openSamePerson(context, chat.id)),
+              ),
+            for (final one
+                in ref.watch(falseMailsProvider(chat.id)).value ??
+                    const <FalseMails>[])
+              AppRow(
+                icon: AppIcons.warning,
+                title: texts.falseMails(one.mailIds.length),
+                text: texts.falseMailsText,
+                onPressed: () {
+                  final jump = ref.read(jumpProvider.notifier);
+                  Navigator.pop(context);
+                  jump.open(one.talkId, messageId: one.mailIds.first);
+                },
               ),
             AppRow(
               icon: AppIcons.group,

@@ -54,8 +54,7 @@ void main() {
           brightness: brightness,
         );
         expect(_texts(tester), ['example.org', 'A garden', 'All year']);
-        final colors = AppTheme.of(tester.element(find.byType(AppLinkCard)))
-            .colors;
+        final theme = AppTheme.of(tester.element(find.byType(AppLinkCard)));
         final site = tester.renderObject<RenderBox>(
           find.byType(RichText).first,
         );
@@ -65,7 +64,7 @@ void main() {
               .text
               .style!
               .color,
-          onAccent ? colors.onAccent : colors.text,
+          onAccent ? theme.ownText : theme.colors.text,
         );
         expect(site.size.height, greaterThan(0));
       }

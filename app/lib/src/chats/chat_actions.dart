@@ -6,6 +6,7 @@ import 'package:app_ui/app_ui.dart' show AppDurations;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../mail/mail_providers.dart';
 import 'partings.dart';
 import 'session_providers.dart';
 
@@ -18,6 +19,8 @@ enum ChatNote {
 
   /// Not muted any more, but only for mentions, as before.
   onlyMentions,
+
+  /// At [ChatToast.kept], or not there any more.
   pinned,
   unpinned,
 
@@ -28,7 +31,7 @@ enum ChatNote {
   /// To [ChatToast.place].
   pinMoved,
 
-  /// There are [mostPins] already.
+  /// There are [mostPins] at [ChatToast.kept] already.
   pinsFull,
   declined,
   ignored,
@@ -51,6 +54,10 @@ enum ChatNote {
   joined,
   separated,
 
+  /// [ChatToast.chat] has the name that the user gave it, or none any more.
+  named,
+  unnamed,
+
   /// A command that was chosen cannot run any more.
   notPossible,
   failed,
@@ -63,6 +70,7 @@ final class ChatToast {
     this.person,
     this.chat,
     this.place,
+    this.kept = KeptPlace.top,
     this.problem,
     this.hasScheduled = false,
     this.onAction,
@@ -81,6 +89,10 @@ final class ChatToast {
   /// With [ChatNote.pinMoved]: the first is 1.
   final ({int place, int count})? place;
 
+  /// Which place of the list it is about, with [ChatNote.pinned],
+  /// [ChatNote.unpinned] and [ChatNote.pinsFull].
+  final KeptPlace kept;
+
   /// With [ChatNote.failed] and [ChatNote.notLeft].
   final AccountException? problem;
 
@@ -91,6 +103,9 @@ final class ChatToast {
   /// Null only closes the toast.
   final Future<void> Function()? onAction;
 }
+
+/// A place in the order of the user: which conversation, and those before it.
+typedef _Spot = ({String id, KeptPlace place, List<String> before});
 
 /// Quick actions for a chat, and what is said about them for a moment.
 final chatToastProvider = NotifierProvider<ChatActions, ChatToast?>(
@@ -111,10 +126,15 @@ final class ChatActions extends Notifier<ChatToast?> {
   ChatAccount get _account => ref.read(accountProvider);
 
   /// One that [lasts] stays until somebody takes it away.
-  void show(ChatToast? toast, {bool lasts = false}) {
+  ///
+  /// [turn] is when the action began that it is about, see [ToastTurns].
+  void show(ChatToast? toast, {bool lasts = false, int? turn}) {
     if (!ref.mounted) return;
+    if (toast != null) ref.read(toastTurnsProvider).said(turn);
     _timer?.cancel();
     state = toast;
+    // What was said about mails before would hide it.
+    if (toast != null) ref.read(mailToastProvider.notifier).close();
     ref.read(partingsProvider.notifier).onToast(toast);
     if (toast == null || lasts) return;
     _timer = Timer(AppDurations.undo, () => show(null));
@@ -128,16 +148,27 @@ final class ChatActions extends Notifier<ChatToast?> {
   }
 
   Future<void> _try(Future<void> Function() action, ChatToast? done) async {
-    final problem = await problemIn(action);
+    final turns = ref.read(toastTurnsProvider);
+    final turn = turns.begin();
+    final AccountException? problem;
+    try {
+      problem = await problemIn(action);
+    } on MailException catch (e) {
+      show(null);
+      if (ref.mounted) ref.read(mailToastProvider.notifier).failed(e.failure);
+      return;
+    }
     if (problem != null) {
       show(ChatToast(ChatNote.failed, problem: problem));
-    } else if (done != null) {
-      show(done);
+    } else if (done != null && ref.mounted) {
+      final isSaid = state != null || ref.read(mailToastProvider) != null;
+      if (!isSaid || turns.isNewest(turn)) show(done, turn: turn);
     }
   }
 
   /// Whether the list shows [chat] as unread now.
-  bool isUnread(Chat chat) => chat.all.any(_isUnread);
+  bool isUnread(Chat chat) =>
+      chat.all.any(_isUnread) || chat.mails.any((talk) => talk.unread > 0);
 
   bool _isUnread(Chat chat) => switch (ref.read(watchedChatProvider)) {
     (:final id, :final unread) when id == chat.id => unread > 0,
@@ -174,12 +205,25 @@ final class ChatActions extends Notifier<ChatToast?> {
 
   Future<void> toggleRead(Chat chat) {
     final unread = [...chat.all.where(_isUnread)];
-    return unread.isNotEmpty
-        ? _try(
-            () => _each(unread, _read),
-            ChatToast(ChatNote.read, onAction: () => _each(unread, _unread)),
-          )
-        : markUnread(chat);
+    final talks = [
+      for (final talk in chat.mails)
+        if (talk.unread > 0) talk,
+    ];
+    if (unread.isEmpty && talks.isEmpty) return markUnread(chat);
+    final mail = ref.read(mailToastProvider.notifier);
+    return _try(
+      () async {
+        await _each(unread, _read);
+        await mail.markAll(talks, isRead: true);
+      },
+      ChatToast(
+        ChatNote.read,
+        onAction: () async {
+          await _each(unread, _unread);
+          await mail.markAll(talks, isRead: false);
+        },
+      ),
+    );
   }
 
   Future<void> markUnread(Chat chat) => _try(
@@ -237,13 +281,15 @@ final class ChatActions extends Notifier<ChatToast?> {
   }
 
   /// Puts [chat] aside, or back into the list. Only here: its service is told
-  /// nothing. It cannot be at the top and at the end at once.
+  /// nothing. It cannot be kept at a place and be quiet at once.
   Future<void> toggleQuiet(Chat chat) {
-    final isQuiet = !chat.isQuiet;
-    final before = isQuiet && _isPinned(chat.id) ? _before(chat.id) : null;
-    final pinned = [
+    final isQuiet = chat.isAtEnd || !chat.isQuiet;
+    final before = isQuiet ? _spotOf(chat.id) : null;
+    final kept = [
       for (final one in chat.all)
-        if (one.isPinned) one.id,
+        if (one.kept != null) one.id,
+      for (final talk in chat.mails)
+        if (talk.kept != null) talk.id,
     ];
     final all = [
       for (final one in chat.all)
@@ -252,10 +298,7 @@ final class ChatActions extends Notifier<ChatToast?> {
     return _try(
       () async {
         await _each(all, (one) => _account.setQuiet(one.id, isQuiet: isQuiet));
-        if (before == null) return;
-        for (final id in pinned) {
-          await _account.unpin(id);
-        }
+        if (before != null) await _letGo(kept);
       },
       ChatToast(
         isQuiet ? ChatNote.quiet : ChatNote.notQuiet,
@@ -265,115 +308,193 @@ final class ChatActions extends Notifier<ChatToast?> {
             all,
             (one) => _account.setQuiet(one.id, isQuiet: !isQuiet),
           );
-          if (before != null) await _putBack(pinned.first, before);
+          if (before != null) await _putBack(before);
         },
       ),
     );
   }
 
-  List<Chat> get _pinned => ref.read(pinnedChatsProvider);
+  List<KeptRow> _rowsAt(KeptPlace place) => ref.read(keptRowsProvider(place));
 
-  /// The chat of a line by which that is pinned: the one that stands first.
-  static String _pinOf(Chat line) => line.all
-      .where((chat) => chat.isPinned)
-      .reduce((a, b) => a.pinOrder! <= b.pinOrder! ? a : b)
-      .id;
-  List<String> get _pinnedIds => [for (final line in _pinned) _pinOf(line)];
-
-  /// The same for the line of [chatId], which is that one if it is not pinned.
-  String _pinnedAs(String chatId) =>
-      switch (_pinned.where((line) => line.holds(chatId)).firstOrNull) {
-        null => chatId,
-        final line => _pinOf(line),
-      };
-
-  /// The pinned chats before [chatId].
-  List<String> _before(String chatId) => [
-    for (final line in _pinned.takeWhile((line) => !line.holds(chatId)))
-      _pinOf(line),
-  ];
-
-  /// Behind the last one of [before] that is still pinned.
-  Future<void> _putBack(String chatId, List<String> before) {
-    final pinned = {..._pinnedIds}..remove(chatId);
-    return _account.pin(
-      chatId,
-      after: before.where(pinned.contains).lastOrNull,
-    );
-  }
-
-  bool _isPinned(String chatId) => _pinned.any((line) => line.holds(chatId));
-
-  Future<void> togglePin(String chatId) =>
-      setPinned(chatId, isPinned: !_isPinned(chatId));
-
-  /// A new one comes last: nothing that was put in order moves. Does nothing if
-  /// it is so already, such as through another device.
-  Future<void> setPinned(String chatId, {required bool isPinned}) async {
-    if (_isPinned(chatId) == isPinned) return;
-    final pinned = _pinned;
-    if (!isPinned) {
-      final before = _before(chatId);
-      final line = pinned.firstWhere((line) => line.holds(chatId));
-      final first = _pinOf(line);
-      return _try(
-        () => _each(
-          line.all.where((chat) => chat.isPinned),
-          (chat) => _account.unpin(chat.id),
-        ),
-        ChatToast(ChatNote.unpinned, onAction: () => _putBack(first, before)),
+  /// Where the line of [id] is kept, and what stands before it there. Null if it
+  /// is in the ordinary list. Of a person with several chats one is enough.
+  _Spot? _spotOf(String id) {
+    for (final place in KeptPlace.values) {
+      final rows = _rowsAt(place);
+      final at = rows.indexWhere((row) => row.holds(id));
+      if (at < 0) continue;
+      return (
+        id: rows[at].keptAs,
+        place: place,
+        before: [for (final row in rows.take(at)) row.keptAs],
       );
     }
-    if (pinned.length >= mostPins) {
-      return show(const ChatToast(ChatNote.pinsFull));
+    return null;
+  }
+
+  /// Everything by which the line of [id] is kept.
+  List<String> _keptWays(String id) => [
+    for (final place in KeptPlace.values)
+      for (final kept in _rowsAt(place))
+        if (kept.holds(id))
+          ...switch (kept.row) {
+            final Chat line => [
+              for (final chat in line.all)
+                if (chat.kept != null) chat.id,
+              for (final talk in line.mails)
+                if (talk.kept != null) talk.id,
+            ],
+            _ => [kept.keptAs],
+          },
+  ];
+
+  MailDesk get _desk =>
+      ref.read(mailDeskProvider) ??
+      (throw const MailException(MailFailure.closed));
+
+  Future<void> _letGo(Iterable<String> ids) async {
+    for (final id in ids) {
+      await (MailTalk.isIdOf(id) ? _desk.letGo(id) : _account.letGo(id));
     }
-    return _try(
-      () => _account.pin(chatId, after: _pinnedIds.lastOrNull),
-      ChatToast(ChatNote.pinned, onAction: () => _account.unpin(chatId)),
+  }
+
+  /// Keeps [id] at [place], directly behind [after] or before all others. Chats
+  /// and mail have one order there, but each number goes only to where its
+  /// conversation is from: those of mail stay in the vault.
+  Future<void> _put(String id, KeptPlace place, {required String? after}) {
+    final order = PinOrder.of({
+      ..._account.orderAt(place).numbers,
+      for (final row in _rowsAt(place))
+        if (MailTalk.isIdOf(row.keptAs)) row.keptAs: row.number,
+    }, place: place);
+    // Another device has let it go meanwhile.
+    if (after != null && !order.numbers.containsKey(after)) {
+      throw const AccountException(AccountFailure.wrongState);
+    }
+    final numbers = order.place(id, after: after);
+    final mails = {
+      for (final MapEntry(:key, :value) in numbers.entries)
+        if (MailTalk.isIdOf(key)) key: value,
+    };
+    final chats = {
+      for (final MapEntry(:key, :value) in numbers.entries)
+        if (!mails.containsKey(key)) key: value,
+    };
+    // Both hold at once, so nothing is seen of the way between.
+    return Future.wait([
+      if (chats.isNotEmpty) _account.keep(place, chats),
+      if (mails.isNotEmpty) _desk.keep(place, mails),
+    ]);
+  }
+
+  /// Behind the last one of those before it that is still there.
+  Future<void> _putBack(_Spot spot) {
+    final there = {
+      for (final row in _rowsAt(spot.place))
+        if (row.keptAs != spot.id) row.keptAs,
+    };
+    return _put(
+      spot.id,
+      spot.place,
+      after: spot.before.where(there.contains).lastOrNull,
     );
   }
 
-  /// Where a chat was before it was moved, perhaps in several steps.
-  ({String chatId, List<String> before})? _moved;
+  /// Where the list keeps the conversation [id], which can be one by mail.
+  KeptPlace? placeOf(String id) => _spotOf(id)?.place;
 
-  bool canMovePin(String chatId, int by) {
-    final pinned = _pinned;
-    final at = pinned.indexWhere((line) => line.holds(chatId));
-    return at >= 0 && at + by >= 0 && at + by < pinned.length;
+  /// Keeps it at [place], or no longer if it is there.
+  Future<void> toggleKept(String id, KeptPlace place) =>
+      setKept(id, placeOf(id) == place ? null : place);
+
+  /// Keeps a conversation at [place] and nowhere else, or with null in the
+  /// ordinary list. A new one comes last: nothing that was put in order moves.
+  /// Does nothing if it is so already, such as through another device.
+  Future<void> setKept(String id, KeptPlace? place) async {
+    final before = _spotOf(id);
+    if (before?.place == place) return;
+    final ways = _keptWays(id);
+    if (place == null) {
+      return _try(
+        () => _letGo(ways),
+        ChatToast(
+          ChatNote.unpinned,
+          kept: before!.place,
+          onAction: () => _putBack(before),
+        ),
+      );
+    }
+    final rows = _rowsAt(place);
+    if (rows.length >= mostPins) {
+      return show(ChatToast(ChatNote.pinsFull, kept: place));
+    }
+    return _try(
+      () async {
+        await _put(id, place, after: rows.lastOrNull?.keptAs);
+        await _letGo(ways.where((way) => way != id));
+      },
+      ChatToast(
+        ChatNote.pinned,
+        kept: place,
+        onAction: () async {
+          if (before == null) return _letGo([id]);
+          await _putBack(before);
+          if (before.id != id) await _letGo([id]);
+        },
+      ),
+    );
   }
 
-  /// Moves a pinned chat [by] places back, or forward if that is negative.
-  Future<void> movePin(String chatId, int by) async {
-    if (!canMovePin(chatId, by)) return;
+  /// Where a conversation was before it was moved, perhaps in several steps.
+  _Spot? _moved;
+
+  bool canMovePin(String id, int by) {
+    final spot = _spotOf(id);
+    if (spot == null) return false;
+    final to = spot.before.length + by;
+    return to >= 0 && to < _rowsAt(spot.place).length;
+  }
+
+  /// Moves a kept conversation [by] places back, or forward if that is negative.
+  Future<void> movePin(String id, int by) async {
+    if (!canMovePin(id, by)) return;
+    final spot = _spotOf(id)!;
     final others = [
-      for (final line in _pinned)
-        if (!line.holds(chatId)) _pinOf(line),
+      for (final row in _rowsAt(spot.place))
+        if (!row.holds(id)) row.keptAs,
     ];
-    final to = _before(chatId).length + by;
-    return placePin(chatId, after: to == 0 ? null : others[to - 1]);
+    final to = spot.before.length + by;
+    return placePin(id, after: to == 0 ? null : others[to - 1]);
   }
 
-  /// Moves a pinned chat directly behind [after], or before all others.
-  Future<void> placePin(String chatId, {required String? after}) {
-    chatId = _pinnedAs(chatId);
-    after = after == null ? null : _pinnedAs(after);
+  /// Moves a kept conversation directly behind [after], which is at the same
+  /// place, or before all others.
+  Future<void> placePin(String id, {required String? after}) async {
+    final spot = _spotOf(id);
+    if (spot == null) return show(const ChatToast(ChatNote.notPossible));
+    final rows = _rowsAt(spot.place);
+    final behind = after == null
+        ? null
+        : rows.where((row) => row.holds(after)).firstOrNull?.keptAs ?? after;
     final others = [
-      for (final line in _pinned)
-        if (!line.holds(chatId)) _pinOf(line),
+      for (final row in rows)
+        if (!row.holds(id)) row.keptAs,
     ];
     final last = state?.note == ChatNote.pinMoved ? _moved : null;
-    final before = last?.chatId == chatId ? last!.before : _before(chatId);
-    _moved = (chatId: chatId, before: before);
+    final before = last?.id == spot.id && last?.place == spot.place
+        ? last!
+        : spot;
+    _moved = before;
     return _try(
-      () => _account.pin(chatId, after: after),
+      () async => _put(spot.id, spot.place, after: behind),
       ChatToast(
         ChatNote.pinMoved,
         place: (
-          place: after == null ? 1 : others.indexOf(after) + 2,
+          place: behind == null ? 1 : others.indexOf(behind) + 2,
           count: others.length + 1,
         ),
-        onAction: () async => _isPinned(chatId)
-            ? await _putBack(chatId, before)
+        onAction: () async => placeOf(id) == spot.place
+            ? await _putBack(before)
             // Another device has let it go meanwhile.
             : show(const ChatToast(ChatNote.notPossible)),
       ),

@@ -103,6 +103,11 @@
       "member_actions": { "invite": 2, "kick": 2, "ban": 2 }
     }
   },
+  "calls": [
+    { "when": "Started a (?:(?P<video>video) )?call", "is": "started" },
+    { "when": "(?:(?P<video>Video call)|Call) missed", "is": "missed" },
+    { "when": "(?:(?P<video>Video call)|Call) (?:ended|disconnected|rejected)(?: \\(.+\\))?", "is": "ended" }
+  ],
   "delivery": {
     "reasons": [
       { "when": "failed to reach Telegram", "is": "unreachable" },

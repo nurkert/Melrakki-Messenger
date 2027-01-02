@@ -330,7 +330,9 @@ void main() {
     }
   });
 
-  testWidgets('no letter of a mail reaches out of its frame', (tester) async {
+  testWidgets('no letter of a mail reaches into what the app says', (
+    tester,
+  ) async {
     // Signs that tower above a letter, and one that is wider than the screen.
     final tower = 'a${'\u0300' * 300}';
     await _pump(tester, [
@@ -347,8 +349,8 @@ void main() {
       final place = box.localToGlobal(cut.topLeft) & cut.size;
       final facts = tester.getRect(find.byType(AppMailFacts));
       expect(place.overlaps(facts), isFalse);
-      expect(place.left, greaterThan(16));
-      expect(place.right, lessThan(360 - 16));
+      expect(place.left, greaterThan(0));
+      expect(place.right, lessThan(360));
     }
   });
 

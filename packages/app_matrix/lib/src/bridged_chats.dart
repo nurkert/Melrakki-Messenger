@@ -33,6 +33,7 @@ final class BridgedChats implements ServiceChats {
     required this._onChanged,
     required this._onBridges,
     this._shares = _none,
+    this._told = _nobody,
   });
 
   final MatrixBridges _bridges;
@@ -53,7 +54,11 @@ final class BridgedChats implements ServiceChats {
   /// nothing is shared.
   final BridgeSharing? Function() _shares;
   static BridgeSharing? _none() => null;
-  StreamSubscription<void>? _told;
+
+  /// The telephone number that a bridge has said of somebody.
+  final String? Function(ConfirmedBridge bridge, String user) _told;
+  static String? _nobody(ConfirmedBridge bridge, String user) => null;
+  StreamSubscription<void>? _heard;
 
   final _news = StreamController<void>.broadcast();
 
@@ -68,6 +73,11 @@ final class BridgedChats implements ServiceChats {
 
   /// How many people are asked for with one question.
   static const _mostAtOnce = 20000;
+
+  /// So many of the newest chats are asked for before all others: what somebody
+  /// opens next is most likely among them, and a large question can take a slow
+  /// server many seconds.
+  static const _newest = 40;
 
   /// How many rooms are looked at in one go. In between the interface can draw,
   /// and the SDK can take in a sync.
@@ -103,6 +113,14 @@ final class BridgedChats implements ServiceChats {
   /// To which account at the service a private chat belongs.
   final _logins = <String, String>{};
 
+  /// Who came or wrote where somebody else was expected alone, until everybody
+  /// is known. The server need not have said who that is.
+  final _strangers = <String, Set<String>>{};
+
+  /// Whom the bot calls members of the service in a chat: the user, itself, and
+  /// what else writes there and is not the person.
+  final _service = <String, Set<String>>{};
+
   /// Of which rooms the people are to be asked for, and those that were opened.
   final _wanted = <String>{};
   final _opened = <String>{};
@@ -112,6 +130,9 @@ final class BridgedChats implements ServiceChats {
   final _tries = <String, int>{};
   static const _mostTries = 3;
   var _isAsking = false;
+
+  /// Opened while a question for many was on its way, and asked for beside it.
+  final _beside = <String>{};
   var _failures = 0;
   Timer? _pause;
 
@@ -145,7 +166,7 @@ final class BridgedChats implements ServiceChats {
     if (_loadProfiles == null) return;
     try {
       final shares = _shares();
-      _told = shares?.changes.listen((_) {
+      _heard = shares?.changes.listen((_) {
         // From here on the registry listens itself.
         if (_registry == null && _isAnyShared(shares)) registry().ignore();
       });
@@ -170,8 +191,8 @@ final class BridgedChats implements ServiceChats {
 
   void detach() {
     _client = null;
-    unawaited(_told?.cancel());
-    _told = null;
+    unawaited(_heard?.cancel());
+    _heard = null;
     _hasNone = false;
     unawaited(_changes?.cancel());
     _changes = null;
@@ -192,12 +213,16 @@ final class BridgedChats implements ServiceChats {
     _hadMoment.clear();
     _looks.clear();
     _names.clear();
+    _numbers.clear();
     _logins.clear();
     _people.clear();
     _byContact = const {};
     _byBot = const {};
     _wanted.clear();
     _opened.clear();
+    _beside.clear();
+    _strangers.clear();
+    _service.clear();
     _tries.clear();
     _dirty = {};
     _failures = 0;
@@ -236,6 +261,7 @@ final class BridgedChats implements ServiceChats {
     _registry = registry;
     _changes = registry.changes.listen((_) {
       _names.clear();
+      _numbers.clear();
       _dropStopped(registry);
       _look(null);
       _onBridges();
@@ -258,6 +284,12 @@ final class BridgedChats implements ServiceChats {
   /// That registry, if it was needed yet. Null while the user has confirmed no
   /// bridge and nobody has looked for one.
   BridgeRegistry? get openRegistry => _registry;
+
+  /// The bridges that the user has confirmed. Null while that is not known.
+  Set<BridgeId>? get confirmed => switch (_registry) {
+    null => _hasNone ? const {} : null,
+    final registry => {for (final known in registry.bridges) known.bridge.id},
+  };
 
   /// The chats in which nobody but the bot of a bridge that holds is.
   Map<String, ConfirmedBridge> get botChats {
@@ -502,8 +534,75 @@ final class BridgedChats implements ServiceChats {
     ), () => PersonNames(registry).of(user, said: said, madeBy: by));
   }
 
+  /// The telephone number of [user], with whom [room] is, see
+  /// [PersonNames.numberOf]. Null where no confirmed bridge that holds has made
+  /// the chat. With [isSeen] only what the chat itself shows counts, and not what
+  /// the bridge was asked for.
+  String? numberIn(Room room, String user, {bool isSeen = false}) {
+    final registry = _registry;
+    final by = madeBy(room.id);
+    if (registry == null || by == null) return null;
+    final said = room.getState(EventTypes.RoomTopic);
+    // The server of whoever invites can put any sender into what comes with an
+    // invitation.
+    final topic = said is Event
+        ? (sender: said.senderId, text: said.content['topic'])
+        : null;
+    final told = isSeen ? null : _told(by, user);
+    if (_numbers.length > 5000) _numbers.clear();
+    return _numbers.putIfAbsent(
+      (user, by.id.value, topic?.sender, '${topic?.text}', told),
+      () =>
+          PersonNames(registry)
+              .numberOf(user, madeBy: by, topic: topic, told: told),
+    );
+  }
+
+  final _numbers = <(String, String, String?, String, String?), String?>{};
+
   /// The names that people of [chatId] chose, as they came.
-  Object? nameIn(String chatId, String user) => _people[chatId]?.present[user];
+  Object? nameIn(String chatId, String user) =>
+      _people[chatId]?.present[user] ?? _people[chatId]?.seen[user];
+
+  /// Whom [user] stands for in [chatId], if that is somebody else: a bridge can
+  /// make a new user for a person and go on with it in the same private chat, as
+  /// the one of WhatsApp did when people got other IDs there. The bridge calls
+  /// the chat one with one person, so all the users that it made there are that
+  /// person, whatever they are called. Null for everybody else: for somebody of
+  /// Matrix, the bot, the user at the service, and whoever is there now.
+  String? standsFor(String chatId, String user) {
+    final look = this[chatId];
+    final person = look?.contact ?? look?.likely;
+    if (look == null || person == null || user == person) return null;
+    return look.hidden.contains(user) ||
+            look.expected.contains(user) ||
+            ownOf(look).contains(user) ||
+            (_service[chatId]?.contains(user) ?? false) ||
+            (_strangers[chatId]?.contains(user) ?? false) ||
+            (_people[chatId]?.present.containsKey(user) ?? false) ||
+            !isGhostIn(chatId, user) ||
+            _isAccount(chatId, user)
+        ? null
+        : person;
+  }
+
+  /// Whether [user] has the ID of the account of the user themself. Nobody may
+  /// take their words for those of the other one.
+  bool _isAccount(String chatId, String user) => switch (_logins[chatId]) {
+    null => false,
+    final login => RegExp(
+      '[^A-Za-z0-9]${RegExp.escape(login)}:',
+    ).hasMatch(user),
+  };
+
+  /// The users that stood for the person of the private chat [chatId] before.
+  /// Empty until everybody is known.
+  List<String> formerIn(String chatId) => this[chatId]?.contact == null
+      ? const []
+      : [
+          for (final user in _people[chatId]?.former ?? const <String>{})
+            if (standsFor(chatId, user) != null) user,
+        ];
 
   /// Notes whether [user] is the user themself, at the service of [chatId].
   Future<void> setOwn(String chatId, String user, {required bool isOwn}) async {
@@ -527,8 +626,13 @@ final class BridgedChats implements ServiceChats {
 
   /// Has to be called before anything shows what [update] has brought. With
   /// [isAnswer] it is the answer to a question of this class, which looks at the
-  /// rooms itself once it has all of it.
-  void onSync(SyncUpdate update, {bool isAnswer = false}) {
+  /// rooms itself once it has all of it. With [isHistory] it is of long ago, so
+  /// whoever writes or comes there need not be in the room.
+  void onSync(
+    SyncUpdate update, {
+    bool isAnswer = false,
+    bool isHistory = false,
+  }) {
     final registry = _registry;
     if (registry == null || registry.bridges.isEmpty) return;
     final rooms = update.rooms;
@@ -538,6 +642,8 @@ final class BridgedChats implements ServiceChats {
       _people.remove(id);
       _logins.remove(id);
       _opened.remove(id);
+      _strangers.remove(id);
+      _service.remove(id);
       _tries.remove(id);
       if (_looks.remove(id) != null) _index();
     }
@@ -553,11 +659,25 @@ final class BridgedChats implements ServiceChats {
             event,
       ];
       final hasGap = room.timeline?.limited ?? false;
+      // Also by a message alone.
+      if (_looks[id] case final look?
+          when !isHistory && (look.contact ?? look.likely) != null) {
+        final others = _othersIn(room, {
+          look.bridge.account,
+          ?look.contact,
+          ...look.hidden,
+          ...look.expected,
+        });
+        if (others.isNotEmpty) {
+          (_strangers[id] ??= {}).addAll(others);
+          if (look.likely != null) _looks[id] = look.inFull;
+        }
+      }
       if (events.isEmpty && !hasGap && room.summary == null) continue;
       touched.add(id);
-      if (!isAnswer) _tries.remove(id);
+      if (!isAnswer && !isHistory) _tries.remove(id);
       final look = _looks[id];
-      if (look == null) continue;
+      if (look == null || isHistory) continue;
       // Whoever does not belong here is seen at once, and not only when the
       // database has answered.
       bool isKnown(String user) =>
@@ -593,6 +713,17 @@ final class BridgedChats implements ServiceChats {
     }
     if (touched.isNotEmpty && !isAnswer) _look(touched);
   }
+
+  /// Who writes in [room] or comes, and is not one of [expected].
+  static Set<String> _othersIn(JoinedRoomUpdate room, Set<String> expected) => {
+    for (final event in [...?room.state, ...?room.timeline?.events])
+      if (event.type == EventTypes.RoomMember
+          ? const {'join', 'invite'}.contains(event.content['membership'])
+          : event.stateKey == null)
+        if (event.stateKey ?? event.senderId case final user
+            when !expected.contains(user))
+          user,
+  };
 
   /// The server has answered, [again] if it could not be reached before.
   void onOnline({required bool again}) {
@@ -766,16 +897,35 @@ final class BridgedChats implements ServiceChats {
     }
     final count = _countIn(room);
     final fits = count == null || others.length == count;
+    final named = others;
+    service != null && bots.contains(service.sender)
+        ? _service[id] = {...service.users}
+        : _service.remove(id);
     RoomFacts facts(Set<String>? others) => RoomFacts(
       marks: marks,
       others: others,
+      known: others == null
+          ? {
+              ...named,
+              if (named.difference(bots).isEmpty) ...?known?.seen.keys,
+              ...?_strangers[id],
+              // Also after a start.
+              if (room.lastEvent?.senderId case final writer?
+                  when writer != client.userID)
+                writer,
+            }
+          : const {},
+      count: count,
       former: known?.former.difference({client.userID!}) ?? const {},
       creator: creator,
       service: service,
     );
     final isAll = isWhole && fits;
     final now = resolver.resolve(facts(isAll ? others : null));
-    if (isAll) _isOver.remove(id);
+    if (isAll) {
+      _isOver.remove(id);
+      _strangers.remove(id);
+    }
     final login = marks
         .where((mark) => mark.sender == now?.bridge.bot)
         .map((mark) => mark.account)
@@ -867,25 +1017,62 @@ final class BridgedChats implements ServiceChats {
     };
   }
 
+  /// Those of [_wanted] that are open, if there are any. Otherwise all of them,
+  /// the one with the newest message first.
+  List<String> _inOrder(MatrixClient client) {
+    final open = _wanted.intersection(_opened);
+    if (open.isNotEmpty) return [...open];
+    int timeOf(String id) =>
+        client
+            .getRoomById(RoomId(id))
+            ?.lastEvent
+            ?.originServerTs
+            .millisecondsSinceEpoch ??
+        0;
+    final times = {for (final id in _wanted) id: timeOf(id)};
+    return [..._wanted]..sort((a, b) => times[b]!.compareTo(times[a]!));
+  }
+
+  /// Nobody who has opened a chat waits for the answer about many others.
+  Future<void> _askBeside(MatrixClient client) async {
+    final open = _wanted.intersection(_opened).difference(_beside);
+    if (open.isEmpty) return;
+    _beside.addAll(open);
+    try {
+      await quietly(() => client.fetchPeople(open));
+      if (_client != client) return;
+      _wanted.removeAll(open);
+      _look(open);
+    } catch (_) {
+      // The large question asks for them as well, or the next one does.
+    } finally {
+      _beside.removeAll(open);
+    }
+  }
+
   /// Asks for the people of all rooms where they are missing. If the server
   /// does not answer, everybody is shown and it is asked again later.
   Future<void> _ask() async {
     final client = _client;
-    if (_isAsking || _wanted.isEmpty || client == null) return;
+    if (_wanted.isEmpty || client == null) return;
     if (client.onSyncStatus.value?.status == SyncStatus.error) return;
+    if (_isAsking) return _askBeside(client);
     _isAsking = true;
+    var isFirst = true;
     try {
       while (_wanted.isNotEmpty && _client == client) {
         final part = <String>{};
         var people = 0;
-        for (final id in _wanted) {
+        for (final id in _inOrder(client)) {
           final room = client.getRoomById(RoomId(id));
           if (room == null) continue;
           // Without a count it can be any number.
           people += (_countIn(room) ?? _mostPeople) + 1;
           if (part.isNotEmpty && people > _mostAtOnce) break;
           part.add(id);
+          if (isFirst && part.length == _newest) break;
         }
+        isFirst = false;
         if (part.isEmpty) return _wanted.clear();
         for (final id in part) {
           _tries[id] = (_tries[id] ?? 0) + 1;
@@ -914,6 +1101,11 @@ final class BridgedChats implements ServiceChats {
 
 /// Who a private chat is with.
 extension BridgedRooms on MatrixClient {
+  /// With whom [room] most probably is, while not everybody in it is known. Only
+  /// for how its messages look, see `Chat.likelyId`.
+  String? likelyIn(Room room) =>
+      contactIn(room) == null ? (bridged?[room.id])?.likely : null;
+
   /// The one person that [room] is a chat with, or null. In a chat of a bridge
   /// that is not the bot, which reads along.
   String? contactIn(Room room) {
