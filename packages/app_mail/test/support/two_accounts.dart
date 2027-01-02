@@ -32,6 +32,7 @@ final class MarkedAccount {
       'accounts.user_name',
       'accounts.out_user_name', //
       'accounts.in_host', 'accounts.out_host', 'accounts.trusted_servers',
+      'accounts.answered_servers',
       'identities.address', 'identities.name', 'identities.reply_to',
       'identities.signature', 'folders.path', 'folders.server_id',
       'mails.message_id', 'mails.provider_id', 'mails.from_address',
@@ -122,6 +123,7 @@ final class MarkedAccount {
         incoming: server('accounts.in_host'),
         outgoing: server('accounts.out_host'),
         trustedServers: [TrustedServer(_of('accounts.trusted_servers'))],
+        answeredServers: {_of('accounts.answered_servers'): null},
       ),
     );
     id = account.id;

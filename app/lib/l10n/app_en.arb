@@ -6486,6 +6486,54 @@
   "mailsNameHint": "It stands beside your address in the mails you send.",
   "mailsNameNone": "None",
   "mailsChangePassword": "Change the password",
+  "mailChecker": "Who checks senders",
+  "mailCheckerNote": "Who should check senders?",
+  "mailCheckerAsks": "{server} looks at every mail for {address} and notes in it whether the sender is real. Should its notes count here?",
+  "@mailCheckerAsks": {
+    "placeholders": {
+      "server": {
+        "type": "String",
+        "example": "mx.example.org"
+      },
+      "address": {
+        "type": "String",
+        "example": "anna@example.org"
+      }
+    }
+  },
+  "mailCheckerCounts": "{server} looks at every mail for {address} and notes in it whether the sender is real. Its notes count here because you agreed.",
+  "@mailCheckerCounts": {
+    "placeholders": {
+      "server": {
+        "type": "String",
+        "example": "mx.example.org"
+      },
+      "address": {
+        "type": "String",
+        "example": "anna@example.org"
+      }
+    }
+  },
+  "mailCheckerOwn": "This name belongs to your mail provider.",
+  "mailCheckerForeign": "This is another name than that of your mail server, {host}. Providers often use several.",
+  "@mailCheckerForeign": {
+    "placeholders": {
+      "host": {
+        "type": "String",
+        "example": "imap.example.org"
+      }
+    }
+  },
+  "mailCheckerForeignAsks": "If you do not know it, ask your provider, or say no.",
+  "mailCheckerIfYes": "If yes, many honest mails lose the note “Sender not confirmed”. You then rely on this server: if it takes a false sender for real, you do not see it here.",
+  "mailCheckerIfNo": "If no, only this device checks, as it does now. You can change your answer on the page of the account.",
+  "mailCheckerWithout": "Without them only this device checks. Many honest mails then say “Sender not confirmed”.",
+  "mailCheckerYes": "Yes, they count",
+  "mailCheckerNo": "No",
+  "mailCheckerLater": "Later",
+  "mailCheckerStop": "Let them count no more",
+  "mailCheckerOpen": "Not decided yet",
+  "mailCheckerNone": "Only this device",
   "mailFailDomain": "There is no domain with this name. Check the address for a typing error.",
   "mailFailPorts": "No mail server answers. Some networks, such as in hotels and offices, block mail. Try another network, such as that of your phone.",
   "mailFailOffline": "There is no connection to the internet. Check it and try again.",

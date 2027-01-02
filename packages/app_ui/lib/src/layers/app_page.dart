@@ -130,7 +130,8 @@ class AppNoticeLine extends StatelessWidget {
   /// come out of a short one.
   final bool isWide;
 
-  /// Small things to press at its end. Then the line itself is no button.
+  /// Small things to press at its end, or below the words if the letters are
+  /// large. Then the line itself is no button.
   final List<Widget> end;
 
   @override
@@ -139,14 +140,51 @@ class AppNoticeLine extends StatelessWidget {
     final colors = theme.colors;
     final warns = tone == AppNoticeTone.warning;
     // With very large text the words need the room more.
-    final leadsOn =
-        isTight &&
-        onPressed != null &&
-        MediaQuery.textScalerOf(context).scale(1) <= 1.5;
+    final isLarge = MediaQuery.textScalerOf(context).scale(1) > 1.5;
+    final isStacked = isLarge && end.isNotEmpty;
+    final leadsOn = isTight && onPressed != null && !isLarge;
+    final row = Row(
+      mainAxisSize: isWide || warns && isTight
+          ? MainAxisSize.max
+          : MainAxisSize.min,
+      children: [
+        IconTheme(
+          data: IconThemeData(
+            size: AppTextSizes.title,
+            color: warns ? colors.warning : colors.textMuted,
+          ),
+          child: icon,
+        ),
+        const SizedBox(width: 7),
+        Flexible(
+          fit: warns && isTight || end.isNotEmpty
+              ? FlexFit.tight
+              : FlexFit.loose,
+          child: Text(
+            text,
+            maxLines: isTight ? 1 : null,
+            overflow: isTight ? TextOverflow.ellipsis : null,
+            style: warns
+                ? theme.text(AppTextSizes.small, weight: FontWeight.w600)
+                : theme.text(AppTextSizes.small, color: colors.textMuted),
+          ),
+        ),
+        if (leadsOn) ...[
+          const SizedBox(width: 4),
+          AppIcon(
+            AppIcons.chevron,
+            size: AppTextSizes.body,
+            color: warns ? colors.text : colors.textMuted,
+            mirrored: true,
+          ),
+        ],
+        if (end.isNotEmpty && !isStacked) ...[const SizedBox(width: 4), ...end],
+      ],
+    );
     Widget line({required bool isHovered}) => Container(
       padding: EdgeInsetsDirectional.fromSTEB(
         12,
-        end.isEmpty ? 6 : 0,
+        end.isEmpty || isStacked ? 6 : 0,
         end.isNotEmpty
             ? 2
             : isTight
@@ -161,45 +199,16 @@ class AppNoticeLine extends StatelessWidget {
         // With large letters the words have several lines.
         borderRadius: theme.radius(end.isEmpty ? AppRadii.full : AppRadii.l),
       ),
-      child: Row(
-        mainAxisSize: isWide || warns && isTight
-            ? MainAxisSize.max
-            : MainAxisSize.min,
-        children: [
-          IconTheme(
-            data: IconThemeData(
-              size: AppTextSizes.title,
-              color: warns ? colors.warning : colors.textMuted,
-            ),
-            child: icon,
-          ),
-          const SizedBox(width: 7),
-          Flexible(
-            fit: warns && isTight || end.isNotEmpty
-                ? FlexFit.tight
-                : FlexFit.loose,
-            child: Text(
-              text,
-              maxLines: isTight ? 1 : null,
-              overflow: isTight ? TextOverflow.ellipsis : null,
-              style: warns
-                  ? theme.text(AppTextSizes.small, weight: FontWeight.w600)
-                  : theme.text(AppTextSizes.small, color: colors.textMuted),
-            ),
-          ),
-          if (leadsOn) ...[
-            const SizedBox(width: 4),
-            AppIcon(
-              AppIcons.chevron,
-              size: AppTextSizes.body,
-              color: warns ? colors.text : colors.textMuted,
-              mirrored: true,
-            ),
-          ],
-          if (end.isNotEmpty) const SizedBox(width: 4),
-          ...end,
-        ],
-      ),
+      child: isStacked
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                row,
+                Row(mainAxisAlignment: MainAxisAlignment.end, children: end),
+              ],
+            )
+          : row,
     );
     return Semantics(
       liveRegion: warns,

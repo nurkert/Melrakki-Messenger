@@ -83,6 +83,7 @@ final class AccountLine {
     required this._lines,
     required this._tell,
     required this._arrived,
+    required this._beforeChecks,
     this.times = const SyncTimes(),
     DateTime Function()? now,
     DateTime? oldest,
@@ -109,6 +110,9 @@ final class AccountLine {
   /// Called with the IDs of mails that are new in the inbox. Not after the first
   /// round: what it brings has come while the vault was closed.
   final void Function(Arrival arrival, Set<int> mails) _arrived;
+
+  /// Looks who else says something about senders, before this device does.
+  final Future<void> Function() _beforeChecks;
 
   /// The last mail that was stored when the inbox was read, and when that was.
   ({int mail, DateTime time})? _lastRound;
@@ -1056,11 +1060,18 @@ final class AccountLine {
 
   // Who sent it
 
+  /// Mails have to be looked at again. Without a connection that waits for one:
+  /// otherwise no name server would answer.
+  void checkAgain() {
+    if (_state == MailAccountState.online) _checkSignal.give();
+  }
+
   Future<void> _checkAll() async {
     while (!_isClosed) {
       await _checkSignal.wait();
       if (_isClosed) return;
       try {
+        await _beforeChecks();
         await _check.checkDue(isWanted: () => !_isClosed);
       } on AccountException {
         // The vault closes, or the mail has gone. The next round goes on.

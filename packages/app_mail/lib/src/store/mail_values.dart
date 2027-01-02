@@ -53,6 +53,8 @@ final class MailAccount {
     this.signIn = SignInKind.password,
     this.sentCopy = SentCopy.server,
     List<TrustedServer> trustedServers = const [],
+    Map<String, DateTime?> answeredServers = const {},
+    this.hasOldVerdicts = false,
     this.checksSenders = true,
   }) : address = nameOrRefuse(address, MailLimits.address),
        name = cleanName(name),
@@ -60,8 +62,10 @@ final class MailAccount {
        outgoingUserName = outgoingUserName == null
            ? null
            : nameOrRefuse(outgoingUserName, MailLimits.address),
-       trustedServers = List.unmodifiable(trustedServers) {
-    if (trustedServers.length > MailLimits.trustedServers) {
+       trustedServers = List.unmodifiable(trustedServers),
+       answeredServers = Map.unmodifiable(answeredServers) {
+    if (trustedServers.length > MailLimits.trustedServers ||
+        answeredServers.length > MailLimits.trustedServers) {
       refuse(RefusalReason.tooLong);
     }
   }
@@ -80,8 +84,17 @@ final class MailAccount {
   final SentCopy sentCopy;
 
   /// Those of the provider that the user has confirmed. After a change the old
-  /// verdicts have to go, see `MailChecks.forgetVerdicts`.
+  /// verdicts have to go, see [hasOldVerdicts].
   final List<TrustedServer> trustedServers;
+
+  /// Servers that the user does not trust, by their names, and until when he is
+  /// not asked about them. Null is for good.
+  final Map<String, DateTime?> answeredServers;
+
+  /// [trustedServers] have changed, and there are verdicts from before. Two files
+  /// cannot change in one step, so it stands here until they have gone, see
+  /// `MailChecks.forgetVerdicts`.
+  final bool hasOldVerdicts;
 
   /// Whether the name server of a sender is asked for the key of a signature by
   /// itself when a mail arrives. It can learn from that that the mail did.
@@ -89,6 +102,35 @@ final class MailAccount {
 
   /// The same account under another [name].
   MailAccount renamed(String name) => _with(name: name);
+
+  /// The same account, which goes by the word of [server] from now on.
+  MailAccount trusting(TrustedServer server) => _with(
+    trustedServers: [server],
+    answeredServers: {...answeredServers}..remove(server.name),
+    hasOldVerdicts: true,
+  );
+
+  /// The same account without trust in the server called [name]. Nobody asks
+  /// about it again before [until], or ever.
+  MailAccount withoutTrustIn(String name, {DateTime? until}) {
+    final answered = {...answeredServers}..remove(name);
+    // The oldest answer goes first.
+    while (answered.length >= MailLimits.trustedServers) {
+      answered.remove(answered.keys.first);
+    }
+    final left = [
+      for (final server in trustedServers)
+        if (server.name != name) server,
+    ];
+    return _with(
+      trustedServers: left,
+      answeredServers: {...answered, name: until},
+      hasOldVerdicts: hasOldVerdicts || left.length < trustedServers.length,
+    );
+  }
+
+  /// The same account once no verdict from before is left.
+  MailAccount withoutOldVerdicts() => _with(hasOldVerdicts: false);
 
   /// The same account at other servers. Whoever has checked senders at the former
   /// ones says nothing any more if they belong to somebody else.
@@ -107,6 +149,8 @@ final class MailAccount {
     isMoved: true,
     sentCopy: sentCopy,
     trustedServers: keepsTrust ? trustedServers : const [],
+    answeredServers: keepsTrust ? answeredServers : const {},
+    hasOldVerdicts: hasOldVerdicts || !keepsTrust && trustedServers.isNotEmpty,
   );
 
   MailAccount _with({
@@ -118,6 +162,8 @@ final class MailAccount {
     bool isMoved = false,
     SentCopy? sentCopy,
     List<TrustedServer>? trustedServers,
+    Map<String, DateTime?>? answeredServers,
+    bool? hasOldVerdicts,
   }) => MailAccount(
     id: id,
     address: address,
@@ -129,6 +175,8 @@ final class MailAccount {
     signIn: signIn,
     sentCopy: sentCopy ?? this.sentCopy,
     trustedServers: trustedServers ?? this.trustedServers,
+    answeredServers: answeredServers ?? this.answeredServers,
+    hasOldVerdicts: hasOldVerdicts ?? this.hasOldVerdicts,
     checksSenders: checksSenders,
   );
 }

@@ -13,6 +13,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../home/link_dialog.dart';
 import '../media/avatar_store.dart';
 import '../shared/failure_text.dart';
+import 'mail_checker.dart';
 import 'mail_folders_dialog.dart';
 import 'mail_providers.dart';
 import 'mail_texts.dart';
@@ -40,24 +41,31 @@ class MailRow extends ConsumerWidget {
   }
 }
 
-Future<void> openMailAccounts(BuildContext context, {String address = ''}) =>
-    showAppDialog<void>(
-      context,
-      closeLabel: AppLocalizations.of(context).close,
-      builder: (_) => MailAccountsDialog(address: address),
-    );
+/// With [checkerOf] at the question who checks the senders of that account.
+Future<void> openMailAccounts(
+  BuildContext context, {
+  String address = '',
+  String? checkerOf,
+}) => showAppDialog<void>(
+  context,
+  closeLabel: AppLocalizations.of(context).close,
+  builder: (_) => MailAccountsDialog(address: address, checkerOf: checkerOf),
+);
 
 /// What is open beside the list of accounts. [stranger] and [servers] are also for
 /// an account that is there already.
-enum _Step { add, stranger, servers, name, password, remove }
+enum _Step { add, stranger, servers, name, password, checker, remove }
 
 /// The mail accounts of the user: what state they are in, a new one, and the way
 /// out of each.
 class MailAccountsDialog extends ConsumerStatefulWidget {
-  const MailAccountsDialog({super.key, this.address = ''});
+  const MailAccountsDialog({super.key, this.address = '', this.checkerOf});
 
   /// To begin a new account with.
   final String address;
+
+  /// The ID of the account whose question comes first.
+  final String? checkerOf;
 
   @override
   ConsumerState<MailAccountsDialog> createState() => _MailAccountsDialogState();
@@ -104,6 +112,9 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
     super.initState();
     if (_desk.accounts.isEmpty || widget.address.isNotEmpty) {
       _steps.add(_Step.add);
+    } else if (widget.checkerOf case final id?) {
+      _shown = id;
+      _steps.add(_Step.checker);
     }
     _address.addListener(_look);
     if (widget.address.isNotEmpty) _look();
@@ -387,6 +398,18 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
     if (mounted && isDone) _back();
   }
 
+  Future<void> _answer(OwnMailAccount account, CheckerAnswer answer) async {
+    final isDone = await _run(
+      () => _desk.answerChecker(account.id, account.checker!.server, answer),
+    );
+    if (!mounted || !isDone) return;
+    if (answer == CheckerAnswer.later && widget.checkerOf != null) {
+      return Navigator.of(context).pop();
+    }
+    // The page of the account says what holds now, and where to change it.
+    _back();
+  }
+
   Future<void> _askToRemove(OwnMailAccount account) async {
     var unsent = 0;
     await _run(() async => unsent = await _desk.countUnsent(account.id));
@@ -429,6 +452,8 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
             _ when account == null => null,
             _Step.name => _namePage(texts, account),
             _Step.password => _passwordPage(texts, account),
+            _Step.checker when account.checker == null => null,
+            _Step.checker => _checkerPage(texts, account),
             _Step.remove => _removePage(texts, account),
           },
       ],
@@ -599,6 +624,17 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
               }.map(foreignName).join(', '),
               onPressed: _isBusy ? null : () => _openServers(account),
             ),
+            if (account.checker case final checker?)
+              AppRow(
+                icon: AppIcons.shield,
+                title: texts.mailChecker,
+                text: checker.isTrusted
+                    ? foreignName(checker.server)
+                    : checker.asks
+                    ? texts.mailCheckerOpen
+                    : texts.mailCheckerNone,
+                onPressed: _isBusy ? null : () => _go(_Step.checker),
+              ),
           ],
           AppRow(
             icon: AppIcons.trash,
@@ -926,6 +962,48 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
           ),
         ),
       );
+
+  AppDialogPage _checkerPage(AppLocalizations texts, OwnMailAccount account) {
+    final checker = account.checker!;
+    AppButton button(
+      String label,
+      CheckerAnswer answer, {
+      AppButtonKind kind = AppButtonKind.secondary,
+    }) => AppButton(
+      label: label,
+      kind: kind,
+      onPressed: _isBusy ? null : () => unawaited(_answer(account, answer)),
+    );
+    return AppDialogPage(
+      key: const ValueKey('checker'),
+      title: texts.mailChecker,
+      actions: checker.isTrusted
+          ? [button(texts.mailCheckerStop, CheckerAnswer.no)]
+          : [
+              if (checker.asks) ...[
+                button(
+                  texts.mailCheckerLater,
+                  CheckerAnswer.later,
+                  kind: AppButtonKind.quiet,
+                ),
+                button(texts.mailCheckerNo, CheckerAnswer.no),
+              ],
+              button(
+                texts.mailCheckerYes,
+                CheckerAnswer.yes,
+                // With a name of somebody else the app does not know what is
+                // right.
+                kind: checker.isOfProvider
+                    ? AppButtonKind.primary
+                    : AppButtonKind.secondary,
+              ),
+            ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [MailCheckerText(account), _state(texts, _Step.checker)],
+      ),
+    );
+  }
 
   AppDialogPage _removePage(AppLocalizations texts, OwnMailAccount account) =>
       AppDialogPage(

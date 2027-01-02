@@ -254,6 +254,7 @@ final class OwnMailAccount {
     this.problem,
     this.isFirstSync = false,
     this.settings,
+    this.checker,
   });
 
   /// Random, and never given again.
@@ -272,6 +273,56 @@ final class OwnMailAccount {
 
   /// Its servers. Null if the account cannot be opened.
   final MailSettings? settings;
+
+  /// The one server whose notes about senders count, or could. Null if none
+  /// marks the mails of this account in a way that can be relied on.
+  final MailChecker? checker;
+}
+
+/// A server that looks who sent the mails of an account, and writes into each
+/// what it has found. Anybody can write such a note, so it counts only once the
+/// user has agreed to that server.
+final class MailChecker {
+  const MailChecker(
+    this.server, {
+    required this.isOfProvider,
+    this.isTrusted = false,
+    this.asks = false,
+  });
+
+  /// The name by which it calls itself. It is what the mails say, and a stranger
+  /// can have chosen it.
+  final String server;
+
+  /// The name belongs to the owner of the server from which the mails are read.
+  /// Large providers use several, so otherwise it need not be wrong.
+  final bool isOfProvider;
+  final bool isTrusted;
+
+  /// The user has not been asked yet, or wanted to be asked later.
+  final bool asks;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MailChecker &&
+      other.server == server &&
+      other.isOfProvider == isOfProvider &&
+      other.isTrusted == isTrusted &&
+      other.asks == asks;
+
+  @override
+  int get hashCode => Object.hash(server, isOfProvider, isTrusted, asks);
+}
+
+/// What the user says about a [MailChecker].
+enum CheckerAnswer {
+  yes,
+
+  /// Also takes back an earlier yes. This server is never asked about again.
+  no,
+
+  /// Asks again in some days.
+  later,
 }
 
 /// Somebody who writes or gets a mail.
@@ -854,6 +905,15 @@ abstract interface class MailDesk {
 
   /// What others see beside the address, from the next mail on.
   Future<void> rename(String accountId, String name);
+
+  /// Whether what [server] writes into the mails of an account counts, see
+  /// [OwnMailAccount.checker]. After a change the mails are looked at again in
+  /// the background. Fails with [MailFailure.gone] if it is another one by now.
+  Future<void> answerChecker(
+    String accountId,
+    String server,
+    CheckerAnswer answer,
+  );
 
   /// Deletes the account with everything of it on this device, also what was not
   /// sent. On the server nothing changes.
