@@ -109,7 +109,7 @@ final class Vault {
   /// Which of the [copied] databases get the [markOfCopy], so that no version
   /// that knows of no copies uses the vault while there is one. It has to be
   /// one of each family, at which every version looks before it uses the others.
-  /// If none of them is there, the main database gets it, which at least the
+  /// If that of a family is not there, the main database gets it, which at least the
   /// versions notice that look at all numbers first.
   final Set<String> marks;
 
@@ -919,9 +919,28 @@ final class Vault {
   /// Before anything else: the version that is here now may be the one from
   /// before those steps.
   Future<void> _useCopy(SecureKey key, Look look) async {
-    if (look.marked.isEmpty) {
+    final List<String> names;
+    try {
+      names = _before.names();
+    } on FileSystemException {
+      throw const CopyNotPutBack();
+    }
+    final all = {...(await _knownFiles()).keys, ...names};
+    final current = [
+      for (final name in names)
+        // All marks are made together. So one of two that cannot be read had it
+        // if the other one has, and a file that this version does not know
+        // belongs to what is marked.
+        if (look.marked.isNotEmpty &&
+            (known(name) == null ||
+                _marksFor({
+                  name,
+                }, all).any({...look.marked, ...look.unread}.contains)))
+          name,
+    ];
+    if (current.isEmpty) {
       // Nobody knows whether it had one.
-      if (look.unread.any(_before.names().contains)) {
+      if (look.marked.isEmpty && look.unread.any(names.contains)) {
         throw const CopyNotPutBack(isDamaged: true);
       }
       // Somebody has used the vault since, or erased it and begun anew. Putting
@@ -934,15 +953,27 @@ final class Vault {
       return;
     }
     try {
-      await _before.bringJournalsBack();
-      if (await areWhole(_sodium, _before.folder, key, _before.names())) {
-        return await _before.putBack(look.marked);
+      await _before.bringJournalsBack(current);
+      if (await areWhole(_sodium, _before.folder, key, current)) {
+        return await _before.putBack(current, look.marked);
       }
-      await _goWithoutCopy(key);
+      await _goWithoutCopy(key, current.toSet());
     } on FileSystemException {
       throw const CopyNotPutBack();
     }
   }
+
+  /// The files that get a mark for [names] of [all], one for each family.
+  Set<String> _marksFor(Set<String> names, Set<String> all) => {
+    for (final name in names)
+      ...switch ({
+        name,
+        ...copied({name}, all),
+      }.intersection(marks)) {
+        final found when found.isNotEmpty => found,
+        _ => const {VaultSession.mainDatabase},
+      },
+  };
 
   Future<Map<String, KnownSchema>> _knownFiles() async {
     final known = <String, KnownSchema>{};
@@ -956,13 +987,12 @@ final class Vault {
   /// The copy cannot be read. It is not needed if the vault itself is whole:
   /// nothing has connected since it was made, and each database takes its steps
   /// in transactions, so they go on from wherever each of them is.
-  Future<void> _goWithoutCopy(SecureKey key) async {
+  Future<void> _goWithoutCopy(SecureKey key, Set<String> names) async {
     final known = await _knownFiles();
     // The copy is left to the version that has made it.
     if ((await lookInto(_sodium, directory, key, known)).isNewer) {
       throw const VaultIsNewer();
     }
-    final names = _before.names().toSet();
     if (!await areWhole(_sodium, directory, key, {
       ...names,
       ...copied(names.intersection(known.keys.toSet()), known.keys.toSet()),
@@ -1002,6 +1032,10 @@ final class Vault {
       key.dispose();
       throw StateError('the vault is open already');
     }
+    final all = found.known.keys.toSet();
+    final together = found.behind.isEmpty
+        ? const <String>{}
+        : {...found.behind, ...copied(found.behind, all)};
     return _session = VaultSession(
       directory: directory,
       key: key,
@@ -1014,13 +1048,8 @@ final class Vault {
         copy: _before,
         known: found.known,
         behind: found.behind,
-        copied: found.behind.isEmpty
-            ? const {}
-            : {
-                ...found.behind,
-                ...copied(found.behind, found.known.keys.toSet()),
-              },
-        marks: marks,
+        copied: together,
+        marks: _marksFor(together, all),
         marked: found.marked,
       ),
     );

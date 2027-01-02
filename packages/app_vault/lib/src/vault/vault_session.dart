@@ -54,7 +54,7 @@ final class Forward {
   /// With those that are [behind].
   final Set<String> copied;
 
-  /// See `Vault.marks`.
+  /// Those that get a mark for them, see `Vault.marks`.
   final Set<String> marks;
 
   /// Those that have a mark now.
@@ -334,8 +334,7 @@ final class VaultSession implements LockTarget {
   /// alone. In the file itself and not only in its journal, which goes first
   /// when the copy is put back.
   Future<void> _mark() async {
-    final names = _forward.copied.intersection(_forward.marks);
-    for (final name in names.isEmpty ? const [mainDatabase] : names) {
+    for (final name in _forward.marks) {
       final db = await _opened(name);
       await db.execute('PRAGMA fullfsync = ON');
       await db.execute('PRAGMA checkpoint_fullfsync = ON');
@@ -361,6 +360,34 @@ final class VaultSession implements LockTarget {
       throw VaultNotForward(
         _isFull(error) ? NotForward.noRoom : NotForward.unfinished,
       );
+    }
+  }
+
+  /// After a copy that was not made. Nothing was changed, so a former version
+  /// may use the vault. Also after a lock in the middle, when the files are
+  /// closing already; that waits for this. A mark that stays nevertheless goes
+  /// with the next opening.
+  Future<void> _dropMarks() async {
+    for (final name in _forward.marked) {
+      try {
+        await _withKey((key) async {
+          final db = await EncryptedDatabase.open(
+            p.join(directory.path, name),
+            key,
+          );
+          try {
+            await _setNumber(
+              db,
+              (found) => found >= markOfCopy ? found - markOfCopy : found,
+            );
+          } finally {
+            await EncryptedDatabase.close(db);
+          }
+        });
+        _forward.marked = _forward.marked.difference({name});
+      } on Exception {
+        // It stays among them.
+      }
     }
   }
 
@@ -436,6 +463,7 @@ final class VaultSession implements LockTarget {
     } catch (error) {
       // What a full disk has taken comes back before it is asked for.
       await copy.tidy();
+      await _dropMarks();
       if (!isOpen) throw StateError('the vault is closed');
       final isFull = _isFull(error);
       throw VaultNotForward(
@@ -458,7 +486,8 @@ final class VaultSession implements LockTarget {
             _ignoring(open.then(EncryptedDatabase.close)),
       ]).timeout(const Duration(seconds: 30));
       await _filesClosed.timeout(const Duration(seconds: 30));
-      await _forward.copy.putBack(_forward.marked);
+      final copy = _forward.copy;
+      await copy.putBack(copy.names(), _forward.marked);
       _forward
         ..marked = _forward.marked.difference(_forward.copied)
         ..isOwn = false;

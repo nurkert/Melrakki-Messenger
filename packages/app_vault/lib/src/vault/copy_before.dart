@@ -64,9 +64,9 @@ final class CopyNotPutBack implements Exception {
 /// 2. One database of each family in the vault gets the [markOfCopy]. Versions
 ///    of the app that know of no copies take the vault for a newer one then.
 /// 3. The copy is renamed to `.before`. From here on it counts: whoever finds
-///    it puts it back before anything is opened. But only if the vault has a
-///    mark: without one somebody has used the vault since, or it is another
-///    one, and the copy is only deleted.
+///    it puts it back before anything is opened. But only the families that
+///    have their mark: without it somebody has used them since, or it is another
+///    vault, and that part of the copy is only deleted.
 /// 4. The steps run.
 /// 5. It is renamed to `.before.part`, and with that it counts no more. Then it
 ///    is deleted.
@@ -214,15 +214,14 @@ final class CopyBefore {
   static final _besideOne = RegExp('-(wal|shm|journal|$_kept)\$');
   static const _kept = 'kept';
 
-  /// Gives every file its old place again, those of [marked] last: as long as
-  /// one of them still has its mark, nobody else uses the vault. Nothing may
-  /// have them open. An interruption at any point leaves the rest in [folder],
-  /// and doing it again goes on from there.
-  Future<void> putBack(Set<String> marked) async {
-    final all = names();
+  /// Gives the files [names] their old place again, those of [marked] last: as
+  /// long as one of them still has its mark, nobody else uses the vault. Nothing
+  /// may have them open. Then the rest of the copy goes. An interruption at any
+  /// point leaves the others in [folder], and doing it again goes on from there.
+  Future<void> putBack(List<String> names, Set<String> marked) async {
     for (final name in [
-      ...all.where((name) => !marked.contains(name)),
-      ...all.where(marked.contains),
+      ...names.where((name) => !marked.contains(name)),
+      ...names.where(marked.contains),
     ]) {
       final path = p.join(_vault.path, name);
       // First: SQLite would take the changes in it for those of the old file.
@@ -249,9 +248,9 @@ final class CopyBefore {
 
   /// Makes the vault whole again after putting back was interrupted: a database
   /// that is not replaced yet may be without its journal, and with it without
-  /// its last changes. Only while the vault has a mark.
-  Future<void> bringJournalsBack() async {
-    for (final name in names()) {
+  /// its last changes. Only for those [names] that have a mark for their family.
+  Future<void> bringJournalsBack(List<String> names) async {
+    for (final name in names) {
       final journal = _journalOf(name);
       if (!journal.existsSync()) continue;
       onChange?.call();

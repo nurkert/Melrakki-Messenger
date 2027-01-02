@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:app_core/app_core.dart';
 import 'package:app_core/stored.dart' show NoRoomForStep, markOfCopy;
 import 'package:app_vault/app_vault.dart';
+import 'package:app_vault/src/vault/copy_before.dart' show CopyBefore;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sodium/sodium_sumo.dart';
@@ -475,6 +476,88 @@ void main() {
       );
       await session.close();
       expect(await numbers(), {for (final name in _names) name: 1});
+    });
+
+    test('has used one family: only the other one is put back', () async {
+      await expectLater(endInTheMiddle(), _throws(NotForward.putBack));
+      // Without its mark somebody could have used the chats.
+      final key = await KeySlots(
+        sodium,
+        FileSlotStore(vaultFolder),
+      ).openPassphraseSlot(oldPassphrase);
+      for (final name in families.first) {
+        final db = await EncryptedDatabase.open(
+          '${vaultFolder.path}/$name',
+          key,
+        );
+        await db.update('said', {'word': 'later'});
+        if (name == 'trust') await db.execute('PRAGMA user_version = 2');
+        await EncryptedDatabase.close(db);
+      }
+      key.dispose();
+
+      final session = await unlock();
+      expect(before.existsSync(), isFalse);
+      await session.bringForward((behind, open) async {
+        expect(behind, {'mail', 'mail_1'});
+        for (final name in behind) {
+          await setNumber(await open(name), 2);
+        }
+      });
+      expect(await words(session), {
+        for (final name in _names)
+          name: families.first.contains(name) ? 'later' : 'before',
+      });
+      expect(beside(), nothingBeside);
+    });
+
+    test('may use the vault if the copy could not be made', () async {
+      // In the way of the last renaming.
+      File(before.path).createSync();
+      final session = await unlock();
+      await expectLater(
+        session.bringForward((_, _) async => fail('there is no copy')),
+        _throws(NotForward.notCopied),
+      );
+      expect(await numbers(), {for (final name in _names) name: 1});
+      await session.close();
+      expect(await numbers(), {for (final name in _names) name: 1});
+    });
+
+    test('may use it after a lock at any point before that', () async {
+      addTearDown(() => CopyBefore.onChange = null);
+      var isDone = false;
+      for (var last = 1; !isDone; last++) {
+        final session = await unlock();
+        var calls = 0;
+        CopyBefore.onChange = () {
+          if (++calls == last) unawaited(session.lock());
+        };
+        try {
+          await session.bringForward((_, _) async {
+            // From here on the copy counts.
+            isDone = true;
+            throw const FormatException('invented');
+          });
+        } on Object {
+          // Locked, or put back.
+        }
+        CopyBefore.onChange = null;
+        await session.close();
+        await session.released;
+        if (isDone) {
+          // The two marks, each with its way into the file, were on the way.
+          expect(last, greaterThan(5));
+          return;
+        }
+        if (before.existsSync()) {
+          // The lock came after the renaming had begun.
+          await (await unlock()).close();
+        }
+        expect(await numbers(), {
+          for (final name in _names) name: 1,
+        }, reason: 'locked at $last');
+      }
     });
 
     test('a step that loses the mark does not count', () async {
