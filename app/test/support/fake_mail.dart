@@ -486,6 +486,9 @@ final class FakeMailDesk implements MailDesk {
     orElse: () => throw const MailException(MailFailure.gone),
   );
 
+  /// The list shows a place already, and the desk answers only after this.
+  Completer<void>? keeping;
+
   @override
   Future<void> keep(KeptPlace place, Map<String, int> numbers) async {
     said.add('keep ${place.name} ${numbers.keys.join(' ')}');
@@ -495,6 +498,7 @@ final class FakeMailDesk implements MailDesk {
         ..endOrder = place == KeptPlace.end ? number : null;
     }
     tell();
+    await keeping?.future;
   }
 
   @override
