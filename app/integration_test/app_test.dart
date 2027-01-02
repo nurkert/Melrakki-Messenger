@@ -481,15 +481,19 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await app.waitFor(find.byType(AppDialog), isGone: true);
 
-    // This chat stays at the top of the list, and the group before it.
-    await app.moveChat(LogicalKeyboardKey.keyU);
+    // This chat stays at the top of the list, and the group too. Which of them
+    // is the first says the newest message.
+    await app.keepAtTop();
     await app.step(LogicalKeyboardKey.arrowDown);
-    await app.moveChat(LogicalKeyboardKey.keyU);
-    await app.moveChat(LogicalKeyboardKey.arrowUp);
+    await app.keepAtTop();
     final pinned = app.pinned;
     expect(pinned, hasLength(2));
-    expect(pinned.first, '$marker group');
-    await app.step(LogicalKeyboardKey.arrowDown);
+    expect(pinned, contains('$marker group'));
+    await app.step(
+      pinned.first == '$marker group'
+          ? LogicalKeyboardKey.arrowDown
+          : LogicalKeyboardKey.arrowUp,
+    );
     await app.waitFor(find.text('$marker.txt'));
     await tester.enterText(find.byType(EditableText).last, '$marker draft');
 
@@ -504,7 +508,7 @@ void main() {
     await app.waitFor(find.text('$marker.txt'));
     await app.scrollTo(find.text('$marker two'), -60);
     await app.scrollTo(find.text('$marker one'), -60);
-    expect(app.pinned, pinned);
+    expect(app.pinned, unorderedEquals(pinned));
     expect(find.text('$marker draft'), findsOneWidget);
     // Also while it is open.
     _expectNothingReadable([...names, ...keys, passphrase]);
@@ -582,7 +586,7 @@ void main() {
     expect(find.text('$marker draft'), findsOneWidget);
     // As the first run has left them.
     expect(app.pinned, hasLength(2));
-    expect(app.pinned.first, '$marker group');
+    expect(app.pinned, contains('$marker group'));
     final timeline = await app.openChat();
     for (final (name, words) in [('', 'there'), (' back', 'back')]) {
       expect(
@@ -1379,12 +1383,12 @@ final class _App {
     if (Platform.isMacOS) LogicalKeyboardKey.metaLeft,
   ], key);
 
-  /// Keeps the open chat at the top, or moves it there.
-  Future<void> moveChat(LogicalKeyboardKey key) => _hold([
+  /// Keeps the open chat at the top.
+  Future<void> keepAtTop() => _hold([
     LogicalKeyboardKey.altLeft,
     LogicalKeyboardKey.shiftLeft,
     if (Platform.isMacOS) LogicalKeyboardKey.metaLeft,
-  ], key);
+  ], LogicalKeyboardKey.keyU);
 
   /// The names of the chats at the top, in their order.
   List<String?> get pinned => [
