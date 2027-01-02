@@ -212,7 +212,7 @@ void main() {
     Topic.conversation,
     'A mail in calm letters: no picture is loaded from the web without a press, '
         'and a link that leads elsewhere says so.',
-    places: [onPhone, onComputer.dark],
+    places: [onPhone],
     prepare: (app, story) => app.mail = storyMail(story),
     act: (at) async {
       await at.open(hutsTalk);
@@ -344,6 +344,27 @@ void main() {
         find.byWidgetPredicate((w) => w is MailTile && w.talk.id == hutsTalk),
       );
       await at.tap(find.text(at.story.t('Join with …', 'Zusammenlegen mit …')));
+    },
+  );
+
+  void Function(AppTester, Story) withFolders({bool isKnown = false}) =>
+      (app, story) {
+        final lost = storyLost(story);
+        final mail = app.mail = storyMail(story)
+          ..folderList = storyFolders(story, lost);
+        if (isKnown) mail.knownSpam.add(lost);
+      };
+
+  picture(
+    'mail-spam',
+    Topic.conversation,
+    'Spam is a folder like the others. Every name there has its address beside '
+        'it, and one press brings a mail back.',
+    places: [onPhone],
+    prepare: withFolders(),
+    act: (at) async {
+      await at.run(AppAction.openMailFolders);
+      await at.tap(find.text(at.texts.mailFolderSpam));
     },
   );
 

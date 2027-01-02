@@ -138,8 +138,16 @@ final class AccountLine {
   final _sendSignal = Signal(), _checkSignal = Signal();
   final _requests = Queue<_Request>();
 
-  /// When each folder was read the last time, by its role.
-  final _polled = <FolderRole, DateTime>{};
+  /// When each folder was read the last time.
+  final _polled = <int, DateTime>{};
+
+  /// How many mails nobody has read are in a folder beyond those that are here,
+  /// as the server has counted.
+  final _beyond = <int, int>{};
+
+  /// Mails that came into spam or the trash first. If one goes to the inbox from
+  /// there, it is no news.
+  final _elsewhere = <int>{};
   final _hasFolders = Completer<void>();
   var _hasInbox = false;
 
@@ -476,41 +484,83 @@ final class AccountLine {
   /// Mails that are in no folder, as far as it is known.
   var _lost = const <int>{};
 
-  /// Another program has put them somewhere else. Until that is found they stand
-  /// in their conversations, so nobody waits for the next round.
+  /// Those of them for which the other folders are looked through now.
+  var _sought = const <int>{};
+
+  /// Another program has put them somewhere else, or deleted them. Until that is
+  /// found out they stand in their conversations, so nobody waits for the next
+  /// round.
   Future<void> _seekLost() async {
     final lost = await _box.lost();
     if (!_lost.containsAll(lost)) {
-      _polled
-        ..remove(FolderRole.archive)
-        ..remove(FolderRole.trash);
+      for (final folder in await _box.folders()) {
+        if (_readByItself.contains(folder.role)) _polled.remove(folder.id);
+      }
+      _sought = lost;
     }
     _lost = lost;
+  }
+
+  /// Every folder was read since [sought] were seen nowhere. Whatever became of
+  /// them, they are not where anybody would read them.
+  Future<void> _giveUp(Set<int> sought) async {
+    if (sought.isEmpty) return;
+    _sought = _sought.difference(sought);
+    await _box.hideLost(sought);
   }
 
   Future<void> _noteArrivals(int folderId, {required bool isLate}) async {
     final before = _lastRound, now = _now();
     final (:mails, :last) = await _box.storedAfter(folderId, before?.mail ?? 0);
     _lastRound = (mail: last, time: now);
-    if (before == null || mails.isEmpty) return;
+    final fresh = mails.difference(_elsewhere);
+    _elsewhere.removeWhere((id) => id <= last);
+    if (before == null || fresh.isEmpty) return;
     // A connection can outlast the sleep of the device.
     final hasSlept =
         now.difference(before.time) > times.idle + const Duration(minutes: 1);
-    _arrived(isLate || hasSlept ? Arrival.late : Arrival.live, mails);
+    _arrived(isLate || hasSlept ? Arrival.late : Arrival.live, fresh);
   }
 
+  /// What conversations are made of by themselves.
+  static const _ofTalks = {
+    FolderRole.inbox, FolderRole.sent, FolderRole.archive, //
+  };
+
+  /// What the app reads without anybody looking into it.
+  static const _readByItself = {
+    ..._ofTalks, FolderRole.junk, FolderRole.trash, //
+  };
+
   Future<void> _catchUp(ImapSession session, int folderId) async {
+    final role = (await _box.folders())
+        .where((folder) => folder.id == folderId)
+        .firstOrNull
+        ?.role;
     try {
       await _reader.catchUp(
         session,
         folderId,
-        since: _since,
+        // Of the others the newest portion, and more when somebody scrolls.
+        since: _ofTalks.contains(role) ? _since : _now(),
         resyncs: _resyncs,
+        isLook: !_readByItself.contains(role),
       );
     } on MailFault catch (fault) {
       if (fault.problem == MailProblem.tooMuch) _resyncs = false;
       rethrow;
+    } finally {
+      if (!_isClosed) await _noteElsewhere(folderId, role);
     }
+  }
+
+  Future<void> _noteElsewhere(int folderId, FolderRole? role) async {
+    if (role != FolderRole.junk && role != FolderRole.trash) return;
+    final (:mails, last: _) = await _box.storedAfter(
+      folderId,
+      _lastRound?.mail ?? 0,
+    );
+    _elsewhere.addAll(mails);
   }
 
   // Everything else
@@ -530,10 +580,20 @@ final class AccountLine {
       }
       if (await _queue.doNext(session) case final changed?) {
         _pollAgain(changed);
+        // A server that does not say where it has put a mail leaves it to the
+        // next round. Of the inbox that is the other connection's.
+        final inbox = await _folderFor(FolderRole.inbox);
+        if (changed.contains(inbox?.id) && (await _box.lost()).isNotEmpty) {
+          _inboxSignal.give();
+        }
         continue;
       }
+      final sought = _sought;
       if (await _pollNext(session)) continue;
       if (await _loadNext(session)) continue;
+      // Spam for the first time only now: the words of other mails come first.
+      if (await _pollNext(session, isFirstSpam: true)) continue;
+      await _giveUp(sought);
       _checkSignal.give();
       var pause = times.sent;
       if (await _queue.nextDue(ofSending: false) case final due?) {
@@ -569,22 +629,35 @@ final class AccountLine {
   }
 
   /// Reads the folder that has waited longest beyond its time.
-  Future<bool> _pollNext(ImapSession session) async {
+  Future<bool> _pollNext(
+    ImapSession session, {
+    bool isFirstSpam = false,
+  }) async {
     final now = _now();
-    for (final (role, often) in [
-      (FolderRole.sent, times.sent),
-      (FolderRole.archive, times.others),
-      (FolderRole.trash, times.others),
+    final folders = await _box.folders();
+    for (final folder in [
+      for (final role in _first)
+        ...folders.where((folder) => folder.role == role),
+      // Those that were looked at once, or where something was put from here.
+      for (final folder in folders)
+        if (folder.role != FolderRole.inbox &&
+            !_first.contains(folder.role) &&
+            (folder.uidValidity != null || folder.role == FolderRole.trash))
+          folder,
     ]) {
-      final folder = await _folderFor(role);
-      if (folder == null || !folder.canOpen) continue;
+      if (!folder.canOpen) continue;
+      final role = folder.role;
+      if (role == FolderRole.junk && folder.uidNext == null && !isFirstSpam) {
+        continue;
+      }
       // The trash matters only for what is put there from now on, here or in
-      // another program.
+      // another program, until somebody looks there.
       if (role == FolderRole.trash && folder.uidNext == null) {
         await _reader.beginAtEnd(session, folder.id);
         return true;
       }
-      final before = _polled[role];
+      final often = role == FolderRole.sent ? times.sent : times.others;
+      final before = _polled[folder.id];
       final isChanged = _changedFolders.remove(folder.id);
       if (!isChanged &&
           before != null &&
@@ -592,8 +665,15 @@ final class AccountLine {
           !now.isBefore(before)) {
         continue;
       }
-      _polled[role] = now;
-      await _catchUp(session, folder.id);
+      _polled[folder.id] = now;
+      try {
+        await _counted(session, folder.id, () => _catchUp(session, folder.id));
+      } on MailFault catch (fault) {
+        // One that cannot be opened must not hold up all others.
+        final canWait =
+            role != FolderRole.sent && fault.problem == MailProblem.refused;
+        if (!canWait || !session.isOpen) rethrow;
+      }
       if (role == FolderRole.sent) {
         _pollAgain(await _queue.resolve(session));
       }
@@ -602,6 +682,122 @@ final class AccountLine {
     }
     return false;
   }
+
+  static const _first = [
+    FolderRole.sent, FolderRole.archive, FolderRole.junk, //
+  ];
+
+  /// Of spam and of the user's own the list of folders says how much is unread.
+  static bool isCounted(FolderRole? role) =>
+      role == null || role == FolderRole.junk;
+
+  /// Asks the server how many are unread, unless all of the folder is here.
+  Future<void> _count(ImapSession session, MailFolder folder) async {
+    if (!isCounted(folder.role) || !folder.canOpen) return;
+    if (folder.uidNext != null && !hasOlder(folder.id)) {
+      _beyond.remove(folder.id);
+      return;
+    }
+    final int? told;
+    try {
+      told = await session.unseenIn(folder.path);
+    } on MailFault catch (fault) {
+      if (fault.problem != MailProblem.refused || !session.isOpen) rethrow;
+      return;
+    }
+    if (told == null) return;
+    final here = (await _box.folders())
+        .where((one) => one.id == folder.id)
+        .firstOrNull;
+    if (here == null) return;
+    final beyond = max(0, told - here.unread);
+    if (_beyond[folder.id] == beyond) return;
+    _beyond[folder.id] = beyond;
+    _tell();
+  }
+
+  /// What [unreadIn] says while a folder is read: what comes was counted by the
+  /// server already.
+  final _steady = <int, int>{};
+
+  int unreadIn(MailFolder folder) =>
+      _steady[folder.id] ??
+      folder.unread + (hasOlder(folder.id) ? _beyond[folder.id] ?? 0 : 0);
+
+  /// Runs [read] for a folder, and counts it anew then.
+  Future<void> _counted(
+    ImapSession session,
+    int folderId,
+    Future<void> Function() read,
+  ) async {
+    final folder = await _folder(folderId);
+    if (!isCounted(folder.role)) return read();
+    _steady[folderId] = unreadIn(folder);
+    try {
+      await read();
+      await _count(session, await _folder(folderId));
+    } finally {
+      _steady.remove(folderId);
+    }
+    _tell();
+  }
+
+  /// Nobody waits for the numbers of more than these.
+  static const _mostCounted = 100;
+
+  /// Learns which folders there are, and how much is unread in them. Others can
+  /// have their turn between two of them.
+  Future<void> lookForFolders() async {
+    await ask((session) async {
+      try {
+        await _readFolders(session);
+      } on AccountException {
+        // A list that is not whole. The one from before stays.
+      }
+    });
+    final counted = (await _box.folders())
+        .where((folder) => isCounted(folder.role))
+        .take(_mostCounted);
+    for (final folder in counted) {
+      if (_isClosed) return;
+      await ask((session) => _count(session, folder));
+    }
+  }
+
+  /// Reads a folder that somebody looks at, until [fewest] mails of it are here
+  /// or all of them. From then on it is followed.
+  Future<void> readFolder(int folderId, {required int fewest}) =>
+      ask((session) async {
+        _polled[folderId] = _now();
+        await _counted(session, folderId, () async {
+          await _catchUp(session, folderId);
+          for (var i = 0; i < 5 && hasOlder(folderId); i++) {
+            final folder = await _folder(folderId);
+            if (folder.count >= fewest) break;
+            await _readOlder(session, folder);
+          }
+        });
+      });
+
+  /// The next older ones of one folder. False if there are none.
+  Future<bool> loadOlderIn(int folderId) => ask((session) async {
+    final folder = await _folder(folderId);
+    var isMore = false;
+    await _counted(session, folderId, () async {
+      isMore = hasOlder(folderId) && await _readOlder(session, folder);
+    });
+    return isMore;
+  });
+
+  Future<bool> _readOlder(ImapSession session, MailFolder folder) async {
+    final isMore = await _reader.readOlder(session, folder.id, isLook: true);
+    await _noteElsewhere(folder.id, folder.role);
+    return isMore;
+  }
+
+  Future<MailFolder> _folder(int id) async =>
+      (await _box.folders()).where((folder) => folder.id == id).firstOrNull ??
+      (throw const MailException(MailFailure.noFolder));
 
   /// Loads the newest mail whose text nobody has read yet.
   Future<bool> _loadNext(ImapSession session) async {
@@ -772,7 +968,15 @@ final class AccountLine {
       FolderRole.inbox, FolderRole.sent, FolderRole.archive, //
     ]) {
       final folder = await _folderFor(role);
-      if (folder == null || !folder.canOpen || !hasOlder(folder.id)) continue;
+      if (folder == null || !folder.canOpen) continue;
+      // Somebody has looked there, so they are here already.
+      if (await _box.looked(folder.id) case final looked
+          when looked.isNotEmpty) {
+        await _box.showLooked(folder.id, looked);
+        isMore = true;
+        continue;
+      }
+      if (!hasOlder(folder.id)) continue;
       if (await _reader.readOlder(session, folder.id)) isMore = true;
     }
     return isMore;
@@ -785,7 +989,8 @@ final class AccountLine {
             FolderRole.inbox, FolderRole.sent, FolderRole.archive, //
           }.contains(folder.role) &&
           folder.uidNext != null &&
-          hasOlder(folder.id)) {
+          (hasOlder(folder.id) ||
+              (await _box.looked(folder.id, limit: 1)).isNotEmpty)) {
         return true;
       }
     }

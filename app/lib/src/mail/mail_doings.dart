@@ -109,6 +109,8 @@ final class MailDoings {
           () => putAway(mail, MailShelf.archive),
         ),
         (texts.mailTrash, AppIcons.trash, () => putAway(mail, MailShelf.trash)),
+        if (!mail.isOwn)
+          (texts.mailSpam, AppIcons.spam, () => putAway(mail, MailShelf.spam)),
       ],
     ];
   }

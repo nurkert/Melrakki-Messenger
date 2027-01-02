@@ -393,6 +393,9 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'flags': 'as the server says',
         'shown_flags': 'with what waits in the queue',
         'is_leaving': 'a move away from here waits',
+        'is_looked':
+            'known only because somebody has looked into the folder, so it '
+            'stands in no conversation',
       },
     ),
     'entries': (

@@ -75,6 +75,7 @@ AppIconData iconOf(AppAction action) => switch (action) {
   AppAction.openServices => AppIcons.link,
   AppAction.openAppearance => AppIcons.sun,
   AppAction.openIgnored => AppIcons.eyeOff,
+  AppAction.openMailFolders => AppIcons.folder,
   AppAction.toggleBrightness => AppIcons.moon,
   AppAction.lock => AppIcons.lock,
   AppAction.protect => AppIcons.shieldOpen,

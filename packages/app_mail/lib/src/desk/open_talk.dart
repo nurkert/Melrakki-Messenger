@@ -14,6 +14,7 @@ import '../talks/conversation_values.dart';
 import '../view/mail_view.dart';
 import 'failures.dart';
 import 'in_turn.dart';
+import 'moves.dart';
 import 'unsubscriber.dart';
 import 'vault_mail_desk.dart';
 
@@ -137,30 +138,18 @@ final class OpenTalk implements OpenMailTalk {
     final mail = _mail(mailId).mail;
     final bytes = await _held.line.source(mail.id);
     // The reader does not wait for a name server.
-    unawaited(_check(mail.id, CheckOccasion.opening));
+    unawaited(_held.look(mail.id, CheckOccasion.opening));
     return bytes;
   });
 
-  Future<void> _check(int mailId, CheckOccasion occasion) async {
-    try {
-      final (:end, verdict: _) = await _held.check.check(mailId, occasion);
-      if (end != CheckEnd.needsWhole) return;
-      await _held.line.source(mailId);
-      await _held.check.check(mailId, occasion);
-    } on Exception {
-      // Nobody knows who sent it, as before.
-      if (occasion == CheckOccasion.request) rethrow;
-    }
-  }
-
   @override
   Future<void> checkSender(String mailId) =>
-      _guard(() => _check(_mail(mailId).mail.id, CheckOccasion.request));
+      _guard(() => _held.look(_mail(mailId).mail.id, CheckOccasion.request));
 
   late final _unsubscriber = Unsubscriber(
     _desk,
     _held,
-    (mailId) => _check(mailId, CheckOccasion.request),
+    (mailId) => _held.look(mailId, CheckOccasion.request),
   );
 
   @override
@@ -304,52 +293,33 @@ final class OpenTalk implements OpenMailTalk {
   @override
   Future<MailStep> putAway(MailShelf shelf, {String? mailId}) =>
       _guard(() async {
-        final folders = await _held.box.folders();
-        MailFolder? inRole(FolderRole role) =>
-            folders.where((folder) => folder.role == role).firstOrNull;
-        final target = switch (shelf) {
-          // Some providers have only a folder with all mails, and to archive
-          // means to take a mail out of the inbox.
-          MailShelf.archive =>
-            inRole(FolderRole.archive) ?? inRole(FolderRole.all),
-          MailShelf.trash => inRole(FolderRole.trash),
-        };
-        if (target == null) throw const MailException(MailFailure.noFolder);
-        final hidden = {
-          for (final folder in folders)
-            if (const {
-              FolderRole.trash, FolderRole.junk, FolderRole.drafts, //
-            }.contains(folder.role))
-              folder.id,
-        };
-        final inbox = inRole(FolderRole.inbox)?.id;
-        final work = <(int, MoveWork)>[];
+        final shelves = Shelves(await _held.box.folders());
+        final target = shelves.target(shelf);
+        final moves = <Move>[];
         final moved = <int>{};
         for (final one in mailId == null ? await _all() : [_mail(mailId)]) {
+          if (shelf == MailShelf.spam && one.isOwn) continue;
           for (final mail in [one.mail.id, ...one.copies]) {
-            final from = {
-              for (final place in await _held.box.placesOf(mail))
-                if (!place.isLeaving &&
-                    place.folderId != target.id &&
-                    !hidden.contains(place.folderId) &&
-                    // What was sent stays where it is.
-                    (shelf == MailShelf.trash || place.folderId == inbox))
-                  place.folderId,
-            };
-            for (final folder in from) {
-              work.add((mail, MoveWork(from: folder, to: target.id)));
-              moved.add(one.mail.id);
-            }
+            final some = shelves.fromTalk(
+              mail,
+              shelf,
+              target,
+              await _held.box.placesOf(mail),
+            );
+            if (some.isEmpty) continue;
+            moves.addAll(some);
+            moved.add(one.mail.id);
           }
         }
-        final until = _desk.now().add(_desk.undo);
-        final ids = work.isEmpty
-            ? const <int>[]
-            : await _held.box.enqueue(work, due: until);
-        _held.line.hurry();
+        final step = await PutAway.begin(
+          _desk,
+          _held,
+          moves,
+          count: moved.length,
+        );
         await load();
         _tell();
-        return _Step(this, work, ids, count: moved.length, until: until);
+        return step;
       });
 
   @override
@@ -360,50 +330,4 @@ final class OpenTalk implements OpenMailTalk {
     _onClose(this);
     await _updates.close();
   }
-}
-
-final class _Step implements MailStep {
-  _Step(
-    this._talk,
-    this._work,
-    this._ids, {
-    required this.count,
-    required this.until,
-  });
-
-  final OpenTalk _talk;
-  final List<(int, MoveWork)> _work;
-  final List<int> _ids;
-  var _isTakenBack = false;
-
-  @override
-  final int count;
-
-  @override
-  final DateTime until;
-
-  /// Works also after the conversation was closed, which is often what follows
-  /// when it was put away.
-  @override
-  Future<void> takeBack() => asMailFailure(() async {
-    if (_isTakenBack) return;
-    _isTakenBack = true;
-    final box = _talk._held.box;
-    final back = <(int, EntryWork)>[];
-    for (final (i, id) in _ids.indexed) {
-      try {
-        await box.cancel([id]);
-      } on AccountException catch (error) {
-        if (error.reason != RefusalReason.notFound &&
-            error.failure != AccountFailure.wrongState) {
-          rethrow;
-        }
-        // It has begun or is done. This comes behind it.
-        final (mail, MoveWork(:from, :to)) = _work[i];
-        back.add((mail, MoveWork(from: to, to: from)));
-      }
-    }
-    if (back.isNotEmpty) await box.enqueue(back);
-    _talk._held.line.hurry();
-  });
 }

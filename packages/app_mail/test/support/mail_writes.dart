@@ -28,7 +28,7 @@ Future<void> prepare(MailStorage storage) async {
   await box.saveIdentity(MailIdentity(address: 'anna@example.org'));
   await box.saveIdentity(MailIdentity(address: 'anna2@example.org'));
   final inbox = await box.folder('INBOX');
-  await box.folder('Archive');
+  await box.folder('Archive', role: FolderRole.archive);
   final mails = {
     for (var i = 1; i <= 8; i++) i: inventedMail(i, subject: '$i'),
   };
@@ -68,6 +68,16 @@ Future<void> prepare(MailStorage storage) async {
     for (final (i, local) in ['info', 'news'].indexed)
       i + 1: inventedMail(30 + i, sender: '$local@example.com'),
   });
+  // Somebody has looked into the archive.
+  final old = inventedMail(40, subject: 'old');
+  await box.applyNews(
+    FolderNews(
+      folderId: inbox + 1,
+      uidValidity: 1,
+      arrived: [ArrivedMail(9, MailFlags.none, old)],
+      isLook: true,
+    ),
+  );
   await store.close();
   await storage.closeAll();
 }
@@ -100,6 +110,8 @@ typedef MailWrite = Future<void> Function(MailStore store, MailBox box);
 /// Every kind of write, by the method and, where it does different things, by
 /// what it does. `killed_test.dart` fails if a method is missing.
 final mailWrites = <String, MailWrite>{
+  'hideLost': (_, box) => box.hideLost({8}),
+  'showLooked': (_, box) => box.showLooked(2, [9]),
   // The steps of all three files are in these.
   'addAccount': (store, _) async {
     final added = await store.addAccount(inventedAccount('ben'));
