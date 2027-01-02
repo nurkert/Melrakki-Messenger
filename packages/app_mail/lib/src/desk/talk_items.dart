@@ -144,8 +144,7 @@ final class TalkItems {
 
   /// What is to be sent, by the mail.
   Future<Map<int, MailEntry>> sends() async => {
-    for (final entry in await _box.entries())
-      if (entry.work is SendWork) entry.mailId: entry,
+    for (final entry in await _box.sends()) entry.mailId: entry,
   };
 
   /// With [isSpam] they lie in the folder for spam: nobody is asked for their

@@ -506,7 +506,9 @@ final class AccountLine {
   }
 
   Future<MailFolder?> _folderFor(FolderRole role) async =>
-      (await _box.folders()).where((folder) => folder.role == role).firstOrNull;
+      (await _box.folders(isCounted: false))
+          .where((folder) => folder.role == role)
+          .firstOrNull;
 
   Future<void> _readFolders(ImapSession session) async {
     await _box.setFolders(withUsualRoles(await session.folders()));
@@ -578,7 +580,7 @@ final class AccountLine {
   Future<void> _seekLost() async {
     final lost = await _box.lost();
     if (!_lost.containsAll(lost)) {
-      for (final folder in await _box.folders()) {
+      for (final folder in await _box.folders(isCounted: false)) {
         if (_readByItself.contains(folder.role)) _polled.remove(folder.id);
       }
       _sought = lost;
@@ -618,7 +620,7 @@ final class AccountLine {
   };
 
   Future<void> _catchUp(ImapSession session, int folderId) async {
-    final role = (await _box.folders())
+    final role = (await _box.folders(isCounted: false))
         .where((folder) => folder.id == folderId)
         .firstOrNull
         ?.role;
@@ -681,7 +683,7 @@ final class AccountLine {
       await _giveUp(sought);
       _checkSignal.give();
       var pause = times.sent;
-      if (await _queue.nextDue(ofSending: false) case final due?) {
+      if (await _box.nextDue(ofSending: false) case final due?) {
         final left = due.difference(_now());
         if (left < pause) pause = left.isNegative ? Duration.zero : left;
       }
@@ -719,7 +721,7 @@ final class AccountLine {
     bool isFirstSpam = false,
   }) async {
     final now = _now();
-    final folders = await _box.folders();
+    final folders = await _box.folders(isCounted: false);
     for (final folder in [
       for (final role in _first)
         ...folders.where((folder) => folder.role == role),
@@ -990,7 +992,8 @@ final class AccountLine {
       throw const MailException(MailFailure.tooLarge);
     }
     final folders = {
-      for (final folder in await _box.folders()) folder.id: folder,
+      for (final folder in await _box.folders(isCounted: false))
+        folder.id: folder,
     };
     // Some servers are a little wrong about the size, none by this much.
     final most = min(MailLimits.bytes, mail.size * 2 + (1 << 20));
@@ -1071,7 +1074,7 @@ final class AccountLine {
 
   /// Whether the server may have mails that are older than what is here.
   Future<bool> get mayHaveOlder async {
-    for (final folder in await _box.folders()) {
+    for (final folder in await _box.folders(isCounted: false)) {
       if (const {
             FolderRole.inbox, FolderRole.sent, FolderRole.archive, //
           }.contains(folder.role) &&
@@ -1089,7 +1092,7 @@ final class AccountLine {
   Future<void> _send() async {
     final waiting = await _queue.toSend();
     if (waiting.isEmpty) {
-      final due = await _queue.nextDue(ofSending: true);
+      final due = await _box.nextDue(ofSending: true);
       final left = due?.difference(_now());
       await _sendSignal.wait(
         left == null

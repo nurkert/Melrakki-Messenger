@@ -242,9 +242,10 @@ void main() {
       'candidates', 'alike', 'due', 'toCheck', 'hasWrittenTo', 'oddNames',
       'newestHeads', 'unreadContents', 'knownDomains', 'storedAfter',
       'lost', 'looked', 'knownInSpam', 'falseFrom', 'hiddenRecipients',
-      'received', 'calling',
-      // Only a part of what saveIdentity does.
-      'setOwnAddresses',
+      'received', 'calling', 'brief', 'placesOfAll', 'sends', 'nextDue',
+      'unknownEntries',
+      // Only a part of what saveIdentity does, and what settle does.
+      'setOwnAddresses', 'settleAll',
     };
     expect(methods.length, greaterThan(30));
     expect(methods.difference(reading), {

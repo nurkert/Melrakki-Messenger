@@ -267,18 +267,37 @@ final class OpenTalk implements OpenMailTalk {
     }
   }
 
-  /// Every mail of the conversation, also those that are not loaded, with the
-  /// copies of own ones.
-  Future<List<FiledMail>> _all() async {
-    final all = <FiledMail>[];
+  /// Mails that are looked at together when something is done with all.
+  static const _portion = 1000;
+
+  /// Every mail of the conversation from the newest one or [newest] on, also
+  /// those that are not loaded, with its copies and where all of them lie.
+  Stream<(BriefMail, Map<int, List<MailPlace>>)> _all({
+    MailCursor? newest,
+    bool isUnread = false,
+  }) async* {
+    // The cursor itself is the first one.
+    var older = newest == null ? null : (time: newest.time, id: newest.id + 1);
     while (true) {
-      final page = await _held.box.conversations.mails(
+      final some = await _held.box.conversations.brief(
         _id,
-        older: all.lastOrNull?.cursor,
-        limit: 200,
+        older: older,
+        isUnread: isUnread,
+        limit: _portion,
       );
-      all.addAll(page.mails);
-      if (!page.hasOlder || page.mails.isEmpty) return all;
+      final places = await _held.box.placesOfAll([
+        for (final one in some) ...[one.cursor.id, ...one.copies],
+      ]);
+      for (final one in some) {
+        yield (
+          one,
+          {
+            for (final id in [one.cursor.id, ...one.copies]) id: ?places[id],
+          },
+        );
+      }
+      if (some.length < _portion) return;
+      older = some.last.cursor;
     }
   }
 
@@ -287,21 +306,17 @@ final class OpenTalk implements OpenMailTalk {
     String? upTo,
     bool Function(MailContact? from)? whose,
   }) => _guard(() async {
+    // What came after the last look was not seen.
     final newest = (upTo == null ? _filed.firstOrNull : _mail(upTo))?.cursor;
     if (newest == null || (talk?.unread ?? 0) == 0) return;
     final work = <(int, EntryWork)>[];
-    for (final one in await _all()) {
-      // What came after the last look was not seen.
-      final (:time, :id) = one.cursor;
-      if (time > newest.time || time == newest.time && id > newest.id) continue;
-      if (one.flags.has(MailFlag.seen)) continue;
-      final from = one.mail.from;
+    await for (final (one, places) in _all(newest: newest, isUnread: true)) {
+      final from = one.from;
       if (whose != null &&
           !whose(from == null ? null : MailContact(from.address, from.name))) {
         continue;
       }
-      for (final mail in [one.mail.id, ...one.copies]) {
-        if ((await _held.box.placesOf(mail)).isEmpty) continue;
+      for (final mail in places.keys) {
         work.add((mail, const FlagWork(add: MailFlags.seen)));
       }
     }
@@ -334,30 +349,29 @@ final class OpenTalk implements OpenMailTalk {
   @override
   Future<MailStep> putAway(MailShelf shelf, {String? mailId}) =>
       _guard(() async {
-        final shelves = Shelves(await _held.box.folders());
+        final shelves = Shelves(await _held.box.folders(isCounted: false));
         final target = shelves.target(shelf);
         final moves = <Move>[];
-        final moved = <int>{};
-        for (final one in mailId == null ? await _all() : [_mail(mailId)]) {
-          if (shelf == MailShelf.spam && one.isOwn) continue;
-          for (final mail in [one.mail.id, ...one.copies]) {
-            final some = shelves.fromTalk(
-              mail,
-              shelf,
-              target,
-              await _held.box.placesOf(mail),
-            );
-            if (some.isEmpty) continue;
-            moves.addAll(some);
-            moved.add(one.mail.id);
+        var count = 0;
+        void move(Map<int, List<MailPlace>> places) {
+          final before = moves.length;
+          for (final MapEntry(key: mail, value: here) in places.entries) {
+            moves.addAll(shelves.fromTalk(mail, shelf, target, here));
+          }
+          if (moves.length > before) count++;
+        }
+
+        if (mailId == null) {
+          await for (final (one, places) in _all()) {
+            if (shelf != MailShelf.spam || !one.isOwn) move(places);
+          }
+        } else {
+          final one = _mail(mailId);
+          if (shelf != MailShelf.spam || !one.isOwn) {
+            move(await _held.box.placesOfAll([one.mail.id, ...one.copies]));
           }
         }
-        final step = await PutAway.begin(
-          _desk,
-          _held,
-          moves,
-          count: moved.length,
-        );
+        final step = await PutAway.begin(_desk, _held, moves, count: count);
         await load();
         _tell();
         return step;

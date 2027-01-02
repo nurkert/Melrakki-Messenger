@@ -128,14 +128,19 @@ Future<void> main(List<String> args) async {
   stdout.writeln('${open.talk!.count} mails, ${open.talk!.unread} unread');
   Future<void> list() => box.conversations.page();
   await _measure('mark as read', open.markRead, list: list);
+  await _measure('until all show it', () => box.allShown, list: list);
+  await desk.readNow();
   stdout.writeln('${desk.talks.single.unread} unread');
   if (what == 'all') {
-    final step = await _measure(
-      'archive',
-      () => open.putAway(MailShelf.archive),
-      list: list,
-    );
-    await _measure('undo', step.takeBack, list: list);
+    for (final shelf in [MailShelf.archive, MailShelf.trash]) {
+      final step = await _measure(
+        shelf.name,
+        () => open.putAway(shelf),
+        list: list,
+      );
+      await _measure('undo', step.takeBack, list: list);
+      await _measure('until all show it', () => box.allShown, list: list);
+    }
     stdout.writeln('${(await box.entries()).length} entries left');
   }
   await open.close();
