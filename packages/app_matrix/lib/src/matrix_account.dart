@@ -6,12 +6,16 @@ import 'dart:io' show HttpDate;
 import 'package:app_bridges/app_bridges.dart'
     show
         ApiTokens,
+        AskedNumbers,
         BridgeInvitation,
         BridgeRegistry,
         ConfirmedBridge,
         HasConnections,
+        HasNumbers,
+        OpenBridgeApi,
         OpenConnections,
-        ResolvedRoom;
+        ResolvedRoom,
+        Unnumbered;
 import 'package:app_core/app_core.dart';
 import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
@@ -77,7 +81,7 @@ import 'workplace.dart';
 typedef OpenDatabase = Future<Database> Function(String name);
 
 /// A [ChatAccount] on a Matrix server.
-final class MatrixAccount implements ChatAccount, HasConnections {
+final class MatrixAccount implements ChatAccount, HasConnections, HasNumbers {
   MatrixAccount._(
     this._http,
     this._messages,
@@ -98,6 +102,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     this._scheduleTiming,
     this._picturePauses,
     this._loadProfiles,
+    this._openBridgeApi,
     OpenSearchIndex? openSearchIndex,
   ) : search = MatrixSearch(_messages, openSearchIndex);
 
@@ -122,6 +127,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
   final ScheduleTiming? _scheduleTiming;
   final List<Duration> _picturePauses;
   final LoadProfiles? _loadProfiles;
+  final OpenBridgeApi? _openBridgeApi;
 
   /// What a test has chosen for the first session.
   Set<String>? _firstChosen;
@@ -204,6 +210,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       _logins?.review();
     },
     shares: () => _bridgeShares,
+    told: (bridge, user) => numbers?.of(bridge, user),
     onBridges: () {
       connections.review();
       _arriving.look();
@@ -278,6 +285,41 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     _arriving,
     _logins,
   );
+
+  /// The telephone numbers that bridges were asked for. It begins and ends with
+  /// the contacts of this device, see `AddressBookKeeper` in the app.
+  @override
+  late final AskedNumbers? numbers = _limits != null
+      ? null
+      : AskedNumbers(
+          people: _unnumbered,
+          bridges: () => _bridged.confirmed,
+          holds: (bridge) => _bridged.openRegistry?.holds(bridge) ?? false,
+          isOnline: () => _client != null && state == AccountState.online,
+          open: _openBridgeApi,
+          now: _now,
+          // At once: what was kept stands in the first frame.
+          onChanged: () {
+            _connections.clear();
+            _publishChats();
+          },
+        );
+
+  /// Who is in a private chat of a bridge, and whose number it does not show.
+  Iterable<Unnumbered> _unnumbered() sync* {
+    for (final chat in chats) {
+      if (chat.contactId case final user? when chat.bridge != null) {
+        final room = _client?.getRoomById(RoomId(chat.id));
+        final bridge = _bridged.madeBy(chat.id);
+        if (room == null || bridge == null) continue;
+        final isKnown = [
+          user,
+          ...chat.formerIds,
+        ].any((id) => _bridged.numberIn(room, id, isSeen: true) != null);
+        if (!isKnown) yield (bridge: bridge, user: user);
+      }
+    }
+  }
 
   /// What the chats say of their bridges, as long as it is true.
   final _connections = <String, ChatBridge>{};
@@ -380,6 +422,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
   /// in the helper isolates that encrypt and open files. Without [preparePicture],
   /// which the app takes from `pictures.dart`, no picture can be set. Without
   /// [loadProfiles] nothing is known about bridges, so everybody is shown. Without
+  /// [openBridgeApi] no bridge is asked for numbers, see [numbers]. Without
   /// [openSearchIndex], or if it fails, nothing can be found.
   static Future<MatrixAccount> open({
     required DeviceProfile profile,
@@ -388,6 +431,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     http.Client? httpClient,
     PreparePicture? preparePicture,
     LoadProfiles? loadProfiles,
+    OpenBridgeApi? openBridgeApi,
     required LoadLibrary loadLibrary,
     @visibleForTesting int? fileBudget,
     @visibleForTesting Duration filePatience = FileTransfers.standardPatience,
@@ -465,6 +509,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
         scheduleTiming,
         picturePauses,
         loadProfiles,
+        openBridgeApi,
         openSearchIndex,
       );
       if (account._limits case final limits?) {
@@ -884,6 +929,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       _logins?.onOnline(again: isAgain);
       services.onOnline();
       _setState(AccountState.online);
+      if (isAgain) numbers?.look();
       _look(const []);
       keptChats?.onAnswer();
       unawaited(_listAgain().onError((_, _) {}));
@@ -978,6 +1024,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     directory.refresh(client);
     _lastMessages.onList(chats);
     if (_limits == null) joins.carryNames(chats);
+    numbers?.look();
   }
 
   /// The list as it was shown last, by chat.
@@ -1920,6 +1967,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     }
     _subscriptions.clear();
     await connections.close();
+    numbers?.pause();
     await scheduled.detach();
     await search.detach();
     _sharing.detach();
@@ -2388,6 +2436,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
 
   @override
   Future<void> close() => _closing ??= quietly(() async {
+    numbers?.pause();
     // What was typed is safe before anything can take long.
     await _work.finish().onError((_, _) {});
     // A sign-in that is running can still end its session on the server, and

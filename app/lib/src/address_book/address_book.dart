@@ -3,7 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:app_bridges/app_bridges.dart'
-    show countryAmong, numberToCompare;
+    show BridgeNumbers, HasNumbers, countryAmong, numberToCompare;
 import 'package:app_core/app_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -65,12 +65,19 @@ final class AddressBookKeeper extends Notifier<BookState?> {
   /// That the user has said no. Android says afterwards that nobody was asked.
   static const _refused = 'contacts_refused';
 
+  /// What bridges have said of people whose ID is no number.
+  static const _said = 'bridge_numbers';
+
   /// More than anybody has. A system that is wrong must not fill the vault.
   static const _most = 20000;
 
   late LocalStore _store;
   late SystemContacts _system;
   late BookShelf _shelf;
+
+  /// Null where the account asks no bridge.
+  BridgeNumbers? _numbers;
+  var _hasNumbers = false;
 
   /// What began before the last switch or reading counts no more.
   var _turn = 0;
@@ -84,11 +91,16 @@ final class AddressBookKeeper extends Notifier<BookState?> {
   @override
   BookState? build() {
     _turn++;
+    _numbers = switch (ref.watch(accountProvider)) {
+      HasNumbers(:final numbers) => numbers,
+      _ => null,
+    };
     // The store belongs to one account and is empty for the next.
     final userId = ref.watch(userIdProvider);
     if (!(SystemContacts.isHere || SystemContacts.takesFile) ||
         userId == null ||
         ref.watch(deviceProfileProvider) is! PersonalProfile) {
+      _numbers?.forget();
       return null;
     }
     _store = ref.watch(localStoreProvider);
@@ -97,11 +109,14 @@ final class AddressBookKeeper extends Notifier<BookState?> {
     _looked.clear();
     final copy = _store[_copy];
     if (copy == null) {
+      _forgetNumbers();
       // Of an account that was here before.
       unawaited(_shelf.clear());
       return BookState(book: AddressBook.none);
     }
+    _useNumbers();
     if (SystemContacts.takesFile) {
+      _numbers?.ask();
       return BookState(
         isOn: true,
         access: BookAccess.granted,
@@ -176,6 +191,8 @@ final class AddressBookKeeper extends Notifier<BookState?> {
     state = state!._with(isReading: false);
     final entries = _entriesOf(read ?? const []);
     if (!entries.any((entry) => entry.name.isNotEmpty)) return false;
+    if (!state!.isOn) _useNumbers();
+    _numbers?.ask();
     state = state!._with(isOn: true, access: BookAccess.granted);
     _take(entries);
     return true;
@@ -186,12 +203,27 @@ final class AddressBookKeeper extends Notifier<BookState?> {
   Future<void> turnOff() async {
     if (state == null) return;
     _turn++;
+    _forgetNumbers();
     _store[_copy] = null;
     _store[_chosen] = null;
     state = BookState(book: AddressBook.none, access: state!.access);
     ref.invalidateSelf();
     await _shelf.clear();
     await _forget();
+  }
+
+  /// Only the contacts need the numbers that bridges know, so they come and go
+  /// with them. They stay on this device.
+  void _useNumbers() {
+    _hasNumbers = true;
+    final store = _store;
+    _numbers?.use(store[_said], keep: (text) => store[_said] = text);
+  }
+
+  void _forgetNumbers() {
+    _hasNumbers = false;
+    _numbers?.forget();
+    _store[_said] = null;
   }
 
   /// Not in the free pages of the file either.
@@ -212,7 +244,8 @@ final class AddressBookKeeper extends Notifier<BookState?> {
     final access = await _system.access();
     if (_isStale(turn)) return;
     if (!access.mayRead) {
-      final hadCopy = _store[_copy] != _empty;
+      final hadCopy = _store[_copy] != _empty || _store[_said] != null;
+      _forgetNumbers();
       _store[_copy] = _empty;
       state = state!._with(
         access: access == BookAccess.unknown ? BookAccess.denied : access,
@@ -224,6 +257,9 @@ final class AddressBookKeeper extends Notifier<BookState?> {
       return;
     }
     _listen();
+    // Access can have come back.
+    if (!_hasNumbers) _useNumbers();
+    _numbers?.ask();
     final read = await _system.read();
     if (_isStale(turn)) return;
     if (read == null) {
