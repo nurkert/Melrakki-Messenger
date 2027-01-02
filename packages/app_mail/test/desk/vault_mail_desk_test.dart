@@ -276,7 +276,11 @@ void main() {
         await comes('read here', () => desk.talks.single.unread == 0);
 
         final first = talk.mails.last;
-        await talk.answer(first.id, 'Thank you, Ännchen');
+        await talk.answer(
+          first.id,
+          'Thank you, Ännchen',
+          to: first.answersTo!.address,
+        );
         expect(talk.mails.first.isOwn, isTrue);
         expect(talk.mails.first.subject, 'Re: Plans');
         expect(talk.mails.first.laneId, first.laneId);
@@ -317,7 +321,7 @@ void main() {
     final account = await add();
     final id = await desk.write(
       accountId: account.id,
-      to: other,
+      to: [other],
       subject: 'Grüße aus dem Garten',
       text: 'Hallo Clara,\n.\nFrom here: ${'lang ' * 300}\n= ü',
     );
@@ -361,7 +365,7 @@ void main() {
     ]);
     final id = await desk.write(
       accountId: account.id,
-      to: other,
+      to: [other],
       subject: 'Pictures',
       text: 'Look',
       files: [
@@ -393,7 +397,7 @@ void main() {
     await expectLater(
       desk.write(
         accountId: account.id,
-        to: other,
+        to: [other],
         subject: 'x',
         text: 'x',
         files: [

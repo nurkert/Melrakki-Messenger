@@ -17,9 +17,6 @@ import '../media/system_files.dart';
 import '../shared/failure_text.dart';
 import 'mail_providers.dart';
 
-/// Under which name the files of a new mail wait.
-const newMailFiles = 'mail:new';
-
 /// A file could not be read or cleaned, so nothing was sent.
 final class FileUnready implements Exception {
   const FileUnready(this.name);
@@ -55,8 +52,28 @@ mixin MailFiles<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   }
 
   void _onFiles() {
-    if (mounted) setState(() => _unready = null);
+    if (!mounted) return;
+    onFilesChanged([
+      for (final file in chosen?.files ?? const <ChosenFile>[]) file.name,
+    ], removed: _removed);
+    setState(() => _unready = null);
   }
+
+  /// The one that the user is just leaving out.
+  String? _removed;
+
+  void _remove(ChosenFile file) {
+    _removed = file.name;
+    waiting.change(chosen!.remove(file));
+    _removed = null;
+  }
+
+  /// The files are [names] now. Without [removed] one that is missing went by
+  /// itself: the app was locked, or files for somebody else took its place.
+  void onFilesChanged(List<String> names, {String? removed}) {}
+
+  /// Somebody is choosing files, or has done so.
+  void onChoosing({required bool isOver}) {}
 
   /// Lets somebody choose, beside [place].
   void attach(Rect place) {
@@ -98,6 +115,7 @@ mixin MailFiles<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   Future<void> _pick(FileSource source) async {
     final userId = ref.read(userIdProvider);
     final target = filesFor;
+    onChoosing(isOver: false);
     try {
       final picked = await _system.pick(source);
       if (userId != null) waiting.put(userId, target, picked);
@@ -105,6 +123,8 @@ mixin MailFiles<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       if (mounted) {
         ref.read(mailToastProvider.notifier).failed(MailFailure.unexpected);
       }
+    } finally {
+      if (mounted) onChoosing(isOver: true);
     }
   }
 
@@ -170,7 +190,7 @@ mixin MailFiles<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           action: AppFileAction(
             AppIcons.close,
             texts.sendRemove(file.name),
-            () => waiting.change(chosen!.remove(file)),
+            () => _remove(file),
           ),
         ),
       if (files.any((file) => file.kind == AttachmentKind.picture))

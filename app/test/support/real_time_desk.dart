@@ -95,6 +95,18 @@ final class RealTimeDesk implements MailDesk {
       _time.run(() => _desk.sign(accountId, signature));
 
   @override
+  Future<void> saveAlias(String accountId, OwnMailAddress alias) =>
+      _time.run(() => _desk.saveAlias(accountId, alias));
+
+  @override
+  Future<void> removeAlias(String accountId, String aliasId) =>
+      _time.run(() => _desk.removeAlias(accountId, aliasId));
+
+  @override
+  Future<List<String>> proposedAliases(String accountId) =>
+      _time.run(() => _desk.proposedAliases(accountId));
+
+  @override
   Future<void> askForKeys(String accountId, {required bool isOn}) =>
       _time.run(() => _desk.askForKeys(accountId, isOn: isOn));
 
@@ -132,6 +144,10 @@ final class RealTimeDesk implements MailDesk {
     String accountId,
     Iterable<String> addresses,
   ) => _time.run(() => _desk.falseMailsFrom(accountId, addresses));
+
+  @override
+  Future<String?> talkNow(String talkId, {String? mailId}) =>
+      _time.run(() => _desk.talkNow(talkId, mailId: mailId));
 
   @override
   Future<OpenMailTalk> openTalk(String talkId) async =>
@@ -198,22 +214,30 @@ final class RealTimeDesk implements MailDesk {
   @override
   Future<String> write({
     required String accountId,
-    required String to,
+    required List<String> to,
+    List<String> cc = const [],
+    List<String> bcc = const [],
     required String subject,
     required String text,
+    String? from,
+    String? forwards,
     List<MailFileToSend> files = const [],
   }) => _time.run(
     () => _desk.write(
       accountId: accountId,
       to: to,
+      cc: cc,
+      bcc: bcc,
       subject: subject,
       text: text,
+      from: from,
+      forwards: forwards,
       files: files,
     ),
   );
 
   @override
-  Future<String> takeBackMail(String accountId, String mailId) =>
+  Future<TakenBackMail> takeBackMail(String accountId, String mailId) =>
       _time.run(() => _desk.takeBackMail(accountId, mailId));
 
   @override
@@ -264,9 +288,28 @@ final class _RealTimeTalk implements OpenMailTalk {
   Future<void> answer(
     String mailId,
     String text, {
-    bool toAll = false,
+    required String to,
+    List<String>? others,
+    String? from,
+    List<String> cc = const [],
+    List<String> bcc = const [],
     List<MailFileToSend> files = const [],
-  }) => _time.run(() => _talk.answer(mailId, text, toAll: toAll, files: files));
+  }) => _time.run(
+    () => _talk.answer(
+      mailId,
+      text,
+      to: to,
+      others: others,
+      from: from,
+      cc: cc,
+      bcc: bcc,
+      files: files,
+    ),
+  );
+
+  @override
+  Future<MailItem?> find(String mailId, {String? messageId}) =>
+      _time.run(() => _talk.find(mailId, messageId: messageId));
 
   @override
   Future<void> markRead({

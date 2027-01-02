@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'package:app_core/app_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../mail/mail_providers.dart' show mailDraftName;
+import '../mail/begun_text.dart' show begunWords;
 import '../shared/clock.dart';
 import 'session_providers.dart';
 
@@ -183,7 +183,7 @@ final class UsedWays extends Notifier<Map<String, List<String>>> {
     if (begun != null) return begun.id;
     final store = ref.read(localStoreProvider);
     for (final talk in line.mails) {
-      if ((store[mailDraftName(talk.id)] ?? '').trim().isNotEmpty) {
+      if (begunWords(store, talk.id).isNotEmpty) {
         return talk.id;
       }
     }

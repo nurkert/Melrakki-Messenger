@@ -506,6 +506,44 @@ final class MailMirror {
     await _leftPlaces(mails);
   }
 
+  /// Everything that the server ever said about folders and places is void: the
+  /// account reads from another mailbox. The mails stay, and are recognised by
+  /// what they are when they come. None is taken for lost, as nobody knows how
+  /// much of the former mailbox is in the new one. Only what nobody saw any more
+  /// goes, such as what lay in the trash.
+  Future<void> forgetServer() async {
+    final mails = {
+      for (final row in await _t.rawQuery(
+        'SELECT mail_id FROM places UNION '
+        "SELECT mail_id FROM entries WHERE kind IN ('${EntryKind.flags}', "
+        "'${EntryKind.move}')",
+      ))
+        row['mail_id']! as int,
+    };
+    await _t.delete('places');
+    await _t.rawUpdate(
+      'UPDATE folders SET uid_validity = NULL, uid_next = NULL, '
+      'mod_seq = NULL, server_id = NULL',
+    );
+    await _t.rawUpdate('UPDATE mails SET provider_id = NULL');
+    await _t.rawUpdate(
+      'UPDATE mails SET lost_at = ? WHERE id $_in AND is_hidden = 1 '
+      'AND lost_at IS NULL',
+      [millisOf(_now), idList(mails)],
+    );
+    // What was under way can have been done at the former server only. Here each
+    // looks for its mail.
+    await _t.rawUpdate(
+      'UPDATE entries SET by_content = 1, places = NULL, '
+      "problem = CASE state WHEN 'failed' THEN problem END, "
+      "state = CASE state WHEN 'failed' THEN state ELSE 'waiting' END "
+      "WHERE kind IN ('${EntryKind.flags}', '${EntryKind.move}')",
+    );
+    _changes
+      ..hasNewFolders = true
+      ..mails.addAll(mails);
+  }
+
   /// The inbox can be written in any way, all others only in one (RFC 3501).
   static String _pathOf(String path) =>
       path.toUpperCase() == _inbox ? _inbox : path;

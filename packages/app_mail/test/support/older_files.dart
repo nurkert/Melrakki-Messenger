@@ -5,6 +5,23 @@ import 'package:sqflite_common/sqlite_api.dart';
 /// account, so that it is as an app of that time has left it. Not before 3.
 Future<void> asOfVersion(Database db, int version) async {
   assert(version >= 3, 'the steps before that are not taken back here');
+  if (version < 14) {
+    for (final (table, column) in [
+      ('owner', 'mailbox'), ('entries', 'most'), ('entries', 'by_content'), //
+    ]) {
+      await db.execute('ALTER TABLE $table DROP COLUMN $column');
+    }
+  }
+  if (version < 13) {
+    for (final (table, column) in [
+      ('mails', 'blind_people'),
+      ('entries', 'about_mail'),
+      ('entries', 'about_flags'),
+      ('identities', 'is_retired'),
+    ]) {
+      await db.execute('ALTER TABLE $table DROP COLUMN $column');
+    }
+  }
   if (version < 12) {
     for (final table in [
       'order_facts', 'order_rules', 'order_hands', 'order_declined', //

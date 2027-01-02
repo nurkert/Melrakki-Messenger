@@ -18,6 +18,8 @@ export 'src/sender/key_records.dart';
 export 'src/sender/sender_check.dart';
 export 'src/sender/sender_limits.dart';
 export 'src/sender/server_proposals.dart' show ServerProposal;
+export 'src/sending/forwarded.dart';
+export 'src/sending/mail_writer.dart' show forwardSubject;
 export 'src/store/mail_box.dart';
 export 'src/store/mail_checks.dart';
 export 'src/store/mail_entries.dart';

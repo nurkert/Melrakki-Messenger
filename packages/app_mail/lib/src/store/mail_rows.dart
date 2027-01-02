@@ -10,7 +10,8 @@ typedef Row = Map<String, Object?>;
 /// For `IN (SELECT value FROM json_each(?))`, whose length has no limit.
 String idList(Iterable<int> ids) => jsonEncode([...ids]);
 
-String _people(List<MailAddress> people) => jsonEncode([
+/// As it is in the columns `to_people`, `cc_people` and `blind_people`.
+String peopleText(List<MailAddress> people) => jsonEncode([
   for (final one in people) [one.address, one.name],
 ]);
 
@@ -31,8 +32,8 @@ Row rowOfMail(NewMail mail, int received) => {
   'provider_id': mail.providerId,
   'from_address': mail.from?.address,
   'from_name': mail.from?.name,
-  'to_people': _people(mail.to),
-  'cc_people': _people(mail.cc),
+  'to_people': peopleText(mail.to),
+  'cc_people': peopleText(mail.cc),
   'people_count': mail.peopleCount,
   'subject': mail.subject,
 };
@@ -109,6 +110,9 @@ StoredMail mailIn(Row row) => StoredMail(
   },
   to: _peopleIn(row['to_people']),
   cc: _peopleIn(row['cc_people']),
+  blind: row['blind_people'] == null
+      ? const []
+      : _peopleIn(row['blind_people']),
   peopleCount: row['people_count']! as int,
   subject: row['subject']! as String,
   preview: row['preview'] as String?,
@@ -270,17 +274,20 @@ Row rowOfWork(EntryWork work) => switch (work) {
     'add_flags': add.bits,
     'remove_flags': remove.bits,
   },
-  MoveWork(:final from, :final to, :final add, :final remove) => {
+  MoveWork(:final from, :final to, :final add, :final remove, :final most) => {
     'kind': EntryKind.move,
+    'most': most,
     'from_folder': from,
     'to_folder': to,
     'add_flags': add.bits,
     'remove_flags': remove.bits,
   },
-  SendWork(:final sender, :final recipients) => {
+  SendWork(:final sender, :final recipients, :final about) => {
     'kind': EntryKind.send,
     'sender': sender,
     'recipients': jsonEncode(recipients),
+    'about_mail': about?.mailId,
+    'about_flags': about?.flags.bits,
     'add_flags': 0,
     'remove_flags': 0,
   },
@@ -298,6 +305,7 @@ MailEntry entryIn(Row row) {
   final to = row['to_folder'] as int?;
   return MailEntry(
     id: row['id']! as int,
+    isByContent: row['by_content'] == 1,
     mailId: row['mail_id']! as int,
     work: switch (row['kind']) {
       EntryKind.flags => FlagWork(add: add, remove: remove),
@@ -306,6 +314,7 @@ MailEntry entryIn(Row row) {
         to: to,
         add: add,
         remove: remove,
+        most: row['most'] as int?,
       ),
       EntryKind.send => SendWork(
         sender: row['sender']! as String,
@@ -314,6 +323,13 @@ MailEntry entryIn(Row row) {
               in jsonDecode(row['recipients']! as String) as List<Object?>)
             one! as String,
         ],
+        about: switch ((row['about_mail'], row['about_flags'])) {
+          (final int mailId, final int flags) => (
+            mailId: mailId,
+            flags: MailFlags.fromBits(flags),
+          ),
+          _ => null,
+        },
       ),
       EntryKind.upload => UploadWork(to: to, flags: add),
       // Of a newer version of the app, which the steps refuse before.

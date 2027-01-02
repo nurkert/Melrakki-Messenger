@@ -102,7 +102,12 @@ const Map<String, Map<String, MailTable>> mailTables = {
       why: 'so that no other account opens this file',
       goes: _withAccount,
       goesAtWork: _withAccount,
-      columns: {'account_id': 'random'},
+      columns: {
+        'account_id': 'random',
+        'mailbox':
+            'the server and the name of the user there, which the account has '
+            'as well: numbers of another one do not count',
+      },
     ),
     'identities': (
       why: 'the addresses the user writes from',
@@ -115,6 +120,7 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'reply_to': '',
         'signature': '',
         'is_default': '',
+        'is_retired': 'whether only mails that were sent still need it',
       },
     ),
     'folders': (
@@ -165,6 +171,7 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'lost_at': 'since when it is in no folder',
         'check_due': 'when its sender can be looked at',
         'was_sent': 'whether it is known to be from the user',
+        'blind_people': 'who got a blind copy of an own mail',
         'is_hidden': 'whether conversations leave it out',
         'is_unread': 'as it was in its last folder',
       },
@@ -467,6 +474,10 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'sender': '',
         'recipients': 'also those of Bcc',
         'places': 'where the mail was when it began',
+        'about_mail': 'another mail that is marked once this one is out',
+        'about_flags': 'its marks',
+        'most': 'how many copies a move takes',
+        'by_content': 'it was begun at another mailbox',
       },
     ),
   },

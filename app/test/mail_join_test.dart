@@ -4,6 +4,7 @@
 
 import 'package:app/l10n/generated/app_localizations_en.dart';
 import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/mail/begun_text.dart';
 import 'package:app/src/mail/mail_join_dialog.dart';
 import 'package:app/src/mail/mail_providers.dart';
 import 'package:app/src/mail/mail_texts.dart';
@@ -246,7 +247,7 @@ void main() {
     expect(content.read(openChatProvider), _hut);
     expect(content.read(localStoreProvider)[mailDraftName(_hutNews)], isNull);
     expect(
-      content.read(localStoreProvider)[mailDraftName(_hut)],
+      begunIn(content.read(localStoreProvider), _hut)?.text,
       'not sent yet',
     );
   });

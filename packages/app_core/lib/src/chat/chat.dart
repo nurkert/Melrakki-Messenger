@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import '../mail/mail_desk.dart';
-import '../mail/mail_words.dart';
 import 'address_book.dart';
 import 'given_names.dart';
 import 'message.dart';
@@ -73,11 +72,10 @@ final class Chat {
         lead.entry ??
         chats.map((c) => c.entry).nonNulls.firstOrNull ??
         mails.map((talk) => talk.entry).nonNulls.firstOrNull;
-    // Nobody can be sure of a name in a mail that is not confirmed.
+    // Nobody can be sure of a name in a mail that is not confirmed, and that the
+    // user has answered it confirms nothing.
     final named = mails
-        .where(
-          (talk) => talk.newest.isOwn || talk.newest.mark == SenderMark.none,
-        )
+        .where((talk) => talk.isConfirmed)
         .map((talk) => talk.name)
         .nonNulls
         .where(

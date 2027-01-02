@@ -7,6 +7,8 @@ A listener is either a proxy to a real server or follows a script:
       "cutDown": n           ends the connection after n bytes to the client; with "cutUp" to the server
       "how": "reset"         ends it without saying goodbye ("close" is the default); "stall" stays silent instead
       "piece": n             hands on at most n bytes at a time, "wait" seconds apart
+      "muteOn": text         passes on a command with this text, and then nothing comes back any more
+      "cutOn": text          ends the connection instead of passing such a command on
       "delay": s             holds every answer back for s seconds
       "slowUp": s            takes at most 64 KB from the client every s seconds
   {"script": [...], ...}     plays a server
@@ -116,6 +118,14 @@ class Listener:
                 await asyncio.sleep(plan["delay"])
             if way == "Up":
                 self.hear(record, data)
+                if plan.get("cutOn", "\n\n").encode() in data:
+                    record["cut"] = way
+                    self.reset(client)
+                    return
+                if plan.get("muteOn", "\n\n").encode() in data:
+                    record["muted"] = True
+            elif record.get("muted"):
+                continue
             if left is not None and len(data) >= left:
                 target.write(data[:left])
                 await target.drain()

@@ -26,11 +26,13 @@ import '../lanes/lane_tabs.dart';
 import '../lanes/lane_texts.dart';
 import '../lanes/lanes_controller.dart';
 import '../lanes/way_lanes.dart';
+import '../mail/begun_text.dart' show begunWords;
+import '../mail/drawn_mails.dart';
 import '../mail/mail_doings.dart';
 import '../mail/mail_item_view.dart';
 import '../mail/mail_origin.dart';
 import '../mail/mail_part.dart';
-import '../mail/mail_providers.dart' show mailDraftName, mailNowProvider;
+import '../mail/mail_providers.dart' show mailNowProvider;
 import '../mail/mail_texts.dart';
 import '../mail/mail_write_dialog.dart';
 import '../mail/person_mail_field.dart';
@@ -93,12 +95,18 @@ class ConversationPage extends StatefulWidget {
 class _ConversationPageState extends State<ConversationPage> {
   final _stays = ConversationStays();
 
+  /// The same widget for as long as the same way is open: whatever else changes
+  /// on the screen builds nothing in here.
+  ConversationView? _view;
+
   @override
-  Widget build(BuildContext context) => ConversationView(
-    key: ValueKey(widget.chatId),
-    chatId: widget.chatId,
-    stays: _stays,
-  );
+  Widget build(BuildContext context) => _view?.chatId == widget.chatId
+      ? _view!
+      : _view = ConversationView(
+          key: ValueKey(widget.chatId),
+          chatId: widget.chatId,
+          stays: _stays,
+        );
 }
 
 /// What goes over from one way to a person to the next.
@@ -502,7 +510,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     _hasLostMail = false;
     final wasBegun = last != null
         // Of a removed account nothing is stored any more.
-        ? wasLost || (store[mailDraftName(last)] ?? '').trim().isNotEmpty
+        ? wasLost || begunWords(store, last).isNotEmpty
         : _text.text.trim().isNotEmpty;
     unawaited(
       SemanticsService.sendAnnouncement(
@@ -835,7 +843,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       for (final way in ways)
         if (way.id != widget.chatId) _shownOf(way.id),
     ].fold(0, (sum, one) => sum + one.state.pins.length);
-    final mails = ref.watch(mailsBesideProvider(widget.chatId));
+    // The desk tells of a mail several times: that it came, and that it was read.
+    // Only what somebody can see makes the conversation anew.
+    final besides = mailsBesideProvider(widget.chatId);
+    ref.watch(besides.select((talks) => DrawnTalks(talks, isSeen: _seesMails)));
+    final mails = ref.read(besides);
     final aloneId = ways.isEmpty ? null : ref.watch(aloneWayProvider);
     final isAlone = aloneId == widget.chatId;
     ref.listen(aloneWayProvider, (last, next) {
@@ -845,10 +857,14 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       if (isOne(last) || isOne(next)) _followWays(isAlone: next != null);
     });
     for (final talk in mails) {
+      final drawn = mailPartProvider(talk.id).select(DrawnMails.new);
       ref
-        ..watch(mailPartProvider(talk.id))
-        ..listen(mailPartProvider(talk.id), (last, next) {
-          if (last?.mails != next.mails ||
+        ..watch(drawn)
+        ..listen(drawn, (before, now) {
+          final (last, next) = (before?.part, now.part);
+          // What is held waits for the next frame, so there has to be one.
+          if (before == null ||
+              !before.hasSameMails(now) ||
               last?.loadFailure != next.loadFailure ||
               last?.failure != next.failure ||
               last?.hasOlder != next.hasOlder) {
@@ -1100,6 +1116,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         width - safe.horizontal - 28 > barWidth + 300 * scale;
     if (!hasBar || hasBarInRow) _laneBar = 0;
     final built = <int, Widget>{};
+    _rowsBefore = _rowsNow;
+    _rowsNow = {};
     final out = ref.watch(outServiceProvider(widget.chatId));
     final title = Row(
       children: [
@@ -1374,6 +1392,29 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     return said.isEmpty ? null : said.join(' · ');
   }
 
+  /// The rows as they were built last, by their keys, with all that went into
+  /// each. One that has not changed stays the same widget, and then nothing in
+  /// it is built anew.
+  var _rowsBefore = const <String, (List<Object?>, Widget)>{};
+  var _rowsNow = <String, (List<Object?>, Widget)>{};
+
+  /// Whatever loads or plays only in sight looks where it is when it is built.
+  /// So only plain words are kept.
+  static bool _mayKeep(MessageRow row) =>
+      row.album.isEmpty &&
+      switch (row.message.content) {
+        TextContent(:final preview) => preview == null,
+        _ => false,
+      };
+
+  Widget _kept(String key, List<Object?> from, Widget Function() build) {
+    final row = switch (_rowsNow[key] ?? _rowsBefore[key]) {
+      final last? when listEquals(last.$1, from) => last,
+      _ => (from, build()),
+    };
+    return (_rowsNow[key] = row).$2;
+  }
+
   var _elsewhere = const <WayRow>[];
   List<String> _mergedKeys = const [];
   List<Object?>? _mergedOf;
@@ -1419,6 +1460,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final from = [
       texts.localeName,
       for (final way in ways) out.contains(way.id),
+      _seesMails,
       merged,
       merged == null ? view.rows : null,
       view.hasOlder,
@@ -1449,6 +1491,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           if (part.hasOlder) part.id,
       },
       out: out,
+      seesMails: _seesMails,
       accounts: {
         for (final one in ref.read(mailNowProvider).accounts)
           one.id: one.address,
@@ -1458,6 +1501,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   String _wayIdOf(WayRow one) =>
       one.mail?.talkId ?? one.way?.chat.id ?? widget.chatId;
+
+  /// The mails are among what somebody looks at, and are read as they come.
+  bool get _seesMails =>
+      _isInFront && _isAtNewest && _merged != null && _aloneMail == null;
 
   /// The mails that stand in the conversation now.
   List<MailWayView> _mailsShown = const [];
@@ -1816,7 +1863,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             AppContextMenuEntry(
               texts.mailNewTo,
               AppIcons.mail,
-              () => unawaited(writeMail(context, ref, address: talk.address)),
+              () => unawaited(writeMail(context, ref, to: talk)),
             ),
           AppContextMenuEntry(
             texts.samePerson,
@@ -2239,6 +2286,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     }
     _growOnce();
     final now = clockTime();
+    // What is said of a time changes with the minute.
+    final minute = DateTime(now.year, now.month, now.day, now.hour, now.minute);
     final said = <int, RowLanes>{};
     RowLanes lanesOf(int i) =>
         said[i] ??= RowLanes.of(rowAt(i)!, _lanes.graphOf, _room.columns);
@@ -2468,7 +2517,15 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               ? AppWayLabel(icon: lane.look.icon, name: lane.name)
               : null;
           final spokenWay = wayLanes?.alone == null ? lane?.name : null;
-          Widget withGap(Widget child) => !(merged?[i].lacksOlder ?? false)
+          final common = [
+            texts,
+            minute,
+            label == null ? null : lane?.look.icon,
+            label == null ? null : lane?.name,
+            spokenWay,
+          ];
+          final hasGap = merged?[i].lacksOlder ?? false;
+          Widget withGap(Widget child) => !hasGap
               ? child
               : Column(
                   mainAxisSize: MainAxisSize.min,
@@ -2476,56 +2533,85 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                   children: [_gapOf(texts, chatHere), child],
                 );
           if (merged?[i].mail case final mail?) {
-            return built[i] = withGap(
-              _mailAt(
-                texts,
-                mail,
-                isNew: startsNew(i),
-                day: mail.startsDay ? day(mail.mail.time) : null,
-                label: label,
-                lane: lane,
-                spokenLane: spokenWay,
-                isBelowOwn:
-                    i + 1 < count &&
-                    (rowAt(i + 1)?.message.isMine ??
-                            merged![i + 1].mail!.mail.isOwn) ==
-                        mail.mail.isOwn,
-              ),
+            final startsDay = mail.startsDay ? day(mail.mail.time) : null;
+            final isBelowOwn =
+                i + 1 < count &&
+                (rowAt(i + 1)?.message.isMine ??
+                        merged![i + 1].mail!.mail.isOwn) ==
+                    mail.mail.isOwn;
+            Widget build() => _mailAt(
+              texts,
+              mail,
+              isNew: startsNew(i),
+              day: startsDay,
+              label: label,
+              lane: lane,
+              spokenLane: spokenWay,
+              isBelowOwn: isBelowOwn,
             );
+            if (hasGap) return built[i] = withGap(build());
+            final part = _partOf(mail.talkId);
+            return built[i] = _kept(mail.key, [
+              ...common,
+              theme,
+              DrawnMail(mail.mail),
+              mail.showsSubject,
+              mail.origin == null,
+              if (mail.answered case final answered?) DrawnMail(answered),
+              startsNew(i),
+              startsDay,
+              lane?.colorIn(theme),
+              isBelowOwn,
+              _focused == mail.key,
+              part.open,
+              if (part.talk case final talk?) DrawnTalk(talk, isSeen: true),
+              mail.mail.isUnread && !_seesMails,
+            ], build);
           }
           final row = rowAt(i)!;
           final message = row.message;
           if (way != null) {
-            return built[i] = withGap(
-              MessageView(
-                chatId: way.chat.id,
-                row: row,
-                gone: way.view.gone,
-                startsNew: startsNew(i),
-                endsBlock: i > 0 && startsNew(i - 1),
-                now: now,
-                chat: way.chat,
-                ownId: ownId,
-                sharedNames: const {},
-                isMember: way.view.state.isMember,
-                canReply: way.view.canReply(message),
-                wayLabel: label,
-                spokenWay: spokenWay,
-                startsChat: false,
-                startsLane: false,
-                beside: null,
-                silence: null,
-                seenBy: null,
-                showsReaders: false,
-                canReact: false,
-                arriving: null,
-                actions: _Elsewhere(
-                  this,
-                  (m) => _goTo(way.chat.id, m),
-                  (m, by) => _followWay(m.key, by),
-                ),
+            final canReply = way.view.canReply(message);
+            Widget build() => MessageView(
+              chatId: way.chat.id,
+              row: row,
+              gone: way.view.gone,
+              startsNew: startsNew(i),
+              endsBlock: i > 0 && startsNew(i - 1),
+              now: now,
+              chat: way.chat,
+              ownId: ownId,
+              sharedNames: const {},
+              isMember: way.view.state.isMember,
+              canReply: canReply,
+              wayLabel: label,
+              spokenWay: spokenWay,
+              startsChat: false,
+              startsLane: false,
+              beside: null,
+              silence: null,
+              seenBy: null,
+              showsReaders: false,
+              canReact: false,
+              arriving: null,
+              actions: _Elsewhere(
+                this,
+                (m) => _goTo(way.chat.id, m),
+                (m, by) => _followWay(m.key, by),
               ),
             );
+            if (hasGap || !_mayKeep(row)) return built[i] = withGap(build());
+            return built[i] = _kept(message.key, [
+              ...common,
+              row,
+              way.view.gone,
+              startsNew(i),
+              i > 0 && startsNew(i - 1),
+              way.chat,
+              ownId,
+              way.view.state.isMember,
+              canReply,
+            ], build);
           }
           final item = MessageView(
             chatId: widget.chatId,
@@ -2593,6 +2679,39 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             arriving: row.contains(_arriving?.key) ? _arriving!.symbol : null,
             actions: this,
           );
+          // What a thread, a poll or a search adds says too much for a comparison.
+          if (!hasGap &&
+              _mayKeep(row) &&
+              item.lane == null &&
+              item.beside == null &&
+              item.poll == null &&
+              item.found == null &&
+              item.arriving == null &&
+              !_unseen.any(row.contains)) {
+            return built[i] = _kept(message.key, [
+              ...common,
+              row,
+              item.gone,
+              item.chosen,
+              item.startsNew,
+              // Only what begins among several that stand in one line.
+              row.contains(firstNew) ? firstNew : null,
+              item.endsBlock,
+              chat,
+              ownId,
+              _sharedNames,
+              item.isMember,
+              item.canReply,
+              item.canStartThread,
+              item.startsChat,
+              item.startsLane,
+              item.showsLane,
+              item.silence,
+              item.seenBy,
+              item.showsReaders,
+              item.canReact,
+            ], () => item);
+          }
           return built[i] = withGap(
             _unseen.any(row.contains)
                 ? AppSight(
@@ -2634,6 +2753,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           ? () => _answerMail(talkId, mail)
           : null,
       AppAction.copyMessage: doings == null ? null : () => doings.copy(mail),
+      AppAction.forward: doings == null || !isOut
+          ? null
+          : () => doings.forward(mail),
       AppAction.openAttachment: doings == null
           ? null
           : () => doings.openPage(mail),
@@ -2650,7 +2772,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         AppAction.editLastMessage,
         AppAction.pinMessage,
         AppAction.messageDetails,
-        AppAction.forward,
       ])
         action: null,
     };
@@ -2661,6 +2782,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         texts,
         row.mail,
         onAnswer: () => _answerMail(row.talkId, row.mail),
+        // It is read in a moment.
+        isUnread: row.mail.isUnread && !_seesMails,
         onUnread: () =>
             ref.read(mailPartProvider(row.talkId).notifier).staysUnread = true,
       ) ??
@@ -3028,9 +3151,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         return _holdPlace();
       }
     }
-    for (final message in next.messages) {
-      final before = last.find(message.key);
-      if (before == null || identical(before, message)) continue;
+    final changed = changedMessages([
+      ...last.messages,
+      for (final thread in last.state.threads.values) ...thread.all,
+    ], next.messages);
+    for (final (before, message) in changed) {
       if (_scroll.contextOf(_rowOf(message.key)) == null) {
         // Where the messages from the backup begin is said at another one.
         if (before.protection == message.protection) continue;

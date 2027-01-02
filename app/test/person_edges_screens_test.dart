@@ -4,6 +4,7 @@
 // sizes and looks of the app.
 import 'dart:async';
 
+import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/home/conversation_view.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -12,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
+import 'support/fake_mail.dart';
 import 'support/person_mail.dart';
 
 const _small = Size(360, 740);
@@ -130,6 +132,69 @@ void main() {
         },
       );
     }
+  }
+
+  for (final (name, size, scale, brightness, locale) in const [
+    ('accounts-phone', phone, 1.0, Brightness.light, 'de'),
+    ('accounts-small-200', _small, 2.0, Brightness.dark, 'de'),
+    ('accounts-desktop', desktop, 1.0, Brightness.light, 'en'),
+  ]) {
+    testWidgets(
+      'two own mail accounts are told apart: $name',
+      variant: TargetPlatformVariant.only(
+        size == desktop ? TargetPlatform.macOS : TargetPlatform.iOS,
+      ),
+      (tester) async {
+        final app = await openPerson(
+          tester,
+          size: size,
+          textScale: scale,
+          brightness: brightness,
+          locale: Locale(locale),
+          others: [
+            FakeMailTalk(
+              'mail:two:1',
+              lenaMail,
+              name: 'Lena Brandt',
+              accountId: 'two',
+              mails: [lenaWrote(40, text: 'To your work', subject: 'Work')],
+            ),
+          ],
+          before: (app) => app.mail!.accounts = const [
+            OwnMailAccount(
+              id: 'one',
+              address: ownMail,
+              state: MailAccountState.online,
+            ),
+            OwnMailAccount(
+              id: 'two',
+              address: 'anna@work.example',
+              state: MailAccountState.online,
+            ),
+          ],
+        );
+        await app.openChat('signal');
+        await app.pictures();
+        app.content.read(mailWayProvider.notifier).choose('mail:two:1');
+        await app.settle();
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(AppComposer),
+            matching: find.byType(EditableText),
+          ),
+          'I send it tomorrow',
+        );
+        await app.settle();
+        expect(tester.takeException(), isNull);
+        expect(
+          find
+              .textContaining('anna@work.example', findRichText: true)
+              .hitTestable(),
+          findsWidgets,
+        );
+        await app.picture(name, isCut: true);
+      },
+    );
   }
 
   testWidgets('from right to left', (tester) async {

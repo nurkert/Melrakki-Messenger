@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // How long a frame takes in a conversation with 10,000 messages, with lanes and
-// without. By hand, alone on the computer, with the window in view:
+// without, and in one with a person who is reached in several ways. By hand,
+// alone on the computer, with the window in view:
 //   cd app && flutter drive --profile -d macos \
 //     --driver=test_driver/integration_test.dart \
 //     --target=integration_test/lanes_speed_test.dart
@@ -13,6 +14,7 @@ import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/home/conversation_view.dart';
 import 'package:app/src/lanes/lanes_controller.dart';
+import 'package:app/src/mail/mail_providers.dart';
 import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/media/file_drops.dart';
 import 'package:app/src/start/local_store.dart';
@@ -28,7 +30,10 @@ import 'package:integration_test/integration_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../test/support/fake_account.dart';
+import '../test/support/fake_mail.dart';
 import '../test/support/fake_system_files.dart';
+import '../test/support/person_mail.dart'
+    show at, lenaHere, lenaMail, lenaTalk, lenaThere, lenaWrote, throughSignal;
 
 const _rights = ChatRights(
   canSend: true,
@@ -71,26 +76,22 @@ void main() {
     ..framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
   final report = binding.reportData = <String, dynamic>{};
 
-  /// With [hides] only the main lane is shown.
-  Future<FakeTimeline> show(
+  /// The conversation [id] of [account].
+  Future<ProviderContainer> showChat(
     WidgetTester tester,
-    List<Message> talk, {
-    bool hides = false,
+    FakeAccount account,
+    String id, {
+    FakeMailDesk? desk,
   }) async {
     sqfliteFfiInit();
     final database = await databaseFactoryFfi.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(singleInstance: false),
     );
-    final timeline = FakeTimeline(talk)..rights = _rights;
-    final account = FakeAccount(
-      chats: [
-        chat('a', name: 'Hut in January', people: ['Ben'], isDirect: false),
-      ],
-    )..timelines['a'] = timeline;
     final container = ProviderContainer(
       overrides: [
         accountProvider.overrideWithValue(account),
+        mailDeskProvider.overrideWithValue(desk),
         localStoreProvider.overrideWithValue(await LocalStore.open(database)),
         clockProvider.overrideWithValue(DateTime.now),
         deviceProfileProvider.overrideWithValue(const PersonalProfile()),
@@ -100,7 +101,7 @@ void main() {
         fileDropsProvider.overrideWithValue(FileDrops.silent()),
       ],
     );
-    container.read(openChatProvider.notifier).open('a');
+    container.read(openChatProvider.notifier).open(id);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         key: UniqueKey(),
@@ -118,7 +119,7 @@ void main() {
                   child: ActionScope(
                     registry: ActionRegistry(),
                     keymap: Keymap.defaults,
-                    child: const ConversationView(chatId: 'a'),
+                    child: ConversationView(chatId: id),
                   ),
                 ),
               ),
@@ -128,6 +129,22 @@ void main() {
       ),
     );
     await Future<void>.delayed(const Duration(seconds: 2));
+    return container;
+  }
+
+  /// With [hides] only the main lane is shown.
+  Future<FakeTimeline> show(
+    WidgetTester tester,
+    List<Message> talk, {
+    bool hides = false,
+  }) async {
+    final timeline = FakeTimeline(talk)..rights = _rights;
+    final account = FakeAccount(
+      chats: [
+        chat('a', name: 'Hut in January', people: ['Ben'], isDirect: false),
+      ],
+    )..timelines['a'] = timeline;
+    final container = await showChat(tester, account, 'a');
     if (hides) {
       final lanes = container.read(lanesProvider('a').notifier);
       lanes.showOnly(container.read(lanesProvider('a')).tabs.first);
@@ -271,6 +288,84 @@ void main() {
             };
           }
         }),
+      );
+    }
+  }, timeout: const Timeout(Duration(minutes: 10)));
+
+  /// As many messages in one way as in two, and mails as a third one.
+  testWidgets('ways to a person', (tester) async {
+    for (final (name, ways, mails) in [
+      ('one way', 1, 0),
+      ('two ways', 2, 0),
+      ('two ways and mail', 2, 2000),
+    ]) {
+      const count = 10000;
+      List<Message> said(String who, int way) => [
+        for (var i = count - 1; i >= 0; i--)
+          if (i % ways == way)
+            message(
+              'word ' * (1 + i * 7 % 30),
+              sender: i % 3 == 0 ? anna : who,
+              time: at(i),
+            ),
+      ];
+      final account = FakeAccount(
+        chats: [
+          chat(
+            'signal',
+            name: 'Lena',
+            people: ['Lena'],
+            contactId: lenaThere,
+            bridge: throughSignal(),
+          ),
+          if (ways > 1)
+            chat('matrix', name: 'Lena', people: ['Lena'], contactId: lenaHere),
+        ],
+        messages: {
+          'signal': said(lenaThere, 0),
+          if (ways > 1) 'matrix': said(lenaHere, 1),
+        },
+      );
+      final talk = FakeMailTalk(
+        lenaTalk,
+        lenaMail,
+        mails: [for (var i = mails; i > 0; i--) lenaWrote(i * 5)],
+      );
+      final desk = FakeMailDesk(talks: [if (mails > 0) talk]);
+      if (ways > 1) {
+        await account.joins.join([
+          lenaThere,
+          lenaHere,
+          if (mails > 0) mailContact(lenaMail),
+        ]);
+      }
+      await showChat(tester, account, 'signal', desk: desk);
+      write(
+        'scrolling, $name',
+        await measure(scrolling(position(tester), 3000)),
+      );
+      position(tester).jumpTo(position(tester).minScrollExtent);
+      var wait = 0.0;
+      var minute = count;
+      Future<Map<String, Object>> coming(void Function() comes) =>
+          measure((seconds) {
+            if ((wait += seconds) < 0.1) return;
+            wait = 0;
+            minute++;
+            comes();
+          });
+      write(
+        'ten new messages a second, $name',
+        await coming(
+          () => account.timelines['signal']!.receive(
+            message('new words', sender: lenaThere, time: at(minute)),
+          ),
+        ),
+      );
+      if (mails == 0) continue;
+      write(
+        'ten new mails a second, $name',
+        await coming(() => desk.arrive(talk, lenaWrote(minute))),
       );
     }
   }, timeout: const Timeout(Duration(minutes: 10)));

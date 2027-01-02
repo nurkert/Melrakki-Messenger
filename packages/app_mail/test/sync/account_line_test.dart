@@ -630,7 +630,7 @@ void main() {
         );
         final id = await desk.write(
           accountId: account.id,
-          to: 'anna@example.net', //
+          to: ['anna@example.net'], //
           subject: 'Once',
           text: 'Only once',
         );
@@ -684,7 +684,7 @@ void main() {
         );
         await desk.write(
           accountId: account.id,
-          to: to,
+          to: [to],
           subject: 'Bye',
           text: 'Bye', //
         );
@@ -716,7 +716,7 @@ void main() {
       );
       final id = await desk.write(
         accountId: account.id,
-        to: 'nobody@example.org', //
+        to: ['nobody@example.org'], //
         subject: 'x',
         text: 'Words\nof mine',
       );
@@ -729,7 +729,10 @@ void main() {
       expect(talk.mails.single.sendingProblem, MailFailure.recipientRefused);
       expect(await desk.countUnsent(account.id), 1);
       final mail = talk.mails.single.id;
-      expect(await desk.takeBackMail(account.id, mail), 'Words\nof mine');
+      expect(
+        (await desk.takeBackMail(account.id, mail)).text,
+        'Words\nof mine',
+      );
       expect(await desk.countUnsent(account.id), 0);
       await comes('nothing left', () => desk.talks.isEmpty);
     });

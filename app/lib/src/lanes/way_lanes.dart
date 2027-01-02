@@ -91,13 +91,15 @@ final class WayLanes {
     required this._standing,
     required this._runs,
     required this._hasOlder,
+    required this._seesMails,
   }) : columns = {for (final run in _runs) run.column}.toList()..sort();
 
   /// [rows] are the shown ones, the newest first: the ID of a message and of the
   /// chat it stands in, or the same of a mail. [hasOlder] has the ways of which
   /// older ones can come. With [alone] only that one is shown. [mails] stand
   /// behind the chats. [out] are the chats whose service has signed the user out,
-  /// [accounts] the own mail addresses by the ID of their account.
+  /// [accounts] the own mail addresses by the ID of their account. With
+  /// [seesMails] somebody looks at the mails, so none of them is new.
   factory WayLanes(
     List<Chat> chats,
     List<MailTalk> mails,
@@ -108,6 +110,7 @@ final class WayLanes {
     required Set<String> hasOlder,
     Set<String> out = const {},
     Map<String, String> accounts = const {},
+    bool seesMails = false,
   }) {
     final hasAccounts = mails.map((talk) => talk.accountId).toSet().length > 1;
     final own = chats.length + mails.length > places ? places - 1 : places;
@@ -143,6 +146,7 @@ final class WayLanes {
       alone: alone,
       standing: standing,
       hasOlder: hasOlder.isNotEmpty,
+      seesMails: seesMails,
       runs: [
         for (final way in ways)
           if (alone == null || alone == way.id)
@@ -173,6 +177,7 @@ final class WayLanes {
   final Map<String, (int, LaneId)> _standing;
   final List<LaneRun> _runs;
   final bool _hasOlder;
+  final bool _seesMails;
 
   WayLane get open => ways.firstWhere((way) => way.id == openId);
   WayLane? ofLane(LaneId? lane) =>
@@ -181,7 +186,8 @@ final class WayLanes {
 
   bool isShown(WayLane way) => alone == null || way.id == alone;
 
-  int unreadIn(WayLane way) => way.id == openId ? 0 : way.unread;
+  int unreadIn(WayLane way) =>
+      way.id == openId || way.isMail && _seesMails ? 0 : way.unread;
 
   RowGraph? graphOf(String key) => switch (_standing[key]) {
     null => null,

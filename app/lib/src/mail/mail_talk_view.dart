@@ -213,9 +213,6 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
       _read = read;
       final unread = open.mails.where((mail) => mail.isUnread).toList();
       _firstNew = unread.lastOrNull?.id;
-      if (answerText.text.trim().isNotEmpty) {
-        answer.target = open.mails.firstOrNull?.id;
-      }
     });
     final wanted = ref.read(jumpProvider.notifier).take(widget.talkId);
     if (wanted != null) unawaited(_goTo(wanted));
@@ -332,12 +329,9 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
             _firstNew;
         return;
       }
-      if (_lanes.shown.every((mail) => mail.id != answer.target)) {
-        answer
-          ..target = answerText.text.trim().isEmpty
-              ? null
-              : _lanes.shown.firstOrNull?.id
-          ..isToAll = false;
+      // What was begun stays with its mail. An empty field answers in this lane.
+      if (_lanes.shown.every((mail) => mail.id != answer.note?.mailId)) {
+        letGo();
       }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkRead());
@@ -702,6 +696,10 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
         AppAction.unsubscribe: isCovered || leaves == null
             ? null
             : () => openUnsubscribe(ref, leaves),
+        AppAction.forward: about(
+          (mail) =>
+              mail.sending == MailSendState.sent ? _doings.forward(mail) : null,
+        ),
         AppAction.copyMessage: about((mail) => _doings.copy(mail)),
         AppAction.openAttachment: about((mail) => _doings.openPage(mail)),
         AppAction.deleteMessage: about(
@@ -932,6 +930,8 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
           answerFocus.hasFocus ||
           answerText.text.isNotEmpty ||
           chosen != null ||
+          answer.note != null ||
+          answer.isUnclear ||
           mails.any((mail) => mail.isOwn));
 
   Widget _content(
