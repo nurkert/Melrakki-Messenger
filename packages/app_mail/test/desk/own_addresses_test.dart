@@ -279,10 +279,12 @@ void main() {
     expect(await desk.proposedAliases(account), isEmpty);
   });
 
-  test('elsewhere none is proposed: nobody could write from it', () async {
-    await begin(const [hidden]);
-    expect(await desk.proposedAliases(account), isEmpty);
-  });
+  for (final host in ['imap.example.org', 'imap.gmail.com']) {
+    test('none is proposed at $host: nobody could write from it', () async {
+      await begin(const [hidden], host: host);
+      expect(await desk.proposedAliases(account), isEmpty);
+    });
+  }
 
   group('with servers:', () {
     setUp(() async {

@@ -57,10 +57,13 @@ Future<void> writeMail(
   );
   // Somebody has closed it. When a phone covers the app this never comes, and
   // the files bring the dialog back.
+  // The page is still on its way out, and would note that its files have gone.
+  final typed = input.typed;
   if (waiting.value?.chatId == slot) waiting.clear();
+  input.keep(typed);
   if (others != null && waiting.value == null) waiting.change(others);
   // Nobody has written anything, so it begins anew the next time.
-  if (first != null && input.typed == first) input.keep(const TypedMail());
+  if (first != null && typed == first) input.keep(const TypedMail());
 }
 
 /// Asks beside [place] from which of his [addresses] the user writes.

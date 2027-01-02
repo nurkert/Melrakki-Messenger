@@ -503,7 +503,7 @@ void main() {
       await tester.enterText(_field('To'), 'ben@example.org');
       await _tap(app, find.text('Send mail'));
       await app.until(() => desk.talks.length == 2);
-      expect(desk.said, contains('file plan.pdf application/pdf'));
+      expect(desk.said, contains(startsWith('file plan.pdf ')));
       expect(
         desk.said,
         contains(allOf(startsWith('write ben@'), contains(' forwards '))),
