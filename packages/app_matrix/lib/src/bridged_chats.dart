@@ -33,6 +33,7 @@ final class BridgedChats implements ServiceChats {
     required this._onChanged,
     required this._onBridges,
     this._shares = _none,
+    this._told = _nobody,
   });
 
   final MatrixBridges _bridges;
@@ -53,7 +54,11 @@ final class BridgedChats implements ServiceChats {
   /// nothing is shared.
   final BridgeSharing? Function() _shares;
   static BridgeSharing? _none() => null;
-  StreamSubscription<void>? _told;
+
+  /// The telephone number that a bridge has said of somebody.
+  final String? Function(ConfirmedBridge bridge, String user) _told;
+  static String? _nobody(ConfirmedBridge bridge, String user) => null;
+  StreamSubscription<void>? _heard;
 
   final _news = StreamController<void>.broadcast();
 
@@ -161,7 +166,7 @@ final class BridgedChats implements ServiceChats {
     if (_loadProfiles == null) return;
     try {
       final shares = _shares();
-      _told = shares?.changes.listen((_) {
+      _heard = shares?.changes.listen((_) {
         // From here on the registry listens itself.
         if (_registry == null && _isAnyShared(shares)) registry().ignore();
       });
@@ -186,8 +191,8 @@ final class BridgedChats implements ServiceChats {
 
   void detach() {
     _client = null;
-    unawaited(_told?.cancel());
-    _told = null;
+    unawaited(_heard?.cancel());
+    _heard = null;
     _hasNone = false;
     unawaited(_changes?.cancel());
     _changes = null;
@@ -279,6 +284,12 @@ final class BridgedChats implements ServiceChats {
   /// That registry, if it was needed yet. Null while the user has confirmed no
   /// bridge and nobody has looked for one.
   BridgeRegistry? get openRegistry => _registry;
+
+  /// The bridges that the user has confirmed. Null while that is not known.
+  Set<BridgeId>? get confirmed => switch (_registry) {
+    null => _hasNone ? const {} : null,
+    final registry => {for (final known in registry.bridges) known.bridge.id},
+  };
 
   /// The chats in which nobody but the bot of a bridge that holds is.
   Map<String, ConfirmedBridge> get botChats {
@@ -525,8 +536,9 @@ final class BridgedChats implements ServiceChats {
 
   /// The telephone number of [user], with whom [room] is, see
   /// [PersonNames.numberOf]. Null where no confirmed bridge that holds has made
-  /// the chat.
-  String? numberIn(Room room, String user) {
+  /// the chat. With [isSeen] only what the chat itself shows counts, and not what
+  /// the bridge was asked for.
+  String? numberIn(Room room, String user, {bool isSeen = false}) {
     final registry = _registry;
     final by = madeBy(room.id);
     if (registry == null || by == null) return null;
@@ -536,16 +548,17 @@ final class BridgedChats implements ServiceChats {
     final topic = said is Event
         ? (sender: said.senderId, text: said.content['topic'])
         : null;
+    final told = isSeen ? null : _told(by, user);
     if (_numbers.length > 5000) _numbers.clear();
-    return _numbers.putIfAbsent((
-      user,
-      by.id.value,
-      topic?.sender,
-      '${topic?.text}',
-    ), () => PersonNames(registry).numberOf(user, madeBy: by, topic: topic));
+    return _numbers.putIfAbsent(
+      (user, by.id.value, topic?.sender, '${topic?.text}', told),
+      () =>
+          PersonNames(registry)
+              .numberOf(user, madeBy: by, topic: topic, told: told),
+    );
   }
 
-  final _numbers = <(String, String, String?, String), String?>{};
+  final _numbers = <(String, String, String?, String, String?), String?>{};
 
   /// The names that people of [chatId] chose, as they came.
   Object? nameIn(String chatId, String user) =>
