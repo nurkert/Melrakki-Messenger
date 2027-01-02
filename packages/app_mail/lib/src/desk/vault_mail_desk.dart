@@ -9,6 +9,7 @@ import 'package:app_mail_native/app_mail_native.dart' show askForServers;
 import 'package:meta/meta.dart';
 
 import '../content/mail_content.dart';
+import '../content/mail_head.dart' show MailPerson;
 import '../content/mail_reader.dart';
 import '../content/stored_content.dart';
 import '../sender/key_records.dart';
@@ -1299,6 +1300,23 @@ final class VaultMailDesk implements MailDesk {
   });
 
   @override
+  Future<String?> talkNow(String talkId, {String? mailId}) => _guard(() async {
+    final parts = TalkItems.partsOf(talkId);
+    final held = parts == null ? null : _held[parts.$1];
+    if (held == null) return null;
+    final conversations = held.box.conversations;
+    final mail = int.tryParse(mailId ?? '');
+    final filed = mail == null ? null : await conversations.mail(mail);
+    for (final id in [?filed?.conversationId, parts!.$2]) {
+      final found = await conversations.conversation(id);
+      if (found != null && found.kind != ConversationKind.unclear) {
+        return TalkItems.talkId(held.account.id, found.id);
+      }
+    }
+    return null;
+  });
+
+  @override
   Future<OpenMailTalk> openTalk(String talkId) => _guard(() async {
     final parts = TalkItems.partsOf(talkId);
     if (parts == null) throw const MailException(MailFailure.gone);
@@ -1684,28 +1702,63 @@ final class VaultMailDesk implements MailDesk {
   }
 
   @override
-  Future<String> takeBackMail(String accountId, String mailId) =>
-      _guard(() async {
-        final (held, id, entry) = await _sendOf(accountId, mailId);
-        final raw = await held.box.raw(id);
-        if (raw == null) throw const MailException(MailFailure.gone);
-        final read = await readMail(await raw.read(0, raw.length));
-        try {
-          await held.box.cancel([entry.id]);
-        } on AccountException catch (error) {
-          // It has begun meanwhile.
-          if (error.failure == AccountFailure.wrongState && !_isClosed) {
-            throw const MailException(MailFailure.gone);
+  Future<TakenBackMail> takeBackMail(String accountId, String mailId) => _guard(
+    () async {
+      final (held, id, entry) = await _sendOf(accountId, mailId);
+      final raw = await held.box.raw(id);
+      if (raw == null) throw const MailException(MailFailure.gone);
+      final bytes = await raw.read(0, raw.length);
+      final read = await readMail(bytes);
+      final stored = await held.box.mail(id);
+      // Before it is gone from the queue.
+      final files = <MailFileToSend>[], lost = <String>[];
+      if (read case MailContent(files: final all)) {
+        for (final file in all) {
+          try {
+            files.add(
+              MailFileToSend(
+                name: file.name,
+                type: file.type,
+                bytes: await readFile(bytes, file),
+              ),
+            );
+          } on Exception {
+            lost.add(file.name);
           }
-          rethrow;
         }
-        final words = withoutQuote(switch (read) {
-          MailContent(:final plain?) => plain,
-          _ => '',
-        });
-        final from = (await held.box.mail(id))?.from?.address;
-        return withoutSignature(words, held.signatureOf(from));
+      }
+      try {
+        await held.box.cancel([entry.id]);
+      } on AccountException catch (error) {
+        // It has begun meanwhile.
+        if (error.failure == AccountFailure.wrongState && !_isClosed) {
+          throw const MailException(MailFailure.gone);
+        }
+        rethrow;
+      }
+      final words = withoutQuote(switch (read) {
+        MailContent(:final plain?) => plain,
+        _ => '',
       });
+      final from = stored?.from?.address ?? held.account.address;
+      final (to, cc, count) = switch (read) {
+        MailContent(:final head) => (head.to, head.cc, head.peopleCount),
+        _ => (const <MailPerson>[], const <MailPerson>[], 1),
+      };
+      return TakenBackMail(
+        text: withoutSignature(words, held.signatureOf(from)),
+        from: from,
+        to: [for (final one in to) one.address],
+        cc: [for (final one in cc) one.address],
+        bcc: [
+          for (final one in stored?.blind ?? const <MailAddress>[]) one.address,
+        ],
+        isWhole: count <= to.length + cc.length,
+        files: files,
+        lostFiles: lost,
+      );
+    },
+  );
 
   @override
   Future<void> sendAgain(

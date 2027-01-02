@@ -276,7 +276,11 @@ void main() {
         await comes('read here', () => desk.talks.single.unread == 0);
 
         final first = talk.mails.last;
-        await talk.answer(first.id, 'Thank you, Ännchen');
+        await talk.answer(
+          first.id,
+          'Thank you, Ännchen',
+          to: first.answersTo!.address,
+        );
         expect(talk.mails.first.isOwn, isTrue);
         expect(talk.mails.first.subject, 'Re: Plans');
         expect(talk.mails.first.laneId, first.laneId);

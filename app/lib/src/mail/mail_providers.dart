@@ -12,6 +12,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../address_book/address_book.dart';
 import '../chats/chat_actions.dart' show chatToastProvider;
 import '../chats/session_providers.dart';
+import 'begun_text.dart';
 import 'mail_texts.dart' show readableAddress;
 
 /// The mail of the user. Null where there is none, such as on a device at work.
@@ -436,11 +437,12 @@ final class MailToasts extends Notifier<MailToast?> {
           main.ownName ??
           (all.every((one) => one.name == main.name) ? null : main.name),
     );
+    final withTexts = await _withTexts(back);
     if (ref.mounted) {
       final now = desk.talks.where((one) => ids.contains(one.id)).firstOrNull;
       if (now != null) _follow(ids, now.id);
     }
-    return back;
+    return withTexts;
   }
 
   /// Calls a conversation so, or with null as its mails do. Says whether it went
@@ -452,18 +454,10 @@ final class MailToasts extends Notifier<MailToast?> {
         return MailToast.renamed(now, back, isOwnName: name != null);
       });
 
-  /// The number of one of them is that of both now. What was written there and
-  /// not sent yet goes along, and so does who reads it.
+  /// The number of one of them is that of both now. Who reads it goes along.
   void _follow(List<String> ids, String now) {
-    final store = ref.read(localStoreProvider);
     for (final id in ids) {
-      if (id == now) continue;
-      final draft = store[mailDraftName(id)];
-      if (draft != null && store[mailDraftName(now)] == null) {
-        store[mailDraftName(now)] = draft;
-        store[mailDraftName(id)] = null;
-      }
-      if (ref.read(openChatProvider) == id) {
+      if (id != now && ref.read(openChatProvider) == id) {
         ref.read(openChatProvider.notifier).open(now);
       }
     }
@@ -476,6 +470,19 @@ final class MailToasts extends Notifier<MailToast?> {
     (back, _) => MailToast.separated(talk, back),
   );
 
+  /// What was written and not sent yet goes to where its mail stands now, and
+  /// comes back with [back].
+  Future<Future<void> Function()> _withTexts(
+    Future<void> Function() back,
+  ) async {
+    final texts = ref.read(begunTextsProvider);
+    await texts.settle(byHand: true);
+    return () async {
+      await back();
+      await texts.settle(byHand: true);
+    };
+  }
+
   Future<bool> _decide(
     Future<Future<void> Function()> Function(MailDesk desk) work,
     MailToast Function(Future<void> Function() back, MailDesk desk) toast,
@@ -483,7 +490,7 @@ final class MailToasts extends Notifier<MailToast?> {
     final desk = ref.read(mailDeskProvider);
     if (desk == null) return false;
     try {
-      final back = await work(desk);
+      final back = await _withTexts(await work(desk));
       if (!ref.mounted) return false;
       _show(toast(back, desk));
       return true;

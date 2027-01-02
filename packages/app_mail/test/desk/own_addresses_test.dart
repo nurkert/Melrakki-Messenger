@@ -155,7 +155,7 @@ void main() {
     expect(work.sender, 'shop@example.org');
     expect(mail.isOwn, isTrue);
     expect(mail.answersFrom, 'shop@example.org');
-    expect(await desk.takeBackMail(account, mail.id), 'Hello');
+    expect((await desk.takeBackMail(account, mail.id)).text, 'Hello');
     await expectLater(
       desk.write(
         accountId: account,
@@ -199,7 +199,11 @@ void main() {
     ]) {
       final talk = await from(who);
       expect(talk.mails.single.answersFrom, expected, reason: who);
-      await talk.answer(talk.mails.single.id, 'Thank you');
+      await talk.answer(
+        talk.mails.single.id,
+        'Thank you',
+        to: talk.mails.single.answersTo!.address,
+      );
       final answer = talk.mails.first;
       expect(answer.from?.address, expected, reason: who);
       expect(
@@ -216,7 +220,12 @@ void main() {
     final talk = await from('b');
     final asked = talk.mails.last;
     expect([for (final one in asked.others) one.address], ['c@example.net']);
-    await talk.answer(asked.id, 'Me', from: 'anna@example.org');
+    await talk.answer(
+      asked.id,
+      'Me',
+      to: asked.answersTo!.address,
+      from: 'anna@example.org',
+    );
     expect(talk.mails.first.from?.address, 'anna@example.org');
   });
 

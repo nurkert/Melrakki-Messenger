@@ -1064,8 +1064,10 @@ const Map<String, Map<String, String>> keptKinds = {
         'a new poll that is not finished, and when it was written, by its chat; '
         'goes after the days as well',
     'pollChange:': 'the same for an own poll that is being changed',
-    'mail_draft:': 'never there: a workplace device has no mail',
-    'mail_answer:': 'the same, for who gets a copy of an answer',
+    'mail_draft:':
+        'never there: a workplace device has no mail. Elsewhere it has the '
+        'text with everything that belongs to it, and goes with the account',
+    'mail_answer:': 'the same, of an earlier version',
     'draft:': 'of an earlier version, never here',
     'draftFor:': 'the same',
     'draftBehind:': 'the same',

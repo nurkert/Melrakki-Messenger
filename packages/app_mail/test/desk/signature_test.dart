@@ -55,12 +55,12 @@ void main() {
       // The blank at the end of a line is written out.
       expect(await sent(first.id), contains('--=20\r\nAnna\r\nHarz Huts'));
 
-      await talk.answer(first.id, 'One more');
+      await talk.answer(first.id, 'One more', to: first.answersTo!.address);
       final answer = talk.mails.firstWhere((mail) => mail.id != first.id);
       final text = utf8.decode(await talk.source(answer.id));
       expect(text.indexOf('Harz Huts'), lessThan(text.indexOf('> Hello')));
-      expect(await desk.takeBackMail(account, answer.id), 'One more');
-      expect(await desk.takeBackMail(account, first.id), 'Hello');
+      expect((await desk.takeBackMail(account, answer.id)).text, 'One more');
+      expect((await desk.takeBackMail(account, first.id)).text, 'Hello');
 
       await desk.sign(account, '');
       expect(desk.accounts.single.signature, isEmpty);

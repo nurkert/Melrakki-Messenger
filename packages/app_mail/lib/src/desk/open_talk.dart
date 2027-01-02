@@ -161,37 +161,69 @@ final class OpenTalk implements OpenMailTalk {
   Future<MailStep?> unsubscribe(String mailId, UnsubscribeWay way) =>
       _guard(() async => _unsubscriber.go(await _one(mailId), way));
 
+  /// Another conversation can have taken this one in since it was opened.
+  Future<bool> _isHere(FiledMail? filed) async =>
+      filed != null &&
+      (filed.conversationId == _id ||
+          filed.conversationId ==
+              (await _held.box.conversations.conversation(_id))?.id);
+
   /// A mail of this conversation, also one that is not in [mails].
   Future<int> _one(String mailId) async {
     final id = int.tryParse(mailId);
     final filed = id == null ? null : await _held.box.conversations.mail(id);
-    if (filed?.conversationId != _id) {
+    if (!await _isHere(filed)) {
       throw const MailException(MailFailure.gone);
     }
     return id!;
   }
 
   @override
+  Future<MailItem?> find(String mailId, {String? messageId}) =>
+      _guard(() async {
+        final id = int.tryParse(mailId);
+        final conversations = _held.box.conversations;
+        var filed = id == null ? null : await conversations.mail(id);
+        if (!await _isHere(filed)) filed = null;
+        if (filed == null && messageId != null) {
+          filed = await conversations.calling(_id, messageId);
+        }
+        return filed == null
+            ? null
+            : (await _held.items.items([filed])).singleOrNull;
+      });
+
+  @override
   Future<void> answer(
     String mailId,
     String text, {
-    bool toAll = false,
+    required String to,
+    List<String>? others,
     String? from,
     List<String> cc = const [],
     List<String> bcc = const [],
     List<MailFileToSend> files = const [],
   }) => _guard(() async {
-    final mail = _mail(mailId).mail;
+    final mail = (await _held.box.conversations.mail(await _one(mailId)))!.mail;
     final head = await _held.items.headOf(mail);
-    final to = head?.answersTo;
-    if (head == null || to == null) {
+    final person = head?.answersTo;
+    if (head == null || person == null) {
       throw const MailException(MailFailure.invalidAddress);
+    }
+    // The last look before anything leaves, whatever the screen has shown.
+    final seen = {mailContact(to)}, now = {mailContact(person.address)};
+    if (others != null) {
+      seen.addAll(others.map(mailContact));
+      now.addAll(head.others.map((one) => mailContact(one.address)));
+    }
+    if (seen.length != now.length || !seen.containsAll(now)) {
+      throw const MailException(MailFailure.otherRecipient);
     }
     final writer = _held.writer(from ?? _held.items.answersFrom(head));
     final author = mail.from;
     final people = Recipients.of(
-      to: [to],
-      cc: [if (toAll) ...head.others, ...cc.map(MailContact.new)],
+      to: [person],
+      cc: [if (others != null) ...head.others, ...cc.map(MailContact.new)],
       bcc: bcc,
     );
     final draft = MailDraft(
@@ -202,7 +234,7 @@ final class OpenTalk implements OpenMailTalk {
       text: withQuote(
         withSignature(text, writer.signature),
         author: author == null || author.name.isEmpty
-            ? author?.address ?? to.address
+            ? author?.address ?? person.address
             : author.name,
         written: mail.written ?? mail.received,
         quote: await _wordsOf(mail),

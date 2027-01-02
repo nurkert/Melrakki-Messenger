@@ -87,7 +87,12 @@ void main() {
       expect(_of(mail.cc), ['dora@example.net']);
       expect(mail.peopleCount, 2);
       expect(_of(mail.others), ['dora@example.net']);
-      await again.answer(mail.id, 'More', toAll: true);
+      await again.answer(
+        mail.id,
+        'More',
+        to: mail.answersTo!.address,
+        others: [for (final one in mail.others) one.address],
+      );
       expect(
         (await desk.boxOf(account).entries()).last.work,
         isA<SendWork>().having((work) => work.recipients, 'recipients', [
@@ -119,7 +124,8 @@ void main() {
       await talk.answer(
         asked.id,
         'Yes',
-        toAll: true,
+        to: asked.answersTo!.address,
+        others: [for (final one in asked.others) one.address],
         cc: ['cara@example.net', 'ben@example.net'],
         bcc: ['lea@example.net', 'eve@example.net'],
       );

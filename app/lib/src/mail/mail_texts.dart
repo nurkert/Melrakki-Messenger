@@ -4,6 +4,7 @@ import 'package:app_mail/app_mail.dart' show hiddenSender, realName;
 
 import '../../l10n/generated/app_localizations.dart';
 import '../shared/failure_text.dart';
+import 'begun_text.dart';
 
 /// A mail address somebody may have typed.
 final _typed = RegExp(
@@ -79,6 +80,7 @@ extension MailWords on AppLocalizations {
     MailFailure.tooLarge => mailFailLarge,
     MailFailure.gone => mailFailGone,
     MailFailure.refused => mailFailRefused,
+    MailFailure.otherRecipient => mailFailOther,
     MailFailure.closed || MailFailure.unexpected => mailFailUnexpected,
   };
 
@@ -101,6 +103,22 @@ extension MailWords on AppLocalizations {
       _ => mailsServerOdd(host),
     };
   }
+
+  /// Why a begun text waits for a word of the user. [files] are the names of
+  /// those that are missing, and [from] is the address that is gone.
+  String? answerTrouble(
+    AnswerTrouble? trouble, {
+    List<String> files = const [],
+    String from = '',
+  }) => switch (trouble) {
+    null || AnswerTrouble.isSought => null,
+    AnswerTrouble.unclear => mailAnswerUnclear,
+    AnswerTrouble.gone => mailAnswerGone,
+    AnswerTrouble.otherRecipient => mailAnswerChanged,
+    AnswerTrouble.doubt => mailAnswerDoubt,
+    AnswerTrouble.from => mailFromGone(shownAddress(from)),
+    AnswerTrouble.files => mailFilesGone(files.map(foreignName).join(', ')),
+  };
 
   /// With the exact cause where the words alone help nobody.
   String mailFailureWith(MailFailure failure, String? code) =>
@@ -163,8 +181,11 @@ extension MailWords on AppLocalizations {
 
   /// What stands below the name in the list: trouble first, then the subject
   /// and the first words.
-  String mailPreview(MailTalk talk) =>
-      mailLine(talk.newest, sender: talk.name ?? '');
+  String mailPreview(MailTalk talk) => [
+    // The address stands there, and why it is no name.
+    if (talk.isInDoubt) ?mailMark(talk.senderMark ?? SenderMark.none),
+    mailLine(talk.newest, sender: talk.name ?? ''),
+  ].join(' · ');
 
   /// The same of one mail. [sender] stands beside it already.
   String mailLine(MailItem mail, {String sender = ''}) {

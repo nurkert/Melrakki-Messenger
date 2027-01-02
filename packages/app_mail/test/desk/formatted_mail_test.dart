@@ -93,7 +93,7 @@ void main() {
     // The list of mails has the words without the signs.
     expect(mail.preview, startsWith('Hut, Friday:'));
     // The field gets what was typed.
-    expect(await desk.takeBackMail(account, mail.id), text);
+    expect((await desk.takeBackMail(account, mail.id)).text, text);
   });
 
   test('files stand beside both', () async {
@@ -115,7 +115,7 @@ void main() {
   test('a quote stays as it was written, and is known as one', () async {
     final talk = await desk.openTalk(desk.talks.single.id);
     final asked = talk.mails.single;
-    await talk.answer(asked.id, 'Yes, **it is**');
+    await talk.answer(asked.id, 'Yes, **it is**', to: asked.answersTo!.address);
     final answer = talk.mails.first;
     final raw = await talk.source(answer.id);
     final viewed = await viewMail(raw);
@@ -126,9 +126,12 @@ void main() {
       plainTextOf(view.quoted.map((one) => one.block)),
       contains('Is **it** there?\n- or not'),
     );
-    expect(await desk.takeBackMail(account, answer.id), 'Yes, **it is**');
+    expect(
+      (await desk.takeBackMail(account, answer.id)).text,
+      'Yes, **it is**',
+    );
     // What others have typed is no reason for a second version.
-    await talk.answer(asked.id, 'Yes');
+    await talk.answer(asked.id, 'Yes', to: asked.answersTo!.address);
     expect(_typesOf(await talk.source(talk.mails.first.id)), 'text/plain');
   });
 
@@ -147,7 +150,7 @@ void main() {
     );
     expect(viewed.view!.plain, isNull);
     expect(viewed.view!.text, contains('- **it**'));
-    expect(await desk.takeBackMail(account, mail.id), text);
+    expect((await desk.takeBackMail(account, mail.id)).text, text);
   });
 
   test('servers change nothing in it', () async {

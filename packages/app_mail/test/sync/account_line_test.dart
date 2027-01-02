@@ -729,7 +729,10 @@ void main() {
       expect(talk.mails.single.sendingProblem, MailFailure.recipientRefused);
       expect(await desk.countUnsent(account.id), 1);
       final mail = talk.mails.single.id;
-      expect(await desk.takeBackMail(account.id, mail), 'Words\nof mine');
+      expect(
+        (await desk.takeBackMail(account.id, mail)).text,
+        'Words\nof mine',
+      );
       expect(await desk.countUnsent(account.id), 0);
       await comes('nothing left', () => desk.talks.isEmpty);
     });

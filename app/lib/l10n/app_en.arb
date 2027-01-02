@@ -6345,6 +6345,55 @@
   },
   "falseMailsText": "They name this address, and somebody else wrote them. So they are not in the conversation.",
   "mailAnswerGone": "The mail you were answering is not here any more",
+  "mailAnswerUnclear": "Check who gets this text",
+  "mailAnswerChanged": "This would go to somebody else now than when you began",
+  "mailAnswerDoubt": "It is in doubt now who wrote the mail you answer",
+  "mailFromGone": "You cannot write from {address} any more",
+  "@mailFromGone": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailFilesGone": "Attach again: {names}",
+  "@mailFilesGone": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "mailFromUnclear": "Check from which address this goes out",
+  "mailAgree": "Answer {address}",
+  "@mailAgree": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailAgreeMany": "Answer {address} and {count} more",
+  "@mailAgreeMany": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailAgreeFrom": "Write from {address}",
+  "@mailAgreeFrom": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailSendWithout": "Go on without",
+  "mailFailOther": "The recipient has changed meanwhile, so nothing was sent. Look at it again.",
   "samePersonSearch": "Who is the same person?",
   "sameNameOnly": "Has the same name. That proves nothing.",
   "separatePerson": "Separate",

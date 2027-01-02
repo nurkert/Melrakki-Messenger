@@ -76,6 +76,10 @@ enum MailFailure {
   gone,
   refused,
 
+  /// An answer would go to somebody else than whoever wrote it has seen. Nothing
+  /// was sent.
+  otherRecipient,
+
   /// The vault is closing or closed.
   closed,
   unexpected,
@@ -410,6 +414,9 @@ final class MailTalk {
     this.pinOrder,
     this.endOrder,
     this.entry,
+    this.receivedMark,
+    this.hasReceived = true,
+    this.isInDoubt = false,
   });
 
   /// Stays the same on this device for as long as the conversation has a mail,
@@ -445,6 +452,26 @@ final class MailTalk {
   final int unread;
   final MailItem newest;
 
+  /// What was found out about the sender of the newest mail that the user has
+  /// got, if [newest] is his own. Null if nobody knows it. An answer of the user
+  /// proves nothing about who wrote.
+  final SenderMark? receivedMark;
+
+  /// False if every mail is from the user, so nobody claims to be anybody.
+  final bool hasReceived;
+
+  /// The same for whoever wrote last, also if that is [newest].
+  SenderMark? get senderMark => newest.isOwn ? receivedMark : newest.mark;
+
+  /// Whether what the newest mail from others says about its sender may stand
+  /// for somebody elsewhere.
+  bool get isConfirmed => senderMark == SenderMark.none;
+
+  /// Somebody in the address book has [address], and it is not confirmed that
+  /// they wrote. Then the name that the mail gives itself is not shown: it would
+  /// look like them.
+  final bool isInDoubt;
+
   /// Null where a logo would claim too much, see `logoOwner` in `app_mail`.
   final SenderLogo? logo;
 
@@ -462,7 +489,7 @@ final class MailTalk {
 
   /// What the user calls it, then the address book, then [name]. Only to be
   /// shown: what is stored with the mails never has a name from the address book.
-  String? get shownName => ownName ?? entry?.name ?? name;
+  String? get shownName => ownName ?? (isInDoubt ? null : entry?.name ?? name);
 
   /// The same conversation with [number] at [place], or in the ordinary list.
   MailTalk keptAt(KeptPlace? place, int? number) => _with(
@@ -472,23 +499,29 @@ final class MailTalk {
   );
 
   /// The same with what [book] says about the person. Nothing for an address that
-  /// several entries have, and while the newest mail is not confirmed: whoever
-  /// forges the address of a friend must not look like them.
+  /// several entries have, and while the newest mail from there is not
+  /// confirmed: whoever forges the address of a friend must not look like them,
+  /// also not once the user has answered.
   MailTalk inBook(AddressBook book) {
-    if (kind != ConversationKind.person ||
-        !newest.isOwn && newest.mark != SenderMark.none) {
-      return this;
-    }
+    if (kind != ConversationKind.person) return this;
     final entry = book.withAddress(address);
-    return entry == null
-        ? this
-        : _with(entry, pinOrder: pinOrder, endOrder: endOrder);
+    if (entry == null) return this;
+    final isDoubtful = switch (senderMark) {
+      SenderMark.notConfirmed || SenderMark.isFalse => true,
+      SenderMark.none || SenderMark.notChecked || null => false,
+    };
+    return isConfirmed || !hasReceived
+        ? _with(entry, pinOrder: pinOrder, endOrder: endOrder)
+        : isDoubtful
+        ? _with(null, pinOrder: pinOrder, endOrder: endOrder, isInDoubt: true)
+        : this;
   }
 
   MailTalk _with(
     BookEntry? entry, {
     required int? pinOrder,
     required int? endOrder,
+    bool? isInDoubt,
   }) => MailTalk(
     id: id,
     accountId: accountId,
@@ -506,6 +539,9 @@ final class MailTalk {
     pinOrder: pinOrder,
     endOrder: endOrder,
     entry: entry,
+    receivedMark: receivedMark,
+    hasReceived: hasReceived,
+    isInDoubt: isInDoubt ?? this.isInDoubt,
   );
 
   KeptPlace? get kept => pinOrder != null
@@ -704,6 +740,35 @@ final class MailFileToSend {
   static const most = 18 * 1000 * 1000;
 }
 
+/// A mail of the user that did not go out after all, with everything that he had
+/// written down for it. All of it comes from the mail itself.
+final class TakenBackMail {
+  const TakenBackMail({
+    required this.text,
+    required this.from,
+    required this.to,
+    this.cc = const [],
+    this.bcc = const [],
+    this.isWhole = true,
+    this.files = const [],
+    this.lostFiles = const [],
+  });
+
+  /// Only his own words, without signature and quote.
+  final String text;
+  final String from;
+
+  /// The addresses of everybody who would have got it.
+  final List<String> to, cc, bcc;
+
+  /// False if there were more people than [to] and [cc] have.
+  final bool isWhole;
+  final List<MailFileToSend> files;
+
+  /// The names of those that cannot be read any more.
+  final List<String> lostFiles;
+}
+
 /// Something that waits a few seconds before the server hears of it.
 abstract interface class MailStep {
   /// How many mails it is about.
@@ -870,20 +935,31 @@ abstract interface class OpenMailTalk implements OpenMails {
   MailTalk? get talk;
 
   /// Answers in the lane of [mailId]: the subject, the quote and the headers
-  /// come from it. Goes to [MailItem.answersTo], [toAll] also to
-  /// [MailItem.others] and [cc], without a word of it also to [bcc], and out from
-  /// [MailItem.answersFrom], or from another one of [OwnMailAccount.addresses]. Completes once the mail is safe in the vault; it is in
-  /// [mails] then, and waits until [MailItem.sendsAt]. Fails with
+  /// come from it. Goes to [MailItem.answersTo] and [cc], without a word of it
+  /// also to [bcc], and out from [MailItem.answersFrom], or from another one of
+  /// [OwnMailAccount.addresses]. Completes once the mail is safe in the vault; it
+  /// is in [mails] then, and waits until [MailItem.sendsAt]. Fails with
   /// [MailFailure.tooLarge] if [files] are more than [MailFileToSend.most].
+  ///
+  /// [to] is the address that the user has seen, and with [others] the answer
+  /// goes to all, whom he has seen as well. If the mail says something else by
+  /// now, this fails with [MailFailure.otherRecipient]. [mailId] need not be
+  /// among [mails].
   Future<void> answer(
     String mailId,
     String text, {
-    bool toAll = false,
+    required String to,
+    List<String>? others,
     String? from,
     List<String> cc = const [],
     List<String> bcc = const [],
     List<MailFileToSend> files = const [],
   });
+
+  /// The mail [mailId] of this conversation, also if it is older than [mails].
+  /// If it is gone, one that calls itself [messageId]: anybody can claim that, so
+  /// whoever takes it compares what matters. Null without any.
+  Future<MailItem?> find(String mailId, {String? messageId});
 
   /// Every mail of the conversation has been seen up to [upTo], or up to the
   /// newest of [mails]. With [whose] only those of which it says so for the
@@ -1048,6 +1124,12 @@ abstract interface class MailDesk {
 
   Future<OpenMailTalk> openTalk(String talkId);
 
+  /// The conversation in which the mail [mailId] stands now, or without one what
+  /// [talkId] has become: others can have been joined to it, or taken out of it.
+  /// The unclear senders are nobody's conversation and do not count. Null if all
+  /// of it is gone.
+  Future<String?> talkNow(String talkId, {String? mailId});
+
   /// The folders of all accounts as far as they are known here. In the order of
   /// the accounts: first those with a purpose, then the user's own by their
   /// names.
@@ -1138,7 +1220,7 @@ abstract interface class MailDesk {
   /// Takes back a mail that waits, or gives up one that was not sent. Returns
   /// its text, so that nothing is lost. Fails with [MailFailure.gone] if it is
   /// on its way.
-  Future<String> takeBackMail(String accountId, String mailId);
+  Future<TakenBackMail> takeBackMail(String accountId, String mailId);
 
   /// Sends one again that was not sent. Of one that is unknown only with
   /// [mayRepeat]: it may arrive twice then, which the user was told.

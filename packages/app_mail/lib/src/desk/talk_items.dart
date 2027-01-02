@@ -86,10 +86,7 @@ final class TalkItems {
     final [item] = await items([filed], sends: sends);
     // An answer of the user does not hide what the sender has said.
     final received = filed.isOwn && conversation.count > 1
-        ? (await _box.conversations.mails(
-            conversation.id,
-            limit: 5,
-          )).mails.where((one) => !one.isOwn).firstOrNull
+        ? await _box.conversations.received(conversation.id)
         : null;
     final address = conversation.kind == ConversationKind.person
         ? conversation.address
@@ -104,6 +101,8 @@ final class TalkItems {
       name: name == address || name == _readable(address) ? null : name,
       ownName: conversation.name,
       claimedName: conversation.claimedNames.firstOrNull,
+      receivedMark: received?.mail.senderMark,
+      hasReceived: !filed.isOwn || received != null,
       count: conversation.count,
       unread: conversation.unread,
       newest: item,

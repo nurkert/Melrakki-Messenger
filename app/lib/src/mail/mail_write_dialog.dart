@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../media/chosen_files.dart';
+import '../shared/failure_text.dart' show foreignName;
 import 'mail_accounts_dialog.dart';
 import 'mail_copies.dart';
 import 'mail_draft.dart';
@@ -18,15 +19,18 @@ import 'mail_forward.dart' show Forwarded, NothingToForward;
 import 'mail_providers.dart';
 import 'mail_texts.dart';
 
-/// Writes to [address], or first adds an account if there is none yet.
+/// Writes to [address], or first adds an account if there is none yet. With [to]
+/// to whomever that conversation is with, and from where the user writes to him.
 ///
-/// What was typed is kept as [slot]. If nothing is there, [begin] says what the
-/// mail begins with, such as one that it passes on.
+/// What was typed is kept as [slot], otherwise where a mail to this person was
+/// begun. If nothing is there, [begin] says what the mail begins with, such as
+/// one that it passes on.
 Future<void> writeMail(
   BuildContext context,
   WidgetRef ref, {
   String address = '',
-  String slot = newMailSlot,
+  MailTalk? to,
+  String? slot,
   Future<Forwarded> Function()? begin,
 }) async {
   final desk = ref.read(mailDeskProvider);
@@ -36,16 +40,27 @@ Future<void> writeMail(
     if (!context.mounted || desk.accounts.isEmpty) return;
   }
   final waiting = ref.read(waitingFilesProvider);
-  final input = NewMailInput(ref.read(localStoreProvider), slot);
+  final store = ref.read(localStoreProvider);
+  final person = to?.address ?? address;
+  final place = slot ?? mailSlotFor(store, person, to?.accountId);
+  final input = NewMailInput(store, place);
+  if (input.typed.isEmpty && person.isNotEmpty) {
+    input.keep(
+      TypedMail(
+        accountId: to?.accountId ?? '',
+        from: to?.newest.answersFrom ?? '',
+        to: person,
+      ),
+    );
+  }
   // Files for an answer make room, and come back.
-  final others = waiting.value?.chatId == slot ? null : waiting.value;
+  final others = waiting.value?.chatId == place ? null : waiting.value;
   TypedMail? first;
   await showAppDialog<void>(
     context,
     closeLabel: AppLocalizations.of(context).close,
     builder: (_) => MailWriteDialog(
-      address: address,
-      slot: slot,
+      slot: place,
       begin: begin == null
           ? null
           : () async {
@@ -59,11 +74,13 @@ Future<void> writeMail(
   // the files bring the dialog back.
   // The page is still on its way out, and would note that its files have gone.
   final typed = input.typed;
-  if (waiting.value?.chatId == slot) waiting.clear();
+  if (waiting.value?.chatId == place) waiting.clear();
   input.keep(typed);
   if (others != null && waiting.value == null) waiting.change(others);
   // Nobody has written anything, so it begins anew the next time.
-  if (first != null && typed == first) input.keep(const TypedMail());
+  if (first != null && typed == first || typed.isOnlyTo(person)) {
+    input.keep(const TypedMail());
+  }
 }
 
 /// Asks beside [place] from which of his [addresses] the user writes.
@@ -117,7 +134,18 @@ class MailWish extends ConsumerWidget {
           : texts.mailWriteTo(shownAddress(address)),
       onPressed: () async {
         final before = ref.read(openChatProvider);
-        await writeMail(context, ref, address: address ?? '');
+        // Somebody the user knows is written to from the same account again.
+        final known = address == null
+            ? null
+            : ref
+                  .read(mailTalksProvider)
+                  .where(
+                    (talk) =>
+                        talk.kind == ConversationKind.person &&
+                        mailContact(talk.address) == mailContact(address),
+                  )
+                  .firstOrNull;
+        await writeMail(context, ref, address: address ?? '', to: known);
         if (context.mounted && ref.read(openChatProvider) != before) onDone();
       },
     );
@@ -125,14 +153,7 @@ class MailWish extends ConsumerWidget {
 }
 
 class MailWriteDialog extends ConsumerStatefulWidget {
-  const MailWriteDialog({
-    super.key,
-    this.address = '',
-    this.slot = newMailSlot,
-    this.begin,
-  });
-
-  final String address;
+  const MailWriteDialog({super.key, this.slot = newMailSlot, this.begin});
 
   /// See [NewMailInput.slot].
   final String slot;
@@ -152,9 +173,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
 
   late final _input = NewMailInput(ref.read(localStoreProvider), widget.slot);
   late TypedMail _kept = _input.typed;
-  late final _to = TextEditingController(
-    text: widget.address.isEmpty ? _kept.to : widget.address,
-  );
+  late final _to = TextEditingController(text: _kept.to);
   late final _cc = TextEditingController(text: _kept.cc);
   late final _bcc = TextEditingController(text: _kept.bcc);
   late final _subject = TextEditingController(text: _kept.subject);
@@ -168,12 +187,43 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
 
   (String, String) _firstFrom() {
     final accounts = ref.read(mailDeskProvider)!.accounts;
-    final isThere = accounts.any(
-      (one) => one.id == _kept.accountId && one.addresses.contains(_kept.from),
-    );
-    return isThere
-        ? (_kept.accountId, _kept.from)
-        : (accounts.first.id, accounts.first.address);
+    final account = accounts
+        .where((one) => one.id == _kept.accountId)
+        .firstOrNull;
+    final isThere = account?.addresses.contains(_kept.from) ?? false;
+    final hasBegun = '${_kept.subject}${_kept.text}'.isNotEmpty;
+    _lostFrom = isThere
+        ? null
+        : _kept.from.isNotEmpty
+        ? _kept.from
+        // An older version did not say from where it was to go.
+        : hasBegun && accounts.expand((one) => one.addresses).length > 1
+        ? ''
+        : null;
+    final from = account ?? accounts.first;
+    return (from.id, isThere ? _kept.from : from.address);
+  }
+
+  /// From where it was begun, if the user cannot write from there any more or
+  /// nobody knows it. Nothing goes out before he has chosen.
+  String? _lostFrom;
+
+  /// The names of the files that belong to it, also of those that are gone.
+  late List<String> _files = [..._kept.files];
+
+  List<String> get _missing {
+    final missing = [..._files];
+    for (final file in chosen?.files ?? const <ChosenFile>[]) {
+      missing.remove(file.name);
+    }
+    return missing;
+  }
+
+  @override
+  void onFilesChanged(List<String> names, {String? removed}) {
+    final rest = [..._files]..remove(removed);
+    names.forEach(rest.remove);
+    _files = [...names, ...rest];
   }
 
   final _subjectFocus = FocusNode(), _copiesFocus = FocusNode();
@@ -188,11 +238,16 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
   bool _isBeginning = false;
   String Function(AppLocalizations texts)? _cannotBegin;
 
-  bool get _isForward => widget.slot != newMailSlot;
+  bool get _isForward => forwardedWith(widget.slot) != null;
 
   @override
   void initState() {
     super.initState();
+    // Said from the first frame on.
+    _from;
+    if (chosen case final now?) {
+      onFilesChanged([for (final file in now.files) file.name]);
+    }
     for (final one in [_to, _cc, _bcc, _subject, _text]) {
       one.addListener(_keep);
     }
@@ -212,6 +267,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
       if (!mounted) return;
       final isNew = _kept.isEmpty;
       if (isNew) _kept = mail;
+      _files = [..._kept.files];
       _isBeginning = false;
       // Without those that were taken out before.
       final names = [..._kept.files];
@@ -269,11 +325,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
     subject: _subject.text,
     text: _text.text,
     isCut: _kept.isCut,
-    files: [
-      // Only those of a mail that is passed on can be had again.
-      if (_isForward)
-        for (final file in chosen?.files ?? const <ChosenFile>[]) file.name,
-    ],
+    files: _files,
   );
 
   void _typed() {
@@ -289,6 +341,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
     final to = mailAddressesIn(_to.text);
     final cc = mailAddressesIn(_cc.text), bcc = mailAddressesIn(_bcc.text);
     if (_isBusy || areFilesTooLarge) return;
+    if (_lostFrom != null || _missing.isNotEmpty) return;
     if (to.good.isEmpty ||
         [...to.bad, ...cc.bad, ...bcc.bad].isNotEmpty ||
         _text.text.trim().isEmpty) {
@@ -362,7 +415,9 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
             label: texts.mailSendNow,
             kind: AppButtonKind.primary,
             busy: _isBusy,
-            onPressed: _isBeginning ? null : () => unawaited(_send()),
+            onPressed: _isBeginning || _lostFrom != null || _missing.isNotEmpty
+                ? null
+                : () => unawaited(_send()),
           ),
       ],
       child: _isBeginning
@@ -398,13 +453,35 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
                                   box.localToGlobal(Offset.zero) & box.size,
                                   [for (final (_, address) in writers) address],
                                   (i) {
-                                    setState(() => _from = writers[i]);
+                                    setState(() {
+                                      _from = writers[i];
+                                      _lostFrom = null;
+                                    });
                                     _keep();
                                   },
                                 ),
                               );
                             },
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (_lostFrom case final lost?) ...[
+                  AppNotice(
+                    icon: AppIcon(AppIcons.warning),
+                    tone: AppNoticeTone.warning,
+                    text: lost.isEmpty
+                        ? texts.mailFromUnclear
+                        : texts.mailFromGone(shownAddress(lost)),
+                    actions: [
+                      AppButton(
+                        label: texts.mailAgreeFrom(shownAddress(_from.$2)),
+                        onPressed: () {
+                          setState(() => _lostFrom = null);
+                          _keep();
+                        },
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -484,6 +561,26 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
                     child: row,
+                  ),
+                if (_missing case final missing when missing.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: AppNotice(
+                      icon: AppIcon(AppIcons.warning),
+                      tone: AppNoticeTone.warning,
+                      text: texts.mailFilesGone(
+                        missing.map(foreignName).join(', '),
+                      ),
+                      actions: [
+                        AppButton(
+                          label: texts.mailSendWithout,
+                          onPressed: () {
+                            setState(() => missing.forEach(_files.remove));
+                            _keep();
+                          },
+                        ),
+                      ],
+                    ),
                   ),
                 Align(
                   alignment: AlignmentDirectional.centerStart,

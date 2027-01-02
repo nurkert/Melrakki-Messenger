@@ -1,18 +1,57 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:convert';
 
+import 'package:app_core/app_core.dart' show mailContact;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../media/chosen_files.dart';
 import '../start/local_store.dart';
 import 'mail_providers.dart' show mailDraftName;
+import 'mail_texts.dart' show mailAddressesIn;
 
-/// Under which name a new mail is kept, and its files wait. Each mail that is
-/// passed on has one of its own, so that none takes the place of another.
+/// Under which name a new mail is kept, and its files wait. Each one that was
+/// begun for somebody else, and each that is passed on, has one of its own, so
+/// that no words of one ever stand below the address of another.
 const newMailSlot = 'mail:new';
 String forwardSlot(String accountId, String mailId) =>
     '$_forwardSlot$accountId:$mailId';
+const _moreSlots = '$newMailSlot:';
+
+/// The names of all new mails that were begun, the first one first.
+List<String> _begunSlots(LocalStore store) => [
+  for (final name in store.namesWith(mailDraftName('new')))
+    'mail:${name.substring(mailDraftName('').length)}',
+]..sort();
+
+/// Where a new mail can be begun without touching another one.
+String freeMailSlot(LocalStore store) {
+  final begun = {..._begunSlots(store)};
+  var slot = newMailSlot;
+  for (var i = 1; begun.contains(slot); i++) {
+    slot = '$_moreSlots$i';
+  }
+  return slot;
+}
+
+/// Where a mail to [address] was begun, in the account [accountId] if that is
+/// given, or a free place for it. Without an address the first one that was
+/// begun at all.
+String mailSlotFor(LocalStore store, String address, [String? accountId]) {
+  final wanted = mailContact(address);
+  for (final slot in _begunSlots(store)) {
+    final typed = NewMailInput(store, slot).typed;
+    final isFor =
+        address.isEmpty ||
+        mailAddressesIn(typed.to).good.map(mailContact).contains(wanted) &&
+            (accountId == null ||
+                typed.accountId.isEmpty ||
+                typed.accountId == accountId);
+    if (isFor) return slot;
+  }
+  return freeMailSlot(store);
+}
+
 const _forwardSlot = 'mail:forward:';
 
 /// The mail that is passed on with [slot], and its account. Null for another one.
@@ -26,7 +65,10 @@ const _forwardSlot = 'mail:forward:';
 }
 
 /// Whether [id] names a new mail, and no conversation.
-bool isMailSlot(String id) => id == newMailSlot || id.startsWith(_forwardSlot);
+bool isMailSlot(String id) =>
+    id == newMailSlot ||
+    id.startsWith(_moreSlots) ||
+    id.startsWith(_forwardSlot);
 
 /// A new mail as it was typed so far. Nothing in it has been looked at.
 @immutable
@@ -53,7 +95,11 @@ final class TypedMail {
   final List<String> files;
   final bool isCut;
 
-  bool get isEmpty => '$to$cc$bcc$subject$text'.isEmpty;
+  bool get isEmpty => '$to$cc$bcc$subject$text'.isEmpty && files.isEmpty;
+
+  /// Nothing but [address] stands there, which nobody had to type.
+  bool isOnlyTo(String address) =>
+      to == address && '$cc$bcc$subject$text'.isEmpty && files.isEmpty;
 
   TypedMail withFiles(List<String> files) => TypedMail(
     accountId: accountId,

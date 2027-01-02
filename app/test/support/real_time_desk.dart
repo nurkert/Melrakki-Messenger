@@ -146,6 +146,10 @@ final class RealTimeDesk implements MailDesk {
   ) => _time.run(() => _desk.falseMailsFrom(accountId, addresses));
 
   @override
+  Future<String?> talkNow(String talkId, {String? mailId}) =>
+      _time.run(() => _desk.talkNow(talkId, mailId: mailId));
+
+  @override
   Future<OpenMailTalk> openTalk(String talkId) async =>
       _RealTimeTalk(await _time.run(() => _desk.openTalk(talkId)), _time);
 
@@ -233,7 +237,7 @@ final class RealTimeDesk implements MailDesk {
   );
 
   @override
-  Future<String> takeBackMail(String accountId, String mailId) =>
+  Future<TakenBackMail> takeBackMail(String accountId, String mailId) =>
       _time.run(() => _desk.takeBackMail(accountId, mailId));
 
   @override
@@ -284,7 +288,8 @@ final class _RealTimeTalk implements OpenMailTalk {
   Future<void> answer(
     String mailId,
     String text, {
-    bool toAll = false,
+    required String to,
+    List<String>? others,
     String? from,
     List<String> cc = const [],
     List<String> bcc = const [],
@@ -293,13 +298,18 @@ final class _RealTimeTalk implements OpenMailTalk {
     () => _talk.answer(
       mailId,
       text,
-      toAll: toAll,
+      to: to,
+      others: others,
       from: from,
       cc: cc,
       bcc: bcc,
       files: files,
     ),
   );
+
+  @override
+  Future<MailItem?> find(String mailId, {String? messageId}) =>
+      _time.run(() => _talk.find(mailId, messageId: messageId));
 
   @override
   Future<void> markRead({
