@@ -103,7 +103,12 @@ void main() {
   ) async {
     final app = await open(tester, [
       chat('a', name: 'Top one', pinOrder: 0, last: message('x')),
-      chat('b', name: 'Second', pinOrder: 1, last: message('x')),
+      chat(
+        'b',
+        name: 'Second',
+        pinOrder: 1,
+        last: message('x', time: DateTime(2026)),
+      ),
     ]);
     final top = find.widgetWithText(AppPinnedTile, 'Top one');
     await app.tap(top);

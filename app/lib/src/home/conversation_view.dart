@@ -16,6 +16,7 @@ import '../brand.g.dart';
 import '../chats/chat_actions.dart';
 import '../chats/drafts.dart';
 import '../chats/emoji.dart';
+import '../chats/read_marks.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../chats/timeline_rows.dart';
@@ -836,8 +837,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         ? focused
         : seen.where(view.canEdit).firstOrNull;
     final typing = ways.isEmpty
-        ? _typingIn(texts, view, chat)
-        : _typingOnWays(texts, ways, view);
+        ? _writingIn(texts, view, chat)
+        : _writingOnWays(texts, ways, view);
     final pins = [
       view,
       for (final way in ways)
@@ -1139,12 +1140,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 ? texts.endedName(ending)
                 : texts.chatName(shownAs),
             subtitle: isUnsigned
-                ? [texts.chatUnconfirmed, ?typing].join(' · ')
+                ? texts.chatUnconfirmed
                 : isUnencrypted
-                // The warning never gives way.
-                ? [texts.chatUnencrypted, ?typing].join(' · ')
-                : typing ??
-                      address ??
+                ? texts.chatUnencrypted
+                : address ??
                       (out != null
                           ? (scale >= 1.3
                                 ? texts.serviceNotConnectedRow
@@ -1202,6 +1201,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                   bottom: _belowMessages(bottom, safe, lanes, canSend: canSend),
                   lanes: lanes,
                   toast: toast,
+                  writing: typing,
                   built: built,
                 ),
               ),
@@ -1355,7 +1355,19 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     );
   }
 
-  /// Who is writing in [chat], or null.
+  /// Who is writing in [chat], or null. With one person the orb says enough.
+  AppWriting? _writingIn(
+    AppLocalizations texts,
+    TimelineView view,
+    Chat? chat,
+  ) => switch (_typingIn(texts, view, chat)) {
+    null => null,
+    final said => AppWriting(
+      label: said,
+      words: said == texts.typingDirect ? null : said,
+    ),
+  };
+
   String? _typingIn(AppLocalizations texts, TimelineView view, Chat? chat) =>
       !view.isOpen || !view.state.isMember || view.state.typing.isEmpty
       ? null
@@ -1370,14 +1382,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         );
 
   /// The same in all ways to a person, with the service.
-  String? _typingOnWays(
+  AppWriting? _writingOnWays(
     AppLocalizations texts,
     List<Chat> ways,
     TimelineView open,
   ) {
     final names = texts.wayNames(ways);
-    // Large text cuts the end, and that somebody writes is the news.
-    final isLarge = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
     final said = [
       for (final (i, way) in ways.indexed)
         if (_typingIn(
@@ -1386,11 +1396,14 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               way,
             )
             case final typing?)
-          isLarge
-              ? '$typing · ${names[i]}'
-              : texts.typingThere(names[i], typing),
+          (names[i], texts.typingThere(names[i], typing)),
     ];
-    return said.isEmpty ? null : said.join(' · ');
+    return said.isEmpty
+        ? null
+        : AppWriting(
+            label: said.map((one) => one.$2).join(' · '),
+            words: said.map((one) => one.$1).join(' · '),
+          );
   }
 
   /// The rows as they were built last, by their keys, with all that went into
@@ -1585,6 +1598,24 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         if (one.way != null) one,
     ];
     return merged;
+  }
+
+  final _unreadOwnOf = <String, (List<MessageRow>, String?, Set<String>)>{};
+
+  /// [unreadOwn], once for each change of the rows of [chatId].
+  Set<String> _unreadOwnIn(
+    String chatId,
+    List<MessageRow> rows,
+    Chat? chat, {
+    String? seenUpTo,
+  }) {
+    if (_unreadOwnOf[chatId] case (final of, final seen, final own)
+        when identical(of, rows) && seen == seenUpTo) {
+      return own;
+    }
+    final own = unreadOwn(rows, chat, seenUpTo: seenUpTo);
+    _unreadOwnOf[chatId] = (rows, seenUpTo, own);
+    return own;
   }
 
   Iterable<Chat> get _otherWays => ref
@@ -2172,6 +2203,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     required double bottom,
     required LanesView lanes,
     required Widget? toast,
+    required AppWriting? writing,
     required Map<int, Widget> built,
   }) {
     final theme = AppTheme.of(context);
@@ -2319,6 +2351,19 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final seenUpTo = single == null || !(chat?.looksDirect ?? false)
         ? null
         : view.state.seenUpToOf[single.threadId];
+    final unreadHere = [
+      _unreadOwnIn(widget.chatId, shown.rows, chat, seenUpTo: seenUpTo),
+      if (merged != null)
+        for (final way in _otherWays)
+          _unreadOwnIn(way.id, _shownOf(way.id).rows.rows, way),
+    ];
+    bool saysSent(MessageRow row) =>
+        row.message.isMine &&
+        row.messages.any((m) => unreadHere.any((own) => own.contains(m.key)));
+    // Only where the same person can have read up to several places.
+    final hasSeveralChats = merged != null && others.isNotEmpty;
+    Color? edgeOf(WayLane? lane) =>
+        hasSeveralChats ? lane?.look.color(theme.colors) : null;
     final firstOfThread = _firstOfThreads([
       for (var i = 0; i < count; i++) ?rowAt(i)?.message,
     ]);
@@ -2405,6 +2450,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           isLabelled: merged?[i].startsDay ?? shown.rows[i].startsDay,
         ),
         bottomPadding: bottom,
+        writing: writing,
+        writingInset: MessageView.side,
         // After a failure only the button tries again.
         onAtNewest: (isAtNewest) {
           _isAtNewest = isAtNewest;
@@ -2612,14 +2659,17 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               startsLane: false,
               beside: null,
               silence: null,
-              seenBy: null,
-              showsReaders: false,
+              saysSent: saysSent(row),
+              readEdge: edgeOf(lane),
               canReact: false,
               arriving: null,
               actions: _Elsewhere(
                 this,
                 (m) => _goTo(way.chat.id, m),
                 (m, by) => _followWay(m.key, by),
+                (m) => _open(
+                  MessageDetailsDialog(chatId: way.chat.id, messageKey: m.key),
+                ),
               ),
             );
             if (hasGap || !_mayKeep(row)) return built[i] = withGap(build());
@@ -2633,6 +2683,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               ownId,
               way.view.state.isMember,
               canReply,
+              saysSent(row),
+              edgeOf(lane),
             ], build);
           }
           final item = MessageView(
@@ -2686,10 +2738,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                       .where((r) => r.contains(message.key))
                       .firstOrNull
                       ?.silence,
-            seenBy:
-                seenUpTo != null && row.messages.any((m) => m.id == seenUpTo)
-                ? texts.chatName(chat)
-                : null,
+            saysSent: saysSent(row),
+            isSeenHere:
+                seenUpTo != null && row.messages.any((m) => m.id == seenUpTo),
+            readEdge: edgeOf(lane),
             showsReaders: single == null || !(chat?.looksDirect ?? false),
             canReact: view.canReact(message),
             poll: pollWays(view, message),
@@ -2730,7 +2782,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               item.startsLane,
               item.showsLane,
               item.silence,
-              item.seenBy,
+              item.saysSent,
+              item.isSeenHere,
+              item.readEdge,
               item.showsReaders,
               item.canReact,
             ], () => item);
@@ -4733,11 +4787,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 /// links open, and everything else leads to where it was written. So nobody
 /// answers in a way that the other person did not use, without seeing it.
 final class _Elsewhere implements MessageActions {
-  const _Elsewhere(this._here, this._go, this._follow);
+  const _Elsewhere(this._here, this._go, this._follow, this._details);
 
   final MessageActions _here;
   final void Function(Message message) _go;
   final void Function(Message message, int by) _follow;
+  final void Function(Message message) _details;
 
   @override
   void openLink(Uri address, {Set<LinkDoubt> doubts = const {}}) =>
@@ -4769,7 +4824,7 @@ final class _Elsewhere implements MessageActions {
   void openReactions(Message message, Rect place) => _go(message);
 
   @override
-  void openDetails(Message message) => _go(message);
+  void openDetails(Message message) => _details(message);
 
   @override
   void openSender(Message message) => _go(message);

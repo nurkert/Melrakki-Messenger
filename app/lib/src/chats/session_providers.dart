@@ -362,6 +362,16 @@ final mailsBesideProvider = Provider.family<List<MailTalk>, String>((
       const [];
 });
 
+/// The one line for the person of a chat, as at the top of their conversation.
+/// Null if they are here in no other way.
+final personLineProvider = Provider.family<Chat?, String>((ref, chatId) {
+  final ways = ref.watch(waysProvider(chatId));
+  return ref
+      .watch(joinedPeopleProvider)
+      .join(ways, mails: ref.watch(mailsBesideProvider(chatId)))
+      .firstOrNull;
+});
+
 /// The chats whose messages stand in the open conversation as well, because they
 /// are with the same person. Null without any.
 final waysBesideProvider =
@@ -490,6 +500,13 @@ final class KeptRow {
 
   String get id => rowId(row);
 
+  /// When something was last said in it.
+  DateTime? get time => switch (row) {
+    final Chat chat => chat.lastTime,
+    final MailTalk talk => talk.newest.time,
+    _ => null,
+  };
+
   /// Whether it is or stands for the conversation [id].
   bool holds(String? id) => switch (row) {
     final Chat chat => chat.holds(id),
@@ -503,8 +520,8 @@ String rowId(Object row) => switch (row) {
   _ => throw ArgumentError.value(row),
 };
 
-/// What the user keeps at a place, chats and mail in one order, that of the
-/// user.
+/// What the user keeps at a place, chats and mail in one order: at the top the
+/// one with the newest message first, at the end that of the user.
 final keptRowsProvider = Provider.family<List<KeptRow>, KeptPlace>((
   ref,
   place,
@@ -519,14 +536,27 @@ final keptRowsProvider = Provider.family<List<KeptRow>, KeptPlace>((
     return KeptRow(line, keptAs: id, number: number);
   }
 
-  return [
+  final rows = [
     for (final chat in ref.watch(_presentChatsProvider))
       if (chat.kept == place) rowOf(chat),
     for (final talk in ref.watch(mailTalksProvider))
       if (talk.kept == place &&
           !ref.watch(linesOfMailProvider).containsKey(talk.id))
         KeptRow(talk, keptAs: talk.id, number: talk.orderAt(place)!),
-  ]..sort((a, b) => compareKept((a.number, a.keptAs), (b.number, b.keptAs)));
+  ];
+  int byNumber(KeptRow a, KeptRow b) =>
+      compareKept((a.number, a.keptAs), (b.number, b.keptAs));
+  return rows..sort(
+    (a, b) => switch ((place, a.time, b.time)) {
+      (KeptPlace.end, _, _) || (_, null, null) => byNumber(a, b),
+      (_, null, _) => 1,
+      (_, _, null) => -1,
+      (_, final one?, final other?) => switch (other.compareTo(one)) {
+        0 => byNumber(a, b),
+        final newer => newer,
+      },
+    },
+  );
 });
 
 /// The conversations by mail that stand between the ordinary chats.
@@ -539,7 +569,7 @@ final listedMailProvider = Provider<List<MailTalk>>(
   ],
 );
 
-/// The chats that the user keeps at the top, in the order of the user.
+/// The chats that the user keeps at the top, the newest first.
 final pinnedChatsProvider = Provider<List<Chat>>(
   (ref) => _keptChats(ref, KeptPlace.top),
 );

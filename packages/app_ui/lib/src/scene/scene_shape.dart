@@ -48,6 +48,7 @@ final class MarkPart {
     double alpha = 1,
     double? width,
     this.isInside = false,
+    this.isEye = false,
   }) : paint = Paint()
          ..color = color.withValues(alpha: alpha)
          ..shader = gradient
@@ -60,4 +61,7 @@ final class MarkPart {
 
   /// Whether it ends where the bubble does.
   final bool isInside;
+
+  /// One of the closed eyes, which go when the fox opens them.
+  final bool isEye;
 }

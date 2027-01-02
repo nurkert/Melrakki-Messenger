@@ -45,7 +45,6 @@ const _facts = {
   'attachmentSendingShare': 'Waiting to be sent',
   'readBy': 'Read by',
   'personNames': 'Read by',
-  'laneSeenBy': 'Read up to here',
   'sendFailed': 'Not sent, and why',
   'sendProblem': 'Not sent, and why',
   'notReached': 'Not arrived',
@@ -292,10 +291,10 @@ void main() {
     [
       _say('one', by: anna, readBy: [ReadReceipt(person(ben), _noon)]),
     ],
-    (tester) => expect(
-      within('one', find.bySemanticsLabel(RegExp('Read by .*Ben'))),
-      findsOneWidget,
-    ),
+    (tester) {
+      expect(within('one', find.byType(AppReaders)), findsOneWidget);
+      expect(spoken(tester, 'one'), contains(RegExp('Read by .*Ben')));
+    },
   );
   fact(
     'Not sent, and why',
@@ -319,7 +318,8 @@ void main() {
     'At the service',
     [_say('one', by: anna, report: const ServiceReport(ServiceAnswer.arrived))],
     (tester) {
-      expect(corner(tester, 'one').sign, AppBubbleSign.arrived);
+      // One sign, as without such word: words say it.
+      expect(corner(tester, 'one').sign, AppBubbleSign.sent);
       expect(spoken(tester, 'one'), contains('arrived at'));
     },
   );
@@ -536,7 +536,6 @@ void main() {
     'New messages': 'home_test.dart',
     'Thread': 'lane_lines_test.dart',
     'Beginning and end of a thread': 'screen_reader_test.dart',
-    'Read up to here': 'single_lanes_test.dart',
     'Came without encryption': 'stickers_test.dart',
     'Link preview': 'link_test.dart',
     'Pinned, scheduled': 'pins_test.dart',

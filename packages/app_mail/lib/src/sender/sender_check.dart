@@ -241,11 +241,19 @@ final class SenderCheck {
       wasAskedFor: occasion == CheckOccasion.request,
     );
     try {
-      await _box.saveVerdict(
+      final again = found.isForNow ? _again(mail, now) : null;
+      if (occasion == CheckOccasion.request) {
+        await _box.saveVerdict(mail.id, verdict, again: again);
+      } else if (!await _box.saveVerdictAfter(
+        mail.verdict,
         mail.id,
         verdict,
-        again: found.isForNow ? _again(mail, now) : null,
-      );
+        again: again,
+      )) {
+        // The user has asked meanwhile, and got an answer.
+        final now = await _box.mail(mail.id);
+        return (end: CheckEnd.judged, verdict: now?.verdict);
+      }
     } on AccountException catch (error) {
       if (error.reason != RefusalReason.notFound) rethrow;
       return _end(CheckEnd.isGone);

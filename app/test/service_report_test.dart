@@ -105,12 +105,12 @@ void main() {
     void show(ServiceReport? report) =>
         timeline().messages = [own('One', 1, report: report)];
 
-    // No hint of a second state where nobody says anything.
+    // One check mark, whether the service has said anything or not.
     expect(bubble(tester, 'One').corner.sign, AppBubbleSign.sent);
     expect(bubble(tester, 'One').semanticLabel, isNot(contains('WhatsApp')));
     show(_arrived);
     await app.settle();
-    expect(bubble(tester, 'One').corner.sign, AppBubbleSign.arrived);
+    expect(bubble(tester, 'One').corner.sign, AppBubbleSign.sent);
     expect(
       bubble(tester, 'One').semanticLabel,
       contains('arrived at WhatsApp'),

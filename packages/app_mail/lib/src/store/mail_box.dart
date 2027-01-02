@@ -1029,6 +1029,31 @@ final class MailBox {
         _change(t, changes, mailId, rowOfVerdict(verdict, again: again)),
   );
 
+  /// The same for a look that began when [before] was known. False, and nothing
+  /// is stored, if another one has ended since.
+  Future<bool> saveVerdictAfter(
+    SenderVerdict? before,
+    int mailId,
+    SenderVerdict verdict, {
+    DateTime? again,
+  }) => _write((t, changes) async {
+    final rows = await t.query(
+      'mails',
+      columns: ['verdict', 'verdict_at'],
+      where: 'id = ?',
+      whereArgs: [mailId],
+    );
+    if (rows.isEmpty) refuse(RefusalReason.notFound);
+    final row = rows.single;
+    final isSame = before == null
+        ? row['verdict'] == null
+        : row['verdict'] == before.result.name &&
+              row['verdict_at'] == millisOf(before.checked);
+    if (!isSame) return false;
+    await _change(t, changes, mailId, rowOfVerdict(verdict, again: again));
+    return true;
+  });
+
   static Future<void> _change(
     Transaction t,
     Changes changes,

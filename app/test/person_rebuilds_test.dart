@@ -103,6 +103,38 @@ void main() {
     expect(rows, contains(came.key));
   });
 
+  testWidgets('somebody who reads on builds no mail and no other way', (
+    tester,
+  ) async {
+    Message own({bool isRead = false}) => Message(
+      id: 'own',
+      senderId: anna,
+      senderName: 'Anna',
+      content: const TextContent('Mine'),
+      protection: Protection.confirmed,
+      delivery: Delivery.sent,
+      time: at(40),
+      readBy: [
+        if (isRead) ReadReceipt(const Person(lenaThere, 'Lena'), at(50)),
+      ],
+    );
+    final app = await openPerson(
+      tester,
+      size: phone,
+      onMatrix: const [25, 12],
+      messages: [own()],
+    );
+    await app.openChat('signal');
+    await app.settle();
+    expect(find.byType(AppReaders), findsNothing);
+    await count(
+      app,
+      () => app.account.timelines['signal']!.messages = [own(isRead: true)],
+    );
+    expect(find.byType(AppReaders), findsOneWidget);
+    expect(rows, {'own'});
+  });
+
   testWidgets('what changes is drawn, and its neighbours stay', (tester) async {
     final app = await openPerson(tester, size: phone);
     await app.openChat('signal');
