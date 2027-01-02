@@ -27,6 +27,7 @@ import 'mail_ports.dart';
 import 'mail_rows.dart';
 import 'mail_steps.dart';
 import 'mail_values.dart';
+import 'mail_words.dart';
 import 'raw_store.dart';
 import 'unsubscribed.dart';
 import 'written_to.dart';
@@ -67,6 +68,9 @@ final class MailBox {
 
   /// The mails by the people and lists they are from, instead of by folders.
   late final conversations = MailConversations(_read, _write, () => _own);
+
+  /// What can be found of the mails.
+  late final words = MailWords(_read, _raw);
 
   /// Those that the user keeps at the top or at the end of the list.
   late final kept = KeptTalks(_read, _write);
@@ -890,14 +894,16 @@ final class MailBox {
     ],
   );
 
-  /// What reading the mail has shown: its first words, its files, and what it
-  /// says about [orders] if somebody has looked.
+  /// What reading the mail has shown: its first words, all that can be found of
+  /// it, its files, and what it says about [orders] if somebody has looked.
   Future<void> saveContent(
     int mailId, {
     required String preview,
+    String words = '',
     List<MailPart> parts = const [],
     List<OrderFacts>? orders,
   }) => _write((t, changes) async {
+    await MailWords.keep(t, {mailId: words});
     await _change(t, changes, mailId, {
       'preview': cleanName(preview, longest: MailLimits.preview),
       'attachments': parts.where((part) => !part.isInline).length,
@@ -1631,7 +1637,13 @@ final class MailBox {
     if (mails.isEmpty) return;
     await Filing(t, changes, _own).remove(mails);
     for (final table in [
-      'written_to', 'parts', 'heads', 'order_facts', 'order_hands', 'mails', //
+      'words',
+      'written_to',
+      'parts',
+      'heads',
+      'order_facts',
+      'order_hands',
+      'mails', //
     ]) {
       await t.rawDelete(
         'DELETE FROM $table WHERE ${table == 'mails' ? 'id' : 'mail_id'} '

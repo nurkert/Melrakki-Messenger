@@ -182,6 +182,29 @@ const Map<String, Map<String, MailTable>> mailTables = {
       goesAtWork: _afterDays,
       columns: {'mail_id': '', 'size': '', 'bytes': 'as they came'},
     ),
+    'words': (
+      why:
+          'what the sender wrote, without what is quoted, so that it can be '
+          'found; folded it lies in the index beside this file as well',
+      goes: _withMail,
+      goesAtWork: _afterDays,
+      columns: {'mail_id': '', 'text': ''},
+    ),
+    'search_due': (
+      why: 'what the index of the search has not seen yet',
+      goes: 'once it has',
+      goesAtWork: 'the same, and after the days; numbers only',
+      columns: {'number': 'which change is the last', 'mail_id': ''},
+    ),
+    'search_index': (
+      why: 'for which index the notes are',
+      goes: 'with the index',
+      goesAtWork: 'with the index',
+      columns: {
+        'id': 'random',
+        'rewritten_at': 'when the files were written anew after a deletion',
+      },
+    ),
     'links': (
       why: 'to which mails, people and list it belongs, as the sender claims',
       goes: _withMail,

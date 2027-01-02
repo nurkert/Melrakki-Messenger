@@ -181,8 +181,13 @@ All threads of a chat in one place. Old ones open whole, without loading the cha
 The search finds chats, people and every message on this device.
 
 <p>
-<a href="search-phone.webp"><img src="small/search-phone.webp" width="250" alt="The search finds chats, people and every message on this device. (phone)"></a>
 <a href="search-computer.webp"><img src="small/search-computer.webp" width="520" alt="The search finds chats, people and every message on this device. (computer)"></a>
+</p>
+
+Messages and mails that hold a word stand in one list, whatever way they came.
+
+<p>
+<a href="mail-search-phone.webp"><img src="small/mail-search-phone.webp" width="250" alt="Messages and mails that hold a word stand in one list, whatever way they came. (phone)"></a>
 </p>
 
 One shortcut leads to every chat and every command.

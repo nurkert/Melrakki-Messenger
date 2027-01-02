@@ -99,8 +99,9 @@ void openMailTalkMenu(
   BuildContext context,
   WidgetRef ref,
   MailTalk talk,
-  Rect place,
-) {
+  Rect place, {
+  VoidCallback? onSearch,
+}) {
   final texts = AppLocalizations.of(context);
   unawaited(
     showAppContextMenu(
@@ -108,7 +109,15 @@ void openMailTalkMenu(
       place: place,
       label: texts.mailTalkName(talk),
       closeLabel: texts.close,
-      entries: mailTalkEntries(context, texts, ref, talk),
+      entries: [
+        if (onSearch != null)
+          AppContextMenuEntry(
+            texts.actionSearchChat,
+            AppIcons.search,
+            onSearch,
+          ),
+        ...mailTalkEntries(context, texts, ref, talk),
+      ],
     ),
   );
 }

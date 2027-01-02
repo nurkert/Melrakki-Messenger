@@ -793,9 +793,7 @@ void main() {
       expect(seen, hasLength(content.read(chatsProvider).length + 1));
     });
 
-    testWidgets('finds a conversation by name, address and subject', (
-      tester,
-    ) async {
+    testWidgets('finds a conversation by name and address', (tester) async {
       final app = await _start(tester, _desk());
       final field = find.descendant(
         of: find.byType(AppSearchField),
@@ -804,7 +802,8 @@ void main() {
       for (final (typed, isThere) in [
         ('lindner', true),
         ('example.net', true),
-        ('hut', true),
+        // Those are mails in it.
+        ('hut', false),
         ('nobody', false),
       ]) {
         await tester.enterText(field, typed);

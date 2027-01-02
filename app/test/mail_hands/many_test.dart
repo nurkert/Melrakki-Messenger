@@ -3,6 +3,7 @@
 // More mails than the first look brings, and finding them, with real servers:
 //   sh tool/with_mail_server.sh sh -c 'cd app && flutter test test/mail_hands'
 
+import 'package:app/src/mail/mail_hit.dart';
 import 'package:app/src/mail/mail_tile.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
@@ -13,7 +14,7 @@ import '../support/mail_hands.dart';
 void main() {
   testWidgets(
     'older mails come from the vault and then from the server, and the search '
-    'above the list finds people',
+    'above the list finds people and single mails',
     (tester) async {
       final hands = await MailHands.open(tester);
       await hands.elsewhere((program) async {
@@ -97,7 +98,6 @@ void main() {
       for (final (typed, name) in [
         ('person 42', 'Person 42'),
         ('p17@example.com', 'Person 17'),
-        ('hello 33', 'Person 33'),
         ('brandt', 'Ben Brandt'),
       ]) {
         await tester.enterText(search, typed);
@@ -106,6 +106,29 @@ void main() {
           () => '${hands.names}' == '[$name]',
         );
       }
+      // Single mails: one by its subject, one by what it says.
+      for (final (typed, name) in [
+        ('hello 33', 'Person 33'),
+        ('"last winter 7"', 'Ben Brandt'),
+      ]) {
+        await tester.enterText(search, typed);
+        // What was found before stays until the answer is here.
+        final hits = find.byType(MailHitTile);
+        await hands.comes(
+          'the mail of $name with $typed',
+          () =>
+              hits.evaluate().length == 1 &&
+              find
+                  .descendant(of: hits, matching: words(name))
+                  .evaluate()
+                  .isNotEmpty,
+        );
+      }
+      await hands.press(find.byType(MailHitTile));
+      await hands.comes(
+        'it is on the screen',
+        () => said('Last winter 7').hitTestable().evaluate().isNotEmpty,
+      );
       await tester.enterText(search, 'nobody at all');
       await hands.comes('nobody', () => hands.rows.isEmpty);
       await tester.enterText(search, '');
