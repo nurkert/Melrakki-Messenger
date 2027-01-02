@@ -346,6 +346,10 @@ final class AccountLine {
   }
 
   void _show(MailAccountState state, MailFailure? problem) {
+    // Nothing is tried any more until the user has done something. Whatever ends
+    // after that, such as the other connections, must not say that it goes on by
+    // itself.
+    if (_isStopped && state != MailAccountState.stopped) return;
     if (_isClosed || _state == state && _problem == problem) return;
     _state = state;
     _problem = problem;
