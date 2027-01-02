@@ -325,6 +325,7 @@ Nothing was taken away when the conversation became calmer. `app/test/facts_test
 - **The original** shows the HTML of the mail unpacked, with every letter written out that hides something, and beside it the mail as it was received.
 - **Links** are underlined. One whose text names another place, or whose domain imitates another one, says behind it where it really leads. Every link shows its whole address before it opens, and with a warning the keyboard is not at "Open". With the keyboard a text takes the focus once, and Enter opens its link or a list of them.
 - **Pictures** have no frame. Those from the web are loaded in one place only, in the line above the mail, below a sentence about what the sender can learn. In their own place stand their words, and nothing if they have none. A picture that came with the mail is simply there.
+- **A mail that came as a file** opens in the same reading view, and so does one within it. It always says that nobody has checked who wrote it. Files are named as what they are: "Mail", "Invitation", and for `winmail.dat` that only Outlook can unpack it and what to ask the sender for.
 - No letter reaches into what the app says, however high or wide it is.
 - The quote at the end of a mail is folded behind "Show the quoted mail". One between words of an answer stays, because the answer needs it.
 - A table keeps its columns while each has room for a word. On a phone or with large letters its cells stand below each other.
