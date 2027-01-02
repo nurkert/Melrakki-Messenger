@@ -214,8 +214,8 @@ void main() {
       await desk.readNow();
       final [waits] = await box.entries();
       expect(
-        (waits.state, waits.isByContent, waits.places),
-        (EntryState.waiting, true, isEmpty),
+        (waits.state, waits.isByContent, waits.places.length),
+        (EntryState.waiting, true, 0),
       );
       // What was seen is seen, and nothing else comes out of the trash.
       expect(desk.talks.single.count, 1);
@@ -274,6 +274,7 @@ void main() {
   });
 
   test('a move that was not done is undone by staying', () async {
+    await box.folder('Junk', role: FolderRole.junk);
     await box.arrive(inbox, {1: const Letter().toMail(1)});
     await desk.readNow();
     final talk = await desk.openTalk(desk.talks.single.id);
