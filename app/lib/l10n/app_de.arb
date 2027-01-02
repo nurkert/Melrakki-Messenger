@@ -1228,7 +1228,6 @@
   "newerAsk": "{host} fragen",
   "newerFound": "Version {version} ist da",
   "newerFoundText": "Du hast {own}. Auf der Seite steht, was neu ist und wie man sie installiert.",
-  "newerApart": "Du hast die Vorschau {own}. Die neue ist eine eigene App daneben, und was hier liegt, zieht nicht von selbst um. Auf der Seite steht mehr.",
   "newerNone": "Es gibt keine neuere Version als deine, {own}.",
   "newerFailed": "{host} hat nicht geantwortet. Versuch es später noch einmal, oder sieh selbst auf der Seite nach.",
   "newerPage": "Die Seite öffnen",

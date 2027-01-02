@@ -14,5 +14,5 @@ export const releaseOf = (tag, names, more = {}) => ({
 });
 /** The names of a release as tool/release_files.py writes them. */
 export const namesOf = (version) => ['amd64.deb', 'arm64.deb', 'macos.dmg', 'android.apk', 'source.tar.gz', 'sbom.cdx.json'].map((end) => `app-preview_${version}_${end}`).concat('SHA256SUMS');
-/** Everything but a file for Linux on ARM. */
-export const inventedReleases = () => [releaseOf('v0.0.9', namesOf('0.0.9').filter((name) => !name.endsWith('_arm64.deb')))];
+/** An early preview, because it can have files for every system. Everything but a file for Linux on ARM. */
+export const inventedReleases = () => [releaseOf('preview-v0.0.9', namesOf('0.0.9').filter((name) => !name.endsWith('_arm64.deb')))];

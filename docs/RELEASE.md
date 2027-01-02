@@ -6,15 +6,16 @@ GitHub builds a release from a tag and puts it into a draft. Publishing it, and 
 
 | Tag | What it is |
 |---|---|
-| `v0.0.1` and other `v0.0.x` | An early preview: an app of its own with its own name, IDs and data (`preview_*` in `brand.yaml`, `ids-preview.yaml`). It stands beside the real app and shares nothing with it. Its IDs never change, or the people who have one lose what is in it |
-| `v0.1.0` and later | The real app. The build refuses until `ids.yaml` has its final IDs |
+| `v0.0.1`, `v0.1.0` and every other `v<version>` | The real app, whatever its number. The build refuses until `ids.yaml` has its final IDs |
+| `preview-v0.0.1` and other `preview-v<version>` | An early preview: an app of its own with its own name, IDs and data (`preview_*` in `brand.yaml`, `ids-preview.yaml`). It stands beside the real app and shares nothing with it. Its IDs never change, or the people who have one lose what is in it |
 
 `python3 tool/prepare_release.py v0.0.1` turns a checkout into the source of that release: version, name and IDs. Whoever builds from the source of a tag runs it first. The archive has no history, so `packaging/linux/build_deb.py` needs the date of the release there, as `SOURCE_DATE_EPOCH`. `flutter build … --dart-define=COMMIT=<commit>` lets the app say what it was built from, as in the workflow. Never commit what `prepare_release.py` changes.
 
 ## Before the tag
 
-1. Write `docs/releases/<version>.md`, in English and German: what works and what does not, by `docs/STATUS.md`. It becomes the text of the release. The app shows its beginning and the parts "What is new", "What works" and "What does not work" ("Was neu ist", "Was geht", "Was nicht geht") of its own version; `tool/generate_brand.py` takes them and refuses notes without one of these in both languages.
-   Notes for `0.1.0` or later come after the final IDs: a pull request builds the newest release that has notes, and refuses the real app as long as its IDs are provisional.
+1. Write `docs/releases/<version>.md`, for a preview `docs/releases/preview-<version>.md`, in English and German: what works and what does not, by `docs/STATUS.md`. It becomes the text of the release. The app shows its beginning and the parts "What is new", "What works", "What is unfinished" and "What does not work" ("Was neu ist", "Was geht", "Was unfertig ist", "Was nicht geht") of its own version; `tool/generate_brand.py` takes them and refuses notes without one of these in both languages.
+   Add its line to `docs/releases/systems.yaml`: for which systems it has files. The others are built and tried for a pull request, and stay out of the draft.
+   A pull request tries the newest real release that has notes, and the newest preview as long as the permanent IDs are provisional.
 2. Merge into `main` and wait for the checks.
 3. Try it: run the workflow "Release" by hand. It does everything but the draft. Its artifact `release` holds the files, and `pictures-…` shows the window of the disk image in light and dark, and the app on both kinds of Mac and on Android. **Look at them.**
 4. Install one file yourself.
@@ -33,7 +34,7 @@ Read the draft, compare `SHA256SUMS` with the list on the page of the run, press
 
 ## The files
 
-The website finds them by the end of their names, so there is exactly one of each. `tool/release_files.py` holds the list.
+The website finds them by the end of their names, so there is at most one of each. `docs/releases/systems.yaml` says which of the packages a release has, `tool/release_files.py` holds the names.
 
 | File | For |
 |---|---|
@@ -55,6 +56,20 @@ GitHub keeps the provenance: `gh attestation verify <file> --repo <owner>/<repos
 | Linux | The checksum | The key of the package repository |
 
 No key lies in the repository, and none in its settings.
+
+## Before the first .apk
+
+Open. The real app has no `.apk` until this is done, and `tool/release_files.py` refuses one. CI goes on building and trying it. Nothing here is built yet.
+
+Android installs an update only if its certificate is that of the version that is there, and [whoever loses the key can never update the app again](https://developer.android.com/studio/publish/app-signing). Today each build makes a key of its own.
+
+1. **The maintainer makes the key,** once, with `keytool -genkeypair -keyalg RSA -keysize 4096 -validity 20000`, outside the repository, in a terminal of their own. Android advises at least 25 years. `keytool` asks for the password; it never stands in a command. Two copies, one of them not on that computer, and the password apart from both. Nobody else makes, sees or keeps it, also no assistant.
+2. **Key and password go into the secrets of an environment** `release` on GitHub, which only tags `v*` may use and which asks the maintainer each time: `gh secret set <name> --env release < <file>`, never as an argument.
+3. **The fingerprint of the certificate is no secret.** It goes into the repository.
+4. **`release.yml` signs in a job of its own** that only a tag reaches. It runs `apksigner` on the finished file and no code of the repository, and compares the fingerprint (`apksigner verify --print-certs`). Pull requests go on with the throw-away key. The test in `tool/test_release_tools.py` that only the draft sees secrets has to name that job.
+5. **Signature schemes:** [v2 for Android 7 and 8, v3 from Android 9](https://source.android.com/docs/security/features/apksigning/v3). v3 can exchange the key, but Android advises against using that on 12 and older, and the old key is needed for it: it does not help after a loss.
+6. **To try, with a throw-away key:** an update over an installed older version keeps its data, and one with another key is refused.
+7. Then take the refusal out of `systems_of` in `tool/release_files.py`, write `android` into the line of the release in `docs/releases/systems.yaml`, and say in its notes what a phone cannot do yet.
 
 ## Taking one back
 

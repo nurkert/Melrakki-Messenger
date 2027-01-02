@@ -1,0 +1,5 @@
+# For which systems a release has files: linux, macos, android, with a space between them. One line for each
+# file with notes. All of them are built and tried for a pull request; the draft gets only these.
+# The real app has no android yet: docs/RELEASE.md, "Before the first .apk".
+0.0.1: linux
+preview-0.0.1: linux macos android

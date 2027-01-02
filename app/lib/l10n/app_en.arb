@@ -2548,14 +2548,6 @@
       }
     }
   },
-  "newerApart": "You have the preview {own}. The new one is an app of its own beside it, and what is stored here does not move there by itself. The page says more.",
-  "@newerApart": {
-    "placeholders": {
-      "own": {
-        "type": "String"
-      }
-    }
-  },
   "newerNone": "There is no newer version than yours, {own}.",
   "@newerNone": {
     "placeholders": {

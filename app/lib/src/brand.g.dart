@@ -11,4 +11,5 @@ abstract final class Brand {
   static const otherIcons = ['awake'];
   static const version = '0.1.0';
   static const build = '1';
+  static const isPreview = false;
 }
