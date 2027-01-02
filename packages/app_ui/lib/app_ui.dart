@@ -100,7 +100,6 @@ export 'src/reactions/app_reactions.dart';
 export 'src/scene/app_curled_fox.dart';
 export 'src/scene/app_northern_lights.dart';
 export 'src/theme/app_theme.dart' hide inFixedWidth;
-export 'src/timeline/app_beside.dart';
 export 'src/timeline/app_bubble.dart';
 export 'src/timeline/app_bubble_corner.dart';
 export 'src/timeline/app_bubble_shape.dart'

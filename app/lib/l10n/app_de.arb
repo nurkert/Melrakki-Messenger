@@ -1734,7 +1734,6 @@
   "laneAllShown": "Alles ist wieder zu sehen",
   "laneLast": "Was als Letztes zu sehen ist, bleibt.",
   "laneMainInUse": "Im Feld steht noch etwas für die Unterhaltung. Sende es oder lösche es zuerst.",
-  "laneSeenBy": "{name} hat bis hier gelesen",
   "laneHintTap": "Noch einmal tippen: {lane}",
   "laneHintClick": "Noch einmal klicken: {lane}",
   "loadOlder": "Ältere Nachrichten laden",

@@ -103,6 +103,41 @@ void main() {
     expect(rows, contains(came.key));
   });
 
+  testWidgets('somebody who reads on builds only the rows that change', (
+    tester,
+  ) async {
+    Message own(int i, {bool isRead = false}) => Message(
+      id: 'own$i',
+      senderId: anna,
+      senderName: 'Anna',
+      content: TextContent('Mine $i'),
+      protection: Protection.confirmed,
+      delivery: Delivery.sent,
+      time: at(40 + i),
+      readBy: [
+        if (isRead) ReadReceipt(const Person(lenaThere, 'Lena'), at(50)),
+      ],
+    );
+    final first = [for (var i = 5; i >= 0; i--) own(i, isRead: i == 1)];
+    final app = await openPerson(
+      tester,
+      size: phone,
+      onMatrix: const [25, 12],
+      messages: first,
+    );
+    await app.openChat('signal');
+    await app.settle();
+    // The picture goes, the check marks up to it go, and it is there.
+    await count(
+      app,
+      () => app.account.timelines['signal']!.messages = [
+        for (final (i, one) in first.indexed)
+          if (i == 2) own(3, isRead: true) else if (i == 4) own(1) else one,
+      ],
+    );
+    expect(rows, {'own1', 'own2', 'own3'});
+  });
+
   testWidgets('what changes is drawn, and its neighbours stay', (tester) async {
     final app = await openPerson(tester, size: phone);
     await app.openChat('signal');

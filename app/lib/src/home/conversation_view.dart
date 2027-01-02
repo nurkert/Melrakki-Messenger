@@ -16,6 +16,7 @@ import '../brand.g.dart';
 import '../chats/chat_actions.dart';
 import '../chats/drafts.dart';
 import '../chats/emoji.dart';
+import '../chats/read_marks.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../chats/timeline_rows.dart';
@@ -791,7 +792,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     }
     if (_namesOf != view.messages) {
       _namesOf = view.messages;
-      _sharedNames = view.sharedNames;
+      // The same set as long as it says the same, or every row would be built.
+      final names = view.sharedNames;
+      if (!setEquals(names, _sharedNames)) _sharedNames = names;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkRead();
@@ -1587,6 +1590,24 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     return merged;
   }
 
+  final _unreadOwnOf = <String, (List<MessageRow>, String?, Set<String>)>{};
+
+  /// [unreadOwn], once for each change of the rows of [chatId].
+  Set<String> _unreadOwnIn(
+    String chatId,
+    List<MessageRow> rows,
+    Chat? chat, {
+    String? seenUpTo,
+  }) {
+    if (_unreadOwnOf[chatId] case (final of, final seen, final own)
+        when identical(of, rows) && seen == seenUpTo) {
+      return own;
+    }
+    final own = unreadOwn(rows, chat, seenUpTo: seenUpTo);
+    _unreadOwnOf[chatId] = (rows, seenUpTo, own);
+    return own;
+  }
+
   Iterable<Chat> get _otherWays => ref
       .read(waysProvider(widget.chatId))
       .where((chat) => chat.id != widget.chatId);
@@ -2319,6 +2340,19 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final seenUpTo = single == null || !(chat?.looksDirect ?? false)
         ? null
         : view.state.seenUpToOf[single.threadId];
+    final unreadHere = [
+      _unreadOwnIn(widget.chatId, shown.rows, chat, seenUpTo: seenUpTo),
+      if (merged != null)
+        for (final way in _otherWays)
+          _unreadOwnIn(way.id, _shownOf(way.id).rows.rows, way),
+    ];
+    bool saysSent(MessageRow row) =>
+        row.message.isMine &&
+        row.messages.any((m) => unreadHere.any((own) => own.contains(m.key)));
+    // Only where the same person can have read up to several places.
+    final hasSeveralChats = merged != null && others.isNotEmpty;
+    Color? edgeOf(WayLane? lane) =>
+        hasSeveralChats ? lane?.look.color(theme.colors) : null;
     final firstOfThread = _firstOfThreads([
       for (var i = 0; i < count; i++) ?rowAt(i)?.message,
     ]);
@@ -2612,14 +2646,17 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               startsLane: false,
               beside: null,
               silence: null,
-              seenBy: null,
-              showsReaders: false,
+              saysSent: saysSent(row),
+              readEdge: edgeOf(lane),
               canReact: false,
               arriving: null,
               actions: _Elsewhere(
                 this,
                 (m) => _goTo(way.chat.id, m),
                 (m, by) => _followWay(m.key, by),
+                (m) => _open(
+                  MessageDetailsDialog(chatId: way.chat.id, messageKey: m.key),
+                ),
               ),
             );
             if (hasGap || !_mayKeep(row)) return built[i] = withGap(build());
@@ -2633,6 +2670,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               ownId,
               way.view.state.isMember,
               canReply,
+              saysSent(row),
+              edgeOf(lane),
             ], build);
           }
           final item = MessageView(
@@ -2686,10 +2725,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                       .where((r) => r.contains(message.key))
                       .firstOrNull
                       ?.silence,
-            seenBy:
-                seenUpTo != null && row.messages.any((m) => m.id == seenUpTo)
-                ? texts.chatName(chat)
-                : null,
+            saysSent: saysSent(row),
+            isSeenHere:
+                seenUpTo != null && row.messages.any((m) => m.id == seenUpTo),
+            readEdge: edgeOf(lane),
             showsReaders: single == null || !(chat?.looksDirect ?? false),
             canReact: view.canReact(message),
             poll: pollWays(view, message),
@@ -2730,7 +2769,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               item.startsLane,
               item.showsLane,
               item.silence,
-              item.seenBy,
+              item.saysSent,
+              item.isSeenHere,
+              item.readEdge,
               item.showsReaders,
               item.canReact,
             ], () => item);
@@ -4733,11 +4774,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 /// links open, and everything else leads to where it was written. So nobody
 /// answers in a way that the other person did not use, without seeing it.
 final class _Elsewhere implements MessageActions {
-  const _Elsewhere(this._here, this._go, this._follow);
+  const _Elsewhere(this._here, this._go, this._follow, this._details);
 
   final MessageActions _here;
   final void Function(Message message) _go;
   final void Function(Message message, int by) _follow;
+  final void Function(Message message) _details;
 
   @override
   void openLink(Uri address, {Set<LinkDoubt> doubts = const {}}) =>
@@ -4769,7 +4811,7 @@ final class _Elsewhere implements MessageActions {
   void openReactions(Message message, Rect place) => _go(message);
 
   @override
-  void openDetails(Message message) => _go(message);
+  void openDetails(Message message) => _details(message);
 
   @override
   void openSender(Message message) => _go(message);

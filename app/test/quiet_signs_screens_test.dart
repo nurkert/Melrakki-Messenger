@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/app_tester.dart';
 import 'support/fake_account.dart';
 import 'support/fake_mail.dart';
-import 'support/fake_timeline.dart';
 import 'support/gallery.dart';
 import 'support/story.dart';
 import 'support/story_mail.dart';
@@ -108,6 +107,45 @@ Future<void> _joined(AppTester app, Story story) async {
   await app.account.joins.join([ben, signal]);
 }
 
+/// A group of which each has read up to another place.
+void _reading(AppTester app, Story story) {
+  final who = [
+    for (final id in [ben, mira, lena, omar, mum]) story.who(id),
+  ];
+  Message say(int i, String by, String text, [List<Person> read = const []]) =>
+      message(
+        text,
+        sender: by,
+        name: story.who(by).name,
+        pictureId: story.who(by).pictureId,
+        time: _at(17, 10 + 4 * i),
+        readBy: [for (final one in read) ReadReceipt(one, _at(18, i))],
+      );
+  final said = [
+    say(0, ben, 'Who has the key to the cellar?'),
+    say(1, anna, 'I think Lena has it'),
+    say(2, anna, 'Or it still hangs beside the door, where it was last week'),
+    say(3, lena, 'Yes, here. I bring it at six', [who[4]]),
+    say(4, anna, 'Thank you!', [who[0]]),
+    say(5, anna, 'Then we can take the chairs down today', who),
+    say(6, mira, 'I help you carry them', [who[3], who[2]]),
+    say(7, anna, 'Perfect', who.sublist(0, 3)),
+    say(8, anna, 'I bring tea for everybody', [who[1], who[3]]),
+    say(9, anna, 'And the biscuits'),
+  ];
+  story.account.timelines['cellar'] = FakeTimeline([...said.reversed]);
+  story.account.chats = [
+    chat(
+      'cellar',
+      name: 'Cellar',
+      people: [for (final one in who) one.name],
+      isDirect: false,
+      last: said.last,
+    ),
+    ...story.account.chats,
+  ];
+}
+
 void main() {
   setUpAll(loadGalleryFonts);
   final everywhere = [onPhone, onPhone.dark, onComputer, onComputer.dark];
@@ -137,14 +175,7 @@ void main() {
     Topic.people,
     'Who has read up to where stands beside the time.',
     places: everywhere,
-    act: (at) => at.open(Story.hut),
-  );
-
-  picture(
-    'signs-house',
-    Topic.people,
-    'In a group several stand there, and then a number.',
-    places: [onPhone, onPhone.dark],
-    act: (at) => at.open(Story.house),
+    prepare: _reading,
+    act: (at) => at.open('cellar'),
   );
 }
