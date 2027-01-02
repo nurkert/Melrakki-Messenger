@@ -617,6 +617,23 @@ void main() {
       expect(beside(), nothingBeside);
     });
 
+    test(
+      'nor does one come back that is from before the vault was used',
+      () async {
+        final old = File('${vaultFolder.path}/mail').readAsBytesSync();
+        var session = await unlock(version: 1);
+        await (await session.openDatabase('mail'))
+            .update('said', {'word': 'later'});
+        await session.close();
+        // It opens with the key, and every page is right.
+        before.createSync();
+        File('${before.path}/mail').writeAsBytesSync(old);
+        session = await unlock(version: 1);
+        expect(before.existsSync(), isFalse);
+        expect((await words(session))['mail'], 'later');
+      },
+    );
+
     test('files of the system in the copy do no harm', () async {
       await expectLater(endInTheMiddle(), _throws(NotForward.putBack));
       File('${before.path}/.DS_Store').writeAsStringSync('invented');
