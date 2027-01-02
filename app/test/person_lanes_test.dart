@@ -677,9 +677,20 @@ void main() {
     );
     expect(title.service, ServiceLook.whatsapp);
     expect(title.others, hasLength(4));
+    // Both accounts of one service are one part of the ring.
     expect(
-      find.descendant(of: find.byType(AppTitlePill), matching: find.text('+3')),
-      findsOneWidget,
+      tester
+          .widget<AppServiceRing>(
+            find.descendant(
+              of: find.byType(AppTitlePill),
+              matching: find.byType(AppServiceRing),
+            ),
+          )
+          .services,
+      [
+        ServiceLook.whatsapp, ServiceLook.signal, //
+        ServiceLook.telegram, ServiceLook.instagram,
+      ],
     );
   });
 

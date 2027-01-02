@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/emoji.dart';
+import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../chats/timeline_rows.dart';
 import '../lanes/lane_lines.dart';
@@ -127,8 +128,10 @@ class MessageView extends ConsumerWidget {
     this.spokenWay,
     this.beside,
     this.silence,
-    this.seenBy,
+    this.saysSent = true,
+    this.isSeenHere = false,
     this.showsReaders = true,
+    this.readEdge,
     required this.canReact,
     this.poll,
     required this.arriving,
@@ -192,11 +195,19 @@ class MessageView extends ConsumerWidget {
   /// How long nobody had written before it, in any lane.
   final Duration? silence;
 
-  /// Who has seen everything up to here, while only one lane is shown.
-  final String? seenBy;
+  /// Whether an own message still says that it is out, see [unreadOwn].
+  final bool saysSent;
 
-  /// Whether the pictures of those who have read up to here stand below it.
+  /// Whether the other person has seen everything up to here, while only one
+  /// lane is shown. That can be another message than in the whole chat.
+  final bool isSeenHere;
+
+  /// Whether those who have read up to here stand beside its time.
   final bool showsReaders;
+
+  /// The colour of the service on which they have, if somebody is here in
+  /// several ways. They can have read up to another place in each.
+  final Color? readEdge;
   final bool canReact;
 
   /// Only of a poll.
@@ -461,18 +472,36 @@ class MessageView extends ConsumerWidget {
     final reactions = isDeleted ? const <Reaction>[] : _merged(messages);
     // Below a message of somebody else in a chat with one person, or with
     // their own, it would say nothing new.
-    final readers = [
+    final contact = chat != null && chat.looksDirect
+        ? chat.personId ?? chat.id
+        : null;
+    final readers = <Person>{
       for (final receipt in messages.expand((m) => m.readBy))
         if (receipt.person.id != message.senderId &&
             (isMine ||
                 !(chat?.looksDirect ?? false) ||
                 chat!.isUnexpected(receipt.person.id)) &&
             (showsReaders || (chat?.isUnexpected(receipt.person.id) ?? false)))
-          receipt,
-    ];
-    final read = texts.readBy(
-      texts.personNames(readers.map((r) => r.person), shared: sharedNames),
-    );
+          receipt.person,
+      if (isSeenHere && isMine && contact != null) Person(contact, ''),
+    };
+    // They are called and look here as at the top, whatever a service says.
+    final contactName = contact != null && readers.any((r) => r.id == contact)
+        ? ref.watch(
+            personLineProvider(chatId)
+                .select((line) => texts.chatName(line ?? chat)),
+          )
+        : null;
+    String nameOf(Person reader) => contactName != null && reader.id == contact
+        ? contactName
+        : texts.personNames([reader], shared: sharedNames);
+    final read = readers.isEmpty || isGone
+        ? null
+        : texts.readBy(
+            readers.length == 1
+                ? nameOf(readers.single)
+                : texts.personNames(readers, shared: sharedNames),
+          );
     // In place of anything that could look as if it had arrived.
     final missed = messages.where((m) => m.unreached != null).toList();
     final unreached = missed.isEmpty || isGone
@@ -545,7 +574,31 @@ class MessageView extends ConsumerWidget {
                 ),
             ],
           );
+    final isGroup = chat != null && !chat.looksDirect;
     final corner = AppBubbleCorner(
+      places: isGroup
+          ? AppReaders.most
+          : isMine
+          ? 1
+          : 0,
+      keepsPlaces: isMine,
+      readHere: read == null
+          ? null
+          : AppReadHere(
+              [
+                for (final reader in readers)
+                  AppReader(
+                    reader.id,
+                    nameOf(reader),
+                    edge: readEdge,
+                    picture: (size) => reader.id == contact
+                        ? _ContactFace(chatId, chat: chat, size: size)
+                        : PersonAvatar(reader, chatId: chatId, size: size),
+                  ),
+              ],
+              names: read,
+              onPressed: () => actions.openDetails(message),
+            ),
       mark: mark,
       onMark: edit == null ? null : () => actions.openDetails(message),
       time: isGoing
@@ -560,16 +613,10 @@ class MessageView extends ConsumerWidget {
           : isSending || isGoing || answer == ServiceAnswer.trying
           ? AppBubbleSign.waiting
           // In a chat that has ended some have never left.
-          : messages.every((m) => m.delivery == Delivery.sent)
-          ? !isDeleted &&
-                    messages.every(
-                      (m) => m.report?.answer == ServiceAnswer.arrived,
-                    )
-                ? AppBubbleSign.arrived
-                : AppBubbleSign.sent
+          : saysSent && messages.every((m) => m.delivery == Delivery.sent)
+          ? AppBubbleSign.sent
           : null,
     );
-    final isGroup = chat != null && !chat.looksDirect;
     final sender =
         chat != null && texts.namesSender(chat, message) && !isMine && isFirst
         ? texts.nameInBubble(chat, message)
@@ -694,23 +741,6 @@ class MessageView extends ConsumerWidget {
             corner: corner,
             gapAbove: isFirst ? theme.space(_gap) : _near,
             isInGroup: isGroup,
-            readers: readers.isEmpty || isGone
-                ? null
-                : AppReaders(
-                    people: [
-                      for (final r in readers)
-                        (id: r.person.id, name: r.person.shownName),
-                    ],
-                    avatarOf: (i, size) => PersonAvatar(
-                      readers[i].person,
-                      chatId: chatId,
-                      size: size,
-                    ),
-                    label: read,
-                    names: read,
-                    isBefore: isMine,
-                    onPressed: () => actions.openDetails(message),
-                  ),
             found: [
               if (place == null && poll == null && sticker == null)
                 if (ChatTexts.wordsIn(message.content) case final words?
@@ -868,6 +898,7 @@ class MessageView extends ConsumerWidget {
                     (m) => m.report?.answer == ServiceAnswer.arrived,
                   ))
                 texts.serviceArrived(bridge?.service ?? texts.anotherService),
+              ?read,
               ?doubt,
               ?hidden,
               ?origin,
@@ -881,10 +912,8 @@ class MessageView extends ConsumerWidget {
                     texts,
                     messages,
                     reactions,
-                    gapBelow: isLast && note == null && seenBy == null
-                        ? theme.space(_gap)
-                        : 0,
-                    liesOnNext: !isLast && seenBy == null && !hasFailedChange,
+                    gapBelow: isLast && note == null ? theme.space(_gap) : 0,
+                    liesOnNext: !isLast && !hasFailedChange,
                   ),
           ),
           for (final change in messages.expand((m) => m.pending))
@@ -919,12 +948,6 @@ class MessageView extends ConsumerWidget {
                   ? AlignmentDirectional.centerEnd
                   : AlignmentDirectional.centerStart,
               child: note,
-            ),
-          if (seenBy case final name?)
-            AppMessageNote(
-              text: texts.laneSeenBy(name),
-              icon: AppIcons.eye,
-              atEnd: isMine,
             ),
         ],
       ),
@@ -1051,4 +1074,21 @@ class MessageView extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// The picture of the other person of [chatId] as it is at the top, also if they
+/// are here in several ways.
+class _ContactFace extends ConsumerWidget {
+  const _ContactFace(this.chatId, {required this.chat, required this.size});
+
+  final String chatId;
+  final Chat? chat;
+  final double size;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ChatAvatar(
+    chat: ref.watch(personLineProvider(chatId)) ?? chat,
+    size: size,
+    showsServices: false,
+  );
 }

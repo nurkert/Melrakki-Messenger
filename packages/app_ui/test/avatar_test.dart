@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:app_ui/app_ui.dart';
@@ -124,6 +125,83 @@ void main() {
         around(const AppAvatar(id: 'a', name: 'A'), highContrast: true),
       );
       expect(hasEdge(), isTrue);
+    });
+  });
+
+  group('somebody who is reached in several ways', () {
+    const several = [ServiceLook.signal, ServiceLook.mail];
+    final badge = find.byType(AppServiceBadge);
+    final ring = find.byType(AppServiceRing);
+    Widget avatar(
+      ServiceLook service,
+      List<ServiceLook> others, {
+      bool isEnd = false,
+    }) => AppAvatar(
+      id: 'a',
+      name: 'A B',
+      service: service,
+      others: others,
+      size: 48,
+      isEnd: isEnd,
+    );
+
+    testWidgets('has a ring with a part for each, and no sign on the face', (
+      tester,
+    ) async {
+      for (final isEnd in [false, true]) {
+        await tester.pumpWidget(
+          around(avatar(ServiceLook.whatsapp, several, isEnd: isEnd)),
+        );
+        expect(badge, findsNothing);
+        final colors = AppTheme.of(tester.element(ring)).colors;
+        // Clockwise, and the first one begins at the top. Nothing reaches out,
+        // so no row and no pill changes for it.
+        final place = (Offset.zero & const Size.square(48)).deflate(
+          isEnd ? 3.75 : 0.75,
+        );
+        final gap = 3 / (place.width / 2);
+        const third = math.pi * 2 / 3;
+        PaintPattern part(PaintPattern before, int i, Color color) =>
+            before..arc(
+              rect: place,
+              startAngle: -math.pi / 2 + third * i + gap / 2,
+              sweepAngle: third - gap,
+              color: color,
+              strokeWidth: 1.5,
+            );
+        expect(
+          find.descendant(of: ring, matching: find.byType(CustomPaint)).first,
+          part(
+            part(part(paints, 0, colors.whatsapp), 1, colors.signal),
+            2,
+            colors.mail,
+          ),
+        );
+        expect(tester.getSize(find.byType(AppAvatar)), const Size.square(48));
+        // The picture has its place inside.
+        expect(tester.getSize(find.text('AB')).width, lessThan(41));
+      }
+    });
+
+    testWidgets('has the one sign if all ways are of one service', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        around(avatar(ServiceLook.whatsapp, const [ServiceLook.whatsapp])),
+      );
+      expect(ring, findsNothing);
+      expect(badge, findsOneWidget);
+      await tester.pumpWidget(
+        around(
+          avatar(ServiceLook.whatsapp, const [
+            ServiceLook.mail, ServiceLook.whatsapp, ServiceLook.mail, //
+          ]),
+        ),
+      );
+      expect(badge, findsNothing);
+      expect(tester.widget<AppServiceRing>(ring).services, [
+        ServiceLook.whatsapp, ServiceLook.mail, //
+      ]);
     });
   });
 

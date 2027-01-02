@@ -543,12 +543,16 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
       ],
       corner: AppBubbleCorner(
         time: texts.clock(context, mail.time),
+        places: mail.isOwn ? 1 : 0,
+        keepsPlaces: mail.isOwn,
         sign: !mail.isOwn
             ? null
             : switch (mail.sending) {
                 MailSendState.waiting ||
                 MailSendState.onItsWay => AppBubbleSign.waiting,
-                MailSendState.sent => AppBubbleSign.sent,
+                // Nobody hears whether a mail was read, and a sign would only
+                // look like "not yet".
+                MailSendState.sent => null,
                 _ => AppBubbleSign.problem,
               },
       ),

@@ -362,6 +362,16 @@ final mailsBesideProvider = Provider.family<List<MailTalk>, String>((
       const [];
 });
 
+/// The one line for the person of a chat, as at the top of their conversation.
+/// Null if they are here in no other way.
+final personLineProvider = Provider.family<Chat?, String>((ref, chatId) {
+  final ways = ref.watch(waysProvider(chatId));
+  return ref
+      .watch(joinedPeopleProvider)
+      .join(ways, mails: ref.watch(mailsBesideProvider(chatId)))
+      .firstOrNull;
+});
+
 /// The chats whose messages stand in the open conversation as well, because they
 /// are with the same person. Null without any.
 final waysBesideProvider =

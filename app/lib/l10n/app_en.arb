@@ -3910,14 +3910,6 @@
   "laneAllShown": "Everything is shown again",
   "laneLast": "The last one that is shown stays.",
   "laneMainInUse": "There is still something in the field for the conversation. Send it or delete it first.",
-  "laneSeenBy": "{name} has read up to here",
-  "@laneSeenBy": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "laneHintTap": "Tap again: {lane}",
   "@laneHintTap": {
     "placeholders": {

@@ -178,7 +178,8 @@ void main() {
         matching: find.byType(AppAvatar),
       ),
     );
-    expect(avatar.isSeveral, isTrue);
+    // The picture looks like one with a single address; the words say it.
+    expect({?avatar.service, ...avatar.others}, {ServiceLook.mail});
     final tile = tester.widget<AppConversationTile>(
       find.descendant(
         of: tileOf('mail:one:0'),
