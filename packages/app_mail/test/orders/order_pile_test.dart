@@ -90,6 +90,8 @@ void main() {
               final talk = random.nextInt(2);
               mails[id] = (next, talk);
               pile.put(next, talk);
+              expect(pile.has(next, talk), isTrue);
+              expect(pile.has(next, talk + 1), isFalse);
           }
         }
         final anew = OrderPile((talk) => '$talk')..setRules(rules);
