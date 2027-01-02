@@ -14,7 +14,8 @@ RAW_COLOR = re.compile(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\([^)]
 # Files that tool/generate_brand.py writes; it checks them itself.
 BRANDED = {
     "app/lib/src/brand.g.dart", "app/ios/Flutter/Brand.xcconfig", "app/macos/Runner/Configs/Brand.xcconfig",
-    "app/linux/brand.cmake", "app/windows/runner/brand.h", "app/android/brand.properties"}
+    "app/linux/brand.cmake", "app/windows/runner/brand.h", "app/android/brand.properties",
+    "app/assets/about/exception.txt", "app/assets/about/licence.txt", "app/assets/about/notes.json"}
 # What an imprint looks like. The maintainer's address must never get into the repository, so the common
 # German forms of a postal address or legal notice are refused. This is a net, not a guarantee: a street
 # without a usual ending, such as "Am Hang 5", passes. Only plainly invented addresses are allowed.

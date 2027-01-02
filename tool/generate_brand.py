@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Writes brand.yaml and the permanent IDs into one small file per platform, and the app icons to choose from into the
-manifest of Android.
+"""Writes brand.yaml and the permanent IDs into one small file per platform, the app icons to choose from into the
+manifest of Android, and what the app says about itself into app/assets/about: its licence and the notes of its version.
 
 --check    compare only, fail if a generated file is out of date
 --release  additionally fail while the permanent IDs are provisional
@@ -116,16 +116,68 @@ def manifest(icons):
     return text[:text.index(begin) + len(begin)] + entries + text[text.index(end):]
 
 
+# The parts of docs/releases/<version>.md that help somebody who has the app already, by their headings. What stands
+# above the first heading belongs to them. The rest is about files and how to install them.
+SHOWN_NOTES = {"en": {"What is new", "What works", "What does not work"}, "de": {"Was neu ist", "Was geht", "Was nicht geht"}}
+GERMAN_NOTES = "## Deutsch"
+
+
+def plain(line):
+    """Markdown without its marks. A link keeps its words."""
+    line = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", line)
+    return re.sub(r"\*\*|`", "", line).strip()
+
+
+def notes(text):
+    """The notes of a release as the app shows them: for each language lines such as ["item", "…"]."""
+    english, mark, german = text.partition(f"\n{GERMAN_NOTES}\n")
+    if not mark:
+        sys.exit(f"the notes of the release have no part {GERMAN_NOTES}")
+    found = {}
+    for language, part in (("en", english), ("de", german)):
+        lines, shown, headings = [], True, set()
+        for line in part.splitlines():
+            # The way to the other language.
+            line = re.sub(r"\[[^\]]*\]\(#[^)]*\)", "", line)
+            if heading := re.fullmatch(r"#+ (.+)", line):
+                shown = heading[1] in SHOWN_NOTES[language]
+                if shown:
+                    headings.add(heading[1])
+                    lines.append(["title", heading[1]])
+            elif shown and plain(line) and line != "---":
+                item = re.match(r"- (.+)", line)
+                lines.append(["item", plain(item[1])] if item else ["text", plain(line)])
+        if not headings:
+            sys.exit(f"the notes of the release have none of the headings {sorted(SHOWN_NOTES[language])}")
+        found[language] = lines
+    return found
+
+
+def about(brand, version):
+    """The files that the app shows about itself. Without notes of this version it shows none."""
+    written = ROOT / f"docs/releases/{version}.md"
+    shown = notes(written.read_text(encoding="utf-8")) if written.exists() else {}
+    files = {
+        "licence.txt": (ROOT / "LICENSE").read_text(encoding="utf-8"),
+        "exception.txt": "".join(f"{plain(re.sub('^#+ ', '', line))}\n" for line in
+                                 (ROOT / "APP_STORE_EXCEPTION.md").read_text(encoding="utf-8").splitlines()),
+        "notes.json": json.dumps(shown, ensure_ascii=False, indent=1) + "\n"}
+    # CI builds with an invented name, and looks for the real one in everything.
+    was = brand.get("real_name")
+    return {f"app/assets/about/{name}": text.replace(was, brand["short_name"]) if was else text for name, text in files.items()}
+
+
 def outputs(brand, ids):
     icons = brand["other_app_icons"].split()
     name, short, app_id = brand["name"], brand["short_name"], ids["app_id"]
+    version, _, build = re.search(r"^version: (\S+)", (ROOT / "app/pubspec.yaml").read_text(), re.M)[1].partition("+")
     xcconfig = f"// {NOTE}\nAPP_DISPLAY_NAME = {name}\nAPP_SHORT_NAME = {short}\nAPP_ID = {app_id}\n"
     return {
         "app/lib/src/brand.g.dart": dart(
             "Name, addresses, version and app icons shown to people.", "Brand",
             {"name": name, "shortName": short, "website": brand["website"], "repository": brand["repository"],
              "provider": brand["provider"], "otherIcons": icons,
-             "version": re.search(r"^version: ([^+\s]+)", (ROOT / "app/pubspec.yaml").read_text(), re.M)[1]}),
+             "version": version, "build": build}),
         "packages/app_core/lib/src/ids.g.dart": dart(
             "Permanent IDs. They never contain the product name.", "PermanentIds",
             {"appId": app_id, "domain": ids["domain"], "dataDirectory": ids["data_directory"], "keychainGroup": ids["keychain_group"],
@@ -144,6 +196,7 @@ def outputs(brand, ids):
         "app/android/brand.properties": f"# {NOTE}\nappName={short}\nappId={app_id}\n"
             f"redirectScheme={ids['redirect_scheme']}\n",
         MANIFEST: manifest(icons),
+        **about(brand, version),
     }
 
 
@@ -162,6 +215,7 @@ def main():
             sys.exit(f"{one} would share data with {other}:\n" + "\n".join(common))
     brand, ids = every[args.channel]
     if args.name:
+        brand["real_name"] = brand["short_name"]
         brand["name"] = f"{args.name} Messenger"
         brand["short_name"] = args.name
         brand["package"] = f"{args.name.lower()}-messenger"
