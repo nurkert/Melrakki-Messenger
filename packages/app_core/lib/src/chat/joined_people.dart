@@ -46,10 +46,13 @@ String? addressOfContact(String contact) =>
 List<String> contactsOfMail(MailTalk talk) =>
     talk.kind != ConversationKind.person || talk.address.isEmpty
     ? const []
-    : {
-        mailContact(talk.address),
-        ...talk.addresses.take(_mostAddresses).map(mailContact),
-      }.toList();
+    : {mailContact(talk.address), ...talk.addresses.map(mailContact)}.toList();
+
+/// Those of [contactsOfMail] that are stored when the user joins somebody. With
+/// more addresses than that the person is found by one of these, as the
+/// conversation has all of them.
+List<String> contactsToJoin(MailTalk talk) =>
+    contactsOfMail(talk).take(_mostAddresses + 1).toList();
 
 /// What is shared has little room, and a person has few addresses.
 const _mostAddresses = 8;

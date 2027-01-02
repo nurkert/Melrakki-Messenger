@@ -631,7 +631,7 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
           busy: _isBusy,
           onPressed: () => unawaited(
             _join(chat, switch (other) {
-              final MailTalk talk => contactsOfMail(talk),
+              final MailTalk talk => contactsToJoin(talk),
               _ => [(other as Chat).contactId!],
             }),
           ),
