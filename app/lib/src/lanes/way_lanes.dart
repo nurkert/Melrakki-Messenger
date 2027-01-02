@@ -69,7 +69,10 @@ final class WayLane {
   static LaneId idOf(String id) => LaneId(LaneKind.service, id);
 
   Color colorIn(AppThemeData theme) =>
-      isShared ? theme.laneColor(null) : look.color(theme.colors);
+      isShared ? theme.laneColor(null) : ownColorIn(theme);
+
+  /// That of the service, also where its line is one for many.
+  Color ownColorIn(AppThemeData theme) => look.color(theme.colors);
 }
 
 ServiceLook lookOfWay(Chat chat) => switch (chat.bridge) {
@@ -211,6 +214,7 @@ final class WayLanes {
     BuildContext context, {
     required AppLaneRow Function(int index) rowAt,
     required AppLaneTabsLink? tabs,
+    required bool isAway,
     required double edge,
     required double side,
     required double top,
@@ -231,6 +235,7 @@ final class WayLanes {
             : AppLaneTabs.firstSymbol(context));
     final shared = ways.where((way) => way.isShared);
     return AppLaneLines(
+      isAway: isAway,
       columns: columns,
       rowAt: rowAt,
       start: start,

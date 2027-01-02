@@ -21,6 +21,7 @@ import '../chats/timeline_controller.dart';
 import '../chats/timeline_rows.dart';
 import '../chats/way_rows.dart';
 import '../lanes/lane_choice.dart';
+import '../lanes/lane_graph.dart';
 import '../lanes/lane_lines.dart';
 import '../lanes/lane_tabs.dart';
 import '../lanes/lane_texts.dart';
@@ -763,6 +764,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     ref.watch(scheduleLimitsProvider);
     final lanes = ref.watch(lanesProvider(widget.chatId));
     ref.watch(laneTabsProvider);
+    final hasGraph = ref.watch(laneGraphProvider);
+    ref.listen(laneGraphProvider, (_, _) => _followGraph());
     ref.listen(lanesProvider(widget.chatId), (last, next) {
       if (next.lost > (last?.lost ?? 0)) say(texts.threadLost);
       // At the opening nothing has changed yet.
@@ -939,6 +942,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       mails,
       aloneId: aloneId,
     );
+    final hasSeveral = wayLanes != null && wayLanes.ways.length > 1;
     // Who the person is does not change with the way.
     final shownAs =
         ref.watch(joinedPeopleProvider).join(ways, mails: mails).firstOrNull ??
@@ -1012,6 +1016,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       AppAction.showAllLanes: lanes.filter.isAll && aloneId == null
           ? null
           : showAllLanes,
+      AppAction.toggleGraph: !hasSeveral || finder != null
+          ? null
+          : () => _showGraph(isOn: !hasGraph),
       for (final (i, action) in AppAction.toggleLanes.indexed)
         action: switch (lanes.tabs.elementAtOrNull(i)) {
           final tab? when canSend && tab.isLane && wayLanes == null =>
@@ -1178,6 +1185,20 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         ],
       ],
     );
+    // At the other end than the way back, and only where there are lines.
+    final graph = !hasSeveral || finder != null
+        ? null
+        : AppRoundToggle(
+            icon: AppIcons.graph,
+            isOn: hasGraph,
+            label: texts.waysGraph,
+            hint: hasGraph ? texts.waysGraphHide : texts.waysGraphShow,
+            shortcut: isTouchPlatform
+                ? const []
+                : shortcutOf(context, AppAction.toggleGraph),
+            onChanged: (isOn) => _showGraph(isOn: isOn),
+          );
+    final sign = _signOf(texts, lanes);
     return AppActions(
       handlers: isCovered
           ? {for (final action in handlers.keys) action: null}
@@ -1223,15 +1244,21 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                           onClose: _finder.close,
                         ),
                       )
-                    : hasBarInRow
+                    : hasBarInRow || graph != null
                     ? Row(
                         children: [
                           Expanded(child: title),
-                          const SizedBox(width: 12),
-                          ConstrainedBox(
-                            constraints: BoxConstraints(maxWidth: barWidth),
-                            child: _barOf(texts, lanes, ways),
-                          ),
+                          if (hasBarInRow) ...[
+                            const SizedBox(width: 12),
+                            ConstrainedBox(
+                              constraints: BoxConstraints(maxWidth: barWidth),
+                              child: _barOf(texts, lanes, ways),
+                            ),
+                          ],
+                          if (graph != null) ...[
+                            const SizedBox(width: 8),
+                            graph,
+                          ],
                         ],
                       )
                     : title,
@@ -1298,6 +1325,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                             key: _mailFieldOf(_mailWay!.id),
                             talk: _mailWay!,
                             ownAddress: wayLanes?.of(_mailWay!.id)?.account,
+                            sign: sign,
                             maxHeight:
                                 _roomForField(media, safe, finder) -
                                 (wayTabs == null
@@ -1326,6 +1354,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                             color: way.colorIn(AppTheme.of(context)),
                           ),
                         },
+                        waySign: sign,
                         hidesTabs: wayLanes != null && !_hasWayTabs(lanes),
                         wayTabs: wayTabs,
                         actions: this,
@@ -1427,7 +1456,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   List<Object?>? _wayLanesOf;
 
   /// The columns that have room beside the messages.
-  List<int> get _columns => _wayLanes?.columns ?? _room.columns;
+  List<int> get _columns =>
+      _hidesGraph ? const [] : _wayLanes?.columns ?? _room.columns;
+
+  /// It looks like one chat: no lines stand beside the messages, and no room is
+  /// left for them, see [laneGraphProvider]. Lines of threads are always there.
+  bool get _hidesGraph => _wayLanes != null && !ref.read(laneGraphProvider);
   int _bends(LanesView lanes) =>
       _wayLanes?.bends ?? bendsOf(lanes, _room.columns);
 
@@ -1796,8 +1830,85 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   /// Without tabs the lines themselves are pressed, see [laneTabsProvider]. A
   /// thread of the open way is left by its tab, so then they are there.
   bool _hasWayTabs(LanesView lanes) =>
-      ref.read(laneTabsProvider) ||
+      ref.read(laneTabsProvider) && !_hidesGraph ||
       _mailWay == null && lanes.selected?.threadId != null;
+
+  void _showGraph({required bool isOn}) {
+    _look.end();
+    ref.read(laneGraphProvider.notifier).set(isOn: isOn);
+  }
+
+  /// The lines come in from the edge and the messages make room, or the other way
+  /// round. What somebody reads stays where it is.
+  void _followGraph() {
+    if (_wayLanes == null) return;
+    const part = AppBubble.boxBelow;
+    _scroll.isAtNewest
+        ? _scroll.holdNewest(part: part, moves: true)
+        : _scroll.hold(part: part, moves: true);
+  }
+
+  /// Chooses where the text goes while no line and no tab does. With one of them
+  /// it is not there: nobody needs two ways for the same.
+  Widget? _signOf(AppLocalizations texts, LanesView threads) {
+    final lanes = _wayLanes;
+    if (lanes == null ||
+        lanes.ways.length < 2 ||
+        !_hidesGraph ||
+        _hasWayTabs(threads)) {
+      return null;
+    }
+    final open = lanes.open;
+    return AppWaySign(
+      icon: open.look.icon,
+      color: open.ownColorIn(AppTheme.of(context)),
+      label: texts.wayChosen(open.toldApart(texts)),
+      onPressed: _openWays,
+      onMenu: (place) => _openWayMenu(open, place),
+      onRest: (isOn) => _lookAtWay(isOn ? open : null, isHeld: false),
+    );
+  }
+
+  /// All ways, with the one that the field writes to, and below them what the
+  /// lines do with a second press.
+  void _openWays(Rect place) {
+    _look.end();
+    final lanes = _wayLanes!;
+    final texts = AppLocalizations.of(context);
+    final open = lanes.open;
+    unawaited(
+      showAppContextMenu(
+        context,
+        place: place,
+        label: texts.lanesLabel,
+        closeLabel: texts.close,
+        entries: [
+          for (final way in lanes.ways)
+            AppContextMenuEntry(
+              lanes.spoken(texts, way),
+              way.look.icon,
+              // It is so already. Pressing a line twice shows only that one.
+              way.id == open.id ? () {} : () => _pressWay(way),
+              isChosen: way.id == open.id,
+            ),
+          lanes.alone == null
+              ? AppContextMenuEntry(
+                  texts.wayOnly(open.name),
+                  AppIcons.laneOnly,
+                  () => _showOnlyOpen(open),
+                )
+              : AppContextMenuEntry(
+                  texts.laneShowAll,
+                  AppIcons.eye,
+                  showAllLanes,
+                ),
+        ],
+      ),
+    );
+  }
+
+  void _showOnlyOpen(WayLane open) =>
+      ref.read(aloneWayProvider.notifier).show(open.id);
 
   final _hint = AppLaneHint();
 
@@ -2089,7 +2200,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   /// With large text the title is higher than the room that it has.
   void _measureTitle() {
     final title = _title.currentContext?.findRenderObject();
-    if (!mounted || title is! RenderBox || _columns.isEmpty) return;
+    if (!mounted || title is! RenderBox) return;
+    if (_wayLanes == null && _columns.isEmpty) return;
     final end = title.localToGlobal(
       Offset(0, title.size.height),
       ancestor: context.findRenderObject(),
@@ -2206,6 +2318,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     }
     final shown = lanes.rows ?? view.rows;
     final wayLanes = _wayLanes;
+    final hasSeveral = wayLanes != null && wayLanes.ways.length > 1;
     final merged = _merged;
     final count = merged?.length ?? shown.rows.length;
     // Null for a mail.
@@ -2357,6 +2470,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                   hasNode: (rowAt(i)?.isFirst ?? true) || startsNew(i),
                 ),
                 tabs: _hasWayTabs(lanes) ? _toTabs : null,
+                isAway: _hidesGraph,
                 edge: 14 + (_isRtl ? safe.right : safe.left),
                 side: MessageView.side,
                 top: topOfLanes,
@@ -2529,16 +2643,25 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           final chatHere = merged == null ? widget.chatId : _wayIdOf(merged[i]);
           final lane = wayLanes?.of(chatHere);
           // Those that share a place say which one it is.
-          final label = lane != null && lane.isShared && merged![i].startsWay
+          final label =
+              lane != null &&
+                  lane.isShared &&
+                  !_hidesGraph &&
+                  merged![i].startsWay
               ? AppWayLabel(icon: lane.look.icon, name: lane.name)
               : null;
           final spokenWay = wayLanes?.alone == null ? lane?.name : null;
+          // Of one service alone the bar says it once for all.
+          final wayColor = _hidesGraph && hasSeveral && wayLanes.alone == null
+              ? lane?.ownColorIn(theme)
+              : null;
           final common = [
             texts,
             minute,
             label == null ? null : lane?.look.icon,
             label == null ? null : lane?.name,
             spokenWay,
+            wayColor,
           ];
           final hasGap = merged?[i].lacksOlder ?? false;
           Widget withGap(Widget child) => !hasGap
@@ -2567,6 +2690,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               label: label,
               lane: lane,
               spokenLane: spokenWay,
+              wayColor: wayColor,
               isBelowOwn: isBelowOwn,
             );
             if (hasGap) return built[i] = withGap(build());
@@ -2608,6 +2732,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               canReply: canReply,
               wayLabel: label,
               spokenWay: spokenWay,
+              wayColor: wayColor,
               startsChat: false,
               startsLane: false,
               beside: null,
@@ -2645,6 +2770,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             startsNew: startsNew(i),
             wayLabel: label,
             spokenWay: spokenWay,
+            wayColor: wayColor,
             newFrom: firstNew,
             endsBlock: i > 0 && startsNew(i - 1),
             now: now,
@@ -2814,7 +2940,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   void _openMailMenu(MailRow row, Rect place) =>
       _doingsOf(row.talkId)?.openMenu(
-        mailSpoken(context, row.mail, namesOrigin: true),
+        mailSpoken(
+          context,
+          row.mail,
+          lane: _wayLanes?.of(row.talkId)?.name,
+          namesOrigin: true,
+        ),
         _waysOfMail(AppLocalizations.of(context), row),
         place,
       );
@@ -2867,6 +2998,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     required Widget? label,
     required WayLane? lane,
     required String? spokenLane,
+    required Color? wayColor,
     required bool isBelowOwn,
   }) {
     final theme = AppTheme.of(context);
@@ -2918,6 +3050,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 ? null
                 : () => _scroll.show(MailRow.keyOf(row.talkId, answered.id)),
             saysUnchecked: true,
+            wayColor: wayColor,
             found: found,
             isCurrentHit: isCurrentHit && _focused == null,
             isFocused: _focused == row.key,
@@ -3480,7 +3613,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   @override
   void openDetails(Message message) => _open(
-    MessageDetailsDialog(chatId: widget.chatId, messageKey: message.key),
+    MessageDetailsDialog(
+      chatId: widget.chatId,
+      messageKey: message.key,
+      way: _wayLanes?.of(widget.chatId)?.name,
+    ),
   );
 
   @override
@@ -4461,6 +4598,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     required bool isMember,
   }) => [
     texts.moment(context, message.time, clockTime()),
+    ?_wayLanes?.of(widget.chatId)?.name,
     switch (message.delivery) {
       // In a chat that has ended nothing waits any more.
       Delivery.sending => isMember ? texts.sending : null,

@@ -40,6 +40,24 @@ extension LaneColors on AppThemeData {
       ? ownGrounds
       : [for (final color in ownGrounds) laneTrace(lane, on: color)];
 
+  /// The light of a service at the edge of a message. On the ground of own ones
+  /// its colour could be the same as the ground, so it gets lighter there, or
+  /// darker on a light one, until it is seen everywhere.
+  Color wayLight(Color service, {required List<Color> on}) {
+    final towards = on.first.computeLuminance() < 0.18
+        ? colors.onColor
+        : colors.onLight;
+    var light = service;
+    for (var i = 1; i <= 10; i++) {
+      if (on.every((ground) => _contrast(light, ground) >= leastOfLight)) break;
+      light = Color.lerp(service, towards, i / 10)!;
+    }
+    return light;
+  }
+
+  /// Against the ground, where the light is strongest.
+  static const leastOfLight = 2.6;
+
   static double _contrast(Color a, Color b) {
     final (one, other) = (a.computeLuminance(), b.computeLuminance());
     return one > other

@@ -77,6 +77,7 @@ const _conversation = [
     AppAction.laneMenu,
     AppAction.highlightLane,
     AppAction.showAllLanes,
+    AppAction.toggleGraph,
     AppAction.finishLane,
     AppAction.openThreads,
   ],

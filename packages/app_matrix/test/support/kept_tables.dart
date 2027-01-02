@@ -1029,6 +1029,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'full_swipe': 'what a swipe all the way does',
     'own_bubbles': 'which ground own messages have',
     'list_lights': 'whether lights stand behind the list',
+    'lane_graph': 'whether the lines of the services stand beside a chat',
     'matrix_sign': 'whether chats of Matrix have a sign',
     'sender_logos': 'never here: a workplace device has no mail',
     'mail_tidy_closed': 'the same',

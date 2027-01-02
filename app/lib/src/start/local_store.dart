@@ -70,6 +70,7 @@ final class LocalStore {
     'identity_later',
     protectLater,
     'lane_hint',
+    'lane_graph',
     'matrix_sign',
     'sender_logos',
     'contacts',

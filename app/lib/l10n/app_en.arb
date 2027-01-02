@@ -3842,6 +3842,7 @@
     }
   },
   "actionShowAllLanes": "Show all threads",
+  "actionToggleGraph": "Show or hide the lines of the services",
   "actionToggleLane": "Show or hide tab {number}",
   "@actionToggleLane": {
     "placeholders": {
@@ -7204,6 +7205,17 @@
   },
   "waysLabel": "Ways to this person",
   "wayMenu": "Menu of the service",
+  "waysGraph": "Lines of the services",
+  "waysGraphShow": "Show the lines of the services",
+  "waysGraphHide": "Hide the lines of the services",
+  "wayChosen": "Where the text goes: {way}",
+  "@wayChosen": {
+    "placeholders": {
+      "way": {
+        "type": "String"
+      }
+    }
+  },
   "wayField": "Message on {way}",
   "@wayField": {
     "placeholders": {

@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import '../controls/app_pressable.dart';
 import '../icons/app_icon.dart';
 import '../icons/icon_data.dart';
+import '../icons/icons.g.dart';
 import '../input/app_text_input.dart' show isTouchPlatform;
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
@@ -17,6 +18,7 @@ final class AppContextMenuEntry {
     this.icon,
     this.onPressed, {
     this.isDanger = false,
+    this.isChosen = false,
   });
 
   final String label;
@@ -25,6 +27,9 @@ final class AppContextMenuEntry {
 
   /// It takes something away.
   final bool isDanger;
+
+  /// It is so already, among others to choose from.
+  final bool isChosen;
 }
 
 /// Opens a menu beside [place], such as a row or the tip of the pointer.
@@ -177,6 +182,7 @@ class AppMenuEntries extends StatelessWidget {
                     radius: AppRadii.l,
                     ringGap: -3,
                     shrinks: false,
+                    selected: entry.isChosen ? true : null,
                     onPressed: () => run(entry.onPressed),
                     builder: (context, state) {
                       final color = entry.isDanger
@@ -207,10 +213,21 @@ class AppMenuEntries extends StatelessWidget {
                                 entry.label,
                                 style: theme.text(
                                   AppTextSizes.body,
+                                  weight: entry.isChosen
+                                      ? FontWeight.w600
+                                      : null,
                                   color: color,
                                 ),
                               ),
                             ),
+                            if (entry.isChosen) ...[
+                              const SizedBox(width: 8),
+                              AppIcon(
+                                AppIcons.check,
+                                size: AppTextSizes.title,
+                                color: color,
+                              ),
+                            ],
                             const SizedBox(width: 18),
                             AppIcon(
                               entry.icon,

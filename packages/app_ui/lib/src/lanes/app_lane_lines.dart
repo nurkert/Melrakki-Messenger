@@ -69,6 +69,7 @@ final class AppLaneLines {
     this.look,
     this.onMenu,
     this.motion,
+    this.isAway = false,
   });
 
   /// The columns that are shown, one beside the other. The colour of a lane
@@ -128,6 +129,14 @@ final class AppLaneLines {
 
   /// The other mouse button on a line, with the place on the screen.
   final void Function(LaneId lane, Rect place)? onMenu;
+
+  /// Somebody does not want to see them now: nothing is drawn, nothing can be
+  /// pressed, and the messages have all of the room. The rows stay the same, so
+  /// that no message is built from the beginning when the lines come back.
+  final bool isAway;
+
+  /// How much of the width of a row belongs to the lanes.
+  double get room => isAway ? 0 : inset;
 
   /// Whether [lane] has no line of its own.
   bool isShared(LaneId lane) => !tabOf.containsKey(lane);

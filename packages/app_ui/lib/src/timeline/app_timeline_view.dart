@@ -1129,7 +1129,7 @@ class _AppTimelineViewState extends State<AppTimelineView>
                 id: id,
                 row: lanes.rowAt(index),
                 rows: _rows,
-                inset: lanes.inset,
+                inset: lanes.room,
                 child: switch (lanes.look) {
                   final look? => AppLaneFade(
                     look: look,
@@ -1164,7 +1164,7 @@ class _AppTimelineViewState extends State<AppTimelineView>
     // For a screen reader, at the symbols of the lanes. Nothing of it is seen or
     // takes a press.
     if (isAbove)
-      if (widget.lanes case final lanes? when _isPlaced)
+      if (widget.lanes case final lanes? when _isPlaced && !lanes.isAway)
         for (final (i, spoken) in lanes.spoken.indexed)
           PositionedDirectional(
             start: lanes.start + lanes.gap * (i - 0.5),
@@ -1275,9 +1275,12 @@ class _AppTimelineViewState extends State<AppTimelineView>
           Positioned(top: 0, left: 0, right: 0, child: edge),
         ..._lanes(isAbove: true),
         if (widget.dayAt != null)
-          PositionedDirectional(
+          // It goes along when the lanes come or go.
+          AnimatedPositionedDirectional(
+            duration: theme.duration(AppDurations.base),
+            curve: Curves.easeOutCubic,
             top: widget.topPadding - _signRise,
-            start: 20 + (widget.lanes?.inset ?? 0),
+            start: 20 + (widget.lanes?.room ?? 0),
             end: 20,
             child: IgnorePointer(
               child: ValueListenableBuilder(

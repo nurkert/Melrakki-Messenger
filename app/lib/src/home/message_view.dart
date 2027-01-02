@@ -125,6 +125,7 @@ class MessageView extends ConsumerWidget {
     this.startsLane = false,
     this.startsChat = false,
     this.spokenWay,
+    this.wayColor,
     this.beside,
     this.silence,
     this.seenBy,
@@ -185,6 +186,9 @@ class MessageView extends ConsumerWidget {
   /// The service through which it came, for a screen reader: it does not see the
   /// line beside it. Null where there is only one.
   final String? spokenWay;
+
+  /// Of the service, where no line says it, see [AppBubble.way].
+  final Color? wayColor;
 
   /// What the lanes do beside it. Null where none are shown.
   final RowLanes? beside;
@@ -838,6 +842,7 @@ class MessageView extends ConsumerWidget {
               ),
               _ => null,
             },
+            way: wayColor,
             tint: switch (beside) {
               RowLanes(isDrawn: true, :final column?) when column > 0 =>
                 theme.laneColor(column),
