@@ -67,13 +67,15 @@ final class FolderReader {
 
   /// Learns everything that is new in a folder. The first time it reads back to
   /// [since]. [resyncs] says whether the server may be asked for all changes in
-  /// one answer, which cannot be divided. Nothing is taken for known before
+  /// one answer, which cannot be divided. With [isLook] no conversation hears of
+  /// what comes, see [FolderNews.isLook]. Nothing is taken for known before
   /// every answer has come and could be read.
   Future<void> catchUp(
     ImapSession session,
     int folderId, {
     required DateTime since,
     bool resyncs = true,
+    bool isLook = false,
   }) async {
     final folder = await _folder(folderId);
     final validity = folder.uidValidity, modSeq = folder.modSeq;
@@ -88,7 +90,7 @@ final class FolderReader {
       since: asksForAll ? (uidValidity: validity, modSeq: modSeq) : null,
     );
     final isNew = await _box.openFolder(folderId, opened.uidValidity);
-    final scan = _Scan(folderId, opened.uidValidity);
+    final scan = _Scan(folderId, opened.uidValidity, isLook: isLook);
     final known = await _box.knownUids(folderId);
     final next = isNew ? null : folder.uidNext;
     if (next == null) {
@@ -164,7 +166,11 @@ final class FolderReader {
 
   /// Loads older mails of a folder that was caught up with. Returns false once
   /// there are no more.
-  Future<bool> readOlder(ImapSession session, int folderId) async {
+  Future<bool> readOlder(
+    ImapSession session,
+    int folderId, {
+    bool isLook = false,
+  }) async {
     final folder = await _folder(folderId);
     final opened = await session.select(folder.path);
     if (opened.uidValidity != folder.uidValidity || folder.uidNext == null) {
@@ -172,7 +178,7 @@ final class FolderReader {
       return true;
     }
     final known = await _box.knownUids(folderId);
-    final scan = _Scan(folderId, opened.uidValidity);
+    final scan = _Scan(folderId, opened.uidValidity, isLook: isLook);
     var from = opened.count;
     if (known.keys.firstOrNull case final first?) {
       final told = await session.mailsBetween(first, first);
@@ -347,6 +353,7 @@ final class FolderReader {
         folderId: scan.folderId,
         uidValidity: scan.uidValidity,
         arrived: arrived,
+        isLook: scan.isLook,
       ),
     );
     for (final one in arrived) {
@@ -359,10 +366,13 @@ final class FolderReader {
 
 /// What one round has found out.
 final class _Scan {
-  _Scan(this.folderId, this.uidValidity);
+  _Scan(this.folderId, this.uidValidity, {required this.isLook});
 
   final int folderId;
   final int uidValidity;
+
+  /// See [FolderNews.isLook].
+  final bool isLook;
   final gone = <UidRange>[];
   final flags = <int, MailFlags>{};
   final seen = <int>{};

@@ -76,6 +76,7 @@ final class LocalStore {
     'contacts_chosen',
     'contacts_refused',
     'mail_tidy_closed',
+    'mail_spam_closed',
     'link_previews',
     'link_previews_encrypted',
     'bridge_bots',

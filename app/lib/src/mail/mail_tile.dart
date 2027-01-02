@@ -55,6 +55,12 @@ List<AppContextMenuEntry> mailTalkEntries(
       AppIcons.trash,
       () => unawaited(toasts.putAway(talk, MailShelf.trash)),
     ),
+    if (talk.kind != ConversationKind.self)
+      AppContextMenuEntry(
+        texts.mailSpam,
+        AppIcons.spam,
+        () => unawaited(toasts.putAway(talk, MailShelf.spam)),
+      ),
     AppContextMenuEntry(
       texts.mailSelect,
       AppIcons.checks,
@@ -389,6 +395,10 @@ class ListToast extends ConsumerWidget {
           MailToast(shelf: MailShelf.archive) => texts.mailArchived(
             toast.count,
           ),
+          MailToast(shelf: MailShelf.spam) => texts.mailMovedToSpam(
+            toast.count,
+          ),
+          MailToast(shelf: MailShelf.back) => texts.mailMovedBack(toast.count),
           _ => texts.mailTrashed(toast.count),
         },
         actionLabel: !canUndo ? texts.close : texts.undo,

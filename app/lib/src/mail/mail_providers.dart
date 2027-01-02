@@ -224,6 +224,9 @@ final class MailToasts extends Notifier<MailToast?> {
 
   void failed(MailFailure failure) => _show(MailToast.failed(failure));
 
+  void moved(MailShelf shelf, MailStep step) =>
+      _show(MailToast.moved(shelf, step));
+
   void unsubscribed(MailTalk talk, MailStep? step) =>
       _show(MailToast.unsubscribed(talk, step));
 
@@ -463,12 +466,12 @@ final readsMailProvider = Provider<ReadsMail>(
       (raw, known) => viewMail(raw, knownDomains: known),
 );
 
-/// The mails of one open conversation that were read already. Two at a time: a
+/// The mails of one open conversation or folder that were read already. Two at a time: a
 /// fast scroll would start an isolate for each of them.
 final class MailsRead {
   MailsRead(this._talk, this._read, this._known);
 
-  final OpenMailTalk _talk;
+  final OpenMails _talk;
   final ReadsMail _read;
   final Iterable<String> Function() _known;
   final _all = <String, Future<ReadMailNow>>{};

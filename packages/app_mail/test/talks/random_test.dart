@@ -625,9 +625,15 @@ final class _History {
   /// Whether a mail is hidden or unread, from its places as anybody can ask
   /// for them.
   Future<void> _look(ModelLetter mail, List<MailFolder> folders) async {
-    bool hides(int id) => const {
-      FolderRole.junk, FolderRole.trash, FolderRole.drafts, //
-    }.contains(folders.firstWhere((f) => f.id == id).role);
+    bool hides(int id) {
+      final folder = folders.firstWhere((f) => f.id == id);
+      return folder.path != 'INBOX' &&
+          const {
+            null, FolderRole.junk, FolderRole.trash, FolderRole.drafts, //
+            FolderRole.flagged,
+          }.contains(folder.role);
+    }
+
     final places = await box.placesOf(mail.id);
     if (places.isEmpty) return;
     final seen = {for (final place in places) place.folderId};

@@ -182,10 +182,13 @@ class _AppMailViewState extends State<AppMailView> {
                       texts: texts,
                       edge: 0,
                       mayHideText: widget.mayHideText,
-                      waiting: {
-                        for (final picture in _remote)
-                          if (!widget.pictures.mayOpen(picture)) picture.remote,
-                      }.length,
+                      waiting: !widget.pictures.mayAsk
+                          ? 0
+                          : {
+                              for (final picture in _remote)
+                                if (!widget.pictures.mayOpen(picture))
+                                  picture.remote,
+                            }.length,
                       onLoad: () => widget.pictures.ask(_remote),
                       isPlain: widget.plain == null ? null : _isPlain,
                       onVersion: _choose,

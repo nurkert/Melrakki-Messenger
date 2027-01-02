@@ -18,11 +18,21 @@ final class FlagWork extends EntryWork {
 
 /// Archiving, deleting and spam are moves too: nothing is deleted for ever.
 final class MoveWork extends EntryWork {
-  const MoveWork({required this.from, required this.to});
+  const MoveWork({
+    required this.from,
+    required this.to,
+    this.add = MailFlags.none,
+    this.remove = MailFlags.none,
+  });
 
   /// Null once the folder does not exist any more.
   final int? from;
   final int? to;
+
+  /// Marks that change with it, such as that it is spam. Left out where the
+  /// server takes no such mark.
+  final MailFlags add;
+  final MailFlags remove;
 }
 
 final class SendWork extends EntryWork {

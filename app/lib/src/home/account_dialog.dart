@@ -18,6 +18,7 @@ import '../identity/devices_dialog.dart';
 import '../identity/identity_providers.dart';
 import '../identity/identity_texts.dart';
 import '../mail/mail_accounts_dialog.dart';
+import '../mail/mail_folders_dialog.dart';
 import '../mail/mail_providers.dart';
 import '../media/avatar_store.dart';
 import '../media/ear_setting.dart';
@@ -223,6 +224,7 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
               const ServicesRow(),
               const ContactsRow(),
               const MailRow(),
+              const MailFoldersRow(),
               // The only way to them without a keyboard.
               AppRow(
                 icon: AppIcons.search,

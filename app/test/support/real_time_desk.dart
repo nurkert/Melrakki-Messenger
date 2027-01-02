@@ -114,6 +114,24 @@ final class RealTimeDesk implements MailDesk {
       _RealTimeTalk(await _time.run(() => _desk.openTalk(talkId)), _time);
 
   @override
+  Future<List<MailFolderInfo>> folders() => _time.run(_desk.folders);
+
+  @override
+  Future<void> lookForFolders() => _time.run(_desk.lookForFolders);
+
+  @override
+  Future<OpenMailFolder> openFolder(String folderId) async =>
+      _RealTimeFolder(await _time.run(() => _desk.openFolder(folderId)), _time);
+
+  @override
+  Future<void> chooseSpam(String accountId, String? folderId) =>
+      _time.run(() => _desk.chooseSpam(accountId, folderId));
+
+  @override
+  Future<List<KnownInSpam>> knownInSpam({Set<String> people = const {}}) =>
+      _time.run(() => _desk.knownInSpam(people: people));
+
+  @override
   void wantLogo(MailTalk talk) => _time.now(() => _desk.wantLogo(talk));
 
   @override
@@ -255,6 +273,59 @@ final class _RealTimeTalk implements OpenMailTalk {
 
   @override
   Future<void> close() => _time.run(_talk.close);
+}
+
+final class _RealTimeFolder implements OpenMailFolder {
+  _RealTimeFolder(this._folder, this._time);
+
+  final OpenMailFolder _folder;
+  final RealTime _time;
+
+  @override
+  MailFolderInfo? get folder => _folder.folder;
+
+  @override
+  List<MailItem> get mails => _folder.mails;
+
+  @override
+  bool get hasOlder => _folder.hasOlder;
+
+  @override
+  bool get isReading => _folder.isReading;
+
+  @override
+  MailFailure? get problem => _folder.problem;
+
+  @override
+  Stream<void> get updates => _folder.updates;
+
+  @override
+  Future<void> read() => _time.run(_folder.read);
+
+  @override
+  Future<void> loadOlder() => _time.run(_folder.loadOlder);
+
+  @override
+  Future<Uint8List> source(String mailId) =>
+      _time.run(() => _folder.source(mailId));
+
+  @override
+  Future<void> checkSender(String mailId) =>
+      _time.run(() => _folder.checkSender(mailId));
+
+  @override
+  Future<void> mark(String mailId, {required bool isRead}) =>
+      _time.run(() => _folder.mark(mailId, isRead: isRead));
+
+  @override
+  List<MailShelf> shelvesFor(String mailId) => _folder.shelvesFor(mailId);
+
+  @override
+  Future<MailStep> move(String mailId, MailShelf shelf) async =>
+      _RealTimeStep(await _time.run(() => _folder.move(mailId, shelf)), _time);
+
+  @override
+  Future<void> close() => _time.run(_folder.close);
 }
 
 final class _RealTimeStep implements MailStep {

@@ -235,7 +235,7 @@ void main() {
       'conversation', 'withPerson', 'lanes', 'lane', 'mails', 'thread',
       'candidates', 'alike', 'due', 'toCheck', 'hasWrittenTo', 'oddNames',
       'newestHeads', 'unreadContents', 'knownDomains', 'storedAfter',
-      'lost',
+      'lost', 'looked', 'knownInSpam',
       // Only a part of what saveIdentity does.
       'setOwnAddresses',
     };
@@ -280,7 +280,7 @@ void main() {
       for (final (point, (_, seen)) in results.indexed) {
         // A mail of which not all was here when it ended leads to nothing.
         final real = write == 'send' && seen.length == before.length + 1
-            ? (seen.where((line) => !line.startsWith('mail 12 ')).toList())
+            ? (seen.where((line) => !line.startsWith('mail 13 ')).toList())
             : seen;
         expect(
           real,

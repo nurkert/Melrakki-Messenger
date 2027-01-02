@@ -45,6 +45,7 @@ final class FolderNews {
     this.flags = const {},
     this.uidNext,
     this.modSeq,
+    this.isLook = false,
   }) {
     checkUid(uidValidity);
     for (final (first, last) in gone) {
@@ -72,6 +73,10 @@ final class FolderNews {
   /// everything before it was given: null leaves it as it was.
   final int? uidNext;
   final int? modSeq;
+
+  /// The folder was read because somebody looked into it. What has [arrived] by
+  /// that stands in no conversation.
+  final bool isLook;
 }
 
 /// What has changed in the vault. Sent once it is written, in that order.

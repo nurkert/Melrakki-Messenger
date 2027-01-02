@@ -24,6 +24,7 @@ abstract final class MailSteps {
     _createTalks,
     _createFilingRules,
     _createApart,
+    _createLooked,
   ];
 
   /// The bytes of its mails, in a file of their own.
@@ -531,6 +532,12 @@ abstract final class MailSteps {
       '(SELECT id FROM conversations WHERE talk_id <> id)',
     );
   }
+
+  /// Whether a mail is known there only because somebody has looked into the
+  /// folder. Conversations do not change by that.
+  static Future<void> _createLooked(Transaction t) => t.execute(
+    'ALTER TABLE places ADD COLUMN is_looked INTEGER NOT NULL DEFAULT 0',
+  );
 
   static Future<void> _createRaw(Transaction t) async {
     await t.execute('CREATE TABLE owner (account_id TEXT NOT NULL)');

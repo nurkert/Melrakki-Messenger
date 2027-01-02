@@ -79,6 +79,7 @@ extension ActionLabels on AppLocalizations {
     AppAction.openAccount => actionOpenAccount,
     AppAction.openAppearance => actionOpenAppearance,
     AppAction.openIgnored => actionOpenIgnored,
+    AppAction.openMailFolders => actionOpenMailFolders,
     AppAction.openServices => actionOpenServices,
     AppAction.toggleBrightness => actionToggleBrightness,
     AppAction.lock => actionLock,
@@ -99,6 +100,7 @@ extension ActionLabels on AppLocalizations {
     AppAction.endChat ||
     AppAction.pinnedChatForward ||
     AppAction.pinnedChatBack => otherWordsPinChat,
+    AppAction.openMailFolders => otherWordsMailFolders,
     _ => null,
   };
 

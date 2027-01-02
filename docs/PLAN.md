@@ -491,6 +491,7 @@ The server is the truth; the vault holds a mirror and a queue of local changes.
 - Connections end at once at a lock. Only a mail that still waits so that it can be taken back gets up to two seconds to go out, as messages do.
 - After a sleep, or in another network, Melrakki asks the servers anew: a dead connection says nothing by itself.
 - What others have marked as deleted is hidden, as other programs do, and comes back if the mark goes.
+- A mail that leaves a folder in another program can be on its way to another one. The sent mails, the archive, spam and the trash are looked through at once then. If it is in none of them it leaves its conversation, and the vault a day later. What the user has written stays, because that can be the only copy.
 - A mail whose sending result is unknown is marked and never resent silently.
 
 Tests: Dovecot, a server without CONDSTORE, a UIDVALIDITY change, connection loss while sending.
@@ -522,10 +523,13 @@ Tests: Dovecot, a server without CONDSTORE, a UIDVALIDITY change, connection los
 - A mail from the user belongs to its recipient; with several, to the first one, with the others shown. A reply that goes where a mail asked for it, to a `Reply-To` or to its list, stays in the lane of that mail. One that goes to somebody else belongs there. A Message-ID that a mail of the user has, or that leads to several conversations, says nothing here, because everybody who got a mail can copy its ID.
 - A lane holds the mails of one conversation that have or name a common Message-ID, also that of a mail which is missing. It never reaches into another conversation: whoever names the mail of somebody else stays in the own one. In the view of the whole thread, mails from people to whom nobody in it has written are marked.
 - The order in which mails arrive changes nothing. If a late mail joins two lanes, the one that this device has known longer gives the ID; whatever hangs on the other one still finds the lane. If the mail goes, both are back with their IDs and names. An ID belongs to one conversation: a mail that is away for a while, in the trash or with the unclear senders, comes back to its ID, its name and what the user had joined.
-- Mails in spam, trash and drafts are in the folder view only.
+- Conversations are made of what the app reads by itself: the inbox, the sent mails and the archive, and for those who have no archive what was put into the folder with all mails from here. Mails that are only in spam, trash, drafts or a folder of the user's own are in the folder view only. So a look into a folder never changes the list of conversations, also not for the older mails of the archive that it brings here.
 - `Reply-To` is used for replying, never for identity. The display name is only a label. If it contains another address or matches a known contact with a different address, the mail shows a warning.
 - Assigning to a topic never moves mail on the server unless a rule says so.
-- The classic folder view is always available.
+- The classic folder view is always available, from the page of the mail accounts and the palette. It leaves out the inbox, because that is what the conversations are.
+- **Folders** (2027-01-01). Spam is read with the inbox, at first its newest 200 mails, header blocks only. Every other folder is read once somebody opens it, in portions of 200, and followed from then on. What comes here by such a look stands in no conversation until that loads its older mails itself. How much is unread is the count of the server (STATUS), and is said only for spam and own folders.
+- **Spam and back.** "Spam" moves the mails of others to the junk folder and marks them `$Junk`, "Not spam" moves one to the inbox and marks it `$NotJunk`. Where a server keeps no such marks they are left out. Both wait a few seconds like archiving, and undoing brings the marks from before back. Out of the trash a mail goes to where it belongs: the inbox, the sent mails or the drafts. A mail that was in spam or the trash first gives no notice when it comes to the inbox.
+- **A mail in spam by mistake.** If one that is unread and at most two weeks old says it is from an address to which the user has written, or that is in the contacts, one line above the list says so, with the address and never with the name. It gives no notice and does not claim that the mail is honest. If the provider says that the sender is false, there is no line. Closing it holds for the mails that are there.
 
 ### Who really sent it
 

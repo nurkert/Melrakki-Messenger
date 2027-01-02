@@ -242,7 +242,8 @@ test('changing the language keeps the place and the night', async ({ page }) => 
   await page.goto(home.de);
   await page.locator('#day').click();
   await page.evaluate(() => document.querySelector('#security').scrollIntoView({ behavior: 'instant' }));
-  const top = () => page.evaluate(() => Math.round(document.querySelector('#security').getBoundingClientRect().top));
+  // Not a number until the next page has come as far as this section.
+  const top = () => page.evaluate(() => Math.round(document.querySelector('#security')?.getBoundingClientRect().top));
   const before = await top();
   await page.locator('.lang a[lang=en]').click();
   await expect(page).toHaveURL(home.en);

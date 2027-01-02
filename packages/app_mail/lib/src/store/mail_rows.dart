@@ -254,12 +254,12 @@ Row rowOfWork(EntryWork work) => switch (work) {
     'add_flags': add.bits,
     'remove_flags': remove.bits,
   },
-  MoveWork(:final from, :final to) => {
+  MoveWork(:final from, :final to, :final add, :final remove) => {
     'kind': EntryKind.move,
     'from_folder': from,
     'to_folder': to,
-    'add_flags': 0,
-    'remove_flags': 0,
+    'add_flags': add.bits,
+    'remove_flags': remove.bits,
   },
   SendWork(:final sender, :final recipients) => {
     'kind': EntryKind.send,
@@ -278,16 +278,19 @@ Row rowOfWork(EntryWork work) => switch (work) {
 
 MailEntry entryIn(Row row) {
   final add = MailFlags.fromBits(row['add_flags']! as int);
+  final remove = MailFlags.fromBits(row['remove_flags']! as int);
   final to = row['to_folder'] as int?;
   return MailEntry(
     id: row['id']! as int,
     mailId: row['mail_id']! as int,
     work: switch (row['kind']) {
-      EntryKind.flags => FlagWork(
+      EntryKind.flags => FlagWork(add: add, remove: remove),
+      EntryKind.move => MoveWork(
+        from: row['from_folder'] as int?,
+        to: to,
         add: add,
-        remove: MailFlags.fromBits(row['remove_flags']! as int),
+        remove: remove,
       ),
-      EntryKind.move => MoveWork(from: row['from_folder'] as int?, to: to),
       EntryKind.send => SendWork(
         sender: row['sender']! as String,
         recipients: [
