@@ -182,6 +182,9 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
   late bool _hasCopies = '${_kept.cc}${_kept.bcc}'.isNotEmpty;
   late final _text = TextEditingController(text: _kept.text);
 
+  /// What somebody else has written has a field of its own.
+  late final _passedOn = TextEditingController(text: _kept.passedOn);
+
   /// The account and its address from which it goes out.
   late (String, String) _from = _firstFrom();
 
@@ -248,7 +251,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
     if (chosen case final now?) {
       onFilesChanged([for (final file in now.files) file.name]);
     }
-    for (final one in [_to, _cc, _bcc, _subject, _text]) {
+    for (final one in [_to, _cc, _bcc, _subject, _text, _passedOn]) {
       one.addListener(_keep);
     }
     waiting.addListener(_keep);
@@ -282,9 +285,10 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
       if (isNew) {
         _from = _firstFrom();
         _subject.text = mail.subject;
-        _text.value = TextEditingValue(
-          text: mail.text,
-          // The own words come first.
+        _text.text = mail.text;
+        _passedOn.value = TextEditingValue(
+          text: mail.passedOn,
+          // Its beginning is in sight.
           selection: const TextSelection.collapsed(offset: 0),
         );
       }
@@ -303,7 +307,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
   @override
   void dispose() {
     waiting.removeListener(_keep);
-    for (final one in [_to, _cc, _bcc, _subject, _text]) {
+    for (final one in [_to, _cc, _bcc, _subject, _text, _passedOn]) {
       one.dispose();
     }
     _subjectFocus.dispose();
@@ -324,6 +328,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
     bcc: _bcc.text,
     subject: _subject.text,
     text: _text.text,
+    passedOn: _passedOn.text,
     isCut: _kept.isCut,
     files: _files,
   );
@@ -337,6 +342,9 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
     }
   }
 
+  bool get _hasNoText =>
+      _text.text.trim().isEmpty && _passedOn.text.trim().isEmpty;
+
   Future<void> _send() async {
     final to = mailAddressesIn(_to.text);
     final cc = mailAddressesIn(_cc.text), bcc = mailAddressesIn(_bcc.text);
@@ -344,7 +352,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
     if (_lostFrom != null || _missing.isNotEmpty) return;
     if (to.good.isEmpty ||
         [...to.bad, ...cc.bad, ...bcc.bad].isNotEmpty ||
-        _text.text.trim().isEmpty) {
+        _hasNoText) {
       return setState(() => _isChecked = true);
     }
     if (_subject.text.trim().isEmpty && !_wasTold) {
@@ -370,6 +378,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
         bcc: bcc.good,
         subject: _subject.text.trim(),
         text: _text.text.trim(),
+        passedOn: _passedOn.text.trim(),
         // Of another account nobody can mark it there.
         forwards: forwarded?.accountId == _from.$1 ? forwarded?.mailId : null,
         files: files,
@@ -551,7 +560,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
                   label: texts.mailTextField,
                   controller: _text,
                   hint: texts.mailTextHint,
-                  error: _isChecked && _text.text.trim().isEmpty
+                  error: _isChecked && _hasNoText
                       ? texts.mailTextMissing
                       : null,
                   enabled: !_isBusy,
@@ -562,6 +571,18 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
                   capitalization: TextCapitalization.sentences,
                   onChanged: (_) => _typed(),
                 ),
+                if (_isForward || _kept.passedOn.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  AppTextField(
+                    label: texts.mailForwardLine,
+                    controller: _passedOn,
+                    enabled: !_isBusy,
+                    maxLines: 8,
+                    keyboardType: TextInputType.multiline,
+                    action: TextInputAction.newline,
+                    onChanged: (_) => _typed(),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 for (final row in fileRows(texts))
                   Padding(

@@ -1104,7 +1104,7 @@ final class VaultMailDesk implements MailDesk {
     if (held == null) throw const MailException(MailFailure.unexpected);
     await _remember(wire, settings, names);
     held.line.start();
-    _tell();
+    await _showOwnAddresses();
     return accounts.firstWhere((one) => one.id == account.id);
   });
 
@@ -1181,6 +1181,21 @@ final class VaultMailDesk implements MailDesk {
     _tell();
   });
 
+  /// The user has other addresses than before. What is on the screen says at
+  /// once from where an answer goes out, and who gets it: otherwise the next one
+  /// would be about what was true before.
+  Future<void> _showOwnAddresses() async {
+    for (final held in _held.values) {
+      held.items.forgetHeads();
+    }
+    await Future.wait([
+      for (final talk in [..._open]) talk.reload(),
+      for (final folder in [..._openFolders]) folder.reload(),
+    ]);
+    _tell();
+    _readSoon();
+  }
+
   @override
   Future<void> saveAlias(String accountId, OwnMailAddress alias) =>
       _guard(() async {
@@ -1192,14 +1207,14 @@ final class VaultMailDesk implements MailDesk {
             signature: alias.signature.replaceAll('\r\n', '\n').trim(),
           ),
         );
-        _tell();
+        await _showOwnAddresses();
       });
 
   @override
   Future<void> removeAlias(String accountId, String aliasId) =>
       _guard(() async {
         await _account(accountId).removeAlias(aliasId);
-        _tell();
+        await _showOwnAddresses();
       });
 
   @override
@@ -1288,7 +1303,8 @@ final class VaultMailDesk implements MailDesk {
       );
     }
     await _read();
-    _tell();
+    // His address is somebody else for the others now.
+    await _showOwnAddresses();
   });
 
   @override
@@ -1619,6 +1635,7 @@ final class VaultMailDesk implements MailDesk {
     HeldAccount held,
     MailDraft draft,
     String own, {
+    String passedOn = '',
     List<MailContact> blind = const [],
     ({int mailId, MailFlags flags})? about,
   }) async {
@@ -1640,7 +1657,7 @@ final class VaultMailDesk implements MailDesk {
     }
     final id = newMessageId(sender);
     // What stands below the words of the user is not looked at for signs.
-    final words = partPassedOn(own).$1.trimRight();
+    final words = own.trimRight();
     final html = draft.text.startsWith(words)
         ? formattedMail(words, below: draft.text.substring(words.length))
         : null;
@@ -1659,7 +1676,13 @@ final class VaultMailDesk implements MailDesk {
       due: _now().add(undo),
     );
     if (draft.files.isEmpty && html == null) {
-      await held.box.saveContent(sent.mailId, preview: own);
+      await held.box.saveContent(
+        sent.mailId,
+        preview: [
+          for (final part in [own, passedOn])
+            if (part.trim().isNotEmpty) part,
+        ].join('\n\n'),
+      );
     } else {
       await AccountLine.readContent(held.box, sent.mailId, bytes);
     }
@@ -1675,6 +1698,7 @@ final class VaultMailDesk implements MailDesk {
     List<String> bcc = const [],
     required String subject,
     required String text,
+    String passedOn = '',
     String? from,
     String? forwards,
     List<MailFileToSend> files = const [],
@@ -1693,14 +1717,17 @@ final class VaultMailDesk implements MailDesk {
         to: people.to,
         cc: people.cc,
         subject: subject,
-        text: withSignature(text, writer.signature),
+        text: withSignature(text, writer.signature, passedOn: passedOn),
         written: _now(),
         files: files,
       ),
       text,
+      passedOn: passedOn,
       blind: people.bcc,
       about: switch (int.tryParse(forwards ?? '')) {
-        null => null,
+        // There is no such mail to be marked, but when this one is taken back it
+        // has to be known that somebody else has written a part of it.
+        null => passedOn.trim().isEmpty ? null : _passesOn,
         final id => (mailId: id, flags: MailFlags(const [MailFlag.forwarded])),
       },
     );
@@ -1710,6 +1737,8 @@ final class VaultMailDesk implements MailDesk {
     _tell();
     return TalkItems.talkId(accountId, filed.conversationId);
   });
+
+  static const _passesOn = (mailId: 0, flags: MailFlags.none);
 
   Future<(HeldAccount, int, MailEntry)> _sendOf(
     String accountId,
@@ -1759,17 +1788,26 @@ final class VaultMailDesk implements MailDesk {
         }
         rethrow;
       }
-      final words = withoutQuote(switch (read) {
+      final plain = switch (read) {
         MailContent(:final plain?) => plain,
         _ => '',
-      });
+      };
       final from = stored?.from?.address ?? held.account.address;
       final (to, cc, count) = switch (read) {
         MailContent(:final head) => (head.to, head.cc, head.peopleCount),
         _ => (const <MailPerson>[], const <MailPerson>[], 1),
       };
+      final signature = held.signatureOf(from);
+      final isPassedOn = switch (entry.work) {
+        SendWork(:final about) => about != null,
+        _ => false,
+      };
+      final (text, passedOn) = isPassedOn
+          ? partsAround(plain, signature)
+          : (withoutSignature(withoutQuote(plain), signature), '');
       return TakenBackMail(
-        text: withoutSignature(words, held.signatureOf(from)),
+        text: text,
+        passedOn: passedOn,
         from: from,
         to: [for (final one in to) one.address],
         cc: [for (final one in cc) one.address],

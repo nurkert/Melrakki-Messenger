@@ -621,6 +621,7 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
             bcc: taken.bcc.join(', '),
             subject: mail.subject,
             text: text,
+            passedOn: taken.passedOn,
             files: [
               for (final file in files?.files ?? const <ChosenFile>[])
                 file.name,

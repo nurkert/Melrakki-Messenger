@@ -8,6 +8,7 @@ import 'dart:convert';
 
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/mail/mail_accounts_dialog.dart';
+import 'package:app/src/mail/mail_draft.dart';
 import 'package:app/src/mail/mail_texts.dart';
 import 'package:app/src/mail/mail_write_dialog.dart';
 import 'package:app/src/media/chosen_files.dart';
@@ -490,9 +491,11 @@ void main() {
       expect(find.text('Forward mail'), findsOneWidget);
       expect(text(tester, 'To'), isEmpty);
       expect(text(tester, 'Subject'), 'Fwd: Plans');
+      // The own words stand apart from those of somebody else.
+      expect(text(tester, 'Text'), isEmpty);
       expect(
-        text(tester, 'Text'),
-        '\n\n---------- Forwarded mail ----------\n'
+        text(tester, 'Forwarded mail'),
+        '---------- Forwarded mail ----------\n'
         'From: Lea Lindner <lea@example.net>\nDate: 2026-12-24 09:05 UTC\n'
         'Subject: Plans\n\nFriday at nine',
       );
@@ -545,6 +548,7 @@ void main() {
         await app.settle();
         await forward(app, 'Friday at nine');
         expect(text(tester, 'Text'), 'Look at this');
+        expect(text(tester, 'Forwarded mail'), endsWith('Friday at nine'));
         expect(inPage('b.txt'), findsOneWidget);
         expect(inPage('a.txt'), findsNothing);
         // A new mail is another one.
@@ -554,6 +558,23 @@ void main() {
         expect(text(tester, 'Subject'), isEmpty);
       },
     );
+
+    testWidgets('one that an older version has begun is taken apart', (
+      tester,
+    ) async {
+      const line = '---------- Forwarded mail ----------\nFrom: Lea\n\n*x*';
+      final app = await _start(tester, _desk(aliases: const []));
+      final store = (app.phase as Unlocked).content.read(localStoreProvider);
+      for (final (kept, own, passedOn) in [
+        ('Look\n\n$line', 'Look', line),
+        // Nobody knows who has written what.
+        ('Look\n\n*x*', '', 'Look\n\n*x*'),
+      ]) {
+        store['mail_draft:forward:one:1'] = jsonEncode({'text': kept});
+        final typed = NewMailInput(store, forwardSlot('one', '1')).typed;
+        expect((typed.text, typed.passedOn), (own, passedOn));
+      }
+    });
 
     testWidgets('from another account no mail there is marked', (tester) async {
       final desk = _desk(aliases: const [], mails: [plans()]);
@@ -612,6 +633,7 @@ void main() {
       expect(text(tester, 'To'), 'ben@example.org');
       expect(text(tester, 'Subject'), 'Fwd: Plans');
       expect(text(tester, 'Text'), 'Look at this');
+      expect(text(tester, 'Forwarded mail'), endsWith('Friday at nine'));
       expect(inPage('plan.txt'), findsOneWidget);
     });
 

@@ -140,6 +140,9 @@ final class OpenFolder implements OpenMailFolder {
     });
   }
 
+  /// Reads all of it again, such as with other addresses of the user.
+  Future<void> reload() => _isClosed ? Future.value() : _loadAndTell();
+
   Future<void> _loadAndTell() async {
     try {
       await load();

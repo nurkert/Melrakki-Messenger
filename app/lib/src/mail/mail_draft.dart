@@ -2,6 +2,7 @@
 import 'dart:convert';
 
 import 'package:app_core/app_core.dart' show mailContact;
+import 'package:app_mail/app_mail.dart' show partsAround;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -81,6 +82,7 @@ final class TypedMail {
     this.bcc = '',
     this.subject = '',
     this.text = '',
+    this.passedOn = '',
     this.files = const [],
     this.isCut = false,
   });
@@ -90,16 +92,21 @@ final class TypedMail {
   final String accountId, from;
   final String to, cc, bcc, subject, text;
 
+  /// The words of a mail that it passes on. Somebody else has written them, so
+  /// they never stand in [text], where signs are read.
+  final String passedOn;
+
   /// The names of the files that go along, and whether the text of a mail that
   /// is passed on was too long. Their bytes are kept nowhere but in memory.
   final List<String> files;
   final bool isCut;
 
-  bool get isEmpty => '$to$cc$bcc$subject$text'.isEmpty && files.isEmpty;
+  bool get isEmpty =>
+      '$to$cc$bcc$subject$text$passedOn'.isEmpty && files.isEmpty;
 
   /// Nothing but [address] stands there, which nobody had to type.
   bool isOnlyTo(String address) =>
-      to == address && '$cc$bcc$subject$text'.isEmpty && files.isEmpty;
+      to == address && '$cc$bcc$subject$text$passedOn'.isEmpty && files.isEmpty;
 
   TypedMail withFiles(List<String> files) => TypedMail(
     accountId: accountId,
@@ -109,6 +116,7 @@ final class TypedMail {
     bcc: bcc,
     subject: subject,
     text: text,
+    passedOn: passedOn,
     files: files,
     isCut: isCut,
   );
@@ -123,6 +131,7 @@ final class TypedMail {
       other.bcc == bcc &&
       other.subject == subject &&
       other.text == text &&
+      other.passedOn == passedOn &&
       listEquals(other.files, files) &&
       other.isCut == isCut;
 
@@ -154,6 +163,13 @@ final class NewMailInput {
         final String text => text,
         _ => '',
       };
+      // One that an older version has begun has both in one.
+      final (
+        text,
+        passedOn,
+      ) = forwardedWith(slot) == null || all['passedOn'] is String
+          ? (of('text'), of('passedOn'))
+          : partsAround(of('text'), '');
       return TypedMail(
         accountId: of('account'),
         from: of('from'),
@@ -161,7 +177,8 @@ final class NewMailInput {
         cc: of('cc'),
         bcc: of('bcc'),
         subject: of('subject'),
-        text: of('text'),
+        text: text,
+        passedOn: passedOn,
         files: [
           if (all['files'] case final List<Object?> names)
             ...names.whereType<String>(),
@@ -189,6 +206,8 @@ final class NewMailInput {
           if (mail.bcc.isNotEmpty) 'bcc': mail.bcc,
           'subject': mail.subject,
           'text': mail.text,
+          if (mail.passedOn.isNotEmpty || forwardedWith(slot) != null)
+            'passedOn': mail.passedOn,
           if (mail.files.isNotEmpty) 'files': mail.files,
           if (mail.isCut) 'isCut': true,
         });

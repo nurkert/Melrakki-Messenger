@@ -745,6 +745,7 @@ final class MailFileToSend {
 final class TakenBackMail {
   const TakenBackMail({
     required this.text,
+    this.passedOn = '',
     required this.from,
     required this.to,
     this.cc = const [],
@@ -756,6 +757,9 @@ final class TakenBackMail {
 
   /// Only his own words, without signature and quote.
   final String text;
+
+  /// What it passes on, which somebody else has written.
+  final String passedOn;
   final String from;
 
   /// The addresses of everybody who would have got it.
@@ -1203,8 +1207,8 @@ abstract interface class MailDesk {
   /// [OwnMailAccount.address], or from [from], one of its addresses.
   ///
   /// [forwards] is the mail of [accountId] that it passes on, which is marked
-  /// once this one has gone out. What goes along stands in [text] and [files];
-  /// nothing is added.
+  /// once this one has gone out. Its words are [passedOn] and stand below
+  /// [text]: no sign in them is read, as somebody else has written them.
   Future<String> write({
     required String accountId,
     required List<String> to,
@@ -1212,6 +1216,7 @@ abstract interface class MailDesk {
     List<String> bcc = const [],
     required String subject,
     required String text,
+    String passedOn = '',
     String? from,
     String? forwards,
     List<MailFileToSend> files = const [],

@@ -76,6 +76,7 @@ final class FakeMailItem {
 
   /// Those that went out with an own mail.
   List<MailFileToSend> sentFiles = const [];
+  String passedOn = '';
   List<MailContact> bcc = const [];
   SenderMark mark;
 
@@ -1031,6 +1032,7 @@ final class FakeMailDesk implements MailDesk {
     List<String> bcc = const [],
     required String subject,
     required String text,
+    String passedOn = '',
     String? from,
     String? forwards,
     List<MailFileToSend> files = const [],
@@ -1040,7 +1042,8 @@ final class FakeMailDesk implements MailDesk {
       said.add('file ${file.name} ${file.type}');
     }
     said.add(
-      'write ${to.join(' ')} "$subject" "$text"${_copies(cc, bcc)}'
+      'write ${to.join(' ')} "$subject" "$text"'
+      '${passedOn.isEmpty ? '' : ' passes on "$passedOn"'}${_copies(cc, bcc)}'
       '${from == _accountOf(accountId).address ? '' : ' from $from'}'
       '${forwards == null ? '' : ' forwards $forwards'}',
     );
@@ -1055,7 +1058,8 @@ final class FakeMailDesk implements MailDesk {
           ..others = [
             for (final one in [...to.skip(1), ...cc]) MailContact(one),
           ]
-          ..bcc = [for (final one in bcc) MailContact(one)];
+          ..bcc = [for (final one in bcc) MailContact(one)]
+          ..passedOn = passedOn;
     final known = stored
         .where((one) => one.address == to.first && one.accountId == accountId)
         .firstOrNull;
@@ -1097,6 +1101,7 @@ final class FakeMailDesk implements MailDesk {
     final item = itemOf(talk, mail);
     return TakenBackMail(
       text: mail.text,
+      passedOn: mail.passedOn,
       from: item.from!.address,
       to: [for (final one in item.to) one.address],
       cc: [for (final one in item.cc) one.address],
