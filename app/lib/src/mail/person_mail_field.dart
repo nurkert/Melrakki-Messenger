@@ -47,6 +47,8 @@ class PersonMailFieldState extends ConsumerState<PersonMailField>
   @override
   List<MailItem> get answerable => _part.mails;
   @override
+  bool mayAnswer(MailItem mail) => mail.mayStandWithPerson;
+  @override
   MailAnswer get answer =>
       ref.read(mailPartProvider(widget.talk.id).notifier).answer;
 

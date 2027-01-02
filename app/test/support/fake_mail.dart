@@ -70,6 +70,9 @@ final class FakeMailItem {
   final List<MailContact> to;
   final List<MailContact> others;
   SenderMark mark;
+
+  /// It lies in the folder for spam, and is still here.
+  bool isSpam = false;
   final List<VerdictReason> reasons;
   final String? domain, passedBy;
   final MailContact? answersTo;
@@ -319,9 +322,7 @@ final class FakeMailDesk implements MailDesk {
             talk.id,
             unread: [
               for (final mail in talk.mails)
-                if (_arrived.contains(mail) &&
-                    mail.isUnread &&
-                    mail.mark != SenderMark.isFalse)
+                if (_arrived.contains(mail) && mail.isUnread)
                   itemOf(talk, mail),
             ],
             arrived: arrived,
@@ -424,6 +425,7 @@ final class FakeMailDesk implements MailDesk {
       peopleCount: 1 + mail.others.length,
       isOwn: mail.isOwn,
       isUnread: mail.isUnread,
+      isSpam: mail.isSpam,
       mark: mail.mark,
       reasons: mail.reasons,
       domain: mail.domain,
@@ -655,6 +657,26 @@ final class FakeMailDesk implements MailDesk {
           .where((one) => one.address == address && one.accountId == accountId)
           .map(talkOf)
           .firstOrNull;
+
+  @override
+  Future<FalseMails?> falseMailsFrom(
+    String accountId,
+    Iterable<String> addresses,
+  ) async {
+    final wanted = addresses.map(mailContact).toSet();
+    for (final talk in stored) {
+      if (talk.accountId != accountId) continue;
+      if (talk.kind != ConversationKind.unclear) continue;
+      final ids = [
+        for (final mail in talk.mails)
+          if (mail.mark == SenderMark.isFalse &&
+              wanted.contains(mailContact(mail.from?.address ?? '')))
+            _idOf(mail),
+      ];
+      if (ids.isNotEmpty) return (talkId: talk.id, mailIds: ids);
+    }
+    return null;
+  }
 
   @override
   Future<OpenMailTalk> openTalk(String talkId) async {

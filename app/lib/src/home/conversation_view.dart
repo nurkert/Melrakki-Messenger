@@ -2546,9 +2546,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     _scroll.toNewest();
   }
 
-  /// A mail between the messages, as it stands in its own conversation. That
-  /// nobody has checked the sender is said in words here: it stands beside
-  /// messages of which the same is known.
+  /// A mail between the messages, as it stands in its own conversation. Below
+  /// each that is not confirmed it is said here in words, also that nobody has
+  /// looked yet: it stands beside messages of which it is known who wrote them.
   Widget _mailAt(
     AppLocalizations texts,
     MailRow row, {
@@ -2591,7 +2591,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                   color: theme.laneText(
                     lane?.colorIn(theme) ?? theme.laneColor(null),
                   ),
-                  isBrief: false,
+                  // The words stand below each mail.
+                  isBrief: true,
                   onDoubt: () => doings.explain(mail),
                 ),
               ),
@@ -2606,8 +2607,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             onAnswered: answered == null
                 ? null
                 : () => _scroll.show(MailRow.keyOf(row.talkId, answered.id)),
-            saysMark:
-                saidOrigin == null || texts.mailMark(saidOrigin.mark) == null,
+            saysUnchecked: true,
             isFocused: _focused == row.key,
             label: mailSpoken(
               context,

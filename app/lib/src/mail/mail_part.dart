@@ -142,7 +142,12 @@ final class MailPart extends Notifier<MailPartView> {
       if (!ref.mounted || !identical(_open, open)) return;
       state = MailPartView(
         talk: open!.talk ?? state.talk,
-        mails: open.mails,
+        // The store files these elsewhere. If one is still here while it does,
+        // or a verdict has just changed, nobody sees it beside messages.
+        mails: [
+          for (final mail in open.mails)
+            if (mail.mayStandWithPerson) mail,
+        ],
         hasOlder: open.hasOlder,
         open: open,
         read: read,

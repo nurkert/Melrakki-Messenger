@@ -207,6 +207,8 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
         answer.target = open.mails.firstOrNull?.id;
       }
     });
+    final wanted = ref.read(jumpProvider.notifier).take(widget.talkId);
+    if (wanted != null) unawaited(_goTo(wanted));
     _updates = open?.updates.listen((_) {
       if (!mounted) return;
       setState(() {
@@ -216,6 +218,19 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
       _checkRead();
     });
   }
+
+  /// To a mail that somebody was led to from elsewhere.
+  Future<void> _goTo(String mailId) async {
+    bool isHere() => _open?.mails.any((mail) => mail.id == mailId) ?? false;
+    for (var page = 0; page < _mostPagesTo && !isHere(); page++) {
+      if (!mounted || !(_open?.hasOlder ?? false)) return;
+      await _loadOlder();
+    }
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted && isHere()) _scroll.show(mailId);
+  }
+
+  static const _mostPagesTo = 20;
 
   void _followLanes() {
     final wasOne = !_lanes.now.filter.isAll;
@@ -513,6 +528,10 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
     if (!_lanes.now.filter.isAll) _scroll.lookAgain();
   }
 
+  /// What would be answered, or what stands for it while the chosen mail is not
+  /// here any more.
+  MailItem? get _answerable => answered ?? answerable.firstOrNull;
+
   void _choose(MailItem mail) {
     answerMail(mail);
     _write();
@@ -743,7 +762,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
     if (open == null || open.mails.isEmpty) return null;
     return _lanes.now.single ??
         (_hasField(open.mails)
-            ? _lanes.tabOf(_lanes.now.laneOf(answered!.id))
+            ? _lanes.tabOf(_lanes.now.laneOf(_answerable!.id))
             : null);
   }
 
@@ -827,7 +846,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
       );
     }
     // Most mail is only read, and some says that nobody reads answers.
-    final to = answered!.answersTo;
+    final to = _answerable!.answersTo;
     final isDeaf =
         to == null ||
         isDeafAddress(hiddenSender(to.address)?.local ?? to.address);
@@ -874,7 +893,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
   /// Nobody can be answered where a mail has no clear sender. Each mail there
   /// says itself what is wrong.
   bool _hasField(List<MailItem> mails) =>
-      answered!.answersTo != null &&
+      _answerable!.answersTo != null &&
       (_writes ||
           answerFocus.hasFocus ||
           answerText.text.isNotEmpty ||

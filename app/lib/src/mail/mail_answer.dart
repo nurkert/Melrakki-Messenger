@@ -90,9 +90,21 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
 
   MailItem? get _newest => answerable.firstOrNull;
 
-  MailItem? get answered =>
-      openMail?.mails.where((mail) => mail.id == answer.target).firstOrNull ??
-      _newest;
+  /// Null if the chosen mail has gone, such as into the trash or because its
+  /// sender was found to be false: then the user has to choose again, and the
+  /// text goes nowhere by itself.
+  MailItem? get answered {
+    final target = answer.target;
+    if (target == null) return _newest;
+    return openMail?.mails
+        .where((mail) => mail.id == target && mayAnswer(mail))
+        .firstOrNull;
+  }
+
+  /// Whether [mail] can be answered here at all.
+  bool mayAnswer(MailItem mail) => true;
+
+  bool get _hasLostTarget => answer.target != null && answered == null;
 
   /// From now on [mail] is answered.
   void answerMail(MailItem mail) => setState(() {
@@ -197,10 +209,17 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
     final to = answered?.answersTo;
     final others = answered?.others.length ?? 0;
     // A signature need not cover where answers go, so it is said.
+    // Without a confirmed sender any other address is said, also at the same
+    // house: whoever forges a mail asks for the answer at an address of their
+    // own.
+    final from = answered == null || answered.isOwn ? null : answered.from;
     final isElsewhere =
         to != null &&
         talk?.kind == ConversationKind.person &&
-        !isSameHouse(to.address, talk!.address);
+        (!isSameHouse(to.address, talk!.address) ||
+            answered!.mark != SenderMark.none &&
+                from != null &&
+                mailContact(from.address) != mailContact(to.address));
     final isToAll = answer.isToAll && others > 0;
     final address = readableAddress(to?.address ?? talk?.address ?? '');
     final newest = _newest?.id;
@@ -232,7 +251,11 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
               : answerFocus.requestFocus,
           warning:
               fileProblem(texts) ??
-              (isElsewhere ? texts.mailAnswerOther : null),
+              (_hasLostTarget
+                  ? texts.mailAnswerGone
+                  : isElsewhere
+                  ? texts.mailAnswerOther
+                  : null),
           files: fileRows(texts),
           toAllLabel: others > 0 ? texts.mailToAll : null,
           isToAll: isToAll,
