@@ -2351,6 +2351,7 @@
   "pullRelease": "Loslassen für neue Mails",
   "pullLooks": "Neue Mails werden gesucht",
   "pullDone": "Alles aktuell",
+  "pullFailed": "Das dauert länger. Neue Mails kommen von selbst.",
   "mailAnswerThis": "Auf diese Mail antworten",
   "mailForward": "Weiterleiten",
   "mailForwardTitle": "Mail weiterleiten",

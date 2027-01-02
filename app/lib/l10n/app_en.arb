@@ -6043,6 +6043,7 @@
   "pullRelease": "Let go to look for new mail",
   "pullLooks": "Looking for new mail",
   "pullDone": "Up to date",
+  "pullFailed": "This takes longer. New mail comes by itself.",
   "mailAnswerThis": "Answer this mail",
   "mailForward": "Forward",
   "mailForwardTitle": "Forward mail",

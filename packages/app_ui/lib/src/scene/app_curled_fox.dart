@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../theme/app_theme.dart';
@@ -66,6 +68,8 @@ void paintSign(
   Rect place, {
   required bool isDark,
   double opacity = 1,
+  double awake = 0,
+  Offset look = Offset.zero,
 }) {
   Paint faded(Paint paint) => opacity == 1
       ? paint
@@ -100,8 +104,59 @@ void paintSign(
     canvas.drawPath(part.path, faded(part.paint));
   }
   canvas.restore();
+  if (awake > 0) {
+    canvas
+      ..translate(_neck.dx, _neck.dy - _lift * awake)
+      ..rotate(_tilt * awake)
+      ..translate(-_neck.dx, -_neck.dy);
+  }
+  final shut = opacity * (1 - awake).clamp(0.0, 1.0);
   for (final part in mark.where((part) => !part.isInside)) {
-    canvas.drawPath(part.path, faded(part.paint));
+    if (!part.isEye || awake <= 0) {
+      canvas.drawPath(part.path, faded(part.paint));
+    } else if (shut > 0) {
+      canvas.drawPath(
+        part.path,
+        Paint.from(part.paint)
+          ..color = part.paint.color.withValues(alpha: shut),
+      );
+    }
+  }
+  if (awake > 0) {
+    final ink = Paint()
+      ..color = AppSceneColors.light.ink.withValues(
+        alpha: opacity * awake.clamp(0.0, 1.0),
+      );
+    for (final (at, lean) in _openEyes) {
+      canvas
+        ..save()
+        ..translate(at.dx + look.dx, at.dy + look.dy)
+        ..rotate(lean)
+        ..drawOval(
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: _openEye.width,
+            height: _openEye.height * awake.clamp(0.0, 1.0),
+          ),
+          ink,
+        )
+        ..restore();
+    }
   }
   canvas.restore();
 }
+
+/// Around here the head turns when the fox lifts it, so far and so high.
+const _neck = Offset(600, 690);
+const _tilt = 0.06;
+const _lift = 34.0;
+
+/// The open eyes are those of every fox that is awake: two plain ovals, each
+/// leaning 20 degrees outwards, see "The fox" in DESIGN.md. They stand where
+/// the closed ones do, and are a little larger than the rule has them, as in
+/// `brand/app-icon-small.svg`: this fox is never drawn large while it is awake.
+const _openEye = Size(54, 72);
+const _openEyes = [
+  (Offset(330, 568), -20 * math.pi / 180),
+  (Offset(524, 572), 20 * math.pi / 180),
+];

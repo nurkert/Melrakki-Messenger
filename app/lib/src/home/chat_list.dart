@@ -15,6 +15,7 @@ import '../chats/session_providers.dart';
 import '../identity/identity_note.dart';
 import '../mail/mail_checker.dart';
 import '../mail/mail_providers.dart';
+import '../mail/mail_pull.dart';
 import '../mail/mail_selection.dart';
 import '../mail/mail_spam_note.dart';
 import '../mail/mail_tidy_dialog.dart';
@@ -879,20 +880,18 @@ class _ChatsState extends ConsumerState<_Chats> {
             !isTouchPlatform ||
                 ref.watch(mailNowProvider.select((m) => m.accounts.isEmpty))
             ? null
-            : () => ref
-                  .read(mailDeskProvider)!
-                  .refresh()
-                  .timeout(AppDurations.wait),
+            : () => lookForMail(ref, texts),
+        head: widget.covered.top,
         top: _covered.top,
         releaseText: texts.pullRelease,
         lookingText: texts.pullLooks,
-        doneText: texts.pullDone,
-        builder: (context, room) => _ListOfChats(
+        failedText: texts.pullFailed,
+        builder: (context, hold) => _ListOfChats(
           controller: widget.scroll,
           covered: _covered,
-          physics: isTouchPlatform ? AppPull.physics : null,
+          physics: isTouchPlatform ? hold.physics : null,
           slivers: [
-            SliverToBoxAdapter(child: SizedBox(height: _covered.top + room)),
+            AppPullRoom(hold: hold, above: _covered.top),
             if (rows.isEmpty && atTop.isEmpty && atEnd.isEmpty && quiet.isEmpty)
               SliverPadding(
                 padding: const EdgeInsets.symmetric(
