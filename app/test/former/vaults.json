@@ -1,0 +1,11 @@
+[
+  {
+    "file": "b051bef0.tar.gz",
+    "made": "2026-12-26, the Debian package that CI built from main at b051bef0, on Debian 13, arm64",
+    "passphrase": "invented-words-seven-owls",
+    "user": "@anna:localhost",
+    "chats": ["Choir", "Garden", "Hut"],
+    "begun": 1,
+    "isBehind": true
+  }
+]

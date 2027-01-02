@@ -10,7 +10,7 @@ import Name from './Name.astro';
 import Scenery from './Scenery.astro';
 interface Props { t: Text }
 const { t } = Astro.props;
-const preview = await release();
+const there = await release();
 /** The finished lanes, for visitors without script. */
 const lanes = [1, 2, 3, 4].map((n) =>
   `background:linear-gradient(transparent,var(--lane-${n}) 45px calc(100% - 110px),var(--next-${n}));left:calc(max(var(--m),50% - 648px) + ${4 - n}*var(--p))`);
@@ -25,7 +25,7 @@ const lanes = [1, 2, 3, 4].map((n) =>
     <Name />
     <div class="lede">
       <p>{t.hero.lede.map((line, i) => <>{i > 0 && <br />}{i === 2 ? <b class="tp">{line}</b> : line}</>)}</p>
-      <p>{preview ? t.hero.statusPreview : t.hero.status}</p>
+      <p>{there ? (there.isPreview ? t.hero.statusPreview : t.hero.statusReleased.replace('{version}', there.version)) : t.hero.status}</p>
     </div>
   </div>
   <svg class="fox" id="fox1" viewBox="150 100 520 860" aria-hidden="true">

@@ -107,12 +107,7 @@ final class MailBox {
     required DateTime Function() now,
     required TakeAddresses takeAddresses,
   }) async {
-    // These hold for this connection and cannot be set within a transaction.
-    await box.execute('PRAGMA foreign_keys = ON');
-    // Apple's disks otherwise only promise to write. After a power cut a mail
-    // that was on its way would wait again and go out a second time.
-    await box.execute('PRAGMA fullfsync = ON');
-    await takeSteps(box, MailSteps.box);
+    await bringForward(box);
     await checkOwner(box, accountId);
     // The app ended while the server was told: nobody knows what it has done.
     await box.rawUpdate(
@@ -166,6 +161,17 @@ final class MailBox {
     await result._noteOlderFolders();
     result.regrouped = result._regroup();
     return result;
+  }
+
+  /// The steps of the file, and the settings that they and everything after them
+  /// need.
+  static Future<void> bringForward(Database box) async {
+    // These hold for this connection and cannot be set within a transaction.
+    await box.execute('PRAGMA foreign_keys = ON');
+    // Apple's disks otherwise only promise to write. After a power cut a mail
+    // that was on its way would wait again and go out a second time.
+    await box.execute('PRAGMA fullfsync = ON');
+    await takeSteps(box, MailSteps.box);
   }
 
   /// Files the mails that were stored before there were conversations, in the

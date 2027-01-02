@@ -27,7 +27,8 @@
       "Hier ist es einfach euer Gespräch."
     ],
     "status": "{short} ist in Entwicklung und noch nicht erschienen. Diese Seite und die Geräte zeigen, was für Version 0.1.0 geplant ist.",
-    "statusPreview": "Es gibt eine frühe Vorschau: Matrix-Chats, noch ohne Brücken und E‑Mail. Diese Seite und die Geräte zeigen, was für Version 0.1.0 geplant ist.",
+    "statusPreview": "Es gibt eine frühe Vorschau. Diese Seite und die Geräte zeigen, was für Version 0.1.0 geplant ist.",
+    "statusReleased": "Version {version} ist da, für Debian und Ubuntu. Diese Seite und die Geräte zeigen, was für Version 0.1.0 geplant ist.",
     "again": "Fuchs: Nordlicht noch einmal zeigen",
     "pause": "Bewegung anhalten",
     "play": "Bewegung fortsetzen"
@@ -208,21 +209,25 @@
   },
   "systems": {
     "title": "Noch gibt es nichts herunterzuladen",
-    "text": "Zuerst kommt eine frühe Vorschau. Sie ist zum Ausprobieren da und kein fertiges Programm.",
+    "text": "Die erste Version ist für Debian und Ubuntu.",
     "previewTitle": "Eine frühe Vorschau",
     "previewText": "Version {version} ist zum Ausprobieren da und kein fertiges Programm. Rechne mit Fehlern und verlass dich noch nicht auf sie.",
+    "releaseTitle": "Version {version}",
+    "releaseText": "Die erste Version ist jung: Rechne mit Fehlern und behalte für alles, was du nicht entbehren kannst, eine andere App zur Hand.",
     "todayTitle": "Das geht heute",
     "today": [
       "Du legst ein Matrix-Konto an oder meldest dich mit deinem an und schreibst verschlüsselt, zu zweit oder in Gruppen.",
       "Bilder, Dateien, Sprachnachrichten, Umfragen und Orte lassen sich senden. Threads laufen als eigene Linien nebeneinander.",
-      "Du durchsuchst deine Chats auf dem Gerät und schreibst auch ohne Verbindung.",
-      "Benachrichtigungen kommen nur, solange die App offen und entsperrt ist."
+      "Du liest und beantwortest E‑Mails zwischen deinen Chats. Mit echten Anbietern ist das kaum erprobt.",
+      "Mit Brücken auf deinem eigenen Server erscheinen auch Chats aus WhatsApp, Signal und anderen. Mit echten Diensten hat das noch fast niemand ausprobiert.",
+      "Du durchsuchst Chats und Mails auf dem Gerät und schreibst auch ohne Verbindung.",
+      "Benachrichtigungen kommen nur, solange die App läuft und entsperrt ist."
     ],
     "plannedTitle": "Das ist geplant",
     "planned": [
-      "WhatsApp, Signal, Telegram und die anderen Dienste über Brücken",
-      "E‑Mails und Bestellungen als Karte",
-      "Benachrichtigungen, während die App geschlossen ist"
+      "Benachrichtigungen, während die App geschlossen ist",
+      "Downloads für Mac, Windows und Telefone",
+      "Neue Versionen, die von selbst kommen"
     ],
     "linuxName": "Linux",
     "linux": "in Entwicklung, kommt zuerst",
@@ -237,7 +242,7 @@
     "debArm64": "Debian-Paket für ARM",
     "dmg": "Image für den Mac",
     "apk": "APK für Android",
-    "macNote": "Apple hat diese Vorschau nicht geprüft. Deshalb weigert sich macOS zuerst, sie zu öffnen.",
+    "macNote": "Apple hat diese App nicht geprüft. Deshalb weigert sich macOS zuerst, sie zu öffnen.",
     "macSteps": "So öffnest du sie",
     "apkNote": "Eine neuere Version lässt sich nicht über diese installieren. Du musst diese zuerst entfernen, und damit wird gelöscht, was sie auf dem Telefon gespeichert hat.",
     "checksum": "SHA‑256",

@@ -1151,8 +1151,13 @@ final class _App {
         AppEnvironment(
           openPlayer: () =>
               AppPlayer(microphone: GeneratedVoice.new, isSilent: true),
-          openVault: (prompt) =>
-              platformVault(vaultFolder, prompt, known: knownSchema),
+          openVault: (prompt) => platformVault(
+            vaultFolder,
+            prompt,
+            known: knownSchema,
+            copied: copiedBefore,
+            marks: markedFiles,
+          ),
           startRecord: () async => StartRecord(folder),
           openMail: mailServers.isEmpty
               ? const AppEnvironment().openMail

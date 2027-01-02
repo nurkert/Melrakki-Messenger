@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:io';
 
+import 'package:app_core/stored.dart' show markOfCopy;
 import 'package:path/path.dart' as p;
 import 'package:sodium/sodium_sumo.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -23,39 +24,69 @@ final class VaultIsNewer implements Exception {
   String toString() => 'VaultIsNewer';
 }
 
-/// Looks into the databases [names] of [folder], on another isolate, and says
-/// whether a newer version of the app has written one of them. [known] has to
-/// name them. Changes nothing in them.
+/// What [lookInto] has found.
+typedef Look = ({
+  /// A newer version of the app has written one of the databases.
+  bool isNewer,
+
+  /// Those that have to take steps before this version can use them. One
+  /// without a table is not among them: it is only about to be made.
+  Set<String> behind,
+
+  /// Those with the [markOfCopy]. It does not count in the two above.
+  Set<String> marked,
+
+  /// Those that could not be read.
+  Set<String> unread,
+});
+
+/// Looks into the databases [known] of [folder], on another isolate. Changes
+/// nothing in them.
 ///
-/// A file that cannot be read says nothing. Whoever opens it afterwards says
-/// what is wrong with it.
-Future<bool> isFromNewerApp(
+/// A file that cannot be read is neither newer nor behind. Whoever opens it
+/// afterwards says what is wrong with it.
+Future<Look> lookInto(
   SodiumSumo sodium,
   Directory folder,
   SecureKey key,
   Map<String, KnownSchema> known,
-) {
-  final paths = {
-    for (final MapEntry(key: name, value: schema) in known.entries)
-      p.join(folder.path, name): schema,
-  };
-  return _look(sodium, key, paths);
-}
+) => _look(sodium, key, folder.path, known);
 
 // Apart, so that nothing else travels to the other isolate.
-Future<bool> _look(
+Future<Look> _look(
   SodiumSumo sodium,
   SecureKey key,
-  Map<String, KnownSchema> paths,
+  String folder,
+  Map<String, KnownSchema> known,
 ) => sodium.runIsolated((keys, _) {
+  final behind = <String>{}, marked = <String>{}, unread = <String>{};
+  var isNewer = false;
   try {
-    return paths.entries.any((file) => _isNewer(file.key, file.value, keys[0]));
+    for (final MapEntry(key: name, value: schema) in known.entries) {
+      final isRead = _read(p.join(folder, name), keys[0], (db) {
+        for (final MapEntry(key: statement, value: highest) in schema.entries) {
+          var found = _numberIn(db, statement);
+          if (found == null) continue;
+          if (statement == schemaVersion && found >= markOfCopy) {
+            marked.add(name);
+            found -= markOfCopy;
+          }
+          if (found > highest) isNewer = true;
+          if (found < highest && !_isEmpty(db)) behind.add(name);
+        }
+      });
+      if (!isRead) unread.add(name);
+    }
   } finally {
     keys[0].dispose();
   }
+  return (isNewer: isNewer, behind: behind, marked: marked, unread: unread);
 }, secureKeys: [key]);
 
-bool _isNewer(String path, KnownSchema schema, SecureKey key) {
+bool _isEmpty(Database db) =>
+    db.select('SELECT count(*) FROM sqlite_master').single.values.single == 0;
+
+bool _read(String path, SecureKey key, void Function(Database db) use) {
   Database? db;
   try {
     db = _openToLook(path);
@@ -63,9 +94,8 @@ bool _isNewer(String path, KnownSchema schema, SecureKey key) {
     // about such a file. The usual opening refuses it.
     if (db.select('PRAGMA cipher_version').isEmpty) return false;
     db.execute('PRAGMA key = "${keyLiteral(key)}"');
-    return schema.entries.any(
-      (entry) => _numberIn(db!, entry.key) > entry.value,
-    );
+    use(db);
+    return true;
   } on SqliteException {
     return false;
   } finally {
@@ -88,15 +118,15 @@ Database _openToLook(String path) {
   );
 }
 
-/// 0 if there is none yet, as in an empty file.
-int _numberIn(Database db, String statement) {
+/// Null if there is none, as in a file without the table.
+int? _numberIn(Database db, String statement) {
   final ResultSet rows;
   try {
     rows = db.select(statement);
   } on SqliteException catch (error) {
     // No such table.
-    if (error.resultCode == SqlError.SQLITE_ERROR) return 0;
+    if (error.resultCode == SqlError.SQLITE_ERROR) return null;
     rethrow;
   }
-  return rows.isEmpty ? 0 : int.tryParse('${rows.first.values.first}') ?? 0;
+  return rows.isEmpty ? null : int.tryParse('${rows.first.values.first}') ?? 0;
 }

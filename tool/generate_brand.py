@@ -116,9 +116,11 @@ def manifest(icons):
     return text[:text.index(begin) + len(begin)] + entries + text[text.index(end):]
 
 
+# What the files with the notes of a preview begin with: both channels can have the same number.
+PREVIEW_NOTES = "preview-"
 # The parts of docs/releases/<version>.md that help somebody who has the app already, by their headings. What stands
 # above the first heading belongs to them. The rest is about files and how to install them.
-SHOWN_NOTES = {"en": {"What is new", "What works", "What does not work"}, "de": {"Was neu ist", "Was geht", "Was nicht geht"}}
+SHOWN_NOTES = {"en": {"What is new", "What works", "What is unfinished", "What does not work"}, "de": {"Was neu ist", "Was geht", "Was unfertig ist", "Was nicht geht"}}
 GERMAN_NOTES = "## Deutsch"
 
 
@@ -153,9 +155,9 @@ def notes(text):
     return found
 
 
-def about(brand, version):
+def about(brand, version, is_preview=False):
     """The files that the app shows about itself. Without notes of this version it shows none."""
-    written = ROOT / f"docs/releases/{version}.md"
+    written = ROOT / f"docs/releases/{PREVIEW_NOTES if is_preview else ''}{version}.md"
     shown = notes(written.read_text(encoding="utf-8")) if written.exists() else {}
     files = {
         "licence.txt": (ROOT / "LICENSE").read_text(encoding="utf-8"),
@@ -177,7 +179,7 @@ def outputs(brand, ids):
             "Name, addresses, version and app icons shown to people.", "Brand",
             {"name": name, "shortName": short, "website": brand["website"], "repository": brand["repository"],
              "provider": brand["provider"], "otherIcons": icons,
-             "version": version, "build": build}),
+             "version": version, "build": build, "isPreview": ids["status"] == "preview"}),
         "packages/app_core/lib/src/ids.g.dart": dart(
             "Permanent IDs. They never contain the product name.", "PermanentIds",
             {"appId": app_id, "domain": ids["domain"], "dataDirectory": ids["data_directory"], "keychainGroup": ids["keychain_group"],
@@ -196,7 +198,7 @@ def outputs(brand, ids):
         "app/android/brand.properties": f"# {NOTE}\nappName={short}\nappId={app_id}\n"
             f"redirectScheme={ids['redirect_scheme']}\n",
         MANIFEST: manifest(icons),
-        **about(brand, version),
+        **about(brand, version, ids["status"] == "preview"),
     }
 
 

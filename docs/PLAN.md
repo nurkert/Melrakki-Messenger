@@ -83,8 +83,14 @@ The product name may have to change, for example after a trademark objection. So
 - Every Melrakki record that is or may be shared between devices has a random stable ID, account ID, version, change time, device and deletion marker from the first schema. Left out are tables that can be made again from the messages or belong to one device for good: transcripts, the note of which thread a message is in, and the columns of the lanes. Tables for mail locations and queued mail changes are part of the first schema draft.
 - Drafts are the first of these records. There is one for each chat: its text, the message it answers or changes, its thread, and the new message that waits behind an edit. They have one home, the table for shared records, from which they are shared between the user's devices, see section 6. A deleted record keeps its row without the content, so that the deletion can be told to other devices. It holds the ID of the chat and goes with the account. Recordings and chosen files are not shared and stay outside.
 - All queries, searches, rules, notices and consents go through an account scope enforced in `app_vault`. Tests with two accounts check that nothing crosses. Version 1 shows one Matrix account and any number of mail accounts; the schema allows more.
-- Migrations are numbered, forward only and transactional. The number is given when a branch is merged, so that two branches never use the same one. An encrypted copy is kept until the first successful start. A build that meets a newer schema refuses to open it and changes nothing: it reads the numbers of all files before it opens one, because the first ones would otherwise have taken their steps when a later one refuses. The page then says that a newer version has been here, and to install that. Every new file of the vault belongs into the list `knownSchema` in the app.
-- CI migrates an encrypted sample database from every released version. The search index may be rebuilt; drafts, rules, people and keys may not be lost.
+- Migrations are numbered, forward only and transactional. The number is given when a branch is merged, so that two branches never use the same one. An encrypted copy is kept while the steps run, see below. A build that meets a newer schema refuses to open it and changes nothing: it reads the numbers of all files before it opens one, because the first ones would otherwise have taken their steps when a later one refuses. The page then says that a newer version has been here, and to install that. Every new file of the vault belongs into the list `knownSchema` in the app.
+- **The copy before a migration.** If a file is behind, its whole family is copied first, with the same key and every page checked: the chats with their keys and waiting work, or the mail accounts with their passwords. Attachments and the bytes of mails are left out unless they are behind themselves. Then all steps run, by code that knows no server. Then the copy is deleted, and only then may anything connect: it holds the state of the encryption, and putting it back after a connection would use keys twice. `app_vault` enforces this and opens no file but the main one until the copy is gone. The price is that a fault that shows only while the app opens, after steps that worked, is not taken back.
+  - If a step fails, everything is put back by renaming, and the former version opens it again. A disk that is full in a step counts as too little room. If the app ends in the middle, the next opening puts it back first and tries once more; after two such ends it waits for a press. A lock or a phone that puts the app to sleep does not count.
+  - While a copy counts, one database of each family has a mark in its number. Versions that know of no copies take the vault for one of a newer version then and leave it alone; otherwise somebody could go back to one, use it for days, and have that overwritten by the next update. A copy without a mark in the vault is never put back, only deleted: the vault was used since, or begun anew.
+  - A copy that cannot be read whole does not stand in the way if every file of the vault is whole, with its journal: nothing has connected since, and each file goes on from the step its number names. While a copy is put back, the journals of the vault are kept until the old files are in their place. If the vault itself is damaged too, nothing opens, and the page says so and offers to erase everything.
+  - It needs as much room as the copied files. Without room, or if a page is damaged, nothing is changed. Going on without a copy takes a press of its own that says what it means.
+  - Erasing takes the copy along, and the protection cannot change while there is one. It never outlives the start in which the steps were done, so nothing old stays on a workplace device because of it.
+- CI opens vaults that real packages have made, in `app/test/former`, together at most 2 MB; `tool/former_vault.sh` makes them. The search index may be rebuilt; drafts, rules, people and keys may not be lost.
 
 ### Languages
 
@@ -1257,7 +1263,7 @@ Merges only with green CI. Minimum coverage 90 % in `core`, `vault`, `bridges`, 
 - GitHub Actions builds all platforms on every merge.
 - Versioned, signed tags; checksums, SBOM and provenance for every release.
 - macOS 13 or newer, because Flutter builds the native libraries for that: signed, notarized DMG. Windows: signed MSIX. Linux: apt repository with `.deb` files, Flatpak, AppImage and an Arch package. Android: APK and Play Store. iOS: TestFlight, then App Store.
-- Channels: nightly, beta, stable, and before them the early previews 0.0.x, see [RELEASE.md](RELEASE.md).
+- Channels: nightly, beta, stable, and early previews beside them with tags `preview-v<version>`, see [RELEASE.md](RELEASE.md).
 
 This needs the Apple Developer Program and, for stage 7, a Play and a Microsoft account. A Windows signing certificate is needed only for a direct download outside the Microsoft Store. The maintainer creates accounts and keys.
 
@@ -1377,7 +1383,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 
 ## 12. Decided
 
-- An early preview 0.0.1 comes before the stages are done, as an app of its own beside the later one (wish of the maintainer, 2026-12-27). It is the exception to the rule that nothing stores real data before the neutral domain is chosen: its data never moves to the real app, and its notes say so.
+- An early preview can come before the stages are done, as an app of its own beside the later one (wish of the maintainer, 2026-12-27). It is the exception to the rule that nothing stores real data before the neutral domain is chosen: its data never moves to the real app, and its notes say so.
 - Audience: own use first, later public as open source.
 - Server: own homeserver with full access.
 - Bridges in the first version: WhatsApp, Telegram, Signal, Instagram, Discord and LinkedIn, all with mautrix, and Messenger as planned before (2026-12-24; replaces the list without Discord and LinkedIn).
@@ -1408,7 +1414,9 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 - Auto-lock: 5 minutes after last use, 1 minute in the workplace profile, and at once when the computer locks or sleeps. If that happens while a passphrase is still checked, the app stays locked and says why, in the same words whether the passphrase was right or wrong. Configurable.
 - Recovery: a recovery key at setup, for a password manager or for paper. Without it and the passphrase, local data is lost; there is no back door.
 - Work happens on branches with pull requests; each task has its own git worktree. A branch is merged into `main` once its checks pass, also by the coding assistant.
-- The website goes public with preview 0.0.1 (changed on 2026-12-27, before it was the first beta).
+- The first release is 0.0.1, the real app, for Debian and Ubuntu (wish of the maintainer, 2027-01-02). It comes before 0.1.0 and not in the place of it. Tags `v<version>` are always the real app, previews have `preview-v<version>`; before, the number 0.0.x meant a preview.
+- Android: the real app has no `.apk` until the maintainer has made a lasting key. That waits (2027-01-02).
+- The website goes public with release 0.0.1 (changed on 2026-12-27, before it was the first beta).
 - Homeserver: the existing Synapse stays; its settings are checked against the server contract (3a).
 - Desktop lock on private computers: 5 minutes without mouse or keyboard, so notices keep arriving during other work. On Linux the X server, GNOME, or the compositor through version 2 of `ext-idle-notify-v1` reports that time (KDE, Sway and others; version 1 counts a film as somebody who is there and is not used). Where nothing does, the last use of Melrakki counts. The workplace profile locks 1 minute after the last use of Melrakki.
 - A locked desktop shows no notices; the phone does.

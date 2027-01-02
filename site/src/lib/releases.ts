@@ -5,7 +5,7 @@
 
 export type Kind = 'debAmd64' | 'debArm64' | 'dmg' | 'apk';
 export interface Download { kind: Kind; address: string; bytes: number; sha256: string }
-export interface Release { version: string; tag: string; address: string; files: Download[] }
+export interface Release { version: string; isPreview: boolean; tag: string; address: string; files: Download[] }
 
 export const LIMITS = { milliseconds: 15_000, bytes: 4 * 1024 * 1024 };
 
@@ -15,7 +15,8 @@ const KINDS: [Kind, RegExp][] = [
   ['dmg', /\.dmg$/],
   ['apk', /\.apk$/],
 ];
-const VERSION = /^v?(\d+\.\d+\.\d+(?:-[\w.]+)?)$/;
+const VERSION = /^(?:preview-)?v?(\d+\.\d+\.\d+(?:-[\w.]+)?)$/;
+const PREVIEW = /^preview-/;
 /** GitHub itself turns every other character in the name of a file into a dot. */
 const NAME = /^[\w.+-]+$/;
 
@@ -34,13 +35,15 @@ const fail = (reason: string): never => {
 /**
  * The newest published release in an answer of the GitHub API, or null when it has no file for a system. An older one never
  * stands in for it: a release is taken back by deleting its files, and what was wrong with it may be older than it is.
+ * Early previews have tags of their own, and count only as long as there is no release of the real app.
  */
 export function readReleases(answer: unknown, repository: string): Release | null {
   if (!Array.isArray(answer)) return fail('the answer is not a list of releases');
   const published = answer
     .filter((r) => r && r.draft === false && typeof r.published_at === 'string')
     .sort((a, b) => b.published_at.localeCompare(a.published_at));
-  for (const release of published) {
+  const real = published.filter((r) => !PREVIEW.test(String(r.tag_name)) && VERSION.test(String(r.tag_name)));
+  for (const release of real.length ? real : published) {
     const version = VERSION.exec(String(release.tag_name))?.[1];
     if (!version) continue;
     const files: Download[] = [];
@@ -58,7 +61,7 @@ export function readReleases(answer: unknown, repository: string): Release | nul
       if (!sha256) return fail(`a file of ${version} has no checksum`);
       files.push({ kind, address, bytes: asset.size, sha256 });
     }
-    return files.length ? { version, tag: String(release.tag_name), address: `${repository}/releases/tag/${encodeURIComponent(release.tag_name)}`, files } : null;
+    return files.length ? { version, isPreview: PREVIEW.test(release.tag_name), tag: String(release.tag_name), address: `${repository}/releases/tag/${encodeURIComponent(release.tag_name)}`, files } : null;
   }
   return null;
 }
@@ -87,14 +90,11 @@ export async function fetchReleases(address: string, token?: string, limits = LI
   }
 }
 
-/** The preview has the versions 0.0.x, and the page speaks of a preview. */
-export const isPreview = ({ version }: Release) => /^0\.0\.\d/.test(version);
-
 /** The heading in docs/releases/<version>.md under which the steps for a Mac stand, in the language of the page. */
 export const MAC_STEPS = { de: 'Auf dem Mac öffnen', en: 'Opening it on a Mac' };
 /** The notes as the file of that release: only there do headings have an address of their own. */
-export const macSteps = ({ version, tag }: Release, repository: string, lang: 'de' | 'en') =>
-  `${repository}/blob/${encodeURIComponent(tag)}/docs/releases/${version}.md#${encodeURIComponent(MAC_STEPS[lang].toLowerCase().replaceAll(' ', '-'))}`;
+export const macSteps = ({ version, tag, isPreview }: Release, repository: string, lang: 'de' | 'en') =>
+  `${repository}/blob/${encodeURIComponent(tag)}/docs/releases/${isPreview ? 'preview-' : ''}${version}.md#${encodeURIComponent(MAC_STEPS[lang].toLowerCase().replaceAll(' ', '-'))}`;
 
 /** 24,3 MB: millions of bytes, as the systems themselves show it. */
 export const megabytes = (bytes: number, lang: string) =>

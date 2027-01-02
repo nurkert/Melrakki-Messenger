@@ -101,9 +101,7 @@ final class MatrixStore extends MatrixSdkDatabase {
         throw const AccountException(AccountFailure.startFailed);
       }
     }
-    // The fault could not happen on a workplace device: it keeps no pictures of
-    // links.
-    if (limits == null) await findLostMessages(db);
+    await _look(db, isWorkplace: limits != null);
     final store = MatrixStore._(
       db,
       trust,
@@ -117,6 +115,26 @@ final class MatrixStore extends MatrixSdkDatabase {
     await store.people.install();
     await store._recallMembers();
     return store;
+  }
+
+  /// What [init] and the SDK do once for a new version of either. Needs no
+  /// client, so nothing connects.
+  static Future<void> bringForward(
+    Database db, {
+    required bool isWorkplace,
+  }) async {
+    await _look(db, isWorkplace: isWorkplace);
+    await MatrixSdkDatabase.init('account', database: db);
+  }
+
+  static Future<void> _look(Database db, {required bool isWorkplace}) async {
+    if (!isWorkplace) return findLostMessages(db);
+    // The fault could not happen there: such a device keeps no pictures of
+    // links. Without the number the file would seem to be an old one for ever.
+    final [version] = await db.rawQuery('PRAGMA user_version');
+    if (version.values.single == 0) {
+      await db.execute('PRAGMA user_version = $looks');
+    }
   }
 
   /// The number of the file: how many kinds of looks such as [findLostMessages]

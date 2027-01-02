@@ -128,6 +128,10 @@ final class ConversationStays {
   /// one before.
   String? kindNote;
 
+  /// What was begun with a message of another way goes on when that has the
+  /// field.
+  ({String chatId, void Function(_ConversationViewState view) act})? handed;
+
   /// The first message that was new in any way when the conversation was opened.
   /// Choosing another way changes nothing about that.
   String? firstNew;
@@ -166,7 +170,7 @@ typedef _Said = ({
 
 class _ConversationViewState extends ConsumerState<ConversationView>
     with FileSending, PollHandling, Scheduling, SingleTickerProviderStateMixin
-    implements MessageActions, ComposerActions {
+    implements ComposerActions {
   /// From below the safe area to where the messages begin: the title with the
   /// room that the layer behind it needs to run out.
   double _headerHeight = 0;
@@ -313,6 +317,13 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             ref.read(mailWayProvider) == null) {
           composerFocus.requestFocus();
         }
+      });
+    }
+    if (widget.stays?.handed case (:final chatId, :final act)
+        when chatId == widget.chatId) {
+      widget.stays!.handed = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) act(this);
       });
     }
     if (widget.stays?.kindNote case final note?) {
@@ -815,32 +826,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     // Once for the chat, and not below everything that somebody says.
     final isUnsigned =
         !isUnencrypted && ChatTexts.saysUnsigned(view.state.bridge);
-    final hasFailed = view.state.isMember && view.failed.isNotEmpty;
-    final rows = lanes.rows ?? view.rows;
-    final row = _focused == null
-        ? null
-        : rows.rows.where((r) => r.message.key == _focused).firstOrNull;
-    final focused = switch (_tile) {
-      final tile? when row != null && tile < row.album.length =>
-        row.album[tile],
-      _ => row?.message,
-    };
-    final isAlbum = row != null && row.album.isNotEmpty && _tile == null;
-    // Without a chosen message these are about what somebody else said last.
-    // Nobody means one that is hidden.
-    final seen = rows.messages;
-    // What was written in another way can only be answered there.
-    final isElsewhere =
-        row == null && _elsewhere.any((r) => r.row.message.key == _focused);
-    final about = isElsewhere
-        ? null
-        : focused ?? seen.where((m) => !m.isMine).firstOrNull;
-    // A chosen one whose time is over says so. No other takes its place.
-    final toEdit = isElsewhere
-        ? null
-        : focused != null && view.mayEdit(focused)
-        ? focused
-        : seen.where(view.canEdit).firstOrNull;
     final typing = ways.isEmpty
         ? _writingIn(texts, view, chat)
         : _writingOnWays(texts, ways, view);
@@ -912,6 +897,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           if (!(last?.isOpen ?? false) && next.isOpen && _isShown) {
             _findFirstIn(way.id, next);
             return _holdPlace();
+          }
+          // Something was done with one of its messages.
+          if (next.failure != null && last?.failure == null) {
+            say(texts.failure(next.failure!));
           }
           // Older ones can come between those that somebody reads.
           if (last?.messages != next.messages ||
@@ -991,13 +980,62 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     MailRow? mailAt(String? key) => key == null
         ? null
         : _merged?.where((one) => one.key == key).firstOrNull?.mail;
+    final rows = lanes.rows ?? view.rows;
+    final merged = _merged;
+    // The chat of the message that the keyboard is at.
+    WayRow? elsewhere(String? key) => key == null
+        ? null
+        : _elsewhere.where((one) => one.key == key).firstOrNull;
+    final there = elsewhere(_focused);
+    final row = _focused == null
+        ? null
+        : there?.message ??
+              rows.rows.where((r) => r.message.key == _focused).firstOrNull;
+    final focused = switch (_tile) {
+      final tile? when row != null && tile < row.album.length =>
+        row.album[tile],
+      _ => row?.message,
+    };
+    final isAlbum = row != null && row.album.isNotEmpty && _tile == null;
+    final home = there?.way?.view ?? view;
+    final hands = _hands(there?.way?.chat.id);
+    // Without a chosen message these are about what somebody else said last, in
+    // whatever way. Nobody means one that is hidden.
+    final seen = rows.messages;
+    final last = merged
+        ?.where((one) => one.message != null && !one.row.message.isMine)
+        .firstOrNull;
+    final about =
+        focused ??
+        last?.row.message ??
+        (merged == null ? seen.where((m) => !m.isMine).firstOrNull : null);
+    final aboutHome = focused != null ? home : last?.way?.view ?? view;
+    final aboutHands = focused != null ? hands : _hands(last?.way?.chat.id);
+    // A chosen one whose time is over says so. No other takes its place.
+    final toEdit = focused != null && home.mayEdit(focused)
+        ? focused
+        : (there == null ? seen : home.messages)
+              .where(home.canEdit)
+              .firstOrNull;
+    final failed = [
+      for (final id in _chatsHere)
+        if (_shownOf(id) case final one
+            when one.state.isMember && one.failed.isNotEmpty)
+          id,
+    ];
     final handlers = <AppAction, VoidCallback?>{
       AppAction.focusComposer: () => writesMail
           ? _mailField?.answerFocus.requestFocus()
           : composerFocus.requestFocus(),
-      AppAction.retryFailed: hasFailed
-          ? () => unawaited(_timeline.retryFailed())
-          : null,
+      AppAction.retryFailed: failed.isEmpty
+          ? null
+          : () {
+              for (final id in failed) {
+                unawaited(
+                  ref.read(timelineProvider(id).notifier).retryFailed(),
+                );
+              }
+            },
       AppAction.scrollUp: view.isOpen ? _scroll.pageUp : null,
       AppAction.scrollDown: view.isOpen ? _scroll.pageDown : null,
       AppAction.scrollToTop: view.isOpen ? _scroll.toOldest : null,
@@ -1012,11 +1050,15 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       // Never without a chosen message: nothing brings its text back.
       AppAction.takeBackFailed: on(
         focused,
-        (m) => hasFailed && TimelineView.failedOf(m).isNotEmpty,
-        (m) => unawaited(_timeline.cancelFailed(m)),
+        (m) => home.state.isMember && TimelineView.failedOf(m).isNotEmpty,
+        (m) => unawaited(hands._timeline.cancelFailed(m)),
       ),
-      AppAction.reply: on(about, view.canReply, reply),
-      AppAction.replyInThread: on(about, view.canReplyInThread, replyInThread),
+      AppAction.reply: on(about, aboutHome.canReply, aboutHands.reply),
+      AppAction.replyInThread: on(
+        about,
+        aboutHome.canReplyInThread,
+        aboutHands.replyInThread,
+      ),
       AppAction.nextLane: wayLanes == null ? _laneBeside(1) : _wayBeside(1),
       AppAction.previousLane: wayLanes == null
           ? _laneBeside(-1)
@@ -1059,28 +1101,28 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 final tab? when canSend && tab.isLane => () => _toggleLane(tab),
                 _ => null,
               },
-      AppAction.react: on(about, view.canReact, _reactByKey),
-      AppAction.editLastMessage: focused != null && view.canChangePoll(focused)
-          ? () => changePoll(focused)
+      AppAction.react: on(about, aboutHome.canReact, aboutHands._reactByKey),
+      AppAction.editLastMessage: focused != null && home.canChangePoll(focused)
+          ? () => changePoll(focused, chat: hands.chatId)
           : toEdit == null
           ? null
-          : () => edit(toEdit),
+          : () => hands.edit(toEdit),
       AppAction.deleteMessage: isAlbum
-          ? (row.album.every((m) => m.isMine && view.canDelete(m))
-                ? () => row.album.forEach(_delete)
+          ? (row.album.every((m) => m.isMine && home.canDelete(m))
+                ? () => row.album.forEach(hands._delete)
                 : null)
-          : on(focused, view.canDelete, _delete),
-      AppAction.pinMessage: on(focused, view.canPin, _togglePin),
+          : on(focused, home.canDelete, hands._delete),
+      AppAction.pinMessage: on(focused, home.canPin, hands._togglePin),
       AppAction.showAnswered: on(
         focused,
         (m) => m.replyTo != null,
-        showAnswered,
+        hands.showAnswered,
       ),
-      AppAction.messageDetails: on(focused, (_) => true, openDetails),
+      AppAction.messageDetails: on(focused, (_) => true, hands.openDetails),
       AppAction.reportMessage: on(
         focused,
-        (m) => view.state.isMember && view.state.canReport(m),
-        _report,
+        (m) => home.state.isMember && home.state.canReport(m),
+        hands._report,
       ),
       AppAction.openPins: pins > 0 ? _openPins : null,
       AppAction.openThreads: view.isOpen ? _openThreads : null,
@@ -1091,15 +1133,15 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       AppAction.shareLocation: canAttach(view) ? _sharePlace : null,
       AppAction.newPoll: canStartPoll(view) ? startPoll : null,
       AppAction.scheduleMessage: canSchedule(view) ? schedule : null,
-      AppAction.playVoiceMessage: _playByKey(view, focused),
-      AppAction.openAttachment: on(focused, _hasFile, openAttachment),
+      AppAction.playVoiceMessage: _playByKey(focused, hands.chatId),
+      AppAction.openAttachment: on(focused, _hasFile, hands.openAttachment),
       AppAction.saveAttachment: system.canSave
-          ? on(focused, _hasFile, (m) => _handOut(m, WayOut.save))
+          ? on(focused, _hasFile, (m) => hands._handOut(m, WayOut.save))
           : null,
       AppAction.shareAttachment: system.canShare
-          ? on(focused, _hasFile, (m) => _handOut(m, WayOut.share))
+          ? on(focused, _hasFile, (m) => hands._handOut(m, WayOut.share))
           : null,
-      AppAction.forward: on(focused, _isSticker, _forward),
+      AppAction.forward: on(focused, _isSticker, hands._forward),
       // What belongs to the field for messages.
       if (writesMail)
         for (final action in const [
@@ -1758,6 +1800,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   late final _views = widget.stays?.views ?? <String, TimelineView>{};
 
+  /// This chat and those whose messages stand between its own.
+  Iterable<String> get _chatsHere => [
+    widget.chatId,
+    for (final chat in _otherWays) chat.id,
+  ];
+
   /// The messages of a way. One that was open once is never empty again: until
   /// it is back, what was there stays.
   TimelineView _shownOf(String chatId, [TimelineView? now]) {
@@ -1859,13 +1907,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               ),
       ),
     );
-  }
-
-  /// To the same message in the way in which it was written. There everything
-  /// can be done with it.
-  void _goTo(String chatId, Message message) {
-    widget.stays?.hadFocus = composerFocus.hasFocus;
-    ref.read(jumpProvider.notifier).open(chatId, messageId: message.id);
   }
 
   final _readBeside = <String, String>{};
@@ -2685,6 +2726,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       return null;
     }
 
+    String homeOf(String key) =>
+        merged?.where((one) => one.key == key).firstOrNull?.way?.chat.id ??
+        widget.chatId;
+
     // Asked for in every frame while the messages move.
     final days = <(int, int, int), String>{};
     String day(DateTime time) {
@@ -2794,29 +2839,28 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           );
           return true;
         },
-        onUpDown: stepAnswer,
+        onUpDown: (key, by) => stepAnswer(key, by, chat: homeOf(key)),
         onActivate: (key, item) {
-          switch (merged?.where((r) => r.key == key).firstOrNull) {
-            case WayRow(:final way?, :final row):
-              return _goTo(way.chat.id, row.message);
-            case WayRow(:final mail?):
-              if (item.findRenderObject() case final RenderBox box) {
-                _openMailMenu(mail, box.localToGlobal(Offset.zero) & box.size);
-              }
-              return;
-            default:
+          if (merged?.where((r) => r.key == key).firstOrNull case WayRow(
+            :final mail?,
+          )) {
+            if (item.findRenderObject() case final RenderBox box) {
+              _openMailMenu(mail, box.localToGlobal(Offset.zero) & box.size);
+            }
+            return;
           }
-          if (chooseHere(key)) return;
+          final home = homeOf(key);
+          if (chooseHere(key, chat: home)) return;
           final row = rowOf(key);
           if (row != null && row.isLocked) {
-            return showLockedDialog(context, widget.chatId, row.messages);
+            return showLockedDialog(context, home, row.messages);
           }
           final place = AppBubble.placeBelow(item);
           if (row == null || place == null) return;
           final tile = _tile;
           tile != null && !row.isLocked && tile < row.album.length
-              ? openMenu(row.album[tile], place, one: true)
-              : openMenu(row.message, place);
+              ? _hands(home).openMenu(row.album[tile], place, one: true)
+              : _hands(home).openMenu(row.message, place);
         },
         onLeave: composerFocus.requestFocus,
         onNearTop: merged != null
@@ -2963,6 +3007,15 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           final message = row.message;
           if (way != null) {
             final canReply = way.view.canReply(message);
+            final canReact = way.view.canReact(message);
+            final canStartThread =
+                message.threadId == null && way.view.canReplyInThread(message);
+            final arriving = row.contains(_arriving?.key)
+                ? _arriving!.symbol
+                : null;
+            final chosen = _tile == null || message.key != _focused
+                ? null
+                : row.album.elementAtOrNull(_tile!)?.key;
             Widget build() => MessageView(
               chatId: way.chat.id,
               row: row,
@@ -2984,18 +3037,16 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               silence: null,
               saysSent: saysSent(row),
               readEdge: edgeOf(lane),
-              canReact: false,
-              arriving: null,
-              actions: _Elsewhere(
-                this,
-                (m) => _goTo(way.chat.id, m),
-                (m, by) => _followWay(m.key, by),
-                (m) => _open(
-                  MessageDetailsDialog(chatId: way.chat.id, messageKey: m.key),
-                ),
-              ),
+              canReact: canReact,
+              canStartThread: canStartThread,
+              poll: pollWays(way.view, message),
+              chosen: chosen,
+              arriving: arriving,
+              actions: _hands(way.chat.id),
             );
-            if (hasGap || !_mayKeep(row)) return built[i] = withGap(build());
+            if (hasGap || !_mayKeep(row) || arriving != null) {
+              return built[i] = withGap(build());
+            }
             return built[i] = _kept(message.key, [
               ...common,
               row,
@@ -3006,6 +3057,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               ownId,
               way.view.state.isMember,
               canReply,
+              canReact,
+              canStartThread,
               saysSent(row),
               edgeOf(lane),
             ], build);
@@ -3076,7 +3129,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 finder!.hit?.wayId == widget.chatId &&
                 row.messages.any((m) => m.id == finder.hit!.id),
             arriving: row.contains(_arriving?.key) ? _arriving!.symbol : null,
-            actions: this,
+            actions: _hands(),
           );
           // What a thread, a poll or a search adds says too much for a comparison.
           if (!hasGap &&
@@ -3427,16 +3480,38 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     if (hasVoice) {
       return undoable('voice', texts.voiceDiscarded, _voice.bringBack);
     }
-    if (_timeline.undoable case final count when count > 0) {
-      final service = view.abilities.service ?? '';
-      return undoable('undo', switch (_timeline.undoableThere) {
-        0 => texts.deleteDone(count),
-        final there when there == count => texts.abilityDeleteStays(
-          count,
-          service,
-        ),
-        _ => texts.abilityDeleteSome(service),
-      }, _timeline.undoDeletion);
+    final deleted = [
+      for (final id in _chatsHere)
+        if (ref.read(timelineProvider(id).notifier) case final timeline
+            when timeline.undoable > 0)
+          (
+            timeline: timeline,
+            service: ref.read(timelineProvider(id)).abilities.service ?? '',
+          ),
+    ];
+    if (deleted.isNotEmpty) {
+      var count = 0, there = 0;
+      var service = '';
+      for (final one in deleted) {
+        count += one.timeline.undoable;
+        if (one.timeline.undoableThere case final stay when stay > 0) {
+          there += stay;
+          service = one.service;
+        }
+      }
+      return undoable(
+        'undo',
+        there == 0
+            ? texts.deleteDone(count)
+            : there == count && deleted.length == 1
+            ? texts.abilityDeleteStays(count, service)
+            : texts.abilityDeleteSome(service),
+        () {
+          for (final one in deleted) {
+            one.timeline.undoDeletion();
+          }
+        },
+      );
     }
     if (said == null) {
       // The list, which says it otherwise, is behind this.
@@ -3452,7 +3527,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           ? texts.searchStop
           : said.way?.label ?? texts.close,
       onAction: said.isSearch
-          ? _timeline.stopSearch
+          ? (_searched ?? _timeline).stopSearch
           : said.way?.go ?? () => say(null),
     );
   }
@@ -3484,6 +3559,84 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   // What can be done with a message.
 
+  final _handsOf = <String, _Hands>{};
+
+  /// For the messages of this chat or of another one that stands among them.
+  _Hands _hands([String? chatId]) => _handsOf[chatId ?? widget.chatId] ??=
+      _Hands(this, chatId ?? widget.chatId);
+
+  void _change(VoidCallback change) => setState(change);
+
+  /// Another way takes the field, and [act] goes on with it there. What stands
+  /// in the field here stays the draft of this chat, and that is said.
+  void _handOver(
+    String chatId,
+    void Function(_ConversationViewState view) act,
+  ) {
+    final stays = widget.stays;
+    if (stays == null) return;
+    final texts = AppLocalizations.of(context);
+    final lanes = _switched;
+    final (from, to) = (lanes?.of(widget.chatId), lanes?.of(chatId));
+    // A begun mail says so itself.
+    if (_mailWay == null &&
+        _text.text.trim().isNotEmpty &&
+        from != null &&
+        to != null) {
+      stays.kindNote =
+          '${texts.kindMessageWaits(from.name)} ${texts.kindMessage(to.name)}';
+    }
+    stays
+      ..hadFocus = true
+      ..handed = (chatId: chatId, act: act);
+    ref.read(openChatProvider.notifier).open(chatId);
+  }
+
+  /// Why [message] cannot be changed any more, if that is so. True if it was
+  /// said.
+  bool _saysNoEdit(String chatId, Message message) {
+    final view = ref.read(timelineProvider(chatId));
+    final barrier = view.editBarrier(message);
+    if (barrier == null || TimelineView.failedEditOf(message) != null) {
+      return false;
+    }
+    say(AppLocalizations.of(context).editBarrierOf(barrier, view.abilities));
+    return true;
+  }
+
+  /// To a message of any way that stands in the conversation. The field stays
+  /// where it is, unless only that way can find the message.
+  Future<void> _showIn(String chatId, String id) async {
+    if (chatId == widget.chatId) return _show(id);
+    final texts = AppLocalizations.of(context);
+    String? key() => ref.read(timelineProvider(chatId)).find(id)?.key;
+    if (key() == null) {
+      final timeline = ref.read(timelineProvider(chatId).notifier);
+      _searched = timeline;
+      say(texts.searching, isSearch: true);
+      var result = await timeline.search(id, pages: 0);
+      if (mounted && result == Search.tooFar) {
+        result = await timeline.search(id, isGoingOn: true);
+      }
+      if (!mounted) return;
+      _searched = null;
+      if (result == Search.missing || result == Search.tooFar) {
+        // Perhaps in a thread, which is shown there.
+        say(null);
+        return ref.read(jumpProvider.notifier).open(chatId, messageId: id);
+      }
+      say(result == Search.failed ? texts.jumpFailed : null);
+      if (result != Search.found) return;
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (mounted && key() != null) {
+      _scroll.show(_hands(chatId)._rowOf(key()!), takesFocus: !isTouchPlatform);
+    }
+  }
+
+  /// Where a message is searched now, if not in this chat.
+  TimelineController? _searched;
+
   static bool _hasText(Message message) =>
       _words(message.content)?.isNotEmpty ?? false;
 
@@ -3503,10 +3656,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   void _copy(String text) =>
       unawaited(Clipboard.setData(ClipboardData(text: text)));
 
-  @override
   void copyCode(String code) => _copy(code);
 
-  @override
   void openLink(Uri address, {Set<LinkDoubt> doubts = const {}}) {
     final link = ref.read(accountProvider).directory.readLink('$address');
     if (link != null) {
@@ -3527,7 +3678,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     );
   }
 
-  @override
   void openPlace(PlaceContent place) {
     final texts = AppLocalizations.of(context);
     final (:address, :map) = mapOf(place.point);
@@ -3608,9 +3758,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     }
   }
 
-  @override
-  void showPoll(String pollId) => unawaited(_show(pollId));
-
   String _linkLabel(AppLocalizations texts, Uri address) {
     final link = ref.read(accountProvider).directory.readLink('$address');
     return link != null
@@ -3620,16 +3767,25 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   /// The message that the keyboard is at, otherwise what plays or was paused,
   /// otherwise the last voice message.
-  VoidCallback? _playByKey(TimelineView view, Message? focused) {
+  VoidCallback? _playByKey(Message? focused, String chatId) {
     final playing = ref.read(playingProvider.notifier);
     final isPlaying = ref.watch(playingProvider.select((v) => v.now != null));
     if (focused == null && isPlaying) {
       return () => unawaited(playing.toggleNow());
     }
-    final message = focused ?? _rows.messages.where(isVoice).firstOrNull;
+    var message = focused;
+    if (focused == null) {
+      final last = _merged
+          ?.where((one) => one.message != null && isVoice(one.row.message))
+          .firstOrNull;
+      message = _merged == null
+          ? _rows.messages.where(isVoice).firstOrNull
+          : last?.row.message;
+      chatId = last?.way?.chat.id ?? widget.chatId;
+    }
     return message == null || !isAudible(message)
         ? null
-        : () => unawaited(playing.toggle(widget.chatId, message));
+        : () => unawaited(playing.toggle(chatId, message!));
   }
 
   // Files and places.
@@ -3657,126 +3813,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       },
     ),
   );
-
-  void _forward(Message message) => _open(
-    ForwardDialog(
-      chatId: widget.chatId,
-      messageKey: message.key,
-      onSent: (chat) {
-        if (!mounted) return;
-        if (chat.id == widget.chatId) {
-          // It answers nothing, so it stands in the main lane.
-          _lanes.show(null);
-          return onStored();
-        }
-        final texts = AppLocalizations.of(context);
-        say(
-          texts.forwardDone(foreignName(texts.chatName(chat))),
-          way: (
-            label: texts.forwardShow,
-            go: () => ref.read(openChatProvider.notifier).open(chat.id),
-          ),
-        );
-      },
-    ),
-  );
-
-  /// Plays a sticker that can move, or stops it.
-  AppContextMenuEntry? _playSticker(Message message) {
-    final motion = stickerMotionProvider((
-      chatId: widget.chatId,
-      messageKey: message.key,
-    ));
-    // Nobody shows it now.
-    if (!_isSticker(message) || !ref.exists(motion)) return null;
-    final now = ref.read(motion);
-    if (!now.isMoving) return null;
-    final plays = now.plays(reduceMotion: AppTheme.of(context).reduceMotion);
-    final texts = AppLocalizations.of(context);
-    return AppContextMenuEntry(
-      plays ? texts.stickerStop : texts.stickerPlay,
-      plays ? AppIcons.pause : AppIcons.play,
-      () {
-        if (ref.exists(motion)) {
-          ref.read(motion.notifier).toggle(isPlaying: plays);
-        }
-      },
-    );
-  }
-
-  /// One that does not come by itself, for whoever has no mouse.
-  AppContextMenuEntry? _loadSticker(Message message) {
-    final provider = attachmentStatusProvider((
-      chatId: widget.chatId,
-      messageKey: message.key,
-      part: AttachmentPart.full,
-    ));
-    if (!_isSticker(message) || !ref.exists(provider)) return null;
-    final now = ref.read(provider);
-    if (now == null || now.file != null || now.progress != null) return null;
-    return AppContextMenuEntry(
-      AppLocalizations.of(context).attachmentLoad,
-      AppIcons.save,
-      () {
-        if (ref.exists(provider)) {
-          unawaited(ref.read(provider.notifier).load());
-        }
-      },
-    );
-  }
-
-  @override
-  void openAttachment(Message message) {
-    if (isVisual(message)) {
-      return unawaited(
-        showAppViewer(
-          context,
-          builder: (_) => PictureViewer(
-            chatId: widget.chatId,
-            messageKey: message.key,
-            onReply: (m) {
-              if (mounted) reply(m);
-            },
-          ),
-        ),
-      );
-    }
-    _open(AttachmentDialog(chatId: widget.chatId, messageKey: message.key));
-  }
-
-  void _handOut(Message message, WayOut way) {
-    // What needs a warning or a word about it has its dialog.
-    if (!isVisual(message) && !isAudible(message)) {
-      return openAttachment(message);
-    }
-    final item = _scroll.contextOf(_rowOf(message.key));
-    unawaited(
-      handOut(
-        ref,
-        AppLocalizations.of(context),
-        chatId: widget.chatId,
-        message: message,
-        way: way,
-        from: item == null ? null : AppBubble.placeBelow(item),
-      ).then((result) {
-        if (!mounted) return;
-        if (result.needsWarning) return explainAttachment(message);
-        if (result.said != null) say(result.said);
-      }),
-    );
-  }
-
-  @override
-  void keepAttachment(Message message) => _handOut(message, keepingOn(system));
-
-  @override
-  void explainAttachment(Message message) =>
-      _open(AttachmentDialog(chatId: widget.chatId, messageKey: message.key));
-
-  /// Back into the preview, where a smaller size can be chosen. The refused
-  /// ones go once the others are stored.
-  @override
-  void sendSmaller(List<Message> messages) => unawaited(_sendSmaller(messages));
 
   Future<void> _sendSmaller(List<Message> messages) async {
     final userId = ref.read(userIdProvider);
@@ -3862,19 +3898,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     _scroll.toNewest();
   }
 
-  @override
-  void openDetails(Message message) => _open(
-    MessageDetailsDialog(
-      chatId: widget.chatId,
-      messageKey: message.key,
-      way: _wayLanes?.of(widget.chatId)?.name,
-    ),
-  );
-
-  @override
-  void openSender(Message message) =>
-      _open(ChatDialog(chatId: widget.chatId, person: message.sender));
-
   void _openThreads() =>
       _open(ThreadsDialog(chatId: widget.chatId, onShow: _openThread));
 
@@ -3912,7 +3935,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     );
   }
 
-  @override
   void reply(Message message) {
     _toMessages();
     var isInLane = true;
@@ -3923,7 +3945,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   // Lanes.
 
-  @override
   void replyInThread(Message message) {
     _toMessages();
     _choose(message.threadId ?? message.id);
@@ -4295,7 +4316,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   /// To the next message that stands in the same lane, however many others are
   /// in between. Later is negative, as in the list.
-  @override
   void followLane(Message message, int by) {
     if (_wayLanes != null) return _followWay(message.key, by);
     final rows = _rows.rows;
@@ -4495,13 +4515,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   @override
   void edit(Message message) {
     // The time for it can have run out while a menu was open.
-    final view = ref.read(timelineProvider(widget.chatId));
     _toMessages();
-    if (view.editBarrier(message) case final barrier?
-        when TimelineView.failedEditOf(message) == null) {
-      final texts = AppLocalizations.of(context);
-      return say(texts.editBarrierOf(barrier, view.abilities));
-    }
+    if (_saysNoEdit(widget.chatId, message)) return;
     if (_words(message.content) case final text?) {
       // What was refused is not lost.
       final failed = message.pending
@@ -4516,69 +4531,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       }
       composerFocus.requestFocus();
     }
-  }
-
-  void _togglePin(Message message) {
-    final view = ref.read(timelineProvider(widget.chatId));
-    unawaited(
-      view.isPinned(message)
-          ? _timeline.unpin(message.id)
-          : _timeline.pin(message.id),
-    );
-  }
-
-  /// An own one goes at once and can be brought back for a moment. For one of
-  /// somebody else there is a question first.
-  void _delete(Message message) {
-    if (message.isMine) return unawaited(_timeline.delete(message));
-    final texts = AppLocalizations.of(context);
-    _open(
-      ReasonDialog.delete(
-        chatId: widget.chatId,
-        messageId: message.id,
-        name: texts.sender(message),
-      ),
-    );
-  }
-
-  void _report(Message message) {
-    final texts = AppLocalizations.of(context);
-    _open(
-      ReasonDialog.report(
-        chatId: widget.chatId,
-        messageId: message.id,
-        onDone: () {
-          if (mounted) say(texts.reportDone);
-        },
-      ),
-    );
-  }
-
-  @override
-  void retry(String id) => unawaited(_timeline.retry(id));
-
-  @override
-  void explain(Message message, {String? changeId}) => _open(
-    ServiceReportDialog(
-      chatId: widget.chatId,
-      messageKey: message.key,
-      changeId: changeId,
-    ),
-  );
-
-  @override
-  void sendAgain(List<Message> messages) =>
-      unawaited(_timeline.sendAgain([for (final m in messages) m.id]));
-
-  @override
-  void takeBack(String id) => unawaited(_timeline.cancel(id));
-
-  @override
-  void showAnswered(Message message) {
-    final texts = AppLocalizations.of(context);
-    message.replyTo?.state == ReferenceState.missing
-        ? say(texts.jumpMissing)
-        : unawaited(_show(message.replyTo!.id));
   }
 
   /// To the message of a link that led here.
@@ -4784,8 +4736,286 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     }
   }
 
+  Widget _failure(
+    AppLocalizations texts,
+    AccountFailure failure,
+    Future<void> Function() again,
+  ) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 420),
+    child: AppNotice(
+      icon: AppIcon(AppIcons.warning),
+      tone: AppNoticeTone.warning,
+      text: texts.failure(failure),
+      actions: [
+        AppButton(label: texts.tryAgain, onPressed: () => unawaited(again())),
+      ],
+    ),
+  );
+}
+
+/// What can be done with the messages of one chat. That need not be the one
+/// which the field writes to: with somebody who is reached in several ways all
+/// of them stand in one conversation. Whatever is done goes to the chat of the
+/// message, and what needs the field brings that along.
+final class _Hands implements MessageActions {
+  const _Hands(this._view, this.chatId);
+
+  final _ConversationViewState _view;
+  final String chatId;
+
+  WidgetRef get ref => _view.ref;
+  BuildContext get context => _view.context;
+  TimelineController get _timeline =>
+      ref.read(timelineProvider(chatId).notifier);
+  TimelineView get _now => ref.read(timelineProvider(chatId));
+  bool get _isOpen => chatId == _view.widget.chatId;
+
+  TimelineRows get _rows => _isOpen ? _view._rows : _now.rows;
+
+  /// The row in which a message stands: several pictures can share one.
+  String _rowOf(String key) => _rows.rowOf(key);
+
+  /// The field writes to this chat from now on, and [act] goes on there.
+  void _inField(void Function(_ConversationViewState view) act) =>
+      _isOpen ? act(_view) : _view._handOver(chatId, act);
+
+  @override
+  void reply(Message message) => _inField((view) => view.reply(message));
+
+  @override
+  void replyInThread(Message message) =>
+      _inField((view) => view.replyInThread(message));
+
+  void edit(Message message) {
+    // Where it cannot be changed, nobody has to go there to hear so.
+    if (_view._saysNoEdit(chatId, message)) return;
+    _inField((view) => view.edit(message));
+  }
+
+  /// The preview of files belongs to the field too.
+  @override
+  void sendSmaller(List<Message> messages) =>
+      _inField((view) => unawaited(view._sendSmaller(messages)));
+
+  @override
+  void openLink(Uri address, {Set<LinkDoubt> doubts = const {}}) =>
+      _view.openLink(address, doubts: doubts);
+
+  @override
+  void copyCode(String code) => _view._copy(code);
+
+  @override
+  void openPlace(PlaceContent place) => _view.openPlace(place);
+
+  @override
+  void chooseAnswer(Message message, String optionId) =>
+      _view.chooseAnswer(message, optionId, chat: chatId);
+
+  @override
+  void showVotes(Message message) => _view.showVotes(message, chat: chatId);
+
+  @override
+  void showPoll(String pollId) => unawaited(_view._showIn(chatId, pollId));
+
+  @override
+  void showAnswered(Message message) =>
+      message.replyTo?.state == ReferenceState.missing
+      ? _view.say(AppLocalizations.of(context).jumpMissing)
+      : unawaited(_view._showIn(chatId, message.replyTo!.id));
+
+  @override
+  void followLane(Message message, int by) => _view.followLane(message, by);
+
+  void _forward(Message message) => _view._open(
+    ForwardDialog(
+      chatId: chatId,
+      messageKey: message.key,
+      onSent: (chat) {
+        if (!_view.mounted) return;
+        if (chat.id == _view.widget.chatId) {
+          // It answers nothing, so it stands in the main lane.
+          _view._lanes.show(null);
+          return _view.onStored();
+        }
+        final texts = AppLocalizations.of(context);
+        _view.say(
+          texts.forwardDone(foreignName(texts.chatName(chat))),
+          way: (
+            label: texts.forwardShow,
+            go: () => ref.read(openChatProvider.notifier).open(chat.id),
+          ),
+        );
+      },
+    ),
+  );
+
+  /// Plays a sticker that can move, or stops it.
+  AppContextMenuEntry? _playSticker(Message message) {
+    final motion = stickerMotionProvider((
+      chatId: chatId,
+      messageKey: message.key,
+    ));
+    // Nobody shows it now.
+    if (!_ConversationViewState._isSticker(message) || !ref.exists(motion)) {
+      return null;
+    }
+    final now = ref.read(motion);
+    if (!now.isMoving) return null;
+    final plays = now.plays(reduceMotion: AppTheme.of(context).reduceMotion);
+    final texts = AppLocalizations.of(context);
+    return AppContextMenuEntry(
+      plays ? texts.stickerStop : texts.stickerPlay,
+      plays ? AppIcons.pause : AppIcons.play,
+      () {
+        if (ref.exists(motion)) {
+          ref.read(motion.notifier).toggle(isPlaying: plays);
+        }
+      },
+    );
+  }
+
+  /// One that does not come by itself, for whoever has no mouse.
+  AppContextMenuEntry? _loadSticker(Message message) {
+    final provider = attachmentStatusProvider((
+      chatId: chatId,
+      messageKey: message.key,
+      part: AttachmentPart.full,
+    ));
+    if (!_ConversationViewState._isSticker(message) || !ref.exists(provider)) {
+      return null;
+    }
+    final now = ref.read(provider);
+    if (now == null || now.file != null || now.progress != null) return null;
+    return AppContextMenuEntry(
+      AppLocalizations.of(context).attachmentLoad,
+      AppIcons.save,
+      () {
+        if (ref.exists(provider)) {
+          unawaited(ref.read(provider.notifier).load());
+        }
+      },
+    );
+  }
+
+  @override
+  void openAttachment(Message message) {
+    if (isVisual(message)) {
+      return unawaited(
+        showAppViewer(
+          context,
+          builder: (_) => PictureViewer(
+            chatId: chatId,
+            messageKey: message.key,
+            onReply: (m) {
+              if (_view.mounted) reply(m);
+            },
+          ),
+        ),
+      );
+    }
+    _view._open(AttachmentDialog(chatId: chatId, messageKey: message.key));
+  }
+
+  void _handOut(Message message, WayOut way) {
+    // What needs a warning or a word about it has its dialog.
+    if (!isVisual(message) && !isAudible(message)) {
+      return openAttachment(message);
+    }
+    final item = _view._scroll.contextOf(_rowOf(message.key));
+    unawaited(
+      handOut(
+        ref,
+        AppLocalizations.of(context),
+        chatId: chatId,
+        message: message,
+        way: way,
+        from: item == null ? null : AppBubble.placeBelow(item),
+      ).then((result) {
+        if (!_view.mounted) return;
+        if (result.needsWarning) return explainAttachment(message);
+        if (result.said != null) _view.say(result.said);
+      }),
+    );
+  }
+
+  @override
+  void keepAttachment(Message message) =>
+      _handOut(message, keepingOn(_view.system));
+
+  @override
+  void explainAttachment(Message message) =>
+      _view._open(AttachmentDialog(chatId: chatId, messageKey: message.key));
+
+  @override
+  void openDetails(Message message) => _view._open(
+    MessageDetailsDialog(
+      chatId: chatId,
+      messageKey: message.key,
+      way: _view._wayLanes?.of(chatId)?.name,
+    ),
+  );
+
+  @override
+  void openSender(Message message) =>
+      _view._open(ChatDialog(chatId: chatId, person: message.sender));
+
+  void _togglePin(Message message) {
+    final view = ref.read(timelineProvider(chatId));
+    unawaited(
+      view.isPinned(message)
+          ? _timeline.unpin(message.id)
+          : _timeline.pin(message.id),
+    );
+  }
+
+  /// An own one goes at once and can be brought back for a moment. For one of
+  /// somebody else there is a question first.
+  void _delete(Message message) {
+    if (message.isMine) return unawaited(_timeline.delete(message));
+    final texts = AppLocalizations.of(context);
+    _view._open(
+      ReasonDialog.delete(
+        chatId: chatId,
+        messageId: message.id,
+        name: texts.sender(message),
+      ),
+    );
+  }
+
+  void _report(Message message) {
+    final texts = AppLocalizations.of(context);
+    _view._open(
+      ReasonDialog.report(
+        chatId: chatId,
+        messageId: message.id,
+        onDone: () {
+          if (_view.mounted) _view.say(texts.reportDone);
+        },
+      ),
+    );
+  }
+
+  @override
+  void retry(String id) => unawaited(_timeline.retry(id));
+
+  @override
+  void explain(Message message, {String? changeId}) => _view._open(
+    ServiceReportDialog(
+      chatId: chatId,
+      messageKey: message.key,
+      changeId: changeId,
+    ),
+  );
+
+  @override
+  void sendAgain(List<Message> messages) =>
+      unawaited(_timeline.sendAgain([for (final m in messages) m.id]));
+
+  @override
+  void takeBack(String id) => unawaited(_timeline.cancel(id));
+
   AppReactionChoice? _reactionsTo(Message message) {
-    final view = ref.read(timelineProvider(widget.chatId));
+    final view = ref.read(timelineProvider(chatId));
     if (!view.canReact(message)) return null;
     final texts = AppLocalizations.of(context);
     final abilities = view.abilities;
@@ -4829,13 +5059,15 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   }
 
   void _reactByKey(Message message) {
-    final item = _scroll.contextOf(_rowOf(message.key));
+    final item = _view._scroll.contextOf(_rowOf(message.key));
     final place = item == null ? null : AppBubble.placeBelow(item);
     if (place != null) return openReactions(message, place);
     // It is not on the screen.
-    _scroll.show(_rowOf(message.key));
+    _view._scroll.show(_rowOf(message.key));
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final item = mounted ? _scroll.contextOf(_rowOf(message.key)) : null;
+      final item = _view.mounted
+          ? _view._scroll.contextOf(_rowOf(message.key))
+          : null;
       final place = item == null ? null : AppBubble.placeBelow(item);
       if (place != null) openReactions(message, place);
     });
@@ -4849,7 +5081,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     required bool isMember,
   }) => [
     texts.moment(context, message.time, clockTime()),
-    ?_wayLanes?.of(widget.chatId)?.name,
+    ?_view._wayLanes?.of(chatId)?.name,
     switch (message.delivery) {
       // In a chat that has ended nothing waits any more.
       Delivery.sending => isMember ? texts.sending : null,
@@ -4858,7 +5090,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         switch (message.report?.answer) {
           null => texts.messageSent,
           ServiceAnswer.arrived => texts.serviceArrived(
-            ref.read(timelineProvider(widget.chatId)).state.bridge?.service ??
+            ref.read(timelineProvider(chatId)).state.bridge?.service ??
                 texts.anotherService,
           ),
           _ => null,
@@ -4890,9 +5122,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     String symbol,
     Rect? from,
   ) async {
-    if (!mounted) return;
+    if (!_view.mounted) return;
     // It may have changed since the menu was opened.
-    final view = ref.read(timelineProvider(widget.chatId));
+    final view = ref.read(timelineProvider(chatId));
     final now = view.find(message.key);
     if (now == null) return;
     if (now.reactions.any((r) => r.symbol == symbol && r.isMine)) {
@@ -4902,7 +5134,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     // Somebody there can use more than what is taken from here.
     if (!view.abilities.takesReaction(symbol)) {
       final texts = AppLocalizations.of(context);
-      return say(texts.abilityReactNot(view.abilities.service ?? ''));
+      return _view.say(texts.abilityReactNot(view.abilities.service ?? ''));
     }
     ref.read(recentEmojiProvider).add(symbol);
     if (from == null) {
@@ -4910,28 +5142,32 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       return;
     }
     final arriving = (key: now.key, symbol: symbol);
-    setState(() => _arriving = arriving);
+    _view._change(() => _view._arriving = arriving);
     final isStored = await _timeline.react(now.id, symbol);
     // Until its place is there.
     Rect? to;
-    for (var i = 0; isStored && mounted && to == null && i < 5; i++) {
+    for (var i = 0; isStored && _view.mounted && to == null && i < 5; i++) {
       await WidgetsBinding.instance.endOfFrame;
-      final item = mounted ? _scroll.contextOf(_rowOf(now.key)) : null;
+      final item = _view.mounted
+          ? _view._scroll.contextOf(_rowOf(now.key))
+          : null;
       if (item != null && item.mounted) {
         to = AppReactions.placeBelow(item, symbol);
       }
     }
-    if (mounted && to != null) {
+    if (_view.mounted && to != null) {
       await flyEmoji(context, symbol: symbol, from: from, to: to);
     }
-    if (mounted && _arriving == arriving) setState(() => _arriving = null);
+    if (_view.mounted && _view._arriving == arriving) {
+      _view._change(() => _view._arriving = null);
+    }
   }
 
   bool _isTooLarge(Message message) =>
       ref
           .read(
             attachmentStatusProvider((
-              chatId: widget.chatId,
+              chatId: chatId,
               messageKey: message.key,
               part: AttachmentPart.full,
             )),
@@ -4942,8 +5178,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   @override
   void openMenu(Message message, Rect place, {bool one = false}) {
     final texts = AppLocalizations.of(context);
-    final view = ref.read(timelineProvider(widget.chatId));
-    final item = _scroll.contextOf(_rowOf(message.key));
+    final view = ref.read(timelineProvider(chatId));
+    final item = _view._scroll.contextOf(_rowOf(message.key));
     final bubble = item == null ? null : AppBubble.below(item);
     final album = one
         ? const <Message>[]
@@ -5008,42 +5244,44 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             entry(texts.actionReply, AppIcons.reply, reply),
           if (message.threadId == null && view.canReplyInThread(message))
             entry(texts.actionReplyInThread, AppIcons.thread, replyInThread),
-          if (_hasText(message))
-            entry(texts.copyText, AppIcons.copy, _copyText),
+          if (_ConversationViewState._hasText(message))
+            entry(texts.copyText, AppIcons.copy, _view._copyText),
           if (message.content case final PlaceContent place) ...[
             AppContextMenuEntry(
               texts.placeOpen,
               AppIcons.open,
               () => openPlace(place),
             ),
-            entry(texts.placeCopy, AppIcons.copy, _copyText),
+            entry(texts.placeCopy, AppIcons.copy, _view._copyText),
           ],
           ?_loadSticker(message),
           ?_playSticker(message),
-          if (_isSticker(message))
+          if (_ConversationViewState._isSticker(message))
             entry(texts.forward, AppIcons.forward, _forward),
-          ...pollEntries(
+          ..._view.pollEntries(
             texts,
             message,
-            focus: () => _scroll.show(_rowOf(message.key), takesFocus: true),
+            chat: chatId,
+            focus: () =>
+                _view._scroll.show(_rowOf(message.key), takesFocus: true),
             show: showPoll,
           ),
-          if (_hasFile(message)) ...[
+          if (_ConversationViewState._hasFile(message)) ...[
             entry(texts.attachmentOpen, AppIcons.enlarge, openAttachment),
-            if (system.canSave && here.length < 2)
+            if (_view.system.canSave && here.length < 2)
               entry(
                 texts.exportSaveAs,
                 AppIcons.save,
                 (m) => _handOut(m, WayOut.save),
               ),
-            if (system.canShare && here.length < 2)
+            if (_view.system.canShare && here.length < 2)
               entry(
                 texts.exportShare,
                 AppIcons.share,
                 (m) => _handOut(m, WayOut.share),
               ),
           ],
-          if (_words(message.content) case final text?)
+          if (_ConversationViewState._words(message.content) case final text?)
             // All of them: a keyboard has no other way to them.
             for (final MapEntry(key: address, value: doubts) in {
               for (final link in linksIn(text))
@@ -5056,7 +5294,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                   link.target: link.doubts,
             }.entries)
               AppContextMenuEntry(
-                _linkLabel(texts, address),
+                _view._linkLabel(texts, address),
                 AppIcons.link,
                 () => openLink(address, doubts: doubts),
               ),
@@ -5100,104 +5338,4 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       ),
     );
   }
-
-  Widget _failure(
-    AppLocalizations texts,
-    AccountFailure failure,
-    Future<void> Function() again,
-  ) => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 420),
-    child: AppNotice(
-      icon: AppIcon(AppIcons.warning),
-      tone: AppNoticeTone.warning,
-      text: texts.failure(failure),
-      actions: [
-        AppButton(label: texts.tryAgain, onPressed: () => unawaited(again())),
-      ],
-    ),
-  );
-}
-
-/// What can be done with a message that came in another way than the open one:
-/// links open, and everything else leads to where it was written. So nobody
-/// answers in a way that the other person did not use, without seeing it.
-final class _Elsewhere implements MessageActions {
-  const _Elsewhere(this._here, this._go, this._follow, this._details);
-
-  final MessageActions _here;
-  final void Function(Message message) _go;
-  final void Function(Message message, int by) _follow;
-  final void Function(Message message) _details;
-
-  @override
-  void openLink(Uri address, {Set<LinkDoubt> doubts = const {}}) =>
-      _here.openLink(address, doubts: doubts);
-
-  @override
-  void copyCode(String code) => _here.copyCode(code);
-
-  @override
-  void openPlace(PlaceContent place) => _here.openPlace(place);
-
-  @override
-  void openMenu(Message message, Rect place, {bool one = false}) =>
-      _go(message);
-
-  @override
-  void openAttachment(Message message) => _go(message);
-
-  @override
-  void keepAttachment(Message message) => _go(message);
-
-  @override
-  void explainAttachment(Message message) => _go(message);
-
-  @override
-  void sendSmaller(List<Message> messages) => _go(messages.first);
-
-  @override
-  void openReactions(Message message, Rect place) => _go(message);
-
-  @override
-  void openDetails(Message message) => _details(message);
-
-  @override
-  void openSender(Message message) => _go(message);
-
-  @override
-  void chooseAnswer(Message message, String optionId) => _go(message);
-
-  @override
-  void showVotes(Message message) => _go(message);
-
-  @override
-  void showPoll(String pollId) {}
-
-  @override
-  void reply(Message message) => _go(message);
-
-  @override
-  void replyInThread(Message message) => _go(message);
-
-  @override
-  void showAnswered(Message message) => _go(message);
-
-  @override
-  void followLane(Message message, int by) => _follow(message, by);
-
-  @override
-  void toggleReaction(Message message, String symbol, {Rect? from}) =>
-      _go(message);
-
-  @override
-  void retry(String id) {}
-
-  @override
-  void sendAgain(List<Message> messages) => _go(messages.first);
-
-  @override
-  void explain(Message message, {String? changeId}) => _go(message);
-
-  @override
-  void takeBack(String id) {}
 }

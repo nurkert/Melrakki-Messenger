@@ -1,4 +1,4 @@
-# The IDs of the early previews (0.0.x). They stand beside the real app and share nothing with it.
+# The IDs of the early previews (tags preview-v…). They stand beside the real app and share nothing with it.
 # Kept apart from ids.yaml, so that they stay the same when the final IDs are chosen: whoever has
 # a preview would lose its data otherwise. The domain does not exist and never will.
 status: preview

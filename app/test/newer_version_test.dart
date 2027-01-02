@@ -115,6 +115,11 @@ void main() {
       ]),
       '0.1.0',
     );
+    // An early preview is another app. Each hears of its own kind only.
+    final both = [release('preview-v0.3.0'), release('v0.0.1')];
+    expect(newest(both), '0.0.1');
+    expect(NewerVersion.newestIn(both, line: 'preview-v'), '0.3.0');
+    expect(NewerVersion.newestIn([both.last], line: 'preview-v'), isNull);
     // Taken back: no older one stands in for it.
     expect(
       newest([release('v0.1.0'), release('v0.2.0', hasFiles: false)]),

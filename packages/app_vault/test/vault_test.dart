@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_vault/app_vault.dart';
+import 'package:app_vault/src/vault/vault_session.dart' show Forward;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium_sumo.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -556,6 +557,21 @@ void main() {
       await (await open().unlockWithPassphrase(newPassphrase)).lock();
     });
 
+    test('opens a database again that whoever used it has closed', () async {
+      final session = await createIn(open());
+      final first = await session.openDatabase('matrix');
+      await first.execute('CREATE TABLE t (id INTEGER)');
+      await first.close();
+      final both = await Future.wait([
+        session.openDatabase('matrix'),
+        session.openDatabase('matrix'),
+      ]);
+      expect(both.first, same(both.last));
+      expect(await both.first.query('t'), isEmpty);
+      await session.lock();
+      expect(both.first.isOpen, isFalse);
+    });
+
     test('destroys the key and every copy before it calls back', () async {
       final directory = Directory('${root.path}/vault')..createSync();
       final alive = <CountedKey>{};
@@ -565,6 +581,7 @@ void main() {
         slots: KeySlots(sodium, RevocableSlotStore(FileSlotStore(directory))),
         deviceKeys: null,
         cost: PassphraseCost.minimum,
+        forward: Forward.nothing(sodium, directory),
       );
       await session.openDatabase(VaultSession.mainDatabase);
       expect(alive, hasLength(1));
@@ -590,6 +607,7 @@ void main() {
         slots: KeySlots(sodium, RevocableSlotStore(FileSlotStore(directory))),
         deviceKeys: null,
         cost: PassphraseCost.minimum,
+        forward: Forward.nothing(sodium, directory),
       );
       final db = await session.openDatabase(VaultSession.mainDatabase);
       // The statement waits inside SQLite until this test releases the file.

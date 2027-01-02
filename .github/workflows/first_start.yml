@@ -12,6 +12,8 @@ on:
       - tool/check_native.py
       - tool/check_room.sh
       - tool/start_emulator.sh
+      - tool/ask_android.sh
+      - tool/check_android_end.sh
       - tool/install_apk.sh
       - tool/use_rust.sh
       - .github/actions/flutter/**

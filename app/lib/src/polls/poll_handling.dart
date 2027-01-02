@@ -23,7 +23,9 @@ mixin PollHandling<T extends ConsumerStatefulWidget> on FileSending<T> {
   /// The answer that the keyboard is at, in the poll with this key.
   ({String key, int at})? _answer;
 
-  TimelineView get _view => ref.read(timelineProvider(chatId));
+  // Each can be about a chat whose messages stand in the one that is open.
+  TimelineView _viewOf(String? chat) =>
+      ref.read(timelineProvider(chat ?? chatId));
 
   /// Whether a new poll can go where the field writes to.
   bool canStartPoll(TimelineView view) =>
@@ -31,7 +33,7 @@ mixin PollHandling<T extends ConsumerStatefulWidget> on FileSending<T> {
 
   /// For the menu of the clip. Null where the chat takes no polls.
   AppContextMenuEntry? pollSource(AppLocalizations texts) =>
-      !canStartPoll(_view)
+      !canStartPoll(_viewOf(null))
       ? null
       : AppContextMenuEntry(
           ref.read(pollDraftsProvider).of(chatId) == null
@@ -43,41 +45,45 @@ mixin PollHandling<T extends ConsumerStatefulWidget> on FileSending<T> {
 
   void startPoll() => unawaited(_openForm());
 
-  void changePoll(Message message) {
+  void changePoll(Message message, {String? chat}) {
+    final id = chat ?? chatId;
     final barrier = message.delivery == Delivery.failed
         ? null
         : ref
-              .read(timelineProvider(chatId).notifier)
+              .read(timelineProvider(id).notifier)
               .polls
               ?.changeBarrier(message.id);
-    if (barrier == null) return unawaited(_openForm(changes: message.key));
+    if (barrier == null) {
+      return unawaited(_openForm(changes: message.key, chat: id));
+    }
     if (barrier != PollBarrier.unknown) {
       // Nobody could get at it any more.
-      ref.read(pollDraftsProvider).keep(chatId, null, changes: message.key);
+      ref.read(pollDraftsProvider).keep(id, null, changes: message.key);
     }
     // Only now, or a hidden poll would tell its author that somebody voted.
     say(AppLocalizations.of(context).pollBarrierOf(barrier));
   }
 
-  Future<void> _openForm({String? changes}) async {
+  Future<void> _openForm({String? changes, String? chat}) async {
+    final id = chat ?? chatId;
     final drafts = ref.read(pollDraftsProvider);
     final texts = AppLocalizations.of(context);
     final discarded = await showAppDialog<PollDraft>(
       context,
       closeLabel: texts.close,
       builder: (_) => PollDialog(
-        chatId: chatId,
+        chatId: id,
         to: chatName,
         changes: changes,
         onStored: () {
-          if (mounted) onStored();
+          if (mounted && id == chatId) onStored();
         },
       ),
     );
     if (!mounted) return;
     void open() {
       say(null);
-      unawaited(_openForm(changes: changes));
+      unawaited(_openForm(changes: changes, chat: id));
     }
 
     if (discarded != null) {
@@ -85,11 +91,11 @@ mixin PollHandling<T extends ConsumerStatefulWidget> on FileSending<T> {
         texts.pollDiscarded,
         isFragile: false,
         undo: () {
-          drafts.keep(chatId, discarded, changes: changes);
+          drafts.keep(id, discarded, changes: changes);
           open();
         },
       );
-    } else if (drafts.of(chatId, changes: changes) != null) {
+    } else if (drafts.of(id, changes: changes) != null) {
       say(texts.pollKept, way: (label: texts.pollKeptGo, go: open));
     }
   }
@@ -107,11 +113,12 @@ mixin PollHandling<T extends ConsumerStatefulWidget> on FileSending<T> {
         );
 
   /// Chooses an answer, or takes it back.
-  void chooseAnswer(Message message, String optionId) {
+  void chooseAnswer(Message message, String optionId, {String? chat}) {
     // It may have changed since the card was built.
-    final now = _view.find(message.key);
+    final view = _viewOf(chat);
+    final now = view.find(message.key);
     final poll = now?.content;
-    if (now == null || poll is! PollContent || !_view.canVote(now)) return;
+    if (now == null || poll is! PollContent || !view.canVote(now)) return;
     final own = poll.tally?.ownOptionIds ?? const <String>{};
     final isOwn = own.contains(optionId);
     if (!isOwn && poll.choices > 1 && own.length >= poll.choices) {
@@ -122,15 +129,18 @@ mixin PollHandling<T extends ConsumerStatefulWidget> on FileSending<T> {
       isOwn
           ? own.difference({optionId})
           : {if (poll.choices > 1) ...own, optionId},
+      chat,
     );
   }
 
-  void _vote(Message message, Set<String> optionIds) => unawaited(
-    ref.read(timelineProvider(chatId).notifier).vote(message.id, optionIds),
+  void _vote(Message message, Set<String> optionIds, String? chat) => unawaited(
+    ref
+        .read(timelineProvider(chat ?? chatId).notifier)
+        .vote(message.id, optionIds),
   );
 
-  void showVotes(Message message) =>
-      _open(VotesDialog(chatId: chatId, messageKey: message.key));
+  void showVotes(Message message, {String? chat}) =>
+      _open(VotesDialog(chatId: chat ?? chatId, messageKey: message.key));
 
   void _open(Widget dialog) => unawaited(
     showAppDialog<void>(
@@ -145,10 +155,11 @@ mixin PollHandling<T extends ConsumerStatefulWidget> on FileSending<T> {
 
   /// The answer [by] places further in the poll with [key]. Up from the first
   /// one leads back to the message. False for everything else.
-  bool stepAnswer(String key, int by) {
-    final message = _view.find(key);
+  bool stepAnswer(String key, int by, {String? chat}) {
+    final view = _viewOf(chat);
+    final message = view.find(key);
     final poll = message?.content;
-    if (poll is! PollContent || !_view.canVote(message!)) return false;
+    if (poll is! PollContent || !view.canVote(message!)) return false;
     final before = _answer?.key == key ? _answer!.at : -1;
     final at = (before + by).clamp(-1, poll.options.length - 1);
     if (at != before) {
@@ -158,17 +169,18 @@ mixin PollHandling<T extends ConsumerStatefulWidget> on FileSending<T> {
   }
 
   /// Whether Enter or the space bar was about an answer.
-  bool chooseHere(String key) {
+  bool chooseHere(String key, {String? chat}) {
     final answer = _answer;
-    final message = _view.find(key);
+    final view = _viewOf(chat);
+    final message = view.find(key);
     final poll = message?.content;
     if (answer?.key != key || poll is! PollContent) return false;
     // It can have ended meanwhile, or have fewer answers.
-    if (!_view.canVote(message!) || answer!.at >= poll.options.length) {
+    if (!view.canVote(message!) || answer!.at >= poll.options.length) {
       setState(() => _answer = null);
       return false;
     }
-    chooseAnswer(message, poll.options[answer.at].id);
+    chooseAnswer(message, poll.options[answer.at].id, chat: chat);
     return true;
   }
 
@@ -183,8 +195,9 @@ mixin PollHandling<T extends ConsumerStatefulWidget> on FileSending<T> {
     Message message, {
     required VoidCallback focus,
     required ValueChanged<String> show,
+    String? chat,
   }) {
-    final view = _view;
+    final view = _viewOf(chat);
     final content = message.content;
     if (content case PollEndedContent(:final pollId, isConfirmed: true)) {
       return [
@@ -210,7 +223,7 @@ mixin PollHandling<T extends ConsumerStatefulWidget> on FileSending<T> {
         AppContextMenuEntry(
           texts.pollTakeBack,
           AppIcons.retry,
-          () => _vote(message, const {}),
+          () => _vote(message, const {}, chat),
         ),
       if (canShowResult(content, isShown: isShown))
         AppContextMenuEntry(
@@ -222,19 +235,21 @@ mixin PollHandling<T extends ConsumerStatefulWidget> on FileSending<T> {
         AppContextMenuEntry(
           texts.pollShowVotes,
           AppIcons.group,
-          () => showVotes(message),
+          () => showVotes(message, chat: chat),
         ),
       if (view.canChangePoll(message))
         AppContextMenuEntry(
           texts.pollChange,
           AppIcons.edit,
-          () => changePoll(message),
+          () => changePoll(message, chat: chat),
         ),
       if (view.canEndPoll(message))
         AppContextMenuEntry(
           texts.pollEnd,
           AppIcons.check,
-          () => _open(EndPollDialog(chatId: chatId, messageKey: message.key)),
+          () => _open(
+            EndPollDialog(chatId: chat ?? chatId, messageKey: message.key),
+          ),
         ),
     ];
   }
