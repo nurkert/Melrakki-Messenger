@@ -170,6 +170,18 @@ void main() {
       expect(asked, hasLength(1));
     });
 
+    test('on arrival also where somebody has opened the mail before', () async {
+      final id = await arrive(good);
+      // That it was opened is no reason to ask, and none not to.
+      final (:end, verdict: _) = await check.check(id, CheckOccasion.opening);
+      expect(end, CheckEnd.waitsForUser);
+      expect(asked, isEmpty);
+      expect(await box.checks.due(now), [id]);
+      await check.checkDue();
+      expect((await box.mail(id))!.senderMark, SenderMark.none);
+      expect(asked, hasLength(1));
+    });
+
     test('never for the spam folder, whoever presses', () async {
       final id = await arrive(good, folder: junk);
       final marked = await arrive(
