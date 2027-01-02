@@ -808,4 +808,34 @@ void main() {
     expect(chat.bridge!.ownNumber, '+4915550100900');
     expect(chat.number, '+491713920012');
   });
+
+  test('the number of a friend is never the own one', () async {
+    const signalBot = '@signalbot:example.test';
+    const person = '@signal_0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9:example.test';
+    const own = '@signal_1a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9:example.test';
+    await start({
+      _dm: world.room(
+        _dm,
+        others: [signalBot, person, own],
+        creator: signalBot,
+        marks: [
+          markBy(signalBot, names: signalBot, protocol: 'signal', key: 's'),
+          event(
+            'm.room.topic',
+            {'topic': 'Signal private chat with +4915550100200'},
+            sender: signalBot,
+            stateKey: '',
+          ),
+        ],
+      ),
+    });
+    await account.confirm(bot: signalBot, service: const ServiceId('signal'));
+    await account.looks(_dm, (chat) => chat.bridge != null);
+    await account.setOwnAtService(_dm, own, isOwn: true);
+    final chat = await account.looks(_dm, (chat) => chat.isDirect);
+    // The bridge names the number of the friend in the topic, and none of ours.
+    expect((chat.contactId, chat.number), (person, '+4915550100200'));
+    expect(chat.bridge!.own, {own});
+    expect(chat.bridge!.ownNumber, isNull);
+  });
 }
