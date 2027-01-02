@@ -113,6 +113,12 @@ final class RealTimeDesk implements MailDesk {
       _time.run(() => _desk.talkWith(accountId, address));
 
   @override
+  Future<FalseMails?> falseMailsFrom(
+    String accountId,
+    Iterable<String> addresses,
+  ) => _time.run(() => _desk.falseMailsFrom(accountId, addresses));
+
+  @override
   Future<OpenMailTalk> openTalk(String talkId) async =>
       _RealTimeTalk(await _time.run(() => _desk.openTalk(talkId)), _time);
 

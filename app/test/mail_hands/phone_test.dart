@@ -89,7 +89,10 @@ void main() {
       await hands.comes('the other address', () => isOnly(1 - first));
       await hands.pressText('Show all');
       await hands.goBack();
-      expect(hands.row('Example')!.unread, 0);
+      await hands.comes(
+        'nothing new in the list',
+        () => hands.row('Example')?.unread == 0,
+      );
     },
     variant: touch,
     skip: noServers != null,

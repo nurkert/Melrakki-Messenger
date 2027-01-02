@@ -54,6 +54,7 @@ Future<AppTester> openPerson(
   List<int> mailAt = const [30, 15],
   List<int>? onMatrix,
   List<FakeMailItem>? mails,
+  List<Message>? messages,
   List<FakeMailItem> olderMails = const [],
   List<FakeMailTalk> others = const [],
   int? mailPin,
@@ -73,7 +74,7 @@ Future<AppTester> openPerson(
     for (final minute in minutes)
       message('From $way $minute', sender: sender, time: at(minute)),
   ];
-  final signal = said('Signal', lenaThere, chatAt);
+  final signal = messages ?? said('Signal', lenaThere, chatAt);
   final matrix = said('Matrix', lenaHere, onMatrix ?? const []);
   app.account = FakeAccount(
     chats: [
@@ -159,6 +160,11 @@ extension PersonTester on AppTester {
 
   Future<void> openChat(String id) async {
     content.read(openChatProvider.notifier).open(id);
+    await settle();
+  }
+
+  Future<void> backToList() async {
+    content.read(openChatProvider.notifier).open(null);
     await settle();
   }
 

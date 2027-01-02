@@ -32,6 +32,27 @@ FakeMailTalk storyNewsletter(Story story) => FakeMailTalk(
   ],
 );
 
+const miraMail = 'mira@garden.example.net';
+
+/// Mira writes mails too, where there is more to say.
+FakeMailTalk storyMailOfMira(Story story) => FakeMailTalk(
+  'mail:one:6',
+  miraMail,
+  name: 'Mira Yilmaz',
+  mails: [
+    FakeMailItem(
+      story.t(
+        'Dear Anna,\n\nhere is the plan for the beds, with what we want to sow '
+            'in March.',
+        'Liebe Anna,\n\nhier ist der Plan für die Beete, mit allem, was wir im '
+            'März säen wollen.',
+      ),
+      subject: story.t('The garden in spring', 'Der Garten im Frühling'),
+      time: DateTime(storyNow.year, storyNow.month, storyNow.day, 18, 5),
+    ),
+  ],
+);
+
 /// Writes from several addresses, so each is a lane.
 const teaTalk = 'mail:one:5';
 

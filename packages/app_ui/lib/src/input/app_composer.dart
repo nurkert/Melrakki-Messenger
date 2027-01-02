@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -313,16 +315,30 @@ class _AppComposerState extends State<AppComposer> {
     );
   }
 
-  static Widget _below(Widget? head, Widget field) => head == null
+  /// The head first: it says what the text goes out as, and to whom. In very
+  /// large letters, or above a keyboard, the text scrolls within what is left,
+  /// but for the room of a line.
+  Widget _below(Widget? head, Widget field) => head == null
       ? field
-      : Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          // In very large letters it scrolls, so that the field keeps its room.
-          children: [
-            Flexible(child: SingleChildScrollView(child: head)),
-            field,
-          ],
+      : LayoutBuilder(
+          builder: (context, box) {
+            final line = MediaQuery.textScalerOf(context)
+                .scale(AppTextSizes.body);
+            final least = math.max(AppControlSizes.touch, line * 1.5 + 22);
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: math.max(0, box.maxHeight - least),
+                  ),
+                  child: SingleChildScrollView(child: head),
+                ),
+                Flexible(child: field),
+              ],
+            );
+          },
         );
 
   bool _isVoice(TextEditingValue value) =>

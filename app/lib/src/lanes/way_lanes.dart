@@ -267,7 +267,9 @@ final class WayLanes {
   }) {
     final texts = AppLocalizations.of(context);
     final theme = AppTheme.of(context);
-    final thread = threads.selected?.threadId == null ? null : threads.selected;
+    final thread = open.isMail || threads.selected?.threadId == null
+        ? null
+        : threads.selected;
     final behind = [
       for (final way in ways)
         if (way.isShared && way.id != openId) way,

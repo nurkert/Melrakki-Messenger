@@ -13,15 +13,16 @@ typedef WayView = ({Chat chat, TimelineView view});
 /// the first.
 typedef MailWayView = ({String id, List<MailItem> mails, bool hasOlder});
 
-/// A mail among the rows of a conversation with somebody.
+/// A mail among the rows of a conversation with somebody. What is said about it
+/// is worked out only once it can be seen.
 final class MailRow {
-  const MailRow(
+  MailRow(
     this.talkId,
     this.mail, {
     required this.startsDay,
-    required this.showsSubject,
-    required this.origin,
-    required this.answered,
+    required this._before,
+    required this._startsBlock,
+    required this._byMessageId,
   });
 
   /// The conversation by mail in which it stands.
@@ -29,14 +30,30 @@ final class MailRow {
   final MailItem mail;
   final bool startsDay;
 
+  /// The one before it in the same conversation.
+  final MailItem? _before;
+  final bool _startsBlock;
+  final Map<String, MailItem> Function() _byMessageId;
+
   /// It is about something else than the mail before it.
-  final bool showsSubject;
+  late final bool showsSubject = startsSubject(mail, _before);
 
   /// From where it came, if that has to be said above it. Null for an own one.
-  final MailOrigin? origin;
+  late final MailOrigin? origin = switch (MailOrigin.of(mail)) {
+    final own?
+        when _startsBlock || _before == null || MailOrigin.of(_before) != own =>
+      own,
+    _ => null,
+  };
 
   /// The mail that it answers, if that is here.
-  final MailItem? answered;
+  late final MailItem? answered = switch (mail.answeredId) {
+    null => null,
+    final id => switch (_byMessageId()[id]) {
+      final one? when one.id != mail.id => one,
+      _ => null,
+    },
+  };
 
   String get key => keyOf(talkId, mail.id);
 
@@ -210,24 +227,14 @@ WayRow _between(
         lacksOlder: lacksOlder,
       );
     case final _Mails mails:
-      final mail = mails.way.mails[at];
-      final before = mails.way.mails.elementAtOrNull(at + 1);
-      final origin = MailOrigin.of(mail);
-      final answered = mails.byMessageId[mail.answeredId];
       return WayRow.byMail(
         MailRow(
           mails.way.id,
-          mail,
+          mails.way.mails[at],
           startsDay: startsDay,
-          showsSubject: startsSubject(mail, before),
-          origin:
-              startsWay ||
-                  startsDay ||
-                  before == null ||
-                  MailOrigin.of(before) != origin
-              ? origin
-              : null,
-          answered: answered?.id == mail.id ? null : answered,
+          before: mails.way.mails.elementAtOrNull(at + 1),
+          startsBlock: startsWay || startsDay,
+          byMessageId: () => mails.byMessageId,
         ),
         startsWay: startsWay,
         lacksOlder: lacksOlder,

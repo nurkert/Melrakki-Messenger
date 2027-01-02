@@ -250,7 +250,11 @@ class _ChatTileState extends ConsumerState<ChatTile> {
         ? [
             if (isOut) texts.serviceNotConnectedRow,
             chat.isNewestMail
-                ? texts.mailPreview(chat.newestMail!)
+                ? [
+                    // Below the name of a person it would look like their words.
+                    ?texts.mailMark(chat.newestMail!.newest.mark),
+                    texts.mailPreview(chat.newestMail!),
+                  ].join(' · ')
                 : texts.preview(chat),
           ].join(' · ')
         : texts.previewDraft(draft);

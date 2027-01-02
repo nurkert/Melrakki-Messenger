@@ -663,7 +663,15 @@ Suggestions need the same phone number or address from a confirmed bridge or ver
 - **Threads of a way** have no lane between the ways. Their messages keep the line that names the thread, and a thread that the field writes to has a tab behind that of its way. Where a way is shown alone, it has its own lanes like any other chat.
 - **What one way has not loaded is never shown as if nobody had written.** All that is loaded of every way is there, whichever is open. Above the oldest message of a way that goes on, while older ones of others stand further up, a line says "Older messages on Signal", and they load as soon as it is near. After four pages that bring nothing only a press asks again. While somebody searches in the chat, only the open way is shown.
 - **A name by hand** for every person and every group, from the long press and the details, also with one press from what the contacts and each service say. It is for the user alone and never becomes the name of the room. It hangs on the Matrix ID of the person, in all ways of somebody who was joined, and of a group on its chat; a chat that a bridge puts in its place gets it too. Joining takes the name of the one from whom the user started, or else the only one there is. Separating leaves it with both. The details always say what the services call them. It is a kind of its own in what devices share, `names`.
-- It lies in the vault and is one more kind of what devices share, `people`. If two devices joined somebody in two ways, the first ID counts on all of them and nothing is joined that nobody said. Showing that conflict is open, and so are suggestions by telephone number, mail, and a workplace device, which does not offer it.
+- **A mail address is one more way** (wish of the maintainer, 2027-01-02). It can be joined with the chats of a person from both sides: a conversation by mail with one person, never a list, somebody unclear, an office or a program (`isOfService`), and nothing that can be unsubscribed from. One entry of the address book that has both is a strong reason; a name or the part before the @ is a weak one, and the name of a mail that is not confirmed is none. Nothing is joined by itself.
+  - **It holds by address,** `mailto:` and the address as `mailContact` writes it, among the contacts of the person. So it is found in every mail account, and removing one takes nothing away. All addresses of a conversation by mail go in and out together, at most eight. A version of the app that knows nothing of mail finds no chat for such a contact, shows what it knew and keeps it. Mail addresses alone are joined in the vault of the device, as in section 4, and not here.
+  - **One line,** a `Chat` with `mails`: the newest of both, what is unread in both, all signs. Reading, muting, the top and the end mean all of it. A mail of somebody who is muted gives no notice. Separated, each part is as it was; a name by hand for the mail stays with the mail.
+  - **One timeline** out of both, `mergeWays`: by the time, and of two of one moment by their names, so that the order depends neither on which way is open nor on what came first. Mail is never the open chat: `openChatProvider` is always a chat, and `mailWayProvider` says that the field writes a mail, and where.
+  - **What nobody has confirmed** follows "Who really sent it" in section 4. The store keeps mails with a false sender with the unclear ones and spam in its folder; the screen leaves both out as well, for the moment in which a verdict changes. `MailDesk.falseMailsFrom` finds them by the address that they name.
+  - **Where an answer goes** is always the address in the head. If the sender is not confirmed, every other address than that of the sender is called another one there, also at the same house; with a confirmed one only that of another house.
+  - **Two fields and two ways out.** Each asks right before it sends whether it is the one that is chosen. What is being made ready when the user changes is not sent.
+  - **Open:** the search within a chat shows only the chat; a mail cannot be found in the list of messages; a text for a mail whose account was removed stays in the vault, but nothing leads to it.
+- It lies in the vault and is one more kind of what devices share, `people`. If two devices joined somebody in two ways, the first ID counts on all of them and nothing is joined that nobody said. Showing that conflict is open, and so are suggestions by telephone number, and a workplace device, which does not offer it.
 
 Tests: changed WhatsApp IDs, room replacement, two strangers with one name, undoing a merge.
 
@@ -692,8 +700,8 @@ Tests: changed WhatsApp IDs, room replacement, two strangers with one name, undo
 - **The name:** what the user has given by hand, then the entry, then the services.
 - **Numbers without a country** get the one of the user's own number, if a bridge says it, or else the one that at least three numbers and two thirds of them have, and only where a zero before them or ten digits in North America make it sure. The language of the device says nothing. Everything else fits nobody. This is the place for an established library, which needs the maintainer's yes.
 - **The copy** has names, numbers and addresses, and is there in the first frame after unlocking. Of those who stand in a chat or a mail a small drawn picture lies there too, of 192 points, and goes with the contact, a new picture and the switch; the large one is asked of the system. Notices do not use the entry.
-- **Mail** of an address that one entry has gets its name and picture, unless the newest mail is not confirmed. Conversations by mail with one entry are proposed to be one.
-- **Open:** entries in the search for a new chat; mail and chats of one entry in one line; names in groups.
+- **Mail** of an address that one entry has gets its name and picture, unless the newest mail is not confirmed. Chats and conversations by mail with one entry are proposed to be one.
+- **Open:** entries in the search for a new chat; names in groups.
 
 The way for each system, above all inside the Mac and Flatpak sandboxes, is tried out at the start of stage 2. Import of a vCard file works everywhere as the fallback.
 
@@ -802,7 +810,7 @@ Pure Dart in `app_streams`, worked out from the messages each time a chat is ope
 
 | Lane | Identity |
 |---|---|
-| Service | One chat with a person whom the user has joined with others |
+| Service | One chat or conversation by mail with a person whom the user has joined with others |
 | Thread | Room plus `m.thread` root; a plain reply opens no lane |
 | Sender | One address within a conversation by mail, as a reader sees it |
 | Mail topic | Message-IDs in common within one conversation (`References`, `In-Reply-To`), or joined by the user; never the subject |

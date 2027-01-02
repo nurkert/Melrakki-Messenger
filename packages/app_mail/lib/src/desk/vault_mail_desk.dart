@@ -987,6 +987,21 @@ final class VaultMailDesk implements MailDesk {
       });
 
   @override
+  Future<FalseMails?> falseMailsFrom(
+    String accountId,
+    Iterable<String> addresses,
+  ) => _guard(() async {
+    final held = _account(accountId);
+    final found = await held.box.conversations.falseFrom(addresses);
+    return found == null
+        ? null
+        : (
+            talkId: TalkItems.talkId(held.account.id, found.conversationId),
+            mailIds: [for (final id in found.mails) '$id'],
+          );
+  });
+
+  @override
   Future<OpenMailTalk> openTalk(String talkId) => _guard(() async {
     final parts = TalkItems.partsOf(talkId);
     if (parts == null) throw const MailException(MailFailure.gone);

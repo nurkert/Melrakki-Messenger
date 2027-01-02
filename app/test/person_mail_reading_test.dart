@@ -71,6 +71,43 @@ void main() {
     });
   }
 
+  testWidgets('orders make no card between chats, and nothing goes missing', (
+    tester,
+  ) async {
+    final app = await openPerson(
+      tester,
+      before: (app) {
+        final desk = app.mail!;
+        final ids = desk.orders.idsIn(desk.stored.first);
+        desk.orders
+          ..stored = [
+            const OrderRule(
+              accountId: 'one',
+              domain: 'example.net',
+              readsData: true,
+            ),
+          ]
+          ..cards = [
+            OrderCard(
+              talkId: lenaTalk,
+              domain: 'example.net',
+              number: '4711',
+              mails: [
+                for (final id in ids)
+                  OrderMail(id: id, subject: 'The hut', time: at(30)),
+              ],
+            ),
+          ];
+      },
+    );
+    await app.openChat('signal');
+    expect(mails, findsNWidgets(2));
+    expect(messages, findsNWidgets(2));
+    expect(find.byType(AppOrderCard), findsNothing);
+    expect(find.byType(AppOrderLine), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   test('random orders of both give one stable order', () {
     final random = Random(3);
     for (var round = 0; round < 400; round++) {
@@ -292,51 +329,56 @@ void main() {
   });
 
   group('the chat does not wait for mail', () {
-    testWidgets('that takes long, and nothing moves when it comes', (
-      tester,
-    ) async {
-      final gate = Completer<void>();
-      final app = await openPerson(
-        tester,
-        chatAt: [for (var i = 60; i > 20; i--) i],
-        mailAt: const [45, 30],
-        size: phone,
-        before: (app) => app.mail!.opening = gate.future,
-      );
-      app.content.read(openChatProvider.notifier).open('signal');
-      await tester.pump();
-      await app.settle();
-      await app.settle();
-      await app.settle();
-      expect(messages, findsWidgets);
-      expect(mails, findsNothing);
-      // The room for its line is there already.
-      expect(linesOf(tester).columns, [0, 1]);
-      await tester.drag(find.byType(AppTimelineView), const Offset(0, 300));
-      await app.settle();
-      Map<String, double> places() => {
-        for (final view in messages.evaluate())
-          (view.widget as MessageView).row.message.key:
-              (view.findRenderObject()! as RenderBox)
-                  .localToGlobal(Offset.zero)
-                  .dy,
-      };
-      final before = places();
-      final middle = before.entries.reduce(
-        (a, b) =>
-            (a.value - phone.height / 2).abs() <
-                (b.value - phone.height / 2).abs()
-            ? a
-            : b,
-      );
-      gate.complete();
-      await tester.pump();
-      for (var i = 0; i < 10; i++) {
-        await tester.pump(const Duration(milliseconds: 50));
-        expect(places()[middle.key], closeTo(middle.value, 1));
-      }
-      expect(app.shownIds.where(MailTalk.isIdOf), hasLength(2));
-    });
+    for (final isAtEnd in [false, true]) {
+      testWidgets('that takes long, and nothing moves when it comes '
+          '(${isAtEnd ? 'at the end' : 'further up'})', (tester) async {
+        final gate = Completer<void>();
+        final app = await openPerson(
+          tester,
+          chatAt: [for (var i = 60; i > 20; i--) i],
+          // Between all that can be seen.
+          mailAt: [for (var i = 59; i > 35; i -= 2) i],
+          size: phone,
+          before: (app) => app.mail!.opening = gate.future,
+        );
+        app.content.read(openChatProvider.notifier).open('signal');
+        await tester.pump();
+        await app.settle();
+        await app.settle();
+        await app.settle();
+        expect(messages, findsWidgets);
+        expect(mails, findsNothing);
+        // The room for its line is there already.
+        expect(linesOf(tester).columns, [0, 1]);
+        if (!isAtEnd) {
+          await tester.drag(find.byType(AppTimelineView), const Offset(0, 300));
+          await app.settle();
+        }
+        Map<String, double> places() => {
+          for (final view in messages.evaluate())
+            (view.widget as MessageView).row.message.key:
+                (view.findRenderObject()! as RenderBox)
+                    .localToGlobal(Offset.zero)
+                    .dy,
+        };
+        final before = places();
+        gate.complete();
+        final frames = <Map<String, double>>[];
+        for (var i = 0; i < 30; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+          frames.add(places());
+        }
+        // One that is close to the middle stays where it is, all the time.
+        final kept = [
+          for (final MapEntry(:key, :value) in before.entries)
+            if (frames.every((now) => ((now[key] ?? -99) - value).abs() < 1))
+              value,
+        ];
+        expect(kept, hasLength(1));
+        expect(kept.single, inInclusiveRange(250, 600));
+        expect(app.shownIds.where(MailTalk.isIdOf), hasLength(12));
+      });
+    }
 
     testWidgets('that cannot be opened, and says why', (tester) async {
       final app = await openPerson(
