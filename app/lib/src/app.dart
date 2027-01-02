@@ -25,6 +25,7 @@ import 'setup/setup_screen.dart';
 import 'start/app_controller.dart';
 import 'start/appearance.dart';
 import 'start/environment.dart';
+import 'start/forward_screens.dart';
 import 'start/start_screens.dart';
 import 'window/app_menu.dart';
 import 'window/window_channel.dart';
@@ -247,6 +248,21 @@ class _PhasesState extends ConsumerState<_Phases> {
               news: news,
               onRead: controller.readNews,
               onRetry: controller.changeAgain,
+            ),
+          ),
+          BringingForward() => const AppStage(
+            key: ValueKey('bringing forward'),
+            child: BringingForwardScreen(),
+          ),
+          NotBroughtForward(:final failure, :final isProtected) => AppStage(
+            key: const ValueKey('not forward'),
+            child: NotForwardScreen(
+              failure: failure,
+              onRetry: controller.bringForwardAgain,
+              onWithoutCopy: () =>
+                  controller.bringForwardAgain(withoutCopy: true),
+              onLock: isProtected ? controller.lock : null,
+              onErase: controller.eraseUnprotected,
             ),
           ),
           EndedAgain() => AppStage(

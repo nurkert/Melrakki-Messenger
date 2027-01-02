@@ -14,8 +14,9 @@ import 'last_end.dart';
 import 'start_parts.dart';
 
 /// Something keeps the app from opening. There is one way on.
-class _Trouble extends StatelessWidget {
-  const _Trouble({
+class StartTrouble extends StatelessWidget {
+  const StartTrouble({
+    super.key,
     required this.title,
     required this.text,
     required this.onRetry,
@@ -57,7 +58,7 @@ class InUseScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
-    return _Trouble(
+    return StartTrouble(
       title: texts.inUseTitle(Brand.shortName),
       text: texts.inUseText,
       onRetry: onRetry,
@@ -76,7 +77,7 @@ class StartFailedScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
-    return _Trouble(
+    return StartTrouble(
       title: texts.startFailedTitle(Brand.shortName),
       text: texts.startFailedText(Brand.shortName),
       onRetry: onRetry,
@@ -97,7 +98,7 @@ class NewerVaultScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
-    return _Trouble(
+    return StartTrouble(
       title: texts.newerVaultTitle,
       text: texts.newerVaultText(Brand.shortName, Brand.version),
       onRetry: onRetry,
@@ -122,7 +123,7 @@ class UnsafeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
-    return _Trouble(
+    return StartTrouble(
       title: isFull
           ? texts.fullTitle(Brand.shortName)
           : texts.unsafeTitle(Brand.shortName),
@@ -154,7 +155,7 @@ class AccountNotOpenedScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
-    return _Trouble(
+    return StartTrouble(
       title: texts.accountFailedTitle,
       text: texts.failure(failure),
       onRetry: () => unawaited(onRetry()),

@@ -81,6 +81,14 @@ final class AppTester {
   /// Instead of [mail], with the files of the vault.
   Future<MailDesk?> Function(VaultSession session)? openMail;
 
+  /// Called for each opening of the vault with its files, before [account]
+  /// takes its place behind the screens.
+  Future<void> Function(
+    DeviceProfile profile,
+    Future<Database> Function(String name) open,
+  )?
+  withFiles;
+
   /// Called for each opening of the vault, because a closed account is gone.
   FakeAccount Function()? newAccount;
 
@@ -89,6 +97,14 @@ final class AppTester {
 
   /// What every account finds again, see [FakeAccount.storedDrafts].
   final storedDrafts = <String, Map<String, Draft>>{};
+
+  /// Null has the files of the vault take the real steps.
+  Future<void> Function(
+    DeviceProfile profile,
+    Set<String> behind,
+    Future<Database> Function(String name) open,
+  )?
+  bringForward;
 
   /// Opening the account waits for this.
   Future<void> Function()? beforeAccount;
@@ -236,12 +252,16 @@ final class AppTester {
 
   Directory get vaultFolder => Directory('${root.path}/vault');
 
+  /// The vault without the app, as the app would open it.
+  Future<Vault> vaultAlone() => _vault();
+
   Future<Vault> _vault() => testVault(
     vaultFolder,
     deviceKeys: deviceKeys,
     openKeys: openKeys,
     now: () => now(),
     known: knownSchema,
+    copied: copiedBefore,
   );
 
   /// A vault that opens by itself, without the screens.
@@ -347,8 +367,15 @@ final class AppTester {
                 endSignals: const Stream.empty(),
                 openVault: (_) async =>
                     vaultError == null ? _vault() : throw vaultError!,
-                openAccount: (profile, _, _) async {
+                bringForward: (profile, behind, open) =>
+                    (bringForward ?? const AppEnvironment().bringForward)(
+                      profile,
+                      behind,
+                      open,
+                    ),
+                openAccount: (profile, open, _) async {
                   accountProfiles.add(profile);
+                  await withFiles?.call(profile, open);
                   await beforeAccount?.call();
                   if (accountError case final failure?) {
                     throw AccountException(failure);

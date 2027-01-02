@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'package:app_core/app_core.dart';
+import 'package:app_core/stored.dart';
 import 'package:matrix/matrix.dart' show MatrixSdkDatabase;
+import 'package:sqflite_common/sqlite_api.dart';
 
 import 'file_store.dart';
 import 'matrix_store.dart';
+import 'quiet.dart';
 import 'trust_store.dart';
 import 'work_store.dart';
 
@@ -22,3 +26,36 @@ final matrixSchemas = <String, Map<String, int>>{
   'matrix_work': {_version: WorkStore.steps.length},
   'matrix_files': {_version: FileStore.version},
 };
+
+/// Has the file [name] take every step that is missing, as its first opening
+/// would. Nothing here knows a server, so nothing connects.
+Future<void> bringMatrixForward(
+  String name,
+  Database db,
+  DeviceProfile profile,
+) => quietly(
+  () => switch (name) {
+    'matrix' => MatrixStore.bringForward(
+      db,
+      isWorkplace: profile is WorkplaceProfile,
+    ),
+    'matrix_trust' => takeSteps(db, TrustStore.steps),
+    'matrix_work' => takeSteps(db, WorkStore.steps),
+    'matrix_files' => FileStore.bringForward(db),
+    _ => throw ArgumentError('not of an account'),
+  },
+);
+
+/// Of the files [all], those that have to fit to the ones that are [behind]:
+/// they name the chats, messages and keys of each other. That of the pictures
+/// and attachments is large and can be loaded again, so it is among them only if
+/// it is behind itself.
+Set<String> matrixFamily(Set<String> behind, Set<String> all) =>
+    behind.any(matrixSchemas.containsKey)
+    ? {
+        for (final name in matrixSchemas.keys)
+          if (all.contains(name) &&
+              (name != 'matrix_files' || behind.contains(name)))
+            name,
+      }
+    : const {};

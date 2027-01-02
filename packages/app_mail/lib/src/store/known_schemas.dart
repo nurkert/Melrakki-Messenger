@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'package:app_core/stored.dart';
+import 'package:sqflite_common/sqlite_api.dart';
+
+import 'mail_box.dart';
 import 'mail_passwords.dart';
 import 'mail_steps.dart';
 import 'mail_store.dart';
@@ -19,3 +23,27 @@ Map<String, int>? mailSchema(String name) {
   };
   return steps == null ? null : {'PRAGMA user_version': steps.length};
 }
+
+/// Has the file [name] take every step that is missing, as its first opening
+/// would. Nothing here knows a server, so nothing connects.
+Future<void> bringMailForward(String name, Database db) => switch (name) {
+  MailStore.databaseName => takeSteps(db, MailSteps.accounts),
+  MailPasswords.databaseName => takeSteps(db, MailPasswords.steps),
+  _ when _box.hasMatch(name) => MailBox.bringForward(db),
+  _ when _raw.hasMatch(name) => takeSteps(db, MailSteps.raw),
+  _ => throw ArgumentError('no mail is in it'),
+};
+
+/// Of the files [all], those that have to fit to the ones that are [behind]: the
+/// accounts, their passwords and what each of them holds. The bytes of the mails
+/// are large and can be loaded again, so they are among them only if they are
+/// behind themselves.
+Set<String> mailFamily(Set<String> behind, Set<String> all) =>
+    behind.any((name) => mailSchema(name) != null)
+    ? {
+        for (final name in all)
+          if (mailSchema(name) != null &&
+              (!_raw.hasMatch(name) || behind.contains(name)))
+            name,
+      }
+    : const {};

@@ -42,6 +42,7 @@ final class AppEnvironment {
     this.startRecord = _startRecord,
     this.tryPart = check.tryPart,
     this.endSignals,
+    this.bringForward = _bringForward,
     this.openAccount = _openAccount,
     this.openMail = _openMail,
     this.brightnessFile = _brightnessFile,
@@ -78,6 +79,16 @@ final class AppEnvironment {
 
   /// The system asks the program to end. Null listens to it.
   final Stream<void>? endSignals;
+
+  /// Has the files that are [behind] take the steps of this version, before
+  /// anything else opens them. The copy from before is still there, so this
+  /// must not connect to anything, see [VaultSession.bringForward].
+  final Future<void> Function(
+    DeviceProfile profile,
+    Set<String> behind,
+    OpenDatabase open,
+  )
+  bringForward;
   final Future<ChatAccount> Function(
     DeviceProfile profile,
     OpenDatabase openDatabase,
@@ -141,7 +152,12 @@ final class AppEnvironment {
       ServicesBinding.instance.exitApplication(AppExitType.required);
 
   static Future<Vault> _openVault(BiometricPromptText prompt) async =>
-      platformVault(await vaultDirectory(), prompt, known: knownSchema);
+      platformVault(
+        await vaultDirectory(),
+        prompt,
+        known: knownSchema,
+        copied: copiedBefore,
+      );
 
   static Future<StartRecord> _startRecord() async =>
       StartRecord((await vaultDirectory()).parent);
@@ -197,6 +213,19 @@ final class AppEnvironment {
         )
       : null;
 
+  static Future<void> _bringForward(
+    DeviceProfile profile,
+    Set<String> behind,
+    OpenDatabase open,
+  ) async {
+    for (final name in behind) {
+      final db = await open(name);
+      await (matrixSchemas.containsKey(name)
+          ? bringMatrixForward(name, db, profile)
+          : bringMailForward(name, db));
+    }
+  }
+
   static Future<ChatAccount> _openAccount(
     DeviceProfile profile,
     OpenDatabase openDatabase,
@@ -219,6 +248,14 @@ KnownSchema? knownSchema(String name) => name == VaultSession.mainDatabase
     // Its tables have had no number so far.
     ? const {schemaVersion: 0}
     : matrixSchemas[name] ?? mailSchema(name);
+
+/// The files of the vault that are copied before those that are [behind] take
+/// their steps. Chats and mail are apart: neither names anything in the files of
+/// the other.
+Set<String> copiedBefore(Set<String> behind, Set<String> all) => {
+  ...matrixFamily(behind, all),
+  ...mailFamily(behind, all),
+};
 
 /// A file that [knownSchema] forgets would be opened although a newer version of
 /// the app has written it.

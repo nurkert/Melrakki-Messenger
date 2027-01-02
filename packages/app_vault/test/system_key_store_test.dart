@@ -367,6 +367,7 @@ void main() {
         Directory('${directory.path}/vault'),
         const BiometricPromptText(title: 'T', subtitle: 'S', cancel: 'C'),
         known: (_) => null,
+        copied: Vault.onlyBehind,
         hasKeyStore: hasKeyStore,
       );
       expect(vault.deviceKeys, hasKeyStore ?? false ? isNotNull : isNull);

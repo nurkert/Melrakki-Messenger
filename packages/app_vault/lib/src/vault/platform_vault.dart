@@ -26,6 +26,7 @@ Future<Vault> platformVault(
   Directory directory,
   BiometricPromptText prompt, {
   required KnownSchema? Function(String name) known,
+  required CopiedBefore copied,
   @visibleForTesting bool? hasKeyStore,
 }) async {
   final sodium = await SodiumSumoInit.init();
@@ -46,6 +47,7 @@ Future<Vault> platformVault(
     return Vault(
       sodium: sodium,
       known: known,
+      copied: copied,
       directory: directory,
       slots: files,
       openKeys: Platform.isWindows
@@ -68,6 +70,7 @@ Future<Vault> platformVault(
   return Vault(
     sodium: sodium,
     known: known,
+    copied: copied,
     directory: directory,
     slots: SplitSlotStore(files: files, system: SystemSlotStore(system)),
     deviceKeys: SystemDeviceKeys(sodium, system),

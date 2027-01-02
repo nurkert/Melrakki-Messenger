@@ -70,6 +70,90 @@
       }
     }
   },
+  "bringForwardTitle": "Getting ready for the new version",
+  "bringForwardText": "{appName} now stores some things in another way. This happens once after an update and can take a moment. Nothing is sent or received meanwhile.",
+  "@bringForwardText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "noRoomTitle": "Not enough room for the new version",
+  "noRoomText": "Before {appName} changes how things are stored, it makes a copy of them, so that nothing is lost if something goes wrong. About {size} more have to be free for that. Nothing was changed.",
+  "@noRoomText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "noRoomTextUnknown": "Before {appName} changes how things are stored, it makes a copy of them, so that nothing is lost if something goes wrong. There is not enough free space for that. Nothing was changed.",
+  "@noRoomTextUnknown": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "notCopiedTitle": "No copy could be made",
+  "notCopiedText": "Before {appName} changes how things are stored, it makes a copy of them, so that nothing is lost if something goes wrong. That failed. Perhaps a file is damaged. Nothing was changed.",
+  "@notCopiedText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "putBackTitle": "The new version could not take over",
+  "putBackText": "Something failed while {appName} changed how things are stored. Everything is again as it was before, and nothing is lost. Try again, or install the version from before until there is a newer one.",
+  "@putBackText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "givenUpText": "{appName} has ended twice while it changed how things are stored. Everything is again as it was before, and nothing is lost. Try again, or install the version from before until there is a newer one.",
+  "@givenUpText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "unfinishedTitle": "Not everything is back in its place yet",
+  "unfinishedText": "Something failed while {appName} changed how things are stored, and this device did not let it put back the copy from before. Nothing is lost. Restart the device and open {appName} again.",
+  "@unfinishedText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "copyStaysTitle": "The copy from before is still there",
+  "copyStaysText": "{appName} is ready, but this device does not let it delete the copy from before. Until that is gone, {appName} connects to nothing. Restart the device and try again.",
+  "@copyStaysText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "withoutCopyWay": "Go on without a copy",
+  "withoutCopyTitle": "Go on without a copy?",
+  "withoutCopyText": "If something goes wrong, {appName} cannot go back. Then messages that are only on this device, mails that were not sent and the keys of older messages could be lost. Making room or a backup of the device first is safer.",
+  "@withoutCopyText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "withoutCopyGo": "Go on without it",
   "unsafeTitle": "{appName} cannot protect anything here",
   "unsafeText": "Before {appName} asks you for anything, it tries the parts that encrypt. One of them does not work on this device, so nothing would be safe here. That is a fault in {appName}, not yours. Nothing was changed or deleted. A newer version may help.",
   "fullTitle": "{appName} cannot store anything here",
