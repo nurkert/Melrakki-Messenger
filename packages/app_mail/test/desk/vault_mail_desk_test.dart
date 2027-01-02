@@ -521,7 +521,8 @@ void main() {
         state: () {
           final OwnMailAccount(:state, :problem) = desk.accounts.single;
           return '${state.name}, problem ${problem?.name}, waits for '
-              '${desk.held.single.line.inboxWaitsFor}';
+              // None is held if its files could not be opened.
+              '${desk.held.firstOrNull?.line.inboxWaitsFor ?? 'its files'}';
         },
       );
       await staysSo(() => again.length, 0, time: const Duration(seconds: 1));
