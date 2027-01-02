@@ -427,3 +427,23 @@ final class TimelineRows {
     return TimelineRows._(messages, List.from(rows, growable: false), this);
   }
 }
+
+/// The messages of [next] that were in [last] as well and are not the same any
+/// more, as they were and as they are. Each list is gone through once: both can
+/// have many thousands.
+Iterable<(Message before, Message now)> changedMessages(
+  List<Message> last,
+  List<Message> next,
+) sync* {
+  Map<String, Message>? byKey;
+  final same = Set<Message>.identity()..addAll(last);
+  for (final message in next) {
+    if (same.contains(message)) continue;
+    byKey ??= {
+      // The first one counts, and its key more than the ID of another one.
+      for (final one in last.reversed) one.id: one,
+      for (final one in last.reversed) one.key: one,
+    };
+    if (byKey[message.key] case final before?) yield (before, message);
+  }
+}

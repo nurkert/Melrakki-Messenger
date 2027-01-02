@@ -3028,9 +3028,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         return _holdPlace();
       }
     }
-    for (final message in next.messages) {
-      final before = last.find(message.key);
-      if (before == null || identical(before, message)) continue;
+    final changed = changedMessages([
+      ...last.messages,
+      for (final thread in last.state.threads.values) ...thread.all,
+    ], next.messages);
+    for (final (before, message) in changed) {
       if (_scroll.contextOf(_rowOf(message.key)) == null) {
         // Where the messages from the backup begin is said at another one.
         if (before.protection == message.protection) continue;
