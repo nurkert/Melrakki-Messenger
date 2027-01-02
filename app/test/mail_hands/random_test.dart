@@ -180,7 +180,8 @@ final class _World {
       await hands.comes('the open conversation: $expected', () {
         return hands.cards.length == expected.length &&
             expected.every(
-              (line) => said(line.split(': ').last).evaluate().isNotEmpty,
+              (line) =>
+                  hands.onCards(line.split(': ').last).evaluate().isNotEmpty,
             );
       });
     } else {
