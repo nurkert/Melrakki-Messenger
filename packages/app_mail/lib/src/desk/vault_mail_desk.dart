@@ -326,6 +326,7 @@ final class VaultMailDesk implements MailDesk {
         problem: held.line.problem,
         isFirstSync: held.line.isFirstSync,
         settings: _settingsOf(held.account),
+        asksForKeys: held.account.checksSenders,
         checker: held.checkerAt(_now()),
       ),
     for (final account in _broken)
@@ -1027,6 +1028,19 @@ final class VaultMailDesk implements MailDesk {
     await _account(accountId).save((now) => now.renamed(name));
     _tell();
   });
+
+  @override
+  Future<void> askForKeys(String accountId, {required bool isOn}) =>
+      _guard(() async {
+        final held = _account(accountId);
+        if (held.account.checksSenders == isOn) return;
+        await held.save((now) => now.checking(asks: isOn));
+        _tell();
+        // What has come in the last days is still just arriving.
+        if (!isOn) return;
+        await held.box.checks.wakeResting();
+        held.line.checkAgain();
+      });
 
   /// How long "later" is. Long enough not to be in the way.
   static const _later = Duration(days: 7);

@@ -2510,6 +2510,8 @@
   "mailsNameHint": "Er steht neben deiner Adresse in den Mails, die du sendest.",
   "mailsNameNone": "Keiner",
   "mailsChangePassword": "Passwort ändern",
+  "mailKeys": "Absender bei der Ankunft prüfen",
+  "mailKeysText": "Dieses Gerät fragt dazu bei der Domain des Absenders nach. Sie kann erfahren, wann die Mail ankam, aber nicht, wann du sie liest.",
   "mailChecker": "Wer Absender prüft",
   "mailCheckerNote": "Wer soll Absender prüfen?",
   "mailCheckerAsks": "{server} prüft jede Mail an {address} und vermerkt darin, ob der Absender echt ist. Sollen diese Vermerke hier gelten?",

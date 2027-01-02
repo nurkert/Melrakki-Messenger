@@ -635,6 +635,19 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
                     : texts.mailCheckerNone,
                 onPressed: _isBusy ? null : () => _go(_Step.checker),
               ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: AppSwitchRow(
+                label: texts.mailKeys,
+                hint: texts.mailKeysText,
+                value: account.asksForKeys,
+                onChanged: _isBusy
+                    ? null
+                    : (isOn) => unawaited(
+                        _run(() => _desk.askForKeys(account.id, isOn: isOn)),
+                      ),
+              ),
+            ),
           ],
           AppRow(
             icon: AppIcons.trash,

@@ -254,6 +254,7 @@ final class OwnMailAccount {
     this.problem,
     this.isFirstSync = false,
     this.settings,
+    this.asksForKeys = true,
     this.checker,
   });
 
@@ -273,6 +274,10 @@ final class OwnMailAccount {
 
   /// Its servers. Null if the account cannot be opened.
   final MailSettings? settings;
+
+  /// When a mail arrives, the name server of its sender is asked for the key of
+  /// its signature. It can learn from that when the mail came.
+  final bool asksForKeys;
 
   /// The one server whose notes about senders count, or could. Null if none
   /// marks the mails of this account in a way that can be relied on.
@@ -905,6 +910,10 @@ abstract interface class MailDesk {
 
   /// What others see beside the address, from the next mail on.
   Future<void> rename(String accountId, String name);
+
+  /// See [OwnMailAccount.asksForKeys]. Opening a mail from somebody to whom the
+  /// user has written, and a press for it, ask in any case.
+  Future<void> askForKeys(String accountId, {required bool isOn});
 
   /// Whether what [server] writes into the mails of an account counts, see
   /// [OwnMailAccount.checker]. After a change the mails are looked at again in

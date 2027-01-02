@@ -198,6 +198,32 @@ void main() {
     });
   }
 
+  testWidgets('the page of the account has the switch for what arrives', (
+    tester,
+  ) async {
+    final desk = _desk(null);
+    final app = await _start(tester, desk);
+    await app.run(AppAction.openAccount);
+    await app.tap(find.byType(MailRow));
+    await app.tap(_bare(ownMail).last);
+    await app.settle();
+    await app.tap(find.text('Check senders when mail arrives'));
+    await app.settle();
+    expect(desk.said, ['ask for keys: false']);
+    expect(
+      tester
+          .widget<AppSwitchRow>(
+            find.byWidgetPredicate(
+              (w) =>
+                  w is AppSwitchRow &&
+                  w.label == 'Check senders when mail arrives',
+            ),
+          )
+          .value,
+      isFalse,
+    );
+  });
+
   testWidgets('a question that goes while its page is open leaves the page of '
       'the account', (tester) async {
     final desk = _desk(_own);

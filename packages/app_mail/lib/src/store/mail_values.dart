@@ -103,6 +103,10 @@ final class MailAccount {
   /// The same account under another [name].
   MailAccount renamed(String name) => _with(name: name);
 
+  /// The same account, where a mail that arrives [asks] the name server of its
+  /// sender or not.
+  MailAccount checking({required bool asks}) => _with(checksSenders: asks);
+
   /// The same account, which goes by the word of [server] from now on.
   MailAccount trusting(TrustedServer server) => _with(
     trustedServers: [server],
@@ -164,6 +168,7 @@ final class MailAccount {
     List<TrustedServer>? trustedServers,
     Map<String, DateTime?>? answeredServers,
     bool? hasOldVerdicts,
+    bool? checksSenders,
   }) => MailAccount(
     id: id,
     address: address,
@@ -177,7 +182,7 @@ final class MailAccount {
     trustedServers: trustedServers ?? this.trustedServers,
     answeredServers: answeredServers ?? this.answeredServers,
     hasOldVerdicts: hasOldVerdicts ?? this.hasOldVerdicts,
-    checksSenders: checksSenders,
+    checksSenders: checksSenders ?? this.checksSenders,
   );
 }
 

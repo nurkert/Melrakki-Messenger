@@ -300,6 +300,30 @@ void main() {
     expect(await markOf(real), SenderMark.none);
   });
 
+  test('nobody is asked on arrival once the switch is off, and what rested '
+      'is looked at once it is on', () async {
+    final account = desk.accounts.single.id;
+    expect(desk.accounts.single.asksForKeys, isTrue);
+    await desk.askForKeys(account, isOn: false);
+    final id = await arrive(signedMails['good']!);
+    final old = await arrive(
+      signedMails['a way out']!,
+      received: now.subtract(const Duration(days: 40)),
+    );
+    await look();
+    expect(asked, isEmpty);
+    expect(await markOf(id), SenderMark.notChecked);
+    await desk.close();
+    await storage.closeAll();
+    await openDeskHere();
+    expect(desk.accounts.single.asksForKeys, isFalse);
+    await desk.askForKeys(account, isOn: true);
+    await look();
+    expect(await markOf(id), SenderMark.none);
+    expect(asked, hasLength(1));
+    expect(await markOf(old), SenderMark.notChecked);
+  });
+
   test('an answer to another name than the one that is there is refused, and '
       'one about an account that has gone', () async {
     await shops();

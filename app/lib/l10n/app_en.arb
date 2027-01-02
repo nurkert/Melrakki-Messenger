@@ -6486,6 +6486,8 @@
   "mailsNameHint": "It stands beside your address in the mails you send.",
   "mailsNameNone": "None",
   "mailsChangePassword": "Change the password",
+  "mailKeys": "Check senders when mail arrives",
+  "mailKeysText": "This device asks the domain of the sender for that. The domain can learn when the mail came, but not when you read it.",
   "mailChecker": "Who checks senders",
   "mailCheckerNote": "Who should check senders?",
   "mailCheckerAsks": "{server} looks at every mail for {address} and notes in it whether the sender is real. Should its notes count here?",
