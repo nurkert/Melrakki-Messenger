@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:convert';
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
@@ -111,6 +111,7 @@ final class QueueRunner {
     }
     final news = <FolderNews>[];
     final renumbered = <int, int>{};
+    final gone = <(int, int)>{};
     MailFault? fault;
     try {
       for (final MapEntry(key: id, value: byUid) in places.entries) {
@@ -128,13 +129,30 @@ final class QueueRunner {
           add: add,
           remove: remove,
         );
+        // To mark what is not there is no fault for a server, and it says
+        // nothing. Some also say nothing where no mark was new.
+        final silent = byUid.keys.toSet().difference({
+          for (final mail in told) ?mail.uid,
+        });
+        final missing = silent.isEmpty
+            ? const <int>{}
+            : silent.difference(
+                (await session.uidsBetween(
+                  silent.reduce(min),
+                  silent.reduce(max),
+                )).toSet(),
+              );
+        for (final uid in missing) {
+          gone.add((id, uid));
+        }
         news.add(
           FolderNews(
             folderId: id,
             uidValidity: validity,
+            gone: [for (final uid in missing) (uid, uid)],
             flags: {
               for (final MapEntry(key: uid, value: place) in byUid.entries)
-                uid: place.flags + add - remove,
+                if (!missing.contains(uid)) uid: place.flags + add - remove,
               // What the server says counts, and the last word most.
               for (final mail in told)
                 if (byUid.containsKey(mail.uid)) ?mail.uid: ?mail.flags,
@@ -150,7 +168,9 @@ final class QueueRunner {
       for (final (i, entry) in begun.indexed)
         entry.id: switch (fault?.problem) {
           null
-              when entry.places.isEmpty ||
+              when entry.places.every(
+                    (one) => gone.contains((one.folderId, one.uid)),
+                  ) ||
                   entry.places.any(
                     (one) => renumbered.containsKey(one.folderId),
                   ) =>
