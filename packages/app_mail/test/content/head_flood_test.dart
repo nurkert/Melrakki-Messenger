@@ -71,9 +71,13 @@ void main() {
       expect(read, hasLength(42));
       expect(read.first!.author!.address, 'lena@example.net');
       expect(read.last!.author!.address, 'lena@example.net');
-      expect(await readHeads([good], together: Duration.zero), [
-        null,
-      ], reason: 'the answer always comes');
+      // Far more than an isolate can do in that time, even before it has begun.
+      final much = _head('Subject', _folded('=?utf-8?q?a?= ' * 400000));
+      expect(
+        await readHeads([much], together: const Duration(milliseconds: 1)),
+        [null],
+        reason: 'the answer always comes',
+      );
     },
   );
 }
