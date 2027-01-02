@@ -2,7 +2,6 @@
 import 'dart:convert';
 
 import 'package:app_core/app_core.dart';
-import 'package:meta/meta.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
 import 'browser_attempt.dart';
@@ -96,7 +95,6 @@ final class TrustStore {
   );
 
   /// New ones go to the end. Their numbers are given at the merge.
-  @visibleForTesting
   static const steps = <SchemaStep>[
     _createFirst,
     _addOwnIdentity,

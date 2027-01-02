@@ -22,6 +22,12 @@ apply_standard_settings(${BINARY_NAME})
 add_definitions(-DAPPLICATION_ID="${APPLICATION_ID}")
 add_definitions(-DAPP_DISPLAY_NAME="${APP_DISPLAY_NAME}")
 
+# The library of Flutter offers functions of its own for passing on errors of C++, and the loader takes those of
+# the first library that has them. With Flutter's an error that a plugin catches ends the whole app instead, as
+# when there is no keyring, or somebody closes the question for its password. So the one of the system comes first;
+# tool/check_native.py looks.
+target_link_options(${BINARY_NAME} PRIVATE "LINKER:--push-state,--no-as-needed,-lgcc_s,--pop-state")
+
 # Add dependency libraries. Add any application-specific dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)

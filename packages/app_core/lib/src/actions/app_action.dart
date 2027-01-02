@@ -173,7 +173,10 @@ enum AppAction {
   eraseDevice.keyless(ActionGroup.app),
 
   /// Gives the vault a passphrase, where it has none.
-  protect.keyless(ActionGroup.app);
+  protect.keyless(ActionGroup.app),
+
+  /// The version, the licence and the source of the app.
+  openAbout.keyless(ActionGroup.app);
 
   const AppAction(this.group, this._defaultCombo, {String? apple})
     : _appleCombo = apple ?? _defaultCombo;

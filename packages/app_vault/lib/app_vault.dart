@@ -4,6 +4,7 @@
 library;
 
 export 'src/database/encrypted_database.dart';
+export 'src/database/free_space.dart';
 export 'src/keys/attempt_limiter.dart';
 export 'src/keys/device_key_holder.dart';
 export 'src/keys/key_slots.dart';
@@ -22,6 +23,7 @@ export 'src/lock/system_lock_events.dart';
 export 'src/lock/time_since_boot.dart';
 export 'src/search/encrypted_search_index.dart';
 export 'src/vault/backup_exclusion.dart';
+export 'src/vault/newer_vault.dart' hide isFromNewerApp;
 export 'src/vault/platform_vault.dart';
 export 'src/vault/profile_store.dart';
 export 'src/vault/protection.dart';

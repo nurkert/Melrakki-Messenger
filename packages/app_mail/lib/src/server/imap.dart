@@ -214,6 +214,10 @@ final class ImapSession {
   ({String path, int uidValidity})? _selected;
   final _greeted = Completer<void>();
   final _news = StreamController<void>.broadcast();
+
+  /// A mail came to the open folder, or went, after it was opened. The server
+  /// says that once, with any answer, and not again when somebody waits for it.
+  var _isStale = false;
   final _told = <ToldMail>[];
   final _gone = <UidRange>[];
   bool _signingIn = false, _idling = false, _searched = false;
@@ -379,10 +383,14 @@ final class ImapSession {
         }
         _gone.add((ends.first!, ends.last!));
       }
+      _isStale = true;
       _isNews();
       return true;
     }
-    if (_place.hasMatch(line)) _isNews();
+    if (_place.hasMatch(line)) {
+      _isStale = true;
+      _isNews();
+    }
     if (_fetch.firstMatch(line) case final found?) {
       // enough_mail leaves out in silence what it cannot read, and changes
       // single line feeds in the bytes of a mail. So it does not get these.
@@ -718,6 +726,7 @@ final class ImapSession {
     );
     _forgetTold();
     _selected = (path: path, uidValidity: validity);
+    _isStale = false;
     _keeps = {for (final name in box.permanentMessageFlags) name.toLowerCase()};
     _reaches = next;
     return opened;
@@ -772,6 +781,27 @@ final class ImapSession {
     'HEADER Message-ID "${messageId.replaceAllMapped(RegExp(r'["\\]'), (m) => '\\${m[0]}')}"',
   );
 
+  /// The mails with all of [words] somewhere in them, by the rules of the server:
+  /// most look for parts of words, and in the headers too. Only those below the
+  /// UID [before], if there is one.
+  Future<List<int>> uidsWithWords(List<String> words, {int? before}) {
+    final isPlain = words.every((word) => _ascii.hasMatch(word));
+    String written(String word) => isPlain
+        ? '"${word.replaceAllMapped(RegExp(r'["\\]'), (m) => '\\${m[0]}')}"'
+        // enough_mail makes a literal of it. One holds one word, so none of them
+        // looks like the beginning of a command.
+        : '{${utf8.encode(word).length}}\n$word';
+    return _uids(
+      [
+        if (!isPlain) 'CHARSET UTF-8',
+        if (before != null) 'UID 1:${before - 1}',
+        for (final word in words) 'TEXT ${written(word)}',
+      ].join(' '),
+    );
+  }
+
+  static final _ascii = RegExp(r'^[\x20-\x7E]+$');
+
   Future<List<int>> _uids(String criteria) async {
     _searched = false;
     final found = await _run(
@@ -802,6 +832,14 @@ final class ImapSession {
           : MessageSequence.fromRange(first, last, isUidSequence: true),
       _numbers,
       changedSinceModSequence: changedSince,
+    ),
+  );
+
+  /// The mails with these [uids]. Those that are gone are missing.
+  Future<List<ToldMail>> mailsWith(List<int> uids) => _fetched(
+    (client) => client.uidFetchMessages(
+      MessageSequence.fromIds(uids, isUid: true),
+      _numbers,
     ),
   );
 
@@ -930,10 +968,12 @@ final class ImapSession {
   }
 
   /// Waits until the server tells something, until [stop], or at most
-  /// [longest]. Nothing else can run meanwhile. A server that refuses it ends
+  /// [longest]. Not at all if it has told since the folder was opened that a mail
+  /// came or went. Nothing else can run meanwhile. A server that refuses it ends
   /// the connection as [MailProblem.refused].
   Future<void> idle(Duration longest, {Future<void>? stop}) async {
     if (_idling || _socket.isBusy) throw StateError('one command at a time');
+    if (_isStale) return;
     _idling = true;
     final enough = Completer<void>();
     void end() {

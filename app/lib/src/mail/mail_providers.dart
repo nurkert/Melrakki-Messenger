@@ -91,8 +91,9 @@ final mailTalksProvider = Provider<List<MailTalk>>((ref) {
   return book.isEmpty ? talks : [for (final talk in talks) talk.inBook(book)];
 });
 
-/// The conversations by mail whose name, address or newest subject fits to the
-/// search above the list. Only those that the list has loaded.
+/// The conversations by mail whose name or address fits to the search above the
+/// list. Only those that the list has loaded. Single mails are found by the
+/// search itself.
 final shownMailProvider = Provider<List<MailTalk>>((ref) {
   final text = ref.watch(chatSearchProvider);
   final query = SearchQuery(text);
@@ -105,8 +106,7 @@ final shownMailProvider = Provider<List<MailTalk>>((ref) {
     for (final talk in ref.watch(mailTalksProvider))
       if (!ref.watch(linesOfMailProvider).containsKey(talk.id))
         if ('${talk.entry?.name ?? ''} ${talk.name ?? ''} ${readableAddress(talk.address)} '
-                '${talk.addresses.take(20).join(' ')} ${talk.address} '
-                '${talk.newest.subject}'
+                '${talk.addresses.take(20).join(' ')} ${talk.address}'
             case final said
             when words.every(SearchText.fold(said).contains) ||
                 query.matches(said))

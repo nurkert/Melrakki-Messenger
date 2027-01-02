@@ -9,6 +9,12 @@ abstract interface class MailDatabases {
   /// Opens the file [name], or makes it.
   Future<Database> open(String name);
 
+  /// Opens the search index in the file [name], empty if it was damaged.
+  Future<SearchIndex> openIndex(String name);
+
+  /// Bytes that are free where the files lie. Null if nobody knows.
+  int? freeSpace();
+
   /// Closes the file [name] and deletes it with its journals. Does nothing if
   /// there is none.
   Future<void> delete(String name);

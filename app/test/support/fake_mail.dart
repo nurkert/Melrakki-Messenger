@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
 
+import 'fake_mail_search.dart';
 import 'fake_orders.dart';
 
 const ownMail = 'anna@example.org';
@@ -140,6 +141,10 @@ final class FakeMailTalk {
   /// Come with each call for older ones.
   List<FakeMailItem> older;
 
+  /// Older still: nobody has loaded them, and only whoever asks for one of them
+  /// gets it.
+  List<FakeMailItem> beyond = const [];
+
   /// Gives every page of a conversation that never ends.
   List<FakeMailItem> Function()? endless;
 
@@ -262,6 +267,9 @@ final class FakeMailDesk implements MailDesk {
   }
 
   final DateTime Function() now;
+
+  @override
+  late final FakeMailSearch search = FakeMailSearch(this);
   List<FakeMailTalk> stored;
   List<FakeMailFolder> folderList;
   final openedFolders = <FakeOpenFolder>[];
@@ -1127,6 +1135,9 @@ final class FakeMailDesk implements MailDesk {
   }
 
   @override
+  void tidyWhen(bool Function() isQuiet) {}
+
+  @override
   Future<void> refresh() async {
     said.add('refresh');
     await looks?.future;
@@ -1170,6 +1181,10 @@ final class FakeOpenTalk implements OpenMailTalk {
 
   @override
   bool get hasOlder => _talk.older.isNotEmpty || _talk.endless != null;
+
+  @override
+  Future<bool> reach(String mailId) async =>
+      _talk.mails.any((mail) => _desk.idOf(mail) == mailId);
 
   @override
   Stream<void> get updates => _changes.stream;
@@ -1249,7 +1264,7 @@ final class FakeOpenTalk implements OpenMailTalk {
   @override
   Future<MailItem?> find(String mailId, {String? messageId}) async {
     final all = [
-      for (final mail in [..._talk.mails, ..._talk.older])
+      for (final mail in [..._talk.mails, ..._talk.older, ..._talk.beyond])
         _desk.itemOf(_talk, mail),
     ];
     return all.where((mail) => mail.id == mailId).firstOrNull ??
@@ -1365,10 +1380,31 @@ final class FakeOpenFolder implements OpenMailFolder {
   @override
   MailFolderInfo? get folder => _folder.info;
 
+  SearchQuery? _query;
+
   @override
   List<MailItem> get mails => [
-    for (final mail in _folder.mails) _desk.itemIn(_folder, mail),
+    for (final mail in _folder.mails)
+      if (_query == null || _foundIn(mail) != null) _desk.itemIn(_folder, mail),
   ];
+
+  MailFound? _foundIn(FakeMailItem mail) => switch (_query) {
+    null => null,
+    final query => FakeMailSearch.foundIn(
+      query,
+      _desk.itemIn(_folder, mail),
+      mail.text,
+    ),
+  };
+
+  @override
+  Future<void> find(SearchQuery? query) async {
+    _query = query == null || query.isTooShort ? null : query;
+    _tell();
+  }
+
+  @override
+  MailFound? foundIn(String mailId) => _foundIn(_mail(mailId));
 
   @override
   bool get hasOlder => _folder.older.isNotEmpty;

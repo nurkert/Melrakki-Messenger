@@ -120,8 +120,51 @@ class Channels(unittest.TestCase):
         # Flutter packs the files with this name of all packages of the app.
         texts = "\n".join((ROOT / f"packages/{package}/LICENSE").read_text(encoding="utf-8")
                           for package in ("app_matrix", "app_vault", "app_player", "app_mail_native"))
-        for name in ("SQLCipher", "OpenSSL", "curve25519-dalek", "mail-parser", "aws-lc-sys", "opus"):
+        texts += (ROOT / "app/LICENSE").read_text(encoding="utf-8")
+        for name in ("SQLCipher", "OpenSSL", "curve25519-dalek", "mail-parser", "aws-lc-sys", "opus", "Unicode CLDR"):
             self.assertIn(name, texts.splitlines())
+
+
+class About(unittest.TestCase):
+    """What the app says about itself."""
+
+    def test_the_notes_of_every_release_can_be_shown_in_both_languages(self):
+        files = sorted((ROOT / "docs/releases").glob("*.md"))
+        self.assertTrue(files)
+        for file in files:
+            shown = generate_brand.notes(file.read_text(encoding="utf-8"))
+            self.assertEqual(list(shown), ["en", "de"])
+            for lines in shown.values():
+                self.assertGreater(len(lines), 5, file)
+                for kind, text in lines:
+                    self.assertIn(kind, ("title", "text", "item"))
+                    self.assertNotRegex(text, r"\*\*|`|\]\(|^[#|-]|dpkg|\.deb|SHA256")
+
+    def test_notes_that_cannot_be_shown_are_refused(self):
+        whole = "Intro\n\n### What works\n\n- A [b](https://c.example) **d**\n\n### Which file\n\nx\n\n## Deutsch\n\n### Was geht\n\n- E\n"
+        self.assertEqual(generate_brand.notes(whole), {
+            "en": [["text", "Intro"], ["title", "What works"], ["item", "A b d"]], "de": [["title", "Was geht"], ["item", "E"]]})
+        self.assertTrue(refused(generate_brand.notes, whole.replace("## Deutsch", "")))
+        self.assertTrue(refused(generate_brand.notes, whole.replace("What works", "Works")))
+        self.assertTrue(refused(generate_brand.notes, whole.replace("Was geht", "Geht")))
+
+    def test_the_licence_and_the_exception_are_the_ones_of_the_repository(self):
+        brand, _ = generate_brand.settings("stable")
+        files = generate_brand.about(brand, "0.0.0")
+        self.assertEqual(files["app/assets/about/licence.txt"], (ROOT / "LICENSE").read_text(encoding="utf-8"))
+        self.assertIn(f"The copyright holders of {brand['short_name']} grant", files["app/assets/about/exception.txt"])
+        self.assertEqual(files["app/assets/about/notes.json"], "{}\n")
+        # The build of CI with an invented name.
+        renamed = generate_brand.about({**brand, "real_name": brand["short_name"], "short_name": "Quillstone"}, "0.0.1")
+        for text in renamed.values():
+            self.assertNotIn(brand["short_name"], text)
+
+    def test_every_file_of_a_release_knows_its_commit(self):
+        text = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        builds = re.findall(r"flutter build .*", text)
+        self.assertGreater(len(builds), 3)
+        for build in builds:
+            self.assertIn("--dart-define=COMMIT=$GITHUB_SHA", build)
 
 
 class Texts(unittest.TestCase):

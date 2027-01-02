@@ -119,6 +119,10 @@ final class MatrixStore extends MatrixSdkDatabase {
     return store;
   }
 
+  /// The number of the file: how many kinds of looks such as [findLostMessages]
+  /// it has had.
+  static const looks = 1;
+
   /// Versions from 26 December 2026 on could store messages without noting them
   /// in the list of their chat, together with the place in the syncs, so the
   /// server did not send them again. Looks once for chats with such messages, and
@@ -135,7 +139,7 @@ final class MatrixStore extends MatrixSdkDatabase {
       db.transaction((t) async {
         final [version] = await t.rawQuery('PRAGMA user_version');
         if (version.values.single != 0) return;
-        await t.execute('PRAGMA user_version = 1');
+        await t.execute('PRAGMA user_version = $looks');
         final tables = await t.query(
           'sqlite_master',
           where: "name IN ('box_events', 'box_timeline_fragments')",

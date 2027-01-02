@@ -22,6 +22,7 @@ import '../touch/app_swipe_to_reply.dart';
 import 'app_beside.dart';
 import 'app_bubble_corner.dart';
 import 'app_bubble_shape.dart';
+import 'app_formatted_text.dart';
 import 'app_lit.dart';
 import 'app_own_ground.dart';
 
@@ -144,6 +145,7 @@ class AppBubble extends StatefulWidget {
     this.gapAbove = 0,
     this.footer,
     this.links = const [],
+    this.formatted,
     this.found = const [],
     this.isFocused = false,
     this.isCurrentHit = false,
@@ -211,6 +213,10 @@ class AppBubble extends StatefulWidget {
 
   /// In the order of the text, without overlaps.
   final List<AppBubbleLink> links;
+
+  /// Shown in place of [text], which says the same without a format. It marks
+  /// by itself what a search found, and has its own links.
+  final AppFormatted? formatted;
 
   /// What a search found in the text, in its order, without overlaps.
   final List<TextRange> found;
@@ -773,7 +779,16 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
       final sender? => _Sender(sender, nameKey: widget.senderKey),
       null => null,
     };
-    final text = corner == null && (name == null || !isPlain)
+    final formatted = widget.bubble.formatted;
+    final text = formatted != null
+        ? AppFormattedText(
+            formatted,
+            color: color,
+            quiet: quiet,
+            name: isPlain ? name : null,
+            corner: corner,
+          )
+        : corner == null && (name == null || !isPlain)
         ? words
         : AppTextWithCorner(
             name: isPlain ? name : null,
@@ -969,7 +984,10 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
       );
     }
     final content = isPlain
-        ? text
+        // So that it is as wide as its widest part, and all others too.
+        ? formatted == null
+              ? text
+              : IntrinsicWidth(child: text)
         : IntrinsicWidth(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

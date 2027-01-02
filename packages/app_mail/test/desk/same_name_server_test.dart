@@ -65,6 +65,37 @@ void main() {
     );
   });
 
+  test('an equal copy that comes meanwhile is not put away', () async {
+    final user = someone('equal');
+    final storage = await MailStorage.temporary(isPlain: true);
+    addTearDown(storage.dispose);
+    final desk = await openDesk(storage, undo: const Duration(seconds: 6));
+    addTearDown(() => desk.close());
+    await makeFolders(user, ['Sent', 'Trash', 'Junk']);
+    await deliver(user, [inventedMail(to: user, subject: 'Plan')]);
+    final account = await desk.addAccount(
+      address: user,
+      password: password,
+      settings: settingsOf(user),
+      confirmed: typedHere,
+    );
+    await comes('the mail', () => desk.talks.length == 1);
+    final talk = await desk.openTalk(desk.talks.single.id);
+    addTearDown(talk.close);
+    await talk.putAway(MailShelf.trash);
+    // Another device brings the same mail anew, and takes this one away.
+    final other = await imap(user);
+    await other.select('INBOX');
+    await other.copy(1, 'INBOX');
+    await other.mark([1], add: MailFlags(const [MailFlag.deleted]));
+    await other.expunge(1);
+    other.close();
+    final box = desk.boxOf(account.id);
+    await comes('the end', () async => (await box.entries()).isEmpty);
+    expect(await stateOf(user, 'INBOX'), hasLength(1));
+    expect(await stateOf(user, 'Trash'), isEmpty);
+  });
+
   test('the only copy is not removed because another has its name', () async {
     final user = someone('only');
     final storage = await MailStorage.temporary(isPlain: true);

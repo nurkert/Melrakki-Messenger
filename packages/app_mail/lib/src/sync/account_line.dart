@@ -346,6 +346,10 @@ final class AccountLine {
   }
 
   void _show(MailAccountState state, MailFailure? problem) {
+    // Nothing is tried any more until the user has done something. Whatever ends
+    // after that, such as the other connections, must not say that it goes on by
+    // itself.
+    if (_isStopped && state != MailAccountState.stopped) return;
     if (_isClosed || _state == state && _problem == problem) return;
     _state = state;
     _problem = problem;
@@ -502,7 +506,9 @@ final class AccountLine {
   }
 
   Future<MailFolder?> _folderFor(FolderRole role) async =>
-      (await _box.folders()).where((folder) => folder.role == role).firstOrNull;
+      (await _box.folders(isCounted: false))
+          .where((folder) => folder.role == role)
+          .firstOrNull;
 
   Future<void> _readFolders(ImapSession session) async {
     await _box.setFolders(withUsualRoles(await session.folders()));
@@ -574,7 +580,7 @@ final class AccountLine {
   Future<void> _seekLost() async {
     final lost = await _box.lost();
     if (!_lost.containsAll(lost)) {
-      for (final folder in await _box.folders()) {
+      for (final folder in await _box.folders(isCounted: false)) {
         if (_readByItself.contains(folder.role)) _polled.remove(folder.id);
       }
       _sought = lost;
@@ -614,7 +620,7 @@ final class AccountLine {
   };
 
   Future<void> _catchUp(ImapSession session, int folderId) async {
-    final role = (await _box.folders())
+    final role = (await _box.folders(isCounted: false))
         .where((folder) => folder.id == folderId)
         .firstOrNull
         ?.role;
@@ -677,7 +683,7 @@ final class AccountLine {
       await _giveUp(sought);
       _checkSignal.give();
       var pause = times.sent;
-      if (await _queue.nextDue(ofSending: false) case final due?) {
+      if (await _box.nextDue(ofSending: false) case final due?) {
         final left = due.difference(_now());
         if (left < pause) pause = left.isNegative ? Duration.zero : left;
       }
@@ -715,7 +721,7 @@ final class AccountLine {
     bool isFirstSpam = false,
   }) async {
     final now = _now();
-    final folders = await _box.folders();
+    final folders = await _box.folders(isCounted: false);
     for (final folder in [
       for (final role in _first)
         ...folders.where((folder) => folder.role == role),
@@ -968,6 +974,7 @@ final class AccountLine {
     await box.saveContent(
       mailId,
       preview: viewed.view?.preview ?? '',
+      words: viewed.view?.words ?? '',
       parts: switch (viewed.mail) {
         final MailContent content => content.parts,
         _ => const [],
@@ -986,7 +993,8 @@ final class AccountLine {
       throw const MailException(MailFailure.tooLarge);
     }
     final folders = {
-      for (final folder in await _box.folders()) folder.id: folder,
+      for (final folder in await _box.folders(isCounted: false))
+        folder.id: folder,
     };
     // Some servers are a little wrong about the size, none by this much.
     final most = min(MailLimits.bytes, mail.size * 2 + (1 << 20));
@@ -1023,6 +1031,32 @@ final class AccountLine {
       wrong,
     );
   }
+
+  /// The whole of a mail of [folder] that is not stored here. [isFormer] says
+  /// whether the account reads from another mailbox than the one it lies in.
+  Future<Uint8List> sourceAt(
+    MailFolder folder, {
+    required int uidValidity,
+    required int uid,
+    required int size,
+    required bool Function() isFormer,
+  }) => ask((session) async {
+    if (isFormer()) throw const MailException(MailFailure.gone);
+    if (size > MailLimits.bytes) {
+      throw const MailException(MailFailure.tooLarge);
+    }
+    if (!await QueueRunner.open(session, folder, uidValidity, [uid])) {
+      throw const MailException(MailFailure.gone);
+    }
+    final bytes = _asksWhole && size < session.limits.answer ~/ 4 * 3
+        ? await session.wholeMail(uid)
+        : await _inParts(
+            session,
+            uid,
+            min(MailLimits.bytes, size * 2 + (1 << 20)),
+          );
+    return bytes ?? (throw const MailException(MailFailure.gone));
+  });
 
   /// Null when the mail is gone.
   Future<Uint8List?> _inParts(ImapSession session, int uid, int most) async {
@@ -1065,9 +1099,13 @@ final class AccountLine {
     return isMore;
   });
 
+  /// Not on a workplace device: what is older than what is here must not be
+  /// there.
+  bool get keepsAll => _oldest == null;
+
   /// Whether the server may have mails that are older than what is here.
   Future<bool> get mayHaveOlder async {
-    for (final folder in await _box.folders()) {
+    for (final folder in await _box.folders(isCounted: false)) {
       if (const {
             FolderRole.inbox, FolderRole.sent, FolderRole.archive, //
           }.contains(folder.role) &&
@@ -1085,7 +1123,7 @@ final class AccountLine {
   Future<void> _send() async {
     final waiting = await _queue.toSend();
     if (waiting.isEmpty) {
-      final due = await _queue.nextDue(ofSending: true);
+      final due = await _box.nextDue(ofSending: true);
       final left = due?.difference(_now());
       await _sendSignal.wait(
         left == null
@@ -1148,13 +1186,30 @@ final class AccountLine {
   Future<void> _checkAll() async {
     while (!_isClosed) {
       await _checkSignal.wait();
-      if (_isClosed) return;
-      try {
-        await _beforeChecks();
-        await _check.checkDue(isWanted: () => !_isClosed);
-      } on AccountException {
-        // The vault closes, or the mail has gone. The next round goes on.
-      }
+      await inAnyCase([
+        // First who wrote the mails that were not read in time.
+        _box.readLate,
+        _beforeChecks,
+        () => _check.checkDue(isWanted: () => !_isClosed),
+      ], isWanted: () => !_isClosed);
+    }
+  }
+}
+
+/// Runs all of [steps], whatever becomes of each: the vault closes, a mail has
+/// gone, or there is a fault in the app. Nobody else looks at senders, so nothing
+/// may end that, and nothing of an error may reach a log.
+@visibleForTesting
+Future<void> inAnyCase(
+  List<Future<void> Function()> steps, {
+  required bool Function() isWanted,
+}) async {
+  for (final step in steps) {
+    if (!isWanted()) return;
+    try {
+      await step();
+    } on Object {
+      // The next round tries it again.
     }
   }
 }

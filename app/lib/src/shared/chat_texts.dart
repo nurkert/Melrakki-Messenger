@@ -170,7 +170,7 @@ extension ChatTexts on AppLocalizations {
   /// A message on a line anywhere: in the list, a quote, a notice. Where
   /// somebody is belongs only into the conversation, see [contentInFull].
   String content(MessageContent content) => switch (content) {
-    TextContent(:final text) => text,
+    TextContent(:final words) => words,
     final AttachmentContent file => attachment(file),
     PollContent(:final question) => contentPoll(_oneLine(question)),
     final CallContent call => this.call(call),

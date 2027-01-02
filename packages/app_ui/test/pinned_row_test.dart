@@ -33,8 +33,8 @@ void main() {
   late List<String> moves;
   setUp(() => moves = []);
 
-  Widget grid(String ids, {bool touch = false}) => AppPinnedGrid(
-    touch: touch,
+  Widget row(String ids) => AppPinnedRow(
+    padding: const EdgeInsets.symmetric(horizontal: 8),
     onMove: (id, {required after}) => moves.add('$id behind $after'),
     items: [
       for (final id in ids.split(''))
@@ -49,56 +49,34 @@ void main() {
   Offset at(WidgetTester tester, String id) =>
       tester.getTopLeft(find.byKey(ValueKey(id)));
 
-  group('columns', () {
-    int columns(WidgetTester tester, String ids) => ids
-        .split('')
-        .where((id) => at(tester, id).dy == at(tester, 'a').dy)
-        .length;
+  testWidgets('the tiles begin where reading begins', (tester) async {
+    await show(tester, row('abcde'), direction: TextDirection.rtl);
+    expect(at(tester, 'a').dx, greaterThan(at(tester, 'b').dx));
+    expect(tester.getTopRight(find.byKey(const ValueKey('a'))).dx, 292);
+  });
 
-    testWidgets('are as many as there is room for names', (tester) async {
-      for (final (width, scale, touch, wanted) in [
-        (292.0, 1.0, false, 3), // beside a chat
-        (292.0, 1.3, false, 3),
-        (292.0, 2.0, false, 2),
-        (344.0, 1.0, true, 3), // the smallest phone
-        (344.0, 1.3, true, 3),
-        (344.0, 2.0, true, 2),
-        (160.0, 2.0, true, 2),
-        (744.0, 1.0, true, 6), // a tablet
-      ]) {
-        await show(
-          tester,
-          grid('abcdefgh', touch: touch),
-          width: width,
-          scale: scale,
-        );
-        await tester.pumpAndSettle();
-        expect(columns(tester, 'abcdefgh'), wanted, reason: '$width $scale');
-      }
-    });
-
-    testWidgets('begin where reading begins', (tester) async {
-      await show(tester, grid('ab'), direction: TextDirection.rtl);
-      expect(at(tester, 'a').dx, greaterThan(at(tester, 'b').dx));
-      expect(tester.getTopRight(find.byKey(const ValueKey('a'))).dx, 300);
-    });
+  testWidgets('the edge cuts a tile, which shows that there is more', (
+    tester,
+  ) async {
+    for (final (width, scale) in [
+      (292.0, 1.0), // beside a chat
+      (292.0, 2.0),
+      (344.0, 1.0), // the smallest phone
+      (390.0, 1.0),
+      (430.0, 1.0),
+      (344.0, 2.0),
+    ]) {
+      await show(tester, row('abcdefgh'), width: width, scale: scale);
+      await tester.pumpAndSettle();
+      final cut = 'abcdefgh'.split('').where((id) {
+        final tile = tester.getRect(find.byKey(ValueKey(id)));
+        return tile.left < width - 12 && tile.right > width + 12;
+      });
+      expect(cut, hasLength(1), reason: '$width $scale');
+    }
   });
 
   group('a row', () {
-    Widget row(String ids) => AppPinnedGrid.row(
-      touch: true,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      onMove: (id, {required after}) => moves.add('$id behind $after'),
-      items: [
-        for (final id in ids.split(''))
-          AppPinnedItem(
-            id,
-            onMenu: (_) => moves.add('menu $id'),
-            child: SizedBox(height: 80, child: Text(id)),
-          ),
-      ],
-    );
-
     testWidgets('is one line that a finger scrolls sideways', (tester) async {
       for (final direction in TextDirection.values) {
         final isRtl = direction == TextDirection.rtl;
@@ -108,7 +86,7 @@ void main() {
         final a = tester.getRect(find.byKey(const ValueKey('a')));
         expect(isRtl ? 300 - a.right : a.left, 8);
         await tester.drag(
-          find.byType(AppPinnedGrid),
+          find.byType(AppPinnedRow),
           Offset(isRtl ? 2000 : -2000, 0),
         );
         await tester.pumpAndSettle();
@@ -168,39 +146,49 @@ void main() {
     });
   });
 
+  testWidgets('three fill the line of a phone', (tester) async {
+    for (final width in [344.0, 390.0, 430.0]) {
+      await show(tester, row('abc'), width: width);
+      await tester.pumpAndSettle();
+      final c = tester.getRect(find.byKey(const ValueKey('c')));
+      expect(c.right, closeTo(width - 8, 15), reason: '$width');
+    }
+  });
+
   testWidgets('a tile slides to its place, out of a move as well', (
     tester,
   ) async {
-    await show(tester, grid('abc'));
+    await show(tester, row('abc'));
     final (first, last) = (at(tester, 'a'), at(tester, 'c'));
-    await show(tester, grid('bca'));
+    await show(tester, row('bca'));
     expect(at(tester, 'a'), first, reason: 'nothing jumps');
     await tester.pump(const Duration(milliseconds: 100));
     final between = at(tester, 'a');
     expect(between.dx, inExclusiveRange(first.dx, last.dx));
-    await show(tester, grid('abc'));
+    await show(tester, row('abc'));
     expect(at(tester, 'a'), between, reason: 'it turns around where it is');
     await tester.pumpAndSettle();
     expect(at(tester, 'a'), first);
   });
 
   testWidgets('with reduced motion it is there at once', (tester) async {
-    await show(tester, grid('abc'), reduceMotion: true);
+    await show(tester, row('abc'), reduceMotion: true);
     final last = at(tester, 'c');
-    await show(tester, grid('bca'), reduceMotion: true);
+    await show(tester, row('bca'), reduceMotion: true);
     expect(at(tester, 'a'), last);
     expect(tester.binding.transientCallbackCount, 0);
   });
 
-  testWidgets('another width moves nothing slowly', (tester) async {
-    await show(tester, grid('abcd'));
-    await show(tester, grid('abcd'), width: 620);
-    expect(at(tester, 'd').dy, at(tester, 'a').dy);
+  testWidgets('larger letters move nothing slowly', (tester) async {
+    await show(tester, row('abcd'));
+    final before = at(tester, 'b').dx;
+    await show(tester, row('abcd'), scale: 2);
+    expect(at(tester, 'b').dx, greaterThan(before));
     expect(tester.binding.transientCallbackCount, 0);
   });
 
   testWidgets('a cancelled drag changes nothing', (tester) async {
-    await show(tester, grid('abc'));
+    await show(tester, row('abc'));
     final start = tester.getCenter(find.byKey(const ValueKey('a')));
     for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
       final pointer = await tester.startGesture(start, kind: kind);
@@ -212,7 +200,7 @@ void main() {
       expect(at(tester, 'a').dx, greaterThan(100));
       await pointer.cancel();
       await tester.pumpAndSettle();
-      expect(at(tester, 'a'), Offset.zero);
+      expect(at(tester, 'a'), const Offset(8, 0));
       expect(moves, isEmpty);
     }
   });
@@ -220,8 +208,7 @@ void main() {
   testWidgets('a click that slips a little is a click', (tester) async {
     await show(
       tester,
-      AppPinnedGrid(
-        touch: false,
+      AppPinnedRow(
         onMove: (id, {required after}) => moves.add('$id behind $after'),
         items: [
           for (final id in ['a', 'b'])
@@ -257,14 +244,14 @@ void main() {
   });
 
   testWidgets('a second finger does not disturb the first', (tester) async {
-    await show(tester, grid('abc'));
+    await show(tester, row('abc'));
     Offset centre(String id) => tester.getCenter(find.byKey(ValueKey(id)));
     final (second, third) = (centre('b'), centre('c'));
     final finger = await tester.startGesture(centre('a'));
     await tester.pump(const Duration(milliseconds: 600));
     await finger.moveTo(second);
     await tester.pumpAndSettle();
-    expect(at(tester, 'b').dx, 0, reason: 'it made room');
+    expect(at(tester, 'b').dx, 8, reason: 'it made room');
     // One that only touches another tile, and one that stays there.
     final short = await tester.startGesture(third, pointer: 101);
     await tester.pump(const Duration(milliseconds: 50));
@@ -274,42 +261,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await finger.moveTo(third);
     await tester.pumpAndSettle();
-    expect(at(tester, 'c').dx, inExclusiveRange(50, 150));
+    expect(at(tester, 'c').dx, inExclusiveRange(50, 160));
     await long.up();
     await tester.pumpAndSettle();
     expect(moves, isEmpty);
     await finger.up();
     await tester.pumpAndSettle();
     expect(moves, ['a behind c']);
-  });
-
-  testWidgets('a list follows a tile that is dragged to its edge', (
-    tester,
-  ) async {
-    await show(
-      tester,
-      SizedBox(
-        height: 200,
-        child: ListView(children: [grid('abcdefghijklmno')]),
-      ),
-    );
-    final mouse = await tester.startGesture(
-      tester.getCenter(find.byKey(const ValueKey('a'))),
-      kind: PointerDeviceKind.mouse,
-    );
-    await mouse.moveBy(const Offset(0, 60));
-    await tester.pump(const Duration(milliseconds: 16));
-    await mouse.moveBy(const Offset(0, 100));
-    for (var i = 0; i < 200; i++) {
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    final position = tester
-        .state<ScrollableState>(find.byType(Scrollable))
-        .position;
-    expect(position.pixels, position.maxScrollExtent);
-    await mouse.up();
-    await tester.pumpAndSettle();
-    expect(moves, ['a behind m']);
   });
 
   testWidgets('its signs do not depend on colour alone, and have words', (

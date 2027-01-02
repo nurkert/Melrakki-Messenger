@@ -10,7 +10,7 @@ import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 import '../touch/app_haptics.dart';
 
-/// One tile of an [AppPinnedGrid].
+/// One tile of an [AppPinnedRow].
 @immutable
 final class AppPinnedItem {
   const AppPinnedItem(this.id, {required this.onMenu, required this.child});
@@ -23,35 +23,21 @@ final class AppPinnedItem {
   final Widget child;
 }
 
-/// What the user keeps at a place of a list, in the order of the user. The
-/// mouse drags a tile to another place, and so does a finger that has rested on
+/// What the user keeps at a place of a list, in one line that scrolls sideways
+/// and in the order of the user. The mouse drags a tile to another place, and so does a finger that has rested on
 /// it; the others make room. A menu has to offer the same.
-class AppPinnedGrid extends StatefulWidget {
-  const AppPinnedGrid({
+class AppPinnedRow extends StatefulWidget {
+  const AppPinnedRow({
     super.key,
     required this.items,
-    required this.touch,
     required this.onMove,
-  }) : isRow = false,
-       padding = EdgeInsets.zero;
-
-  /// All in one line that scrolls sideways.
-  const AppPinnedGrid.row({
-    super.key,
-    required this.items,
-    required this.touch,
-    required this.onMove,
-    required this.padding,
-  }) : isRow = true;
+    this.padding = EdgeInsets.zero,
+  });
 
   final List<AppPinnedItem> items;
-  final bool isRow;
 
-  /// Around a row, and scrolled along with it.
+  /// Around the tiles, and scrolled along with them.
   final EdgeInsets padding;
-
-  /// Whether the tiles have larger pictures, for fingers.
-  final bool touch;
 
   /// The tile [id] was dropped directly behind [after], or before all others.
   final void Function(String id, {required String? after}) onMove;
@@ -60,12 +46,12 @@ class AppPinnedGrid extends StatefulWidget {
   static double avatarSize({required bool touch}) => touch ? 64 : 52;
 
   @override
-  State<AppPinnedGrid> createState() => _AppPinnedGridState();
+  State<AppPinnedRow> createState() => _AppPinnedRowState();
 }
 
-class _AppPinnedGridState extends State<AppPinnedGrid>
+class _AppPinnedRowState extends State<AppPinnedRow>
     with SingleTickerProviderStateMixin {
-  final _grid = GlobalKey();
+  final _tiles = GlobalKey();
   late final _slide = AnimationController(vsync: this);
 
   /// The tile that follows the pointer, and all in the order that would come.
@@ -84,11 +70,11 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
   Offset _place = Offset.zero;
   EdgeDraggingAutoScroller? _scroller;
 
-  _RenderGrid get _render =>
-      _grid.currentContext!.findRenderObject()! as _RenderGrid;
+  _RenderTiles get _render =>
+      _tiles.currentContext!.findRenderObject()! as _RenderTiles;
 
   @override
-  void didUpdateWidget(AppPinnedGrid old) {
+  void didUpdateWidget(AppPinnedRow old) {
     super.didUpdateWidget(old);
     final held = _held;
     if (held == null) return;
@@ -114,14 +100,11 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
     _place = _render.placeOf(_order.indexOf(id));
     _grip = _render.globalToLocal(pointer) - _place;
     setState(() => _held = id);
-    // In a row the one that scrolls sideways.
-    if (Scrollable.maybeOf(_grid.currentContext!) case final scrollable?) {
-      _scroller = EdgeDraggingAutoScroller(
-        scrollable,
-        onScrollViewScrolled: _follow,
-        velocityScalar: 20,
-      );
-    }
+    _scroller = EdgeDraggingAutoScroller(
+      Scrollable.of(_tiles.currentContext!),
+      onScrollViewScrolled: _follow,
+      velocityScalar: 20,
+    );
   }
 
   void _drag(String id, Offset pointer) {
@@ -141,8 +124,8 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
     if (held == null || !_isDragged) return;
     final render = _render;
     final place = render.globalToLocal(_pointer) - _grip;
-    // A row has no other line to go to.
-    render.held = _place = widget.isRow ? Offset(place.dx, 0) : place;
+    // There is no other line to go to.
+    render.held = _place = Offset(place.dx, 0);
     final to = render.nearest(_place);
     if (to != _order.indexOf(held)) {
       setState(
@@ -188,35 +171,52 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, box) => _line(context, box.maxWidth));
+
+  /// How wide a tile is in a line of [width]. If not all of them fit, the edge
+  /// cuts one in the middle: that it goes on has to be seen.
+  double _tileWidth(double width, double scale) {
+    const gap = _RenderTiles._gap;
+    final least = 88 * math.max(1, scale / 1.3);
+    final count = widget.items.length;
+    final room = width - widget.padding.horizontal;
+    if (count * (least + gap) - gap <= room) {
+      // Three fill the line of a phone. Fewer do not drift apart.
+      return math.min((room + gap) / count - gap, least * 1.5);
+    }
+    final seen = width - widget.padding.horizontal / 2;
+    final whole = math.max(1, (seen / (least + gap) - 0.5).floor());
+    return (seen - whole * gap) / (whole + 0.5);
+  }
+
+  Widget _line(BuildContext context, double width) {
     final theme = AppTheme.of(context);
     final items = {for (final item in widget.items) item.id: item};
     final order = _held == null ? items.keys.toList() : _order;
-    // In large text two names side by side are worth more than three beginnings.
     final scale = MediaQuery.textScalerOf(context).scale(1);
-    final grid = _Grid(
-      key: _grid,
-      slide: _slide,
-      duration: theme.duration(AppDurations.base),
-      narrowest: (widget.touch ? 104 : 88) * math.max(1, scale / 1.3),
-      held: _held == null ? null : (order.indexOf(_held!), _place),
-      isRtl: Directionality.of(context) == TextDirection.rtl,
-      children: [
-        for (final id in order) _tile(theme, items[id]!, isHeld: id == _held),
-      ],
-    );
-    if (!widget.isRow) return grid;
     return Listener(
       onPointerSignal: _onSignal,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         padding: widget.padding,
-        child: grid,
+        child: _Tiles(
+          key: _tiles,
+          slide: _slide,
+          duration: theme.duration(AppDurations.base),
+          tileWidth: _tileWidth(width, scale),
+          held: _held == null ? null : (order.indexOf(_held!), _place),
+          isRtl: Directionality.of(context) == TextDirection.rtl,
+          children: [
+            for (final id in order)
+              _tile(theme, items[id]!, isHeld: id == _held),
+          ],
+        ),
       ),
     );
   }
 
-  /// A mouse wheel turns only up and down. Over a row it goes along it first,
+  /// A mouse wheel turns only up and down. Over the row it goes along it first,
   /// and at its end the list around it goes on.
   void _onSignal(PointerSignalEvent event) {
     if (event is! PointerScrollEvent ||
@@ -224,7 +224,7 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
         event.scrollDelta.dx != 0) {
       return;
     }
-    final position = Scrollable.of(_grid.currentContext!).position;
+    final position = Scrollable.of(_tiles.currentContext!).position;
     final to = (position.pixels + event.scrollDelta.dy).clamp(
       position.minScrollExtent,
       position.maxScrollExtent,
@@ -314,12 +314,12 @@ final class _MouseDragRecognizer extends PanGestureRecognizer {
   ) => globalDistanceMoved.abs() > kTouchSlop;
 }
 
-class _Grid extends MultiChildRenderObjectWidget {
-  const _Grid({
+class _Tiles extends MultiChildRenderObjectWidget {
+  const _Tiles({
     super.key,
     required this.slide,
     required this.duration,
-    required this.narrowest,
+    required this.tileWidth,
     required this.held,
     required this.isRtl,
     required super.children,
@@ -327,22 +327,22 @@ class _Grid extends MultiChildRenderObjectWidget {
 
   final AnimationController slide;
   final Duration duration;
-  final double narrowest;
+  final double tileWidth;
 
   /// Which child follows the pointer, and where it is.
   final (int, Offset)? held;
   final bool isRtl;
 
   @override
-  _RenderGrid createRenderObject(BuildContext context) => _RenderGrid(slide)
+  _RenderTiles createRenderObject(BuildContext context) => _RenderTiles(slide)
     ..duration = duration
-    ..narrowest = narrowest
+    ..tileWidth = tileWidth
     ..isRtl = isRtl;
 
   @override
-  void updateRenderObject(BuildContext context, _RenderGrid render) => render
+  void updateRenderObject(BuildContext context, _RenderTiles render) => render
     ..duration = duration
-    ..narrowest = narrowest
+    ..tileWidth = tileWidth
     ..isRtl = isRtl
     ..hold(held);
 }
@@ -352,24 +352,23 @@ final class _Cell extends ContainerBoxParentData<RenderBox> {
   Offset? from;
 }
 
-/// Equal columns. A child whose place has changed slides there from where it is
+/// All as wide, side by side. A child whose place has changed slides there from where it is
 /// seen, also out of a move that is still going on.
-class _RenderGrid extends RenderBox
+class _RenderTiles extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _Cell>,
         RenderBoxContainerDefaultsMixin<RenderBox, _Cell> {
-  _RenderGrid(this._slide);
+  _RenderTiles(this._slide);
 
   static const _gap = 6.0;
-  static const _mostColumns = 6;
 
   final AnimationController _slide;
   Duration duration = Duration.zero;
 
-  double _narrowest = 1;
-  set narrowest(double value) {
-    if (value == _narrowest) return;
-    _narrowest = value;
+  double _tileWidth = 1;
+  set tileWidth(double value) {
+    if (value == _tileWidth) return;
+    _tileWidth = value;
     markNeedsLayout();
   }
 
@@ -471,15 +470,6 @@ class _RenderGrid extends RenderBox
     if (status.isCompleted) markNeedsSemanticsUpdate();
   }
 
-  ({int columns, double width}) _columnsIn(double width) {
-    if (width.isInfinite) return (columns: childCount, width: _narrowest);
-    final columns = ((width + _gap) / (_narrowest + _gap)).floor().clamp(
-      2,
-      _mostColumns,
-    );
-    return (columns: columns, width: (width - _gap * (columns - 1)) / columns);
-  }
-
   @override
   Size computeDryLayout(BoxConstraints constraints) =>
       _layOut(constraints, ChildLayoutHelper.dryLayoutChild).size;
@@ -488,25 +478,17 @@ class _RenderGrid extends RenderBox
     BoxConstraints constraints,
     ChildLayouter layout,
   ) {
-    final (:columns, :width) = _columnsIn(constraints.maxWidth);
-    final all = constraints.hasBoundedWidth
-        ? constraints.maxWidth
-        : math.max(0.0, columns * (width + _gap) - _gap);
+    final width = _tileWidth;
+    final all = math.max(0.0, childCount * (width + _gap) - _gap);
     final places = <Offset>[];
-    var top = 0.0;
     var height = 0.0;
     for (final (i, child) in getChildrenAsList().indexed) {
-      final column = i % columns;
-      if (i > 0 && column == 0) {
-        top += height + _gap;
-        height = 0;
-      }
       final size = layout(child, BoxConstraints.tightFor(width: width));
       height = math.max(height, size.height);
-      final x = column * (width + _gap);
-      places.add(Offset(_isRtl ? all - width - x : x, top));
+      final x = i * (width + _gap);
+      places.add(Offset(_isRtl ? all - width - x : x, 0));
     }
-    return (size: Size(all, top + height), places: places);
+    return (size: Size(all, height), places: places);
   }
 
   @override
@@ -518,7 +500,7 @@ class _RenderGrid extends RenderBox
     this.size = size;
     cellSize = firstChild?.size ?? Size.zero;
     final children = getChildrenAsList();
-    // In a window of another size nothing slides.
+    // With larger letters, or in another window, nothing slides.
     final isStill = size.width != _width;
     _width = size.width;
     var isMoved = false;

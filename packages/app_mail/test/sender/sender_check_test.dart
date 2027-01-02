@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -11,6 +12,7 @@ import 'package:test/test.dart';
 import '../support/invented.dart';
 import '../support/mail_storage.dart';
 import '../support/signed.dart';
+import '../support/waiting.dart';
 
 typedef Why = VerdictReason;
 
@@ -264,6 +266,33 @@ void main() {
     expect(await verdictOf(id, CheckOccasion.request), verdict);
   });
 
+  test('a slow look by itself does not replace what came meanwhile', () async {
+    final id = await arrive(good);
+    final answer = Completer<TxtAnswer>();
+    final slow = SenderCheck(
+      box,
+      () async => account,
+      keys: KeyRecords(
+        ask: (name, {required limit}) {
+          asked.add(name);
+          return (answer: answer.future, done: Future.value());
+        },
+        now: () => now,
+      ),
+      now: () => now,
+    );
+    final arrival = slow.check(id, CheckOccasion.arrival);
+    await comes('it asks', () async => asked.isNotEmpty);
+    now = now.add(const Duration(seconds: 5));
+    final own = await verdictOf(id, CheckOccasion.request);
+    expect(own.result, VerdictResult.verified);
+    // The network says that there is no key.
+    answer.complete(noTxtAnswer);
+    final (:end, :verdict) = await arrival;
+    expect((end, verdict), (CheckEnd.judged, own));
+    expect((await box.mail(id))!.verdict, own);
+  });
+
   test('a network that says "none" to everything is not believed', () async {
     server = (_) => noTxt;
     final id = await arrive(good);
@@ -504,6 +533,23 @@ void main() {
     expect((await box.mail(own))!.verdict!.result, VerdictResult.verified);
     expect((await verdictOf(byHeader)).reasons, [Why.noProof]);
   });
+
+  test(
+    'one mail that cannot be checked does not keep the others away',
+    () async {
+      final others = [await arrive('From: a@example.org\r\n\r\n')];
+      final bad = await arrive(good);
+      others.add(await arrive('From: b@example.org\r\n\r\n'));
+      server = (_) => throw StateError('invented');
+      await check.checkDue();
+      for (final id in others) {
+        expect((await box.mail(id))!.verdict, isNotNull);
+      }
+      // It has another turn in the next round.
+      expect((await box.mail(bad))!.verdict, isNull);
+      expect(await box.checks.due(now), [bad]);
+    },
+  );
 
   test('a server is proposed from the mails that are here', () async {
     account = MailAccount(

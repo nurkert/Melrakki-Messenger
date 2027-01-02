@@ -275,6 +275,13 @@ class _PhasesState extends ConsumerState<_Phases> {
               onErase: canErase ? controller.eraseUnprotected : null,
             ),
           ),
+          WrittenByNewer(:final canErase) => AppStage(
+            key: const ValueKey('newer'),
+            child: NewerVaultScreen(
+              onRetry: _start,
+              onErase: canErase ? controller.eraseUnprotected : null,
+            ),
+          ),
           Unsafe() => AppStage(
             key: const ValueKey('unsafe'),
             child: UnsafeScreen(

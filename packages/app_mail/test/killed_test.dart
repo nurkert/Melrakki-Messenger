@@ -242,9 +242,11 @@ void main() {
       'candidates', 'alike', 'due', 'toCheck', 'hasWrittenTo', 'oddNames',
       'newestHeads', 'unreadContents', 'knownDomains', 'storedAfter',
       'lost', 'looked', 'knownInSpam', 'falseFrom', 'hiddenRecipients',
-      'received', 'calling',
-      // Only a part of what saveIdentity does.
-      'setOwnAddresses',
+      'received', 'calling', 'brief', 'placesOfAll', 'heads', 'sends',
+      'nextDue', 'unknownEntries',
+      'mailsWith', 'countTo', 'oldestIn', 'openIndex',
+      // Only a part of what saveIdentity does, and what settle does.
+      'setOwnAddresses', 'settleAll',
     };
     expect(methods.length, greaterThan(30));
     expect(methods.difference(reading), {
@@ -287,7 +289,7 @@ void main() {
       for (final (point, (_, seen)) in results.indexed) {
         // A mail of which not all was here when it ended leads to nothing.
         final real = write == 'send' && seen.length == before.length + 1
-            ? (seen.where((line) => !line.startsWith('mail 13 ')).toList())
+            ? (seen.where((line) => !line.startsWith('mail 14 ')).toList())
             : seen;
         expect(
           real,

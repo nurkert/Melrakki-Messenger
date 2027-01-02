@@ -56,6 +56,7 @@ final class MailView {
     required this.plain,
     required this.isCut,
     required this.text,
+    required this.words,
   });
 
   final List<ShownPiece> pieces;
@@ -71,6 +72,10 @@ final class MailView {
 
   /// All that is shown, for the search and for an answer.
   final String text;
+
+  /// What the sender wrote, without what is quoted, on one line: for the search.
+  /// At most [MailLimits.words] letters.
+  final String words;
 
   /// The first words of the sender, without what is quoted.
   String get preview {
@@ -225,11 +230,23 @@ ViewedMail _view(
           : cutBlocks(plain).pieces,
       isCut: isCut || mail.body.any(_isCut),
       text: text,
+      words: _wordsOf(own),
     ),
     mayHideText: mayHide,
     hidesOnlyPreview: mayHide && !hidesMore && !isMissing && hasWords,
     mayHaveData: mayHaveData,
   );
+}
+
+String _wordsOf(List<ShownPiece> own) {
+  final words = StringBuffer();
+  for (final piece in own) {
+    if (piece.quotes > 0) continue;
+    words.write('${plainTextOf([piece.block])} ');
+    // Gaps go, and still it is enough.
+    if (words.length > 2 * MailLimits.words) break;
+  }
+  return searchWords('$words');
 }
 
 bool _isCut(BodyPart part) => switch (part) {

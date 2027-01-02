@@ -214,7 +214,7 @@ final class MatrixSearch implements MessageSearch {
 
   @override
   Future<ChatHits> findIn(String chatId, SearchQuery query) =>
-      _with((messageIds: const [], hasMore: false), (session) async {
+      _with((messages: const [], hasMore: false), (session) async {
         final matches = query.isEmpty
             ? const <SearchMatch>[]
             : await session.index.find(
@@ -223,16 +223,17 @@ final class MatrixSearch implements MessageSearch {
                 withoutSenders: {...session.client.ignored},
                 limit: _most + 1,
               );
-        final ids = <String>[];
+        final found = <({String id, DateTime time})>[];
         const step = 100;
         for (var i = 0; i < matches.length && i < _most; i += step) {
           final some = matches.take(_most).skip(i).take(step).toList();
-          ids.addAll([
-            for (final hit in await _read(session, query, some)) hit.messageId,
+          found.addAll([
+            for (final hit in await _read(session, query, some))
+              (id: hit.messageId, time: hit.time),
           ]);
         }
         return (
-          messageIds: List<String>.unmodifiable(ids),
+          messages: List<({String id, DateTime time})>.unmodifiable(found),
           hasMore: matches.length > _most,
         );
       });

@@ -160,6 +160,9 @@ final class RealTimeDesk implements MailDesk {
   Future<void> lookForFolders() => _time.run(_desk.lookForFolders);
 
   @override
+  MailSearch get search => _RealTimeSearch(_desk.search, _time);
+
+  @override
   Future<OpenMailFolder> openFolder(String folderId) async =>
       _RealTimeFolder(await _time.run(() => _desk.openFolder(folderId)), _time);
 
@@ -254,6 +257,9 @@ final class RealTimeDesk implements MailDesk {
   Future<void> refresh() => _time.run(_desk.refresh);
 
   @override
+  void tidyWhen(bool Function() isQuiet) => _desk.tidyWhen(isQuiet);
+
+  @override
   Future<void> close() => _time.run(_desk.close);
 }
 
@@ -277,6 +283,9 @@ final class _RealTimeTalk implements OpenMailTalk {
 
   @override
   Future<void> loadOlder() => _time.run(_talk.loadOlder);
+
+  @override
+  Future<bool> reach(String mailId) => _time.run(() => _talk.reach(mailId));
 
   @override
   Future<Uint8List> source(String mailId) =>
@@ -387,6 +396,12 @@ final class _RealTimeFolder implements OpenMailFolder {
       _time.run(() => _folder.mark(mailId, isRead: isRead));
 
   @override
+  Future<void> find(SearchQuery? query) => _time.run(() => _folder.find(query));
+
+  @override
+  MailFound? foundIn(String mailId) => _folder.foundIn(mailId);
+
+  @override
   List<MailShelf> shelvesFor(String mailId) => _folder.shelvesFor(mailId);
 
   @override
@@ -395,6 +410,84 @@ final class _RealTimeFolder implements OpenMailFolder {
 
   @override
   Future<void> close() => _time.run(_folder.close);
+}
+
+final class _RealTimeSearch implements MailSearch {
+  _RealTimeSearch(this._search, this._time);
+
+  final MailSearch _search;
+  final RealTime _time;
+
+  @override
+  SearchStatus get status => _search.status;
+
+  @override
+  Stream<SearchStatus> get statuses => _search.statuses;
+
+  @override
+  Future<MailHitPage> find(
+    SearchQuery query, {
+    MailSearchCursor? after,
+    int limit = 30,
+  }) => _time.run(() => _search.find(query, after: after, limit: limit));
+
+  @override
+  Future<TalkHits> findIn(String talkId, SearchQuery query) =>
+      _time.run(() => _search.findIn(talkId, query));
+
+  @override
+  Future<ChatReach> reachOf(String talkId) =>
+      _time.run(() => _search.reachOf(talkId));
+
+  @override
+  Future<List<String>> accountsWithOlder() =>
+      _time.run(_search.accountsWithOlder);
+
+  @override
+  MailsAtServer findAtServers(SearchQuery query, Iterable<String> accounts) =>
+      _RealTimeFound(
+        _time.now(() => _search.findAtServers(query, accounts)),
+        _time,
+      );
+}
+
+final class _RealTimeFound implements MailsAtServer {
+  _RealTimeFound(this._found, this._time);
+
+  final MailsAtServer _found;
+  final RealTime _time;
+
+  @override
+  List<MailItem> get mails => _found.mails;
+
+  @override
+  bool get hasOlder => _found.hasOlder;
+
+  @override
+  bool get isReading => _found.isReading;
+
+  @override
+  Map<String, MailFailure> get failures => _found.failures;
+
+  @override
+  Stream<void> get updates => _found.updates;
+
+  @override
+  String accountOf(String mailId) => _found.accountOf(mailId);
+
+  @override
+  Future<void> loadOlder() => _time.run(_found.loadOlder);
+
+  @override
+  Future<Uint8List> source(String mailId) =>
+      _time.run(() => _found.source(mailId));
+
+  @override
+  Future<void> checkSender(String mailId) =>
+      _time.run(() => _found.checkSender(mailId));
+
+  @override
+  Future<void> close() => _time.run(_found.close);
 }
 
 final class _RealTimeStep implements MailStep {
@@ -494,4 +587,19 @@ final class _Orders implements OrderDesk {
   @override
   Future<OrderUndo> takeApart(OrderCard card) =>
       _change(() => _orders.takeApart(card));
+
+  @override
+  Future<List<OrderCard>> apartIn(String talkId) =>
+      _time.run(() => _orders.apartIn(talkId));
+
+  @override
+  Future<OrderUndo> putTogether(OrderCard card) =>
+      _change(() => _orders.putTogether(card));
+
+  @override
+  Future<List<DeclinedOrders>> declined() => _time.run(_orders.declined);
+
+  @override
+  Future<OrderUndo> allow(DeclinedOrders declined) =>
+      _change(() => _orders.allow(declined));
 }

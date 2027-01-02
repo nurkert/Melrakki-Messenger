@@ -35,6 +35,7 @@ void main() {
     Future<Vault> open() => platformVault(
       directory,
       const BiometricPromptText(title: 'T', subtitle: 'S', cancel: 'C'),
+      known: (_) => null,
       hasKeyStore: false,
     );
     final vault = await open();

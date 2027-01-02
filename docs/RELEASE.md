@@ -9,11 +9,11 @@ GitHub builds a release from a tag and puts it into a draft. Publishing it, and 
 | `v0.0.1` and other `v0.0.x` | An early preview: an app of its own with its own name, IDs and data (`preview_*` in `brand.yaml`, `ids-preview.yaml`). It stands beside the real app and shares nothing with it. Its IDs never change, or the people who have one lose what is in it |
 | `v0.1.0` and later | The real app. The build refuses until `ids.yaml` has its final IDs |
 
-`python3 tool/prepare_release.py v0.0.1` turns a checkout into the source of that release: version, name and IDs. Whoever builds from the source of a tag runs it first. The archive has no history, so `packaging/linux/build_deb.py` needs the date of the release there, as `SOURCE_DATE_EPOCH`. Never commit what `prepare_release.py` changes.
+`python3 tool/prepare_release.py v0.0.1` turns a checkout into the source of that release: version, name and IDs. Whoever builds from the source of a tag runs it first. The archive has no history, so `packaging/linux/build_deb.py` needs the date of the release there, as `SOURCE_DATE_EPOCH`. `flutter build … --dart-define=COMMIT=<commit>` lets the app say what it was built from, as in the workflow. Never commit what `prepare_release.py` changes.
 
 ## Before the tag
 
-1. Write `docs/releases/<version>.md`, in English and German: what works and what does not, by `docs/STATUS.md`. It becomes the text of the release.
+1. Write `docs/releases/<version>.md`, in English and German: what works and what does not, by `docs/STATUS.md`. It becomes the text of the release. The app shows its beginning and the parts "What is new", "What works" and "What does not work" ("Was neu ist", "Was geht", "Was nicht geht") of its own version; `tool/generate_brand.py` takes them and refuses notes without one of these in both languages.
    Notes for `0.1.0` or later come after the final IDs: a pull request builds the newest release that has notes, and refuses the real app as long as its IDs are provisional.
 2. Merge into `main` and wait for the checks.
 3. Try it: run the workflow "Release" by hand. It does everything but the draft. Its artifact `release` holds the files, and `pictures-…` shows the window of the disk image in light and dark, and the app on both kinds of Mac and on Android. **Look at them.**

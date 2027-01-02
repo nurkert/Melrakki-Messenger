@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:sodium/sodium_sumo.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'key_literal.dart';
 
 enum DatabaseFailure {
   /// The loaded SQLite library cannot encrypt. Nothing was written.
@@ -82,16 +83,11 @@ abstract final class EncryptedDatabase {
 
   static Future<void> _unlock(Database db, SecureKey key) async {
     try {
-      // The x'…' form is a raw key without PBKDF2: the vault key is already
-      // random. PRAGMA key never fails for a wrong one; the first read does.
-      final literal = key.runUnlockedSync(_hex);
-      await db.rawQuery('PRAGMA key = "x\'$literal\'"');
+      // This never fails for a wrong one; the first read does.
+      await db.rawQuery('PRAGMA key = "${keyLiteral(key)}"');
       await db.rawQuery('SELECT count(*) FROM sqlite_master');
     } on DatabaseException {
       throw const DatabaseNotOpened(DatabaseFailure.rejected);
     }
   }
-
-  static String _hex(Uint8List bytes) =>
-      [for (final byte in bytes) byte.toRadixString(16).padLeft(2, '0')].join();
 }

@@ -19,6 +19,7 @@ import 'package:app/src/app.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/data_directory.dart';
 import 'package:app/src/start/device_check.dart';
+import 'package:app/src/start/environment.dart' show knownSchema;
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/app_vault.dart';
@@ -137,7 +138,7 @@ const _prompt = BiometricPromptText(title: '', subtitle: '', cancel: '');
 /// Takes away what the parts before have left, wherever they were ended.
 Future<void> _clean(Directory folder) async {
   final directory = await vaultDirectory();
-  final vault = await platformVault(directory, _prompt);
+  final vault = await platformVault(directory, _prompt, known: knownSchema);
   await vault.isCreated();
   await vault.erase();
   const keys = PluginKeyStore(_prompt);

@@ -28,6 +28,7 @@ WORDS = {
 NEWEST = 15.1
 GROUPS = {"Smileys & Emotion": "smileys", "People & Body": "people", "Animals & Nature": "nature", "Food & Drink": "food",
           "Travel & Places": "places", "Activities": "activities", "Objects": "objects", "Symbols": "symbols", "Flags": "flags"}
+PROJECT = "Unicode CLDR"
 TONES = re.compile("[\U0001F3FB-\U0001F3FF]")
 
 
@@ -62,7 +63,9 @@ def render():
     rows = list(symbols())
     archives = {kind: tarfile.open(fileobj=io.BytesIO(fetch(*source))) for kind, source in WORDS.items()}
     languages = sorted(p.stem.removeprefix("app_") for p in (ROOT / "app/lib/l10n").glob("app_*.arb"))
-    files = {"LICENSE": archives["annotations"].extractfile("package/LICENSE").read().decode()}
+    terms = archives["annotations"].extractfile("package/LICENSE").read().decode()
+    # Flutter puts the second one among the notices of the app, under the name in its first line.
+    files = {"LICENSE": terms, "../../LICENSE": f"{PROJECT}\n\n{terms}"}
     for language in languages:
         words = {}
         for kind in ("annotationsDerived", "annotations"):

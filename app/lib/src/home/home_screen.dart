@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../about/about_dialog.dart';
 import '../chats/chat_actions.dart';
 import '../chats/new_chat_controller.dart';
 import '../chats/partings.dart';
@@ -390,6 +391,7 @@ class _ChatsState extends ConsumerState<_Chats> {
                 () => unawaited(openScheduled(context, chatId: openId)),
               )
             : null,
+        AppAction.openAbout: unlessDialog(() => unawaited(openAbout(context))),
         AppAction.openIgnored: unlessDialog(
           () => unawaited(_open(const IgnoredDialog())),
         ),

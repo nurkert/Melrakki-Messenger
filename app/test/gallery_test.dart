@@ -508,12 +508,29 @@ void main() {
     'search',
     Topic.finding,
     'The search finds chats, people and every message on this device.',
-    places: [onPhone, onComputer],
+    places: [onComputer],
     prepare: (app, story) => story.fillSearch(),
     act: (at) async {
       if (!at.place.isPhone) await at.open(Story.hut);
       await at.type(find.byType(AppSearchField), 'hut');
     },
+  );
+
+  picture(
+    'mail-search',
+    Topic.finding,
+    'Messages and mails that hold a word stand in one list, whatever way they '
+        'came.',
+    places: [onPhone],
+    prepare: (app, story) {
+      story.fillSearch();
+      app.mail = storyMail(story);
+      app.mail!.search.atServers = {'one': []};
+    },
+    act: (at) => at.type(
+      find.byType(AppSearchField),
+      at.place.isGerman ? 'hütte' : 'hut',
+    ),
   );
 
   picture(

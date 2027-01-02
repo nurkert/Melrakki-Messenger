@@ -9,9 +9,12 @@ import 'mail_providers.dart';
 /// The orders of one conversation, as they are now, and where they stand among
 /// the mails that are shown.
 final class OrdersHere {
-  OrdersHere({this.cards = const [], this.suggestion});
+  OrdersHere({this.cards = const [], this.apart = const [], this.suggestion});
 
   final List<OrderCard> cards;
+
+  /// Those that the user has taken apart. Their mails stand alone.
+  final List<OrderCard> apart;
   final OrderSuggestion? suggestion;
 
   /// By the mails that belong to them, in the order of [cards].
@@ -52,6 +55,13 @@ final class OrdersHere {
   /// user has put it.
   List<OrderCard> of(String id, {bool isByHand = false}) =>
       (isByHand ? _added : _own)[id] ?? const [];
+
+  /// The cards that the mail [id] would be a part of if they had not been taken
+  /// apart.
+  List<OrderCard> apartOf(String id) => [
+    for (final card in apart)
+      if (card.mails.any((mail) => mail.id == id && !mail.isByHand)) card,
+  ];
 }
 
 /// Worked out anew with each change of the mails. Nothing of it where there is
@@ -73,6 +83,7 @@ final ordersInProvider = StreamProvider.autoDispose.family<OrdersHere, String>((
     try {
       return OrdersHere(
         cards: await orders.cardsIn(talkId),
+        apart: await orders.apartIn(talkId),
         suggestion: await orders.suggestionFor(talkId),
       );
     } on MailException {

@@ -16,6 +16,7 @@ import 'action_queue.dart';
 import 'attachment_event.dart';
 import 'bridge_reach.dart';
 import 'delayed_events.dart' show delayIdOf;
+import 'formatted_body.dart';
 import 'link_preview_event.dart';
 import 'matrix_client.dart';
 import 'place_event.dart';
@@ -1814,7 +1815,11 @@ final class MessageIndex {
     final found = source == null
         ? null
         : _previewIn(event, content, text, source);
-    return TextContent(text, preview: found?.preview);
+    return TextContent(
+      text,
+      formatted: formattedIn(content, named: named),
+      preview: found?.preview,
+    );
   }
 
   /// What the bridge of this chat says about a call there, in its words [said].
@@ -2039,8 +2044,8 @@ final class MessageIndex {
         writer: sender == event.senderId ? null : _member(event.senderId),
         time: event.originServerTs,
         content: switch (shown.content) {
-          TextContent(:final text) => TextContent(
-            cleanText(text, _maxReferenceText),
+          TextContent(:final words) => TextContent(
+            cleanText(words, _maxReferenceText),
           ),
           final AttachmentContent file => file.withCaption(
             cleanText(file.caption, _maxReferenceText),
