@@ -206,7 +206,7 @@ class _MailTileState extends ConsumerState<MailTile> {
     final spokenActions = {
       for (final entry in entries) entry.label: entry.onPressed,
     };
-    final keptSize = AppPinnedGrid.avatarSize(touch: isNarrow);
+    final keptSize = AppPinnedRow.avatarSize(touch: isNarrow);
     // While several are selected a press checks a row, and nothing else happens.
     final isChosen = ref.watch(
       mailSelectionProvider.select((ids) => ids?.contains(talk.id)),

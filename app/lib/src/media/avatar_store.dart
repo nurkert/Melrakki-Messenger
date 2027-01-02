@@ -178,7 +178,7 @@ final class AvatarStore {
     final isNarrow = view.physicalSize.width / ratio < AppSplit.breakpoint;
     int sideOf(Chat chat) => sideFor(
       chat.isPinned
-          ? AppPinnedGrid.avatarSize(touch: isNarrow)
+          ? AppPinnedRow.avatarSize(touch: isNarrow)
           : listedAvatar(isNarrow: isNarrow),
       ratio,
     );

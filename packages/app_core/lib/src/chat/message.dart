@@ -2,6 +2,7 @@
 import 'dart:math' as math;
 
 import 'attachment.dart';
+import 'formatted_text.dart';
 import 'geo_point.dart';
 import 'names.dart';
 import 'service_report.dart';
@@ -54,9 +55,16 @@ sealed class NewContent {
 }
 
 final class TextContent extends MessageContent {
-  const TextContent(this.text, {this.preview});
+  const TextContent(this.text, {this.formatted, this.preview});
 
+  /// As it was typed, also with the signs for a format.
   final String text;
+
+  /// How its writer wants it to look. Null for plain words.
+  final FormattedText? formatted;
+
+  /// The words that somebody sees who reads the message.
+  String get words => formatted?.words ?? text;
 
   /// Null if there is none that could be shown. Not part of the text: search,
   /// quotes and copies do not have it.
@@ -64,10 +72,13 @@ final class TextContent extends MessageContent {
 
   @override
   bool operator ==(Object other) =>
-      other is TextContent && other.text == text && other.preview == preview;
+      other is TextContent &&
+      other.text == text &&
+      other.formatted == formatted &&
+      other.preview == preview;
 
   @override
-  int get hashCode => Object.hash(text, preview);
+  int get hashCode => Object.hash(text, formatted, preview);
 }
 
 final class RedactedContent extends MessageContent {
