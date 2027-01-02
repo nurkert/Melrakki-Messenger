@@ -431,6 +431,9 @@ def check(build, processors=None):
             if image.since and image.since > (build.since if apple else (ANDROID_SINCE,)):
                 fault(f"needs version {dotted(image.since)} of the system, the app promises "
                       f"{dotted(build.since if apple else (ANDROID_SINCE,))}")
+            if system == "linux" and name == "program" and image.needs[:1] != ["libgcc_s.so.1"]:
+                fault("does not load libgcc_s.so.1 first, so an error that a plugin catches would end the app. "
+                      "See app/linux/runner/CMakeLists.txt")
             if system == "linux":
                 for family, most in LINUX_SINCE.items():
                     if image.versions.get(family, ()) > most:

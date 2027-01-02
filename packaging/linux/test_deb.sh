@@ -30,6 +30,17 @@ done
 [ -n "${window:-}" ] || { cat /tmp/out.log; echo "no window appeared"; exit 1; }
 echo "window: $(xdotool getwindowname "$window")"
 sleep 3
+# "Get started", then "Later". That asks for the keyring, which is not there, and an error that is not caught ends the app.
+sleep 5
+xdotool mousemove --window "$window" 1010 418 click 1
+sleep 5
+xdotool mousemove --window "$window" 1010 472 click 1
+for _ in $(seq 1 20); do
+  grep -q "libsecret_error" /tmp/out.log && break
+  kill -0 "$pid" || { cat /tmp/out.log; echo "the app ended when it asked for the keyring"; exit 1; }
+  sleep 1
+done
+grep -q "libsecret_error" /tmp/out.log || { echo "nobody asked for the keyring: are the buttons somewhere else?"; exit 1; }
 # A second start ends by itself and leaves one window, the first one.
 timeout 20 "$1" > /tmp/second.log 2>&1 || { cat /tmp/second.log; echo "the second copy did not end"; exit 1; }
 test "$(xdotool search --onlyvisible --name "$(xdotool getwindowname "$window")" | wc -l)" -eq 1

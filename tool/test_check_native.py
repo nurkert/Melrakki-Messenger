@@ -66,6 +66,7 @@ def main():
     if system in ("ios", "macos"):
         broken("a path of the computer", "sodium", lambda data: data.replace(b"@rpath/", b"/home//"), "a place of the")
     if system == "linux":
+        broken("another order of libraries", "program", lambda data: data.replace(b"\0libgcc_s.so.1", b"\0libgcc_x.so.1"), "libgcc_s.so.1 first")
         broken("a path of the computer", "voice", lambda data: data.replace(b"$ORIGIN", b"/build/"), "a place of the")
     if system == "android":
         real = check_native.elf
