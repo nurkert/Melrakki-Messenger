@@ -48,8 +48,11 @@ Future<AppTester> openCalm(
     time: at(minute),
     readBy: [if (isRead) ReadReceipt(Person(calmContact(way), 'Lena'), at(61))],
   );
+  // Long ones break elsewhere when the lines take their room.
+  String long(int i) => ', and the snow lies deep on the way up' * (i % 4);
   final whatsapp = [
-    for (var i = 0; i < more; i++) say('whatsapp', i * 2 - 200, 'Earlier $i'),
+    for (var i = 0; i < more; i++)
+      say('whatsapp', i * 2 - 200, 'Earlier $i${long(i)}'),
     say('whatsapp', 2, 'Are we still going on Friday?'),
     say('whatsapp', 3, 'I could take the early train'),
     say('whatsapp', 5, 'Yes, gladly', isMine: true),
@@ -64,7 +67,8 @@ Future<AppTester> openCalm(
     say('whatsapp', 40, 'I bring the soup'),
   ];
   final signal = [
-    for (var i = 0; i < more; i++) say('signal', i * 2 - 199, 'Before $i'),
+    for (var i = 0; i < more; i++)
+      say('signal', i * 2 - 199, 'Before $i${long(i)}'),
     say('signal', 20, 'The key is under the third stone'),
     say('signal', 21, 'Do not tell Ben'),
     say('signal', 24, 'My lips are sealed', isMine: true, isRead: true),

@@ -128,9 +128,16 @@ void main() {
       await tester.drag(find.byType(AppTimelineView), const Offset(0, 900));
       await app.settle();
       final before = _tops(tester);
-      final middle = before.entries.reduce(
-        (a, b) => (a.value - 420).abs() < (b.value - 420).abs() ? a : b,
-      );
+      // The one in the middle of what is free: the last that begins above it.
+      final view = _list(tester);
+      final half =
+          (view.topPadding +
+              tester.getSize(find.byType(AppTimelineView)).height -
+              view.bottomPadding) /
+          2;
+      final middle = before.entries
+          .where((one) => one.value <= half)
+          .reduce((a, b) => a.value > b.value ? a : b);
       for (var i = 0; i < 2; i++) {
         await app.run(AppAction.toggleGraph);
         expect(
@@ -154,6 +161,16 @@ void main() {
     await tester.tapAt(list + const Offset(12, 500));
     await app.settle();
     expect(app.content.read(openChatProvider), 'whatsapp');
+    // Nor on their way out.
+    await tester.tapAt(list + const Offset(60, 500));
+    await app.settle();
+    expect(app.content.read(openChatProvider), 'signal');
+    app.content.read(laneGraphProvider.notifier).set(isOn: false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 30));
+    await tester.tapAt(list + const Offset(4, 500));
+    await app.settle();
+    expect(app.content.read(openChatProvider), 'signal');
   });
 
   testWidgets('a light says the service, and only while no line does', (
@@ -263,6 +280,11 @@ void main() {
     await app.tap(_switch('Signal'));
     expect(find.text('The last one that is shown stays.'), findsOneWidget);
     expect(app.content.read(hiddenWaysProvider), {'whatsapp', lenaTalk});
+    // Whoever asks for it, it stays.
+    expect(
+      app.content.read(hiddenWaysProvider.notifier).hide('signal'),
+      isFalse,
+    );
     await app.tap(_switch('WhatsApp'));
     expect(app.content.read(hiddenWaysProvider), {lenaTalk});
     // One press shows all again, and is not offered then.
