@@ -357,6 +357,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
     });
     try {
       final own = chosen;
+      final typed = _typedNow;
       final files = await preparedFiles();
       if (!mounted) return;
       final desk = ref.read(mailDeskProvider)!;
@@ -373,7 +374,12 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
         forwards: forwarded?.accountId == _from.$1 ? forwarded?.mailId : null,
         files: files,
       );
-      if (!mounted) return;
+      if (!mounted) {
+        // Closed while it was stored. It must not wait there once more.
+        if (_input.typed == typed) _input.keep(const TypedMail());
+        if (own != null && identical(waiting.value, own)) waiting.clear();
+        return;
+      }
       if (desk.talks.where((talk) => talk.id == id).firstOrNull case final talk?
           when talk.newest.isOwn) {
         ref.read(sentNewMailsProvider)[(talk.accountId, talk.newest.id)] = (
@@ -384,7 +390,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
       // Before the files go, or it would be kept once more.
       waiting.removeListener(_keep);
       _input.keep(const TypedMail());
-      if (files.isNotEmpty) waiting.clear();
+      if (own != null && identical(waiting.value, own)) waiting.clear();
       ref.read(openChatProvider.notifier).open(id);
       Navigator.pop(context);
     } on FileUnready {

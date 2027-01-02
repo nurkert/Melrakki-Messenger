@@ -874,4 +874,145 @@ void main() {
     expect(target.replyTo, asked);
     expect(t.widget<EditableText>(field).controller.text, 'to this one');
   });
+
+  testWidgets('files that went with a mail do not wait for the next', (
+    t,
+  ) async {
+    final app = await openPerson(
+      t,
+      isJoined: false,
+      mails: [lenaWrote(30), lenaWrote(15, isOwn: true)],
+    );
+    await app.openChat(lenaTalk);
+    await t.enterText(field, 'here it is');
+    app.content
+        .read(waitingFilesProvider)
+        .put(
+          app.content.read(userIdProvider)!,
+          lenaTalk,
+          PickedFiles([
+            ChosenFile.ofBytes('a.txt', Uint8List.fromList([65])),
+          ]),
+        );
+    await app.settle();
+    // The desk shows the mail already, and is still busy.
+    final busy = Completer<void>();
+    app.mail!.answering = () => busy.future;
+    t.widget<AppComposer>(find.byType(AppComposer)).onSend!();
+    await app.settle();
+    expect(app.mail!.said.where((one) => one.startsWith('file')), hasLength(1));
+    await app.backToList();
+    busy.complete();
+    await app.settle();
+    await app.openChat(lenaTalk);
+    expect(begunIn(app.content.read(localStoreProvider), lenaTalk), isNull);
+    expect(app.content.read(waitingFilesProvider).value, isNull);
+  });
+
+  testWidgets('what was passed on goes with its account', (t) async {
+    final app = await openPerson(t, isJoined: false);
+    final store = app.content.read(localStoreProvider);
+    NewMailInput(
+      store,
+      forwardSlot('one', '1'),
+    ).keep(const TypedMail(accountId: 'one', text: 'all words of a mail'));
+    await app.mail!.removeAccount('one');
+    await app.settle();
+    expect([
+      for (final name in store.namesWith(mailDraftName('')))
+        if (store[name]!.contains('all words')) name,
+    ], isEmpty);
+  });
+
+  testWidgets('each new mail that was begun is found again', (t) async {
+    final app = await openPerson(t, isJoined: false);
+    final store = app.content.read(localStoreProvider);
+    NewMailInput(store).keep(const TypedMail(to: 'a@example.org', text: 'A'));
+    NewMailInput(
+      store,
+      freeMailSlot(store),
+    ).keep(const TypedMail(text: 'nobody is named yet'));
+    // What "write a mail" opens, and there is no other way without an address.
+    expect(
+      NewMailInput(store, mailSlotFor(store, '')).typed.text,
+      anyOf('nobody is named yet', 'A'),
+    );
+  });
+
+  testWidgets('an address that is gone does not stop a text for ever', (
+    t,
+  ) async {
+    const shop = 'shop@example.com';
+    final app = await openPerson(
+      t,
+      isJoined: false,
+      mails: [
+        lenaWrote(30)..to = const [MailContact(shop)],
+        lenaWrote(15, isOwn: true),
+      ],
+      before: (app) => app.mail!.accounts = const [
+        OwnMailAccount(
+          id: 'one',
+          address: ownMail,
+          state: MailAccountState.online,
+          aliases: [OwnMailAddress(id: 'a', address: shop)],
+        ),
+      ],
+    );
+    await app.openChat(lenaTalk);
+    await t.enterText(field, 'Yes');
+    await app.settle();
+    // As the real desk does, which review3_desk_test.dart shows: the accounts
+    // change, and the mails that are open still say the former address.
+    final open = app.content.read(mailDeskProvider)!;
+    expect(open.accounts.single.addresses, contains(shop));
+    app.mail!.keepsAnswersFrom = shop;
+    await app.mail!.removeAlias('one', 'a');
+    await app.settle();
+    AppMailBar bar() => t.widget(find.byType(AppMailBar));
+    for (var i = 0; i < 3 && bar().onAgree != null; i++) {
+      bar().onAgree!();
+      await app.settle();
+    }
+    expect(
+      t.widget<AppComposer>(find.byType(AppComposer)).onSend,
+      isNotNull,
+      reason:
+          'pressed three times, still: ${bar().warning}, '
+          'another address can be chosen: ${bar().onFrom != null}',
+    );
+  });
+
+  testWidgets('a mail that is closed while it is stored waits no more', (
+    t,
+  ) async {
+    final app = await openPerson(t);
+    final store = app.content.read(localStoreProvider);
+    NewMailInput(store).keep(
+      const TypedMail(
+        accountId: 'one',
+        from: ownMail,
+        to: 'doctor@example.org',
+        subject: 'Results',
+        text: 'My blood test',
+      ),
+    );
+    unawaited(
+      showAppDialog<void>(
+        t.element(find.byType(AppConversationTile).first),
+        closeLabel: 'Close',
+        builder: (_) => const MailWriteDialog(),
+      ),
+    );
+    await app.settle();
+    final busy = Completer<void>();
+    app.mail!.writing = () => busy.future;
+    await app.tap(find.text('Send mail'));
+    await app.run(AppAction.goBack);
+    await app.settle();
+    busy.complete();
+    await app.settle();
+    expect(find.byType(MailWriteDialog), findsNothing);
+    expect(NewMailInput(store).typed.isEmpty, isTrue);
+  });
 }

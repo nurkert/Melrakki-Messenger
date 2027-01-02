@@ -72,8 +72,12 @@ final mailDraftsGoProvider = Provider<void>((ref) {
   );
   final accounts = ref.read(mailNowProvider).accounts;
   final store = ref.read(localStoreProvider);
-  for (final name in store.namesWith(mailDraftName(MailTalk.idPrefix))) {
-    if (!accounts.any((one) => name.startsWith(mailDraftsOf(one.id)))) {
+  for (final name in [
+    ...store.namesWith(mailDraftName(MailTalk.idPrefix)),
+    // With the words of somebody else, out of a mail of that account.
+    ...store.namesWith(forwardDrafts),
+  ]) {
+    if (!accounts.any((one) => mailDraftsOf(one.id).any(name.startsWith))) {
       store[name] = null;
     }
   }
@@ -550,8 +554,14 @@ final class _Steps implements MailStep {
 String mailDraftName(String talkId) => 'mail_draft:$talkId';
 
 /// With what the names of all such texts of one account begin.
-String mailDraftsOf(String accountId) =>
-    mailDraftName('${MailTalk.idPrefix}$accountId:');
+List<String> mailDraftsOf(String accountId) => [
+  mailDraftName('${MailTalk.idPrefix}$accountId:'),
+  '$forwardDrafts$accountId:',
+];
+
+/// With what the names of all mails begin that are passed on, see
+/// `forwardSlot`.
+final forwardDrafts = mailDraftName('forward:');
 
 /// A mail that was read for the screen, with its bytes.
 typedef ReadMailNow = ({Uint8List raw, ViewedMail viewed});

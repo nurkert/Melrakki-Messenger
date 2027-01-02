@@ -431,6 +431,13 @@ final class FakeMailDesk implements MailDesk {
             ),
   ];
 
+  /// What open mails still say although the address is gone.
+  String? keepsAnswersFrom;
+
+  /// A new mail is among the others already, and whoever wrote it waits for
+  /// this.
+  Future<void> Function()? writing;
+
   MailItem itemOf(FakeMailTalk talk, FakeMailItem mail) {
     mail.id = idOf(mail);
     final other = MailContact(talk.address, talk.name ?? '');
@@ -463,6 +470,7 @@ final class FakeMailDesk implements MailDesk {
           ? mail.answersTo ?? other
           : null,
       answersFrom:
+          keepsAnswersFrom ??
           [
             for (final one in accounts)
               if (one.id == talk.accountId)
@@ -1062,6 +1070,7 @@ final class FakeMailDesk implements MailDesk {
         );
     if (known == null) stored.add(talk);
     tell();
+    await writing?.call();
     return talk.id;
   }
 
