@@ -100,7 +100,6 @@ Future<Forwarded> forwardedOf(
       from: mail.answersFrom,
       subject: forwardSubject(mail.subject),
       text: lines.join('\n').trimRight(),
-      forwards: mail.id,
       files: [for (final file in files) file.name],
       isCut: isCut || (view?.isCut ?? false),
     ),

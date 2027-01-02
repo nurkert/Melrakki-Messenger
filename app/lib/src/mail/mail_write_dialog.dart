@@ -268,7 +268,6 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
     bcc: _bcc.text,
     subject: _subject.text,
     text: _text.text,
-    forwards: _kept.forwards,
     isCut: _kept.isCut,
     files: [
       // Only those of a mail that is passed on can be had again.
@@ -308,7 +307,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
       final files = await preparedFiles();
       if (!mounted) return;
       final desk = ref.read(mailDeskProvider)!;
-      final forwards = _kept.forwards;
+      final forwarded = forwardedWith(widget.slot);
       final id = await desk.write(
         accountId: _from.$1,
         from: _from.$2,
@@ -318,9 +317,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
         subject: _subject.text.trim(),
         text: _text.text.trim(),
         // Of another account nobody can mark it there.
-        forwards: forwards.isNotEmpty && _from.$1 == _kept.accountId
-            ? forwards
-            : null,
+        forwards: forwarded?.accountId == _from.$1 ? forwarded?.mailId : null,
         files: files,
       );
       if (!mounted) return;
@@ -328,7 +325,6 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog>
           when talk.newest.isOwn) {
         ref.read(sentNewMailsProvider)[(talk.accountId, talk.newest.id)] = (
           slot: widget.slot,
-          forwards: forwards,
           files: own,
         );
       }

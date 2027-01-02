@@ -283,7 +283,6 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
             bcc: addressesText(mail.bcc),
             subject: mail.subject,
             text: typed.trim().isEmpty ? text : '$text\n\n$typed',
-            forwards: before?.forwards ?? '',
           ),
         );
         if (!mounted) return;

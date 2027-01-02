@@ -555,6 +555,31 @@ void main() {
       },
     );
 
+    testWidgets('from another account no mail there is marked', (tester) async {
+      final desk = _desk(aliases: const [], mails: [plans()]);
+      desk.accounts = [
+        ...desk.accounts,
+        const OwnMailAccount(
+          id: 'two',
+          address: 'anna@example.com',
+          state: MailAccountState.online,
+        ),
+      ];
+      final app = await _start(tester, desk);
+      await _open(app);
+      await forward(app, 'Friday at nine');
+      await _tap(app, find.text('From'));
+      await _tap(app, _bare('anna@example.com').last);
+      await _closeAll(app);
+      // Also once it was closed in between.
+      await forward(app, 'Friday at nine');
+      await tester.enterText(_field('To'), 'ben@example.org');
+      await _tap(app, find.text('Send mail'));
+      await app.until(() => desk.talks.length == 2);
+      final said = desk.said.singleWhere((one) => one.startsWith('write'));
+      expect(said, isNot(contains('forwards')));
+    });
+
     testWidgets('one that is taken back is there again, as it was', (
       tester,
     ) async {

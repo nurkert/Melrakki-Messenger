@@ -15,6 +15,16 @@ String forwardSlot(String accountId, String mailId) =>
     '$_forwardSlot$accountId:$mailId';
 const _forwardSlot = 'mail:forward:';
 
+/// The mail that is passed on with [slot], and its account. Null for another one.
+({String accountId, String mailId})? forwardedWith(String slot) {
+  if (!slot.startsWith(_forwardSlot)) return null;
+  final at = slot.lastIndexOf(':');
+  return (
+    accountId: slot.substring(_forwardSlot.length, at),
+    mailId: slot.substring(at + 1),
+  );
+}
+
 /// Whether [id] names a new mail, and no conversation.
 bool isMailSlot(String id) => id == newMailSlot || id.startsWith(_forwardSlot);
 
@@ -29,7 +39,6 @@ final class TypedMail {
     this.bcc = '',
     this.subject = '',
     this.text = '',
-    this.forwards = '',
     this.files = const [],
     this.isCut = false,
   });
@@ -38,9 +47,6 @@ final class TypedMail {
   /// chosen.
   final String accountId, from;
   final String to, cc, bcc, subject, text;
-
-  /// The mail of [accountId], as it was at first, that is passed on.
-  final String forwards;
 
   /// The names of the files that go along, and whether the text of a mail that
   /// is passed on was too long. Their bytes are kept nowhere but in memory.
@@ -57,7 +63,6 @@ final class TypedMail {
     bcc: bcc,
     subject: subject,
     text: text,
-    forwards: forwards,
     files: files,
     isCut: isCut,
   );
@@ -72,13 +77,11 @@ final class TypedMail {
       other.bcc == bcc &&
       other.subject == subject &&
       other.text == text &&
-      other.forwards == forwards &&
       listEquals(other.files, files) &&
       other.isCut == isCut;
 
   @override
-  int get hashCode =>
-      Object.hash(accountId, from, to, cc, bcc, subject, text, forwards);
+  int get hashCode => Object.hash(accountId, from, to, cc, bcc, subject, text);
 }
 
 /// What was typed for a new mail that nobody has sent yet. It is in the vault:
@@ -113,7 +116,6 @@ final class NewMailInput {
         bcc: of('bcc'),
         subject: of('subject'),
         text: of('text'),
-        forwards: of('forwards'),
         files: [
           if (all['files'] case final List<Object?> names)
             ...names.whereType<String>(),
@@ -141,7 +143,6 @@ final class NewMailInput {
           if (mail.bcc.isNotEmpty) 'bcc': mail.bcc,
           'subject': mail.subject,
           'text': mail.text,
-          if (mail.forwards.isNotEmpty) 'forwards': mail.forwards,
           if (mail.files.isNotEmpty) 'files': mail.files,
           if (mail.isCut) 'isCut': true,
         });
@@ -150,7 +151,7 @@ final class NewMailInput {
 /// What belongs to a new mail that has gone to the desk, for whoever takes it
 /// back. Only in memory: after a start its words are still there, and its files
 /// have to be chosen again.
-typedef SentNewMail = ({String slot, String forwards, ChosenFiles? files});
+typedef SentNewMail = ({String slot, ChosenFiles? files});
 
 /// By the account and the mail.
 final sentNewMailsProvider = Provider<Map<(String, String), SentNewMail>>(
