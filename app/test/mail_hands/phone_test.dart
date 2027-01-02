@@ -110,9 +110,13 @@ void main() {
         ),
       ]);
       await hands.addAccount();
+      // The words come behind the mail, and only with them it is a short card that
+      // a press opens.
+      await hands.comes(
+        'its words',
+        () => hands.row('Ben Brandt')?.preview.contains('the cheese') ?? false,
+      );
       await hands.openTalk('Ben Brandt');
-      // The words come behind the mail.
-      await hands.shows('Who brings the cheese?');
       await hands.press(hands.onCard('Who brings the cheese?'));
       await hands.comes(
         'the whole mail',

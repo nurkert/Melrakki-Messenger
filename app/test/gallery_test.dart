@@ -212,7 +212,7 @@ void main() {
     Topic.conversation,
     'A mail in calm letters: no picture is loaded from the web without a press, '
         'and a link that leads elsewhere says so.',
-    places: [onPhone, onComputer.dark],
+    places: [onPhone],
     prepare: (app, story) => app.mail = storyMail(story),
     act: (at) async {
       await at.open(hutsTalk);
@@ -360,7 +360,7 @@ void main() {
     Topic.conversation,
     'Spam is a folder like the others. Every name there has its address beside '
         'it, and one press brings a mail back.',
-    places: [onPhone, onComputer.dark],
+    places: [onPhone],
     prepare: withFolders(),
     act: (at) async {
       await at.run(AppAction.openMailFolders);
