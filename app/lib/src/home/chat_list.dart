@@ -483,11 +483,6 @@ class _Head extends StatelessWidget {
   }
 }
 
-/// Whether what is kept at the top stands in one line that scrolls sideways, as
-/// at the end, or in a grid that shows all of it. The maintainer has not
-/// decided it for good.
-const _topIsRow = false;
-
 class _Chats extends ConsumerStatefulWidget {
   const _Chats({
     required this.isNarrow,
@@ -782,15 +777,11 @@ class _ChatsState extends ConsumerState<_Chats> {
           },
         ),
     ];
-    const sides = EdgeInsets.symmetric(horizontal: 8);
-    final isRow = place == KeptPlace.end || _topIsRow;
     return SliverPadding(
       // A line goes to the edges, so that it is seen that there is more.
-      padding: (isRow ? EdgeInsets.zero : sides).add(
-        place == KeptPlace.top
-            ? const EdgeInsets.only(top: 2, bottom: 8)
-            : const EdgeInsets.only(top: 12),
-      ),
+      padding: place == KeptPlace.top
+          ? const EdgeInsets.only(top: 2, bottom: 8)
+          : const EdgeInsets.only(top: 12),
       sliver: SliverToBoxAdapter(
         child: Semantics(
           container: true,
@@ -799,14 +790,11 @@ class _ChatsState extends ConsumerState<_Chats> {
             KeptPlace.top => texts.pinnedChats,
             KeptPlace.end => texts.endChats,
           },
-          child: isRow
-              ? AppPinnedGrid.row(
-                  touch: isNarrow,
-                  padding: sides,
-                  onMove: move,
-                  items: items,
-                )
-              : AppPinnedGrid(touch: isNarrow, onMove: move, items: items),
+          child: AppPinnedRow(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            onMove: move,
+            items: items,
+          ),
         ),
       ),
     );

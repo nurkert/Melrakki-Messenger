@@ -259,7 +259,7 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     final timeLabel = last == null
         ? null
         : texts.listTimeSpoken(last, widget.now);
-    final pinnedSize = AppPinnedGrid.avatarSize(touch: isNarrow);
+    final pinnedSize = AppPinnedRow.avatarSize(touch: isNarrow);
     final colors = AppTheme.of(context).colors;
     // The words on the button say what will happen.
     final hides = onlyHides(chat, ref.watch(isFromBridgeProvider(chat.id)));

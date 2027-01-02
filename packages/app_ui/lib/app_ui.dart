@@ -86,7 +86,7 @@ export 'src/people/app_conversation_tile.dart';
 export 'src/people/app_person_chip.dart';
 export 'src/people/app_person_group.dart';
 export 'src/people/app_person_row.dart';
-export 'src/people/app_pinned_grid.dart';
+export 'src/people/app_pinned_row.dart';
 export 'src/people/app_pinned_tile.dart';
 export 'src/people/app_readers.dart';
 export 'src/people/app_request.dart';

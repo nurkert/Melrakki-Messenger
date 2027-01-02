@@ -113,6 +113,8 @@ void main() {
       await app.settle();
       await app.picture('top-3-${look.name}');
 
+      await tester.ensureVisible(tile);
+      await app.settle();
       if (isDesktop) {
         await tester.tap(tile, buttons: kSecondaryButton);
       } else {
