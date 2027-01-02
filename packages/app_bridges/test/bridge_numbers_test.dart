@@ -344,6 +344,24 @@ void main() {
     expect(s.written, 0);
   });
 
+  _scene('not even one that does not stop when it is closed', (s) {
+    final deaf = _ChatWay(s.bridge, secretTrail: SecretTrail.none);
+    s.instead = () async => deaf;
+    s
+      ..use()
+      ..numbers.ask()
+      ..pass(const Duration(seconds: 6));
+    expect(deaf.isClosed, isFalse);
+    expect(deaf.asked, 2);
+    s.numbers.forget();
+    expect(deaf.isClosed, isTrue);
+    s
+      ..use()
+      ..pass(const Duration(minutes: 2));
+    expect(s.of(_lena), isNull);
+    expect(s.kept, isNull);
+  });
+
   _scene('a pause keeps what is known and asks nobody', (s) {
     s.begin();
     s.isOnline = false;
@@ -437,9 +455,10 @@ void main() {
   });
 }
 
-/// The chat with a bot that claims to have a list of contacts.
+/// The chat with a bot that claims to have a list of contacts. With another
+/// trail it is a way that goes on after it was closed.
 final class _ChatWay implements BridgeConnector, PeopleSearch {
-  _ChatWay(this.bridge);
+  _ChatWay(this.bridge, {this.secretTrail = SecretTrail.encryptedChat});
 
   @override
   final ConfirmedBridge bridge;
@@ -447,7 +466,7 @@ final class _ChatWay implements BridgeConnector, PeopleSearch {
   var isClosed = false;
 
   @override
-  SecretTrail get secretTrail => SecretTrail.encryptedChat;
+  final SecretTrail secretTrail;
   @override
   Set<String> get actions => const {BridgeAbility.contacts};
   @override
@@ -458,7 +477,13 @@ final class _ChatWay implements BridgeConnector, PeopleSearch {
       asked++;
       return BridgeStatus(
         isReachable: true,
-        logins: const [],
+        logins: [
+          BridgeLogin(
+            id: const LoginId('1'),
+            name: BridgeText('Anna'),
+            state: LoginState.connected,
+          ),
+        ],
         asOf: DateTime(2026),
       );
     }),
@@ -466,7 +491,15 @@ final class _ChatWay implements BridgeConnector, PeopleSearch {
   @override
   Future<List<BridgePerson>> contacts(LoginId login) async {
     asked++;
-    return const [];
+    await Future<void>.delayed(const Duration(seconds: 30));
+    return [
+      BridgePerson(
+        id: '1',
+        name: BridgeText('Lena'),
+        user: _lena,
+        numbers: const [_number],
+      ),
+    ];
   }
 
   @override

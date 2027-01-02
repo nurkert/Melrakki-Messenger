@@ -35,6 +35,7 @@ final class FakeNumbers implements BridgeNumbers {
 
   @override
   void ask() {
+    if (_keep == null) return;
     asked++;
     _learn({...said});
     _keep?.call(said.isEmpty ? null : jsonEncode(said));
