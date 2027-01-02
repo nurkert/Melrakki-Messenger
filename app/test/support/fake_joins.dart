@@ -53,7 +53,9 @@ final class FakeJoins implements PeopleJoins {
     final all = {for (final person in persons) ...person.contacts, ...contacts};
     return _set({
       for (final MapEntry(:key, :value) in _values.entries)
-        if (!persons.any((person) => person.id == key)) key: value,
+        if (!persons.any((person) => person.id == key) &&
+            !JoinedPeople.isOver(value, all))
+          key: value,
       '${_made++}': JoinedPeople.valueOf([
         for (final person in persons) ...person.contacts,
         ...contacts,
@@ -63,10 +65,16 @@ final class FakeJoins implements PeopleJoins {
 
   @override
   Future<Future<void> Function()> separate(String contact) async => _set({
+    ..._values,
     for (final person in now.all)
       person.id: JoinedPeople.valueOf([
         for (final other in person.contacts)
           if (other != contact) other,
       ]),
+    if (now.of(contact) case final person?)
+      '${_made++}': JoinedPeople.apartOf(
+        contact,
+        person.contacts.where((other) => other != contact),
+      ),
   });
 }

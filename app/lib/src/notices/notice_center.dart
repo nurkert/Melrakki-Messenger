@@ -148,7 +148,10 @@ final class NoticeCenter {
     watch(scheduledTroubleProvider, (_) => _updateScheduled());
     _lifecycle = AppLifecycleListener(onStateChange: (_) => _updateWatched());
     unawaited(DeviceHelp.stayAttentive(on: true));
-    _news = _ref.read(accountProvider).news.listen(_keeper.take);
+    _news = _ref
+        .read(accountProvider)
+        .news
+        .listen((news) => _keeper.take(_called(news)));
     _mail = _ref.read(mailDeskProvider)?.news.listen(_keeper.takeMail);
   }
 
@@ -169,6 +172,25 @@ final class NoticeCenter {
   static const _goesOn = '+goes-on';
   static const _goesOnTold = 'goes_on_told';
   bool _saysGoesOn = false;
+
+  /// [news] with the names that the user gives, as [serviceChatsProvider] has
+  /// them, and without the address book.
+  AccountNews _called(AccountNews news) {
+    final people = _ref.read(joinedPeopleProvider);
+    if (people.names.isEmpty) return news;
+    return AccountNews(
+      news.arrival,
+      invitations: news.invitations,
+      chats: [
+        for (final ChatNews(:chat, :unread, :arrived) in news.chats)
+          ChatNews(
+            people.called([chat]).single,
+            unread: unread,
+            arrived: arrived,
+          ),
+      ],
+    );
+  }
 
   /// The window is gone and nothing else shows that the app goes on, so a
   /// notice says it, once.

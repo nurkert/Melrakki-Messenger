@@ -20,7 +20,10 @@ bool saysSomething(MessageContent content) => switch (content) {
   StickerContent() ||
   PlaceContent() ||
   LivePlaceContent() => true,
-  RedactedContent() || UndecryptableContent() || UnsupportedContent() => false,
+  CallContent() ||
+  RedactedContent() ||
+  UndecryptableContent() ||
+  UnsupportedContent() => false,
 };
 
 /// Chats, messages and times in words.
@@ -151,12 +154,26 @@ extension ChatTexts on AppLocalizations {
   /// it does not, unless somebody else wrote it, who has left since.
   bool namesSender(Chat chat, Message message) => chat.namesSenderOf(message);
 
+  /// A call at a service. Only for a moment, [isNow], somebody can still take it.
+  String call(CallContent call, {bool isNow = false}) => [
+    switch (call) {
+      CallContent(step: CallStep.missed, isVideo: true) =>
+        contentCallMissedVideo,
+      CallContent(step: CallStep.missed) => contentCallMissed,
+      CallContent(isVideo: true) => contentCallVideo,
+      _ => contentCall,
+    },
+    if (isNow) callAnswerIn(foreignName(call.service)),
+    ?call.length,
+  ].join(' · ');
+
   /// A message on a line anywhere: in the list, a quote, a notice. Where
   /// somebody is belongs only into the conversation, see [contentInFull].
   String content(MessageContent content) => switch (content) {
     TextContent(:final text) => text,
     final AttachmentContent file => attachment(file),
     PollContent(:final question) => contentPoll(_oneLine(question)),
+    final CallContent call => this.call(call),
     PollEndedContent(isConfirmed: false) => contentPollEndClaimed,
     PollEndedContent(:final question?) => contentPollEndedOf(
       _oneLine(question),

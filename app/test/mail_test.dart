@@ -1148,6 +1148,80 @@ void main() {
       );
     });
 
+    testWidgets('an answer shows what it answers, and hides the quote', (
+      tester,
+    ) async {
+      final asked = FakeMailItem('Is the hut free?', time: _ago(30));
+      final desk = _desk(
+        mails: [
+          FakeMailItem(
+            'And the key?\n\nOn 12/18/26 11:03 AM, Lea wrote:\n> Long gone',
+            time: _ago(3),
+          ),
+          FakeMailItem(
+            'Yes, it is.\n\nOn 12/18/26 11:03 AM, Lea wrote:\n'
+            '> Is the hut free?',
+            time: _ago(5),
+            isOwn: true,
+            answers: asked,
+          ),
+          asked,
+        ],
+      );
+      final app = await _start(tester, desk);
+      final introduction = find.descendant(
+        of: find.byType(AppMailCard),
+        matching: find.textContaining('wrote:'),
+      );
+      await _open(app, shows: 'And the key?');
+      await app.until(
+        () =>
+            find.byType(AppQuote).evaluate().length == 2 &&
+            introduction.evaluate().isEmpty,
+      );
+      AppQuote quote(String text) => tester
+          .widgetList<AppQuote>(find.byType(AppQuote))
+          .singleWhere((one) => one.text == text);
+      expect(find.byType(AppQuote), findsNWidgets(2));
+      // The mail is here, so it says who wrote it, and leads there.
+      expect(quote('Is the hut free?').sender, isNotNull);
+      expect(quote('Is the hut free?').onAccent, isTrue);
+      quote('Is the hut free?').onPressed!();
+      await app.settle();
+      // This one is not here: nobody knows more than the words.
+      expect(quote('Long gone').sender, isNull);
+      expect(introduction, findsNothing);
+      quote('Long gone').onPressed!();
+      await app.settle();
+      expect(introduction, findsOneWidget);
+    });
+
+    testWidgets('who stands behind a relay is said, and its address', (
+      tester,
+    ) async {
+      const written =
+          'no-reply_at_hut-example_org_24abcdefgh1998_1dc45c31@icloud.com';
+      final desk = _desk(
+        mails: [
+          FakeMailItem(
+            'Your booking',
+            time: _ago(3),
+            from: const MailContact(written, 'Hut'),
+            mark: SenderMark.notConfirmed,
+            reasons: const [VerdictReason.openContent],
+          ),
+        ],
+      );
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'Your booking');
+      await tester.tap(find.text('Why?'));
+      await app.settle();
+      expect(find.textContaining('no-reply@hut-example.org'), findsWidgets);
+      expect(find.textContaining('24abcdefgh1998'), findsOneWidget);
+      expect(find.textContaining('Hide My Email'), findsOneWidget);
+      expect(find.textContaining('does not cover'), findsOneWidget);
+    });
+
     testWidgets('a sender that nobody has checked is checked by a press', (
       tester,
     ) async {

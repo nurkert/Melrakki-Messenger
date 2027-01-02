@@ -210,7 +210,8 @@ void main() {
         find.textContaining('Closing the window ends'),
         ends ? findsOneWidget : findsNothing,
       );
-      await app.tap(find.text('Off'));
+      // The row of the contacts behind it is off as well.
+      await app.tap(find.text('Off').last);
       expect(find.textContaining('Closing the window'), findsNothing);
     },
   );

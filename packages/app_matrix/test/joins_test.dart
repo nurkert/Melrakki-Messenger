@@ -56,6 +56,20 @@ void main() {
     ]);
   });
 
+  test('who was taken apart is known, until they are one again', () async {
+    bool areApart() => account.joins.now.areApart('a', 'b');
+    await account.joins.join(['a', 'b']);
+    final undo = await account.joins.separate('a');
+    expect(areApart(), isTrue);
+    await undo();
+    expect(areApart(), isFalse);
+    await account.joins.separate('a');
+    await account.joins.join(['a', 'c']);
+    expect(areApart(), isTrue);
+    await account.joins.join(['b', 'a']);
+    expect(areApart(), isFalse);
+  });
+
   test('two persons become one, and two again', () async {
     await account.joins.join(['a', 'b']);
     await account.joins.join(['c', 'd']);

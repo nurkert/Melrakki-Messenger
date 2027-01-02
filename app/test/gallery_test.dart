@@ -575,14 +575,14 @@ void main() {
   picture(
     'same-person',
     Topic.people,
-    'Who is the same person is for you to say. Equal names only come first.',
+    'Who is the same person is for you to say. Whoever is likely comes first, '
+        'with the reason.',
     places: [onPhone],
     prepare: (app, story) => story.addMiraElsewhere(),
     act: (at) async {
       await at.open('mira');
       await at.run(AppAction.chatDetails);
       await at.tap(find.text('Same person'));
-      await at.tap(find.text('Mira Y.').last);
     },
   );
 

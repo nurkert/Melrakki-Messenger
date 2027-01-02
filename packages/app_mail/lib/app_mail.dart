@@ -33,6 +33,7 @@ export 'src/talks/sender_names.dart' show realName, talkName;
 export 'src/talks/telling_address.dart';
 export 'src/talks/together.dart' show HandsBefore;
 export 'src/view/mail_view.dart' hide saysTheSame, viewContent, viewWithoutHtml;
+export 'src/view/quoted_end.dart' show wordsOfQuote;
 export 'src/view/view_limits.dart' hide TooMuchHtml;
 export 'src/web/logo_finder.dart' hide iconsOf;
 export 'src/web/web_pictures.dart';
