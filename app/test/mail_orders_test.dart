@@ -67,7 +67,8 @@ String _clean(String text) => text.replaceAll(RegExp('[\u2066-\u2069]'), '');
 
 /// A text without the signs around the words of somebody else.
 Finder _words(String text) => find.byWidgetPredicate(
-  (w) => w is Text && _clean(w.data ?? '').contains(text),
+  (w) =>
+      w is Text && _clean(w.data ?? w.textSpan!.toPlainText()).contains(text),
 );
 
 /// The card of an order. Those that are out of sight are not built.
