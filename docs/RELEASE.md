@@ -57,6 +57,20 @@ GitHub keeps the provenance: `gh attestation verify <file> --repo <owner>/<repos
 
 No key lies in the repository, and none in its settings.
 
+## Before the first .apk
+
+Open. The real app has no `.apk` until this is done, and `tool/release_files.py` refuses one. CI goes on building and trying it. Nothing here is built yet.
+
+Android installs an update only if its certificate is that of the version that is there, and [whoever loses the key can never update the app again](https://developer.android.com/studio/publish/app-signing). Today each build makes a key of its own.
+
+1. **The maintainer makes the key,** once, with `keytool -genkeypair -keyalg RSA -keysize 4096 -validity 20000`, outside the repository, in a terminal of their own. Android advises at least 25 years. `keytool` asks for the password; it never stands in a command. Two copies, one of them not on that computer, and the password apart from both. Nobody else makes, sees or keeps it, also no assistant.
+2. **Key and password go into the secrets of an environment** `release` on GitHub, which only tags `v*` may use and which asks the maintainer each time: `gh secret set <name> --env release < <file>`, never as an argument.
+3. **The fingerprint of the certificate is no secret.** It goes into the repository.
+4. **`release.yml` signs in a job of its own** that only a tag reaches. It runs `apksigner` on the finished file and no code of the repository, and compares the fingerprint (`apksigner verify --print-certs`). Pull requests go on with the throw-away key. The test in `tool/test_release_tools.py` that only the draft sees secrets has to name that job.
+5. **Signature schemes:** [v2 for Android 7 and 8, v3 from Android 9](https://source.android.com/docs/security/features/apksigning/v3). v3 can exchange the key, but Android advises against using that on 12 and older, and the old key is needed for it: it does not help after a loss.
+6. **To try, with a throw-away key:** an update over an installed older version keeps its data, and one with another key is refused.
+7. Then take the refusal out of `systems_of` in `tool/release_files.py`, write `android` into the line of the release in `docs/releases/systems.yaml`, and say in its notes what a phone cannot do yet.
+
 ## Taking one back
 
 1. Edit the release: put "Withdrawn", the reason and what people should do at the top, and delete the files. Keep the tag and the text, so that nobody has to guess.
