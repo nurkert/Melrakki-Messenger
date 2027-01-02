@@ -8,6 +8,7 @@ import 'package:app_core/stored.dart';
 import 'package:meta/meta.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
+import '../content/mail_head.dart';
 import '../content/mail_reader.dart';
 import '../content/stored_content.dart';
 import '../talks/filing.dart';
@@ -176,17 +177,14 @@ final class MailBox {
         ),
       );
       if (rows.isEmpty) return;
-      final heads = await readHeads([
+      final heads = await readHeadsInTime([
         for (final row in rows) row['bytes']! as Uint8List,
       ]);
       await _write((t, changes) async {
         final links = t.batch();
         for (final (i, row) in rows.indexed) {
           final id = row['id']! as int;
-          links.insert(
-            'links',
-            rowOfLinks(id, heads[i]?.links ?? const MailLinks.none()),
-          );
+          links.insert('links', rowOfLinks(id, heads[i].links));
           changes.mails.add(id);
         }
         await links.commit(noResult: true);
@@ -205,11 +203,11 @@ final class MailBox {
         (db) => db.rawQuery(
           'SELECT m.id, h.bytes FROM mails m JOIN links l ON l.mail_id = m.id '
           'JOIN heads h ON h.mail_id = m.id '
-          'WHERE l.read_with < 1 AND m.from_address IS NULL LIMIT 200',
+          'WHERE l.read_with = 0 AND m.from_address IS NULL LIMIT 200',
         ),
       );
       if (rows.isEmpty) return;
-      final heads = await readHeads([
+      final heads = await readHeadsInTime([
         for (final row in rows) row['bytes']! as Uint8List,
       ]);
       await _write((t, changes) async {
@@ -217,15 +215,16 @@ final class MailBox {
         final updates = t.batch();
         for (final (i, row) in rows.indexed) {
           final id = row['id']! as int;
-          final author = switch (heads[i]?.author) {
+          final (:head, :isLate) = heads[i];
+          final author = switch (head?.author) {
             null => null,
             final one => MailAddress.of(one.address, one.name),
           };
           updates.update(
             'links',
             author == null
-                ? {'read_with': headRules}
-                : rowOfLinks(id, heads[i]!.links),
+                ? {'read_with': isLate ? -lateTries : headRules}
+                : rowOfLinks(id, head!.links),
             where: 'mail_id = ?',
             whereArgs: [id],
           );
@@ -287,27 +286,89 @@ final class MailBox {
         (db) => db.rawQuery(
           'SELECT m.id, h.bytes FROM links l JOIN mails m ON m.id = l.mail_id '
           'JOIN heads h ON h.mail_id = m.id '
-          'WHERE l.read_with < $headRules LIMIT 200',
+          'WHERE l.read_with BETWEEN 0 AND ${headRules - 1} LIMIT 200',
         ),
       );
       if (rows.isEmpty) return;
-      final heads = await readHeads([
+      final heads = await readHeadsInTime([
         for (final row in rows) row['bytes']! as Uint8List,
       ]);
       await _write((t, changes) async {
         final updates = t.batch();
         for (final (i, row) in rows.indexed) {
           final id = row['id']! as int;
+          final (:head, :isLate) = heads[i];
           updates.update(
             'links',
-            heads[i] == null
-                ? {'read_with': headRules}
-                : rowOfLinks(id, heads[i]!.links),
+            head == null
+                ? {'read_with': isLate ? -lateTries : headRules}
+                : rowOfLinks(id, head.links),
             where: 'mail_id = ?',
             whereArgs: [id],
           );
         }
         await updates.commit(noResult: true);
+      });
+    }
+  }
+
+  /// Tries again to read the headers that could not be read in time, each
+  /// [lateTries] times in all and never more: a mail can be made so that it
+  /// always takes too long. Completes when each was tried once.
+  Future<void> readLate({
+    @visibleForTesting
+    Future<List<HeadInTime>> Function(List<Uint8List> raw) read =
+        readHeadsInTime,
+  }) async {
+    for (var after = 0; ;) {
+      final rows = await _read(
+        (db) => db.rawQuery(
+          'SELECT m.id, m.size, m.received_at, l.read_with, h.bytes '
+          'FROM links l JOIN mails m ON m.id = l.mail_id '
+          'JOIN heads h ON h.mail_id = m.id '
+          'WHERE l.read_with < 0 AND m.id > ? ORDER BY m.id LIMIT 50',
+          [after],
+        ),
+      );
+      if (rows.isEmpty) return;
+      after = rows.last['id']! as int;
+      final heads = await read([
+        for (final row in rows) row['bytes']! as Uint8List,
+      ]);
+      await _write((t, changes) async {
+        final found = <int>[];
+        for (final (i, row) in rows.indexed) {
+          final id = row['id']! as int;
+          final (:head, :isLate) = heads[i];
+          // Somebody else can have read it meanwhile.
+          final count = await t.update(
+            'links',
+            head != null
+                ? rowOfLinks(id, head.links)
+                : {
+                    'read_with': isLate && row['read_with'] != -1
+                        ? (row['read_with']! as int) + 1
+                        : headRules,
+                  },
+            where: 'mail_id = ? AND read_with = ?',
+            whereArgs: [id, row['read_with']],
+          );
+          if (count == 0 || head == null) continue;
+          final mail = head.toNewMail(
+            head: row['bytes']! as Uint8List,
+            size: row['size']! as int,
+            received: timeOf(row['received_at']! as int),
+          );
+          await t.update(
+            'mails',
+            // By what the server has said of it, it stays as it is.
+            rowOfMail(mail, row['received_at']! as int)..remove('provider_id'),
+            where: 'id = ?',
+            whereArgs: [id],
+          );
+          found.add(id);
+        }
+        await MailChecks.forgetIn(t, changes, found);
       });
     }
   }

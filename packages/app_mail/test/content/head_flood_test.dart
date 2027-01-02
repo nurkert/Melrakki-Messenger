@@ -71,9 +71,24 @@ void main() {
       expect(read, hasLength(42));
       expect(read.first!.author!.address, 'lena@example.net');
       expect(read.last!.author!.address, 'lena@example.net');
-      expect(await readHeads([good], together: Duration.zero), [
-        null,
-      ], reason: 'the answer always comes');
+      expect(
+        await readHeads([long], together: Duration.zero, alone: Duration.zero),
+        [null],
+        reason: 'the answer always comes',
+      );
+      // The device can have slept the first time, also if it is only one mail.
+      final [again] = await readHeadsInTime([good], together: Duration.zero);
+      expect(again.head!.author!.address, 'lena@example.net');
+      expect(
+        (await readHeadsInTime(
+          [long, long],
+          together: Duration.zero,
+          alone: Duration.zero,
+        )).map((one) => one.isLate),
+        [true, true],
+      );
+      final [found, none] = await readHeadsInTime([good, Uint8List(0)]);
+      expect((found.isLate, none.head, none.isLate), (false, null, false));
     },
   );
 }

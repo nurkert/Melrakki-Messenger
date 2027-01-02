@@ -332,7 +332,7 @@ final class FolderReader {
         if (heads[mail.uid] case final head?) (mail, head),
     ];
     if (here.isEmpty) return;
-    final read = await readHeads([for (final (_, head) in here) head]);
+    final read = await readHeadsInTime([for (final (_, head) in here) head]);
     final arrived = <FolderArrival>[];
     for (final (i, (mail, head)) in here.indexed) {
       // Every mail is stored, also one without any header.
@@ -342,12 +342,7 @@ final class FolderReader {
         ArrivedMail(
           mail.uid!,
           mail.flags!,
-          read[i]?.toNewMail(
-                head: bytes,
-                size: mail.size!,
-                received: received,
-              ) ??
-              NewMail(head: bytes, size: mail.size!, received: received),
+          read[i].toNewMail(head: bytes, size: mail.size!, received: received),
         ),
       );
     }

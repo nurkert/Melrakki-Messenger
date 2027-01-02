@@ -287,7 +287,7 @@ void main() {
       for (final (point, (_, seen)) in results.indexed) {
         // A mail of which not all was here when it ended leads to nothing.
         final real = write == 'send' && seen.length == before.length + 1
-            ? (seen.where((line) => !line.startsWith('mail 13 ')).toList())
+            ? (seen.where((line) => !line.startsWith('mail 14 ')).toList())
             : seen;
         expect(
           real,

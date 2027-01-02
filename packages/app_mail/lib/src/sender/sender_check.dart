@@ -78,8 +78,15 @@ final class SenderCheck {
       for (final id in due) {
         seen.add(id);
         if (!(isWanted?.call() ?? true)) return needed;
-        final (:end, verdict: _) = await check(id, CheckOccasion.arrival);
-        if (end == CheckEnd.needsWhole) needed.add(id);
+        try {
+          final (:end, verdict: _) = await check(id, CheckOccasion.arrival);
+          if (end == CheckEnd.needsWhole) needed.add(id);
+        } on AccountException {
+          rethrow;
+        } on Object {
+          // One mail must not keep the others from their turn. It has the next
+          // one in another round.
+        }
       }
     }
   }

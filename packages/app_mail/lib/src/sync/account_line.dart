@@ -1148,13 +1148,30 @@ final class AccountLine {
   Future<void> _checkAll() async {
     while (!_isClosed) {
       await _checkSignal.wait();
-      if (_isClosed) return;
-      try {
-        await _beforeChecks();
-        await _check.checkDue(isWanted: () => !_isClosed);
-      } on AccountException {
-        // The vault closes, or the mail has gone. The next round goes on.
-      }
+      await inAnyCase([
+        // First who wrote the mails that were not read in time.
+        _box.readLate,
+        _beforeChecks,
+        () => _check.checkDue(isWanted: () => !_isClosed),
+      ], isWanted: () => !_isClosed);
+    }
+  }
+}
+
+/// Runs all of [steps], whatever becomes of each: the vault closes, a mail has
+/// gone, or there is a fault in the app. Nobody else looks at senders, so nothing
+/// may end that, and nothing of an error may reach a log.
+@visibleForTesting
+Future<void> inAnyCase(
+  List<Future<void> Function()> steps, {
+  required bool Function() isWanted,
+}) async {
+  for (final step in steps) {
+    if (!isWanted()) return;
+    try {
+      await step();
+    } on Object {
+      // The next round tries it again.
     }
   }
 }
