@@ -8,7 +8,7 @@
 2. Screens only assemble components from `app_ui`. A missing component is built there and gets a catalog entry.
 3. Every component covers normal, pressed, keyboard focus, disabled, light, dark, 130 % text and reduced motion. Tests run every component and screen through these. They compare no stored pictures, because macOS and Linux draw edges and text differently; `app/test/screens_test.dart` writes pictures to look at instead.
 4. Color carries meaning: service, warning, selection, and green for what is new. It is never the only cue.
-5. Glass is for floating controls only. Content sits on calm surfaces without gradients. There are four exceptions: the ground of own bubbles, see "Own bubbles", the quiet northern lights below the list of chats for those who switch them on, the layer behind the fixed elements at the top, both in "What floats, and the lights", and for two seconds the light around a message that somebody went to. The sky of the first start, with its northern lights and its morning, is a picture and not a surface.
+5. Glass is for floating controls only. Content sits on calm surfaces without gradients. There are five exceptions: the ground of own bubbles, see "Own bubbles", the quiet northern lights below the list of chats for those who switch them on, the layer behind the fixed elements at the top, both in "What floats, and the lights", for two seconds the light around a message that somebody went to, and the strip of polar sky while a finger pulls the list of chats down, see "Pulling down the list". The sky of the first start, with its northern lights and its morning, is a picture and not a surface.
 6. Layouts survive text that is 40 % longer, so translations fit.
 7. Section banners in `brand/headers/` announce the README's sections and the titles of main documents: letters of the wordmark, four lanes, one small motif, no background. Headings inside long documents stay plain text.
 
@@ -39,7 +39,7 @@ Names in this list leave out the `App` prefix that the classes carry, such as `A
 - **Connecting:** `ServicePage` (a page of somebody else and its address); later `ScanCode`, `PairingCode`, `StepList`, `ChoiceRow`
 - **Input:** `TextField` (with its label inside where the title of a sheet asks already), `KeyField` (a key from paper or a password manager, each group in its place), `SecretGroup` (what a password manager fills at once), `SearchField`, `Composer`, `VoiceButton` and `VoiceRecorder` in it, `UnsentVoice` and `ReplyBar` above it, `ComposerArea` (the field with everything around it), `DateTimeField` (a moment ahead), `TextMenu`, `LaneTabs` (where the text goes); later `ChannelButton` Every field is made of `TextInput`, which `tool/check_rules.py` holds; the keyboard of a phone is light or dark as the app is, not as the system is
 - **Layers:** `Place` (the one landscape and the one sheet of the first start, and the sign of the app for the lock), `Sheet` (one question after the other on it), `PlaceAlone` (only the sign, as on `Cover`: nothing is open), `SheetOpened` (the chats, which the sheet becomes), `SceneCard` (what can be done while no chat is open), `Dialog` (its title gets smaller rather than break within a word), `ContextMenu` (beside a row or the pointer), `Notice` and its short form `NoticeLine`, `Toast` with one action such as undo, `KeySheet`, `Fact`, `PageStack` (screens lying on one another, with every way back), `Palette`, `FindBar`, `Stage` (one part of the app at a time, such as set-up or lock); later `Panel`, `Assistant`
-- **Touch:** `SwipeRecognizer`, `SwipeToReply`, `SwipeActions`, `Collapse` (a row that is over closes its gap), `KeyboardSpace` with `KeyboardHandle`, `Haptics`
+- **Touch:** `SwipeRecognizer`, `SwipeToReply`, `SwipeActions`, `Collapse` (a row that is over closes its gap), `KeyboardSpace` with `KeyboardHandle`, `Pull` with `PullRoom` (looks for news when a finger pulls a list down, and the strip of polar sky behind it), `Haptics`
 - **Window:** `WindowFrame`, `WindowColumn`, `WindowRow`, `WindowSpace`
 
 ## What floats, and the lights
@@ -57,7 +57,7 @@ A style of our own between the systems: blurred, calm, a hairline and a soft sha
 | Dialogs and sheets | Their buttons stand still below the content and do not float. There the short fade into their ground stays |
 | Less transparency, more contrast | Solid, with a line below the layer, and no lights |
 
-**The northern lights** are off. The list is read all day, and its ground is plain (wish of the maintainer, 2027-01-01). Whoever wants them switches them on in the settings; then they stand below the list of chats, on a phone and in the pane of a computer, and nowhere else: inside a chat, a dialog or a warning reading stays calm. Only the message that somebody went to has them around it for a moment, see "Going to a message". The empty pane beside the list is the landscape, which has a sky of its own.
+**The northern lights** are off. The list is read all day, and its ground is plain (wish of the maintainer, 2027-01-01). Whoever wants them switches them on in the settings; then they stand below the list of chats, on a phone and in the pane of a computer, and nowhere else: inside a chat, a dialog or a warning reading stays calm. Only the message that somebody went to has them around it for a moment, see "Going to a message", and a finger that pulls the list down uncovers them, whatever is set, see "Pulling down the list": that is no ground to read on, and it is there only while somebody asks for news. The empty pane beside the list is the landscape, which has a sky of its own.
 
 - Two curtains, 0.27 in dark and 0.50 in light at their strongest. They wander so slowly that nobody sees them move, only that they have.
 - **They cost almost nothing.** They are drawn ten times a second, not with every frame. They stop while the app is not in front, while a chat covers the list, below a dialog, and in the low power mode. 30 seconds after the last touch they settle and no frame is drawn; the next touch wakes them. With reduced motion they stand still.
@@ -429,6 +429,26 @@ Nothing was taken away when the conversation became calmer. `app/test/facts_test
 - **Conversations by mail stand there like chats,** with the same tile, menu, swipe and keys, in one order with them and counted among the nine. Their place is known on this device only.
 - In the search they are rows like all others, in the order of their activity.
 
+## Pulling down the list
+
+On a touch screen a finger that pulls the list of chats down looks for new mail. **The list is the snow.** It goes down, and behind it one sees the polar sky: northern lights, and the sleeping fox of the sign behind the edge of the snow.
+
+| Moment | What is seen |
+|---|---|
+| The finger pulls | The list follows it exactly. One curtain of light after the other comes up, higher and brighter the further it goes; from half of the way on the snow uncovers the fox, its ears first. The finger alone moves all of it: if it rests, nothing moves and no frame is drawn |
+| 124 down: letting go counts | The fox lifts its head and opens its eyes, the lights flare once (`wake`), and the phone ticks. Beyond that the list gives way less and less. Whoever pushes back sees the fox go to sleep again |
+| It looks | The list stays 124 down, so it hardly moves when the finger lets go. The lights wander and the fox looks around in them. No ring, no spinner |
+| Done | The fox curls up, a last soft light runs down over the snow behind the rows, and the list comes back over the sky. One line says what has come, or that there is nothing new, for a `moment` |
+| It did not work | The same without the last light, and the reason in words, in the colour of a warning, for as long as `linger` |
+
+- **Clear air:** nothing of the strip or its words comes closer than 20 to the first row, in every state and every size of text, nor to the title and the buttons above it.
+- **No edge of a picture.** The snow is the ground of the list itself, so the sky ends on the line of a hill, and at its top it runs out behind the head. By day it is a pale blue sky, deeper towards the snow, and not a dark strip: a night across a white screen is not calm. A round window of night was tried and turned down for that reason.
+- The list comes to rest on the `soft` spring with the speed of the finger, and can be caught at any moment. A flick that ends before the point springs back and does nothing. Pulling again while it looks only stretches the strip.
+- **It costs nothing while it is closed,** and no frame builds anything: the list is laid out, the strip painted. There is no blur in it.
+- **Words** are only seen at the end. A screen reader hears all of them: that letting go counts, that it looks, and how it went.
+- **Reduced motion:** the finished picture fades in with the finger and stands still, with the words below it; at the end it fades out and the list is back. **Less transparency, more contrast:** no sky, but the line of the snow, the fox and the words.
+- Where there is no mail there is nothing to look for, since chats arrive by themselves. Then the list only gives way, without a picture that would promise something.
+
 ## Chats at the end
 
 - **What the user seldom needs, but wants to find,** stands below everything else: after the ordinary rows, the quiet chats and older mail. It is one line that scrolls sideways, never always in sight, with the same tiles as at the top and only a little room above it. The tile at the edge is cut, which shows that there is more.
@@ -570,6 +590,7 @@ Everything between the first start and the chats happens in one place: one lands
 
 - It is the app icon, with the night sky and a glow around it. In the app it stands without both, only as the bubble: beside the name above the list of chats, and on the cover.
 - The bubble, the tail and the near ear have gradients, unlike every other fox.
+- Behind the pulled list, and only there, it wakes up: the head goes up a little and the closed eyes become the two plain ovals of the table above, a little larger, as it is small there. Nothing else of the drawing changes.
 - On a light ground the white tail has a hard edge in a grey of its fur. The rest of the bubble needs none.
 - It looks to the left everywhere, also where people read from right to left. Beside the name it is as high as the buttons and gives way when the name needs the room.
 - `app-icon-small.svg` is the same drawing for 32 pixels and less, with larger eyes and a larger nose and without the tuft of hair. `app-icon-mono.svg` is the one colour for systems that colour icons themselves: the bubble, with the fox cut out by a line.
@@ -859,6 +880,7 @@ A gesture is a shortcut, never the only way: each has a visible control or a men
 | Long press | Message, chat, lane tab | Menu, or the look at one lane |
 | Rest, then drag | Chats at the top and at the end, chosen files | Another place in the order |
 | Pull down | Sheets | Closes them, with the speed of the finger |
+| Pull down | Chat list | Looks for new mail, see "Pulling down the list" |
 | Drag the conversation down | Keyboard is open | The keyboard goes with the finger |
 | Tap the status bar | iPhone, iPad | To the top |
 | Pinch, double tap, pull away | Pictures | Zoom, and close back into the message |

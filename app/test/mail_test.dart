@@ -744,11 +744,68 @@ void main() {
       await pull(420);
       await app.until(() => desk.said.contains('refresh'));
       await tester.pump();
-      expect(find.text('Looking for new mail'), findsOneWidget);
+      // The picture says it, and a screen reader hears it.
+      expect(find.bySemanticsLabel('Looking for new mail'), findsOneWidget);
       desk.looks!.complete();
       await app.until(() => find.text('Up to date').evaluate().isNotEmpty);
       await app.until(() => find.text('Up to date').evaluate().isEmpty);
       expect(desk.said.where((one) => one == 'refresh'), hasLength(1));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('says what came of a pull', (tester) async {
+      final desk = _desk();
+      final app = await _start(tester, desk, size: phone);
+      Future<void> pull() async {
+        desk.looks = Completer();
+        final finger = await tester.startGesture(
+          tester.getCenter(find.byType(ChatList)),
+        );
+        for (var i = 0; i < 10; i++) {
+          await finger.moveBy(const Offset(0, 30));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await finger.up();
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+
+      Future<void> says(String words) async {
+        await app.until(() => find.text(words).evaluate().isNotEmpty);
+        await app.until(() => find.text(words).evaluate().isEmpty);
+      }
+
+      await pull();
+      desk.arrive(
+        desk.stored.single,
+        FakeMailItem('And the bread', time: _ago(0), isUnread: true),
+      );
+      desk.looks!.complete();
+      await says('1 new mail');
+
+      await pull();
+      desk.looks!.completeError(const MailException(MailFailure.noConnection));
+      await says(
+        'The mail server does not answer. Check your connection and try again.',
+      );
+
+      // An account that cannot look ends its look all the same.
+      final account = desk.accounts.single;
+      desk.accounts = [
+        OwnMailAccount(
+          id: account.id,
+          address: account.address,
+          name: account.name,
+          state: MailAccountState.offline,
+        ),
+      ];
+      await pull();
+      desk.looks!.complete();
+      await says('No connection. It tries again by itself.');
+
+      // Nobody waits for ever, and it is not called up to date.
+      await pull();
+      await tester.pump(AppDurations.wait);
+      await says('This takes longer. New mail comes by itself.');
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('has mail between the chats, and opens it', (tester) async {
