@@ -46,6 +46,9 @@ final class FolderReader {
   /// read since the start.
   bool hasOlder(int folderId) => _hasOlder[folderId] ?? true;
 
+  /// The folders are those of another mailbox now.
+  void forget() => _hasOlder.clear();
+
   Future<MailFolder> _folder(int id) async =>
       (await _box.folders()).where((folder) => folder.id == id).firstOrNull ??
       (throw const AccountException.refused(RefusalReason.notFound));

@@ -89,6 +89,7 @@ final class LocalStore {
     'poll:',
     'pollChange:',
     'mail_draft:',
+    'mail_answer:',
     // Of earlier versions.
     'ways_apart',
     // The same, see `former_drafts.dart`.

@@ -611,6 +611,11 @@ void main() {
           ),
         ];
       final app = await _start(tester, desk);
+      // A text that was begun, and one for a mail to somebody new.
+      final store = (app.phase as Unlocked).content.read(localStoreProvider);
+      final begun = mailDraftName(desk.talks.first.id);
+      store[begun] = 'Dear Lea';
+      store[mailDraftName('new')] = 'Dear all';
       await openAccounts(app);
       await tester.tap(find.textContaining(ownMail).last);
       await app.settle();
@@ -625,11 +630,16 @@ void main() {
       await tester.tap(find.text('Remove account'));
       await app.settle();
       expect(find.textContaining('2 mails have not gone out'), findsOneWidget);
+      expect(find.textContaining('have begun to write'), findsOneWidget);
+      expect(store[begun], isNotNull);
       expect(desk.said, isEmpty);
       await tester.tap(find.text('Remove account').last);
       await app.settle();
       expect(desk.said, ['remove one']);
       expect(find.byType(MailTile), findsNothing);
+      // Nothing leads to it any more, so it does not stay in the vault either.
+      expect(store[begun], isNull);
+      expect(store[mailDraftName('new')], 'Dear all');
     });
 
     testWidgets('the last one goes, however long its files take', (

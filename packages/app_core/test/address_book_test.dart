@@ -227,6 +227,57 @@ void main() {
     expect(_people(const []).proposalsIn(chats), isEmpty);
   });
 
+  test('nobody is proposed with somebody from whom they were taken apart', () {
+    final chats = [
+      _chat('wa', number: _number),
+      _chat('signal', number: _other),
+    ];
+    BookedPeople apart(List<Chat> chats, {List<String>? joined}) =>
+        BookedPeople(
+          AddressBook([_lena]),
+          chosen: {
+            for (final chat in chats)
+              if (chat.number == null) chat.contactId!: 'E/1',
+          },
+          joined: JoinedPeople({
+            '1': JoinedPeople.apartOf('@wa:example.org', [
+              '@signal:example.org',
+            ], at: 5),
+            if (joined != null)
+              '0': JoinedPeople.valueOf([
+                for (final id in joined) '@$id:example.org',
+              ], at: 3),
+          }),
+        );
+    List<List<String>> proposed(BookedPeople people, List<Chat> chats) => [
+      for (final one in people.proposalsIn(chats))
+        [for (final way in one.ways) way.id],
+    ];
+    expect(proposed(apart(chats), chats), isEmpty);
+    // Everybody else of the entry is.
+    final more = [...chats, _chat('insta'), _chat('work')];
+    expect(proposed(apart(more), more), [
+      ['wa', 'insta', 'work'],
+    ]);
+    // Whoever is one with them is apart too.
+    expect(proposed(apart(more, joined: ['signal', 'insta']), more), [
+      ['wa', 'work'],
+    ]);
+    Iterable<String> besides(Chat chat) =>
+        apart(more).besides(chat, _lena, more).map((way) => way.id);
+    expect(besides(more[1]), ['insta', 'work']);
+    expect(besides(more[2]), ['wa', 'work']);
+  });
+
+  test('a letter of another alphabet makes another address', () {
+    final book = AddressBook([
+      BookEntry(id: '1', name: 'Karl', addresses: const ['Karl@example.org']),
+    ]);
+    // The sign for kelvin, of which the small letter is our k.
+    expect(book.withAddress('\u212Aarl@example.org'), isNull);
+    expect(book.withAddress(' KARL@example.org'), isNotNull);
+  });
+
   group('of the same name', () {
     Chat alike(String id, {String? service = 'whatsapp', String? number}) =>
         _chat(id, name: 'Lena Brandt', service: service, number: number);
@@ -281,6 +332,8 @@ void main() {
       claimedName: 'L. B. from work',
       count: 1,
       unread: 1,
+      // The only mail.
+      hasReceived: !isOwn,
       newest: MailItem(
         id: '1',
         laneId: '1',
@@ -312,7 +365,11 @@ void main() {
       ]) {
         final forged = talk(mark: mark).inBook(book);
         expect(forged.entry, isNull);
-        expect(forged.shownName, 'L. B.');
+        // Where there is a reason for doubt its own name would look like her.
+        expect(
+          forged.shownName,
+          mark == SenderMark.notChecked ? 'L. B.' : isNull,
+        );
         expect(forged.newest.mark, mark);
       }
       expect(talk(isOwn: true).inBook(book).entry, _lena);

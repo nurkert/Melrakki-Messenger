@@ -2,8 +2,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:app_core/app_core.dart' show KeptPlace;
+import 'package:app_core/app_core.dart' show KeptPlace, OrderFacts, OrderRule;
 import 'package:app_mail/app_mail.dart';
+import 'package:app_mail/src/orders/order_cards.dart';
 import 'package:app_mail/src/store/known_servers.dart';
 
 import '../../../app_matrix/test/support/disk_search.dart';
@@ -36,12 +37,15 @@ final class MarkedAccount {
       'identities.address', 'identities.name', 'identities.reply_to',
       'identities.signature', 'folders.path', 'folders.server_id',
       'mails.message_id', 'mails.provider_id', 'mails.from_address',
-      'mails.from_name', 'mails.to_people', 'mails.cc_people', 'mails.subject',
+      'mails.from_name', 'mails.to_people', 'mails.cc_people',
+      'mails.blind_people', 'mails.subject',
       'mails.preview', 'mails.verdict_domain', 'heads.bytes', 'parts.name',
       'parts.content_id', 'entries.sender', 'entries.recipients',
       'pieces.data', 'links.refs', 'links.list_id', 'links.list_name',
       'links.answers_to', 'conversations.name', 'topics.name',
-      'logos.domain', 'logos.picture',
+      'logos.domain', 'logos.picture', 'order_facts.facts',
+      'order_rules.domain', 'order_rules.words', 'order_rules.pattern',
+      'order_hands.domain', 'order_hands.number', 'order_declined.domain',
     ])
       what: Mark('$word $what', text(_wordOf(what))),
     'owner.account_id': Mark('$word id', id),
@@ -175,6 +179,21 @@ final class MarkedAccount {
           contentId: _of('parts.content_id'),
         ),
       ],
+      orders: [OrderFacts(_of('order_facts.facts'))],
+    );
+    await box.orders.saveRule(
+      OrderRule(
+        accountId: id,
+        domain: _of('order_rules.domain'),
+        words: [_of('order_rules.words')],
+        pattern: _of('order_rules.pattern'),
+      ),
+    );
+    await box.orders.decline(_of('order_declined.domain'));
+    await box.orders.setHand(
+      [1],
+      (domain: _of('order_hands.domain'), key: _of('order_hands.number')),
+      OrderHand.into,
     );
     await box.saveVerdict(
       1,
@@ -238,6 +257,7 @@ final class MarkedAccount {
       ),
       Stream.value(Uint8List(100)..setAll(0, own)),
       SendWork(sender: 'x@example.org', recipients: ['x@example.org']),
+      blind: [MailAddress.of('${_of('mails.blind_people')}@example.net')!],
     );
     await box.conversations.joinLanes(talk.laneId, lane);
     await box.conversations.nameLane(lane, _of('topics.name'));

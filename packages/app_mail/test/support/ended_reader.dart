@@ -10,7 +10,6 @@ import 'dart:typed_data';
 
 import 'package:app_mail/app_mail.dart';
 import 'package:app_mail/src/content/mail_reader.dart' show readApart;
-import 'package:app_mail/src/content/run_apart.dart';
 import 'package:app_mail/src/sender/examine.dart';
 import 'package:app_mail_native/app_mail_native.dart'
     show NativeMail, NativeRoom;

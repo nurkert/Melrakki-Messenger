@@ -15,6 +15,7 @@ final class KnownProvider {
     this.keepsCopy = false,
     this.startsSwitchedOff = false,
     this.receivers = const [],
+    this.hidesAddresses = false,
   });
 
   final List<String> domains;
@@ -35,6 +36,9 @@ final class KnownProvider {
   /// How the servers are called that take mail for the domains of others here:
   /// the end of their name.
   final List<String> receivers;
+
+  /// Gives out addresses by chance that lead here, and from which one can write.
+  final bool hidesAddresses;
 
   Uri? get helpPage => help == null ? null : Uri.parse(help!);
 
@@ -115,6 +119,7 @@ final class KnownProvider {
       needsAppPassword: true,
       help: 'https://support.apple.com/102654',
       receivers: ['mail.icloud.com'],
+      hidesAddresses: true,
     ),
     KnownProvider(
       ['gmx.de', 'gmx.net', 'gmx.at', 'gmx.ch', 'gmx.eu', 'gmx.info'],

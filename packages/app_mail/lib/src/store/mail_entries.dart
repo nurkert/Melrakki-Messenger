@@ -23,11 +23,16 @@ final class MoveWork extends EntryWork {
     required this.to,
     this.add = MailFlags.none,
     this.remove = MailFlags.none,
+    this.most,
   });
 
   /// Null once the folder does not exist any more.
   final int? from;
   final int? to;
+
+  /// So many copies of the mail go, the ones that came last, or with null all
+  /// that lie in [from]. To take back several moves each has to bring its own.
+  final int? most;
 
   /// Marks that change with it, such as that it is spam. Left out where the
   /// server takes no such mark.
@@ -36,11 +41,14 @@ final class MoveWork extends EntryWork {
 }
 
 final class SendWork extends EntryWork {
-  SendWork({required String sender, required List<String> recipients})
-    : sender = nameOrRefuse(sender, MailLimits.address),
-      recipients = List.unmodifiable([
-        for (final one in recipients) nameOrRefuse(one, MailLimits.address),
-      ]) {
+  SendWork({
+    required String sender,
+    required List<String> recipients,
+    this.about,
+  }) : sender = nameOrRefuse(sender, MailLimits.address),
+       recipients = List.unmodifiable([
+         for (final one in recipients) nameOrRefuse(one, MailLimits.address),
+       ]) {
     if (recipients.isEmpty || recipients.length > MailLimits.recipients) {
       refuse();
     }
@@ -50,6 +58,10 @@ final class SendWork extends EntryWork {
 
   /// Everybody who gets it, also those of Bcc, who stand nowhere in the mail.
   final List<String> recipients;
+
+  /// Another mail of the account, and the marks that it gets once this one is
+  /// out: that it was passed on.
+  final ({int mailId, MailFlags flags})? about;
 }
 
 /// Puts a mail into a folder of the server, usually the one for sent mails.
@@ -88,6 +100,9 @@ enum EntryProblem {
 
   /// The app ended in the middle.
   interrupted,
+
+  /// The server does not let this account write from that address.
+  senderRefused,
 }
 
 final class MailEntry {
@@ -100,6 +115,7 @@ final class MailEntry {
     required this.tries,
     required this.problem,
     required this.places,
+    this.isByContent = false,
   });
 
   final int id;
@@ -112,8 +128,16 @@ final class MailEntry {
   final int tries;
   final EntryProblem? problem;
 
-  /// Where the mail was when this began the last time.
+  /// Where the mail was when the user decided it, without what has gone since.
+  /// What the server is told is about these places only: whoever puts another
+  /// copy there meanwhile, or another mail, has not been decided about. Only a
+  /// way back, see [MoveWork.most], and what is [isByContent] have those at which
+  /// the mail is when it begins.
   final List<MailPlace> places;
+
+  /// It was begun at another mailbox. Nothing that is known by number counts,
+  /// only a mail with the same header block and size.
+  final bool isByContent;
 }
 
 /// What became of an entry.

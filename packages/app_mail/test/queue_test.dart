@@ -415,4 +415,68 @@ void main() {
     );
     expect(utf8.encode(toBob.recipients.last), isNotEmpty);
   });
+
+  group('only the place that was decided about:', () {
+    Future<(MailBox, int, int)> open() async {
+      final storage = await MailStorage.temporary();
+      addTearDown(storage.dispose);
+      final store = await storage.openStore(now: () => start);
+      addTearDown(store.close);
+      final box = await store.box(
+        (await store.addAccount(inventedAccount())).id,
+      );
+      final inbox = await box.folder('INBOX', role: FolderRole.inbox);
+      final archive = await box.folder('Archive', role: FolderRole.archive);
+      await box.arrive(inbox, {1: inventedMail(1)});
+      return (box, inbox, archive);
+    }
+
+    FolderNews copy(int folder, int uid) => FolderNews(
+      folderId: folder,
+      uidValidity: 1,
+      arrived: [ArrivedCopy(uid, MailFlags.none, 1)],
+    );
+
+    test('another copy that comes meanwhile is left alone', () async {
+      final (box, inbox, archive) = await open();
+      for (final work in <EntryWork>[
+        MoveWork(from: inbox, to: archive),
+        const FlagWork(add: MailFlags.seen),
+      ]) {
+        final [id] = await box.enqueue([(1, work)]);
+        final uid = (await box.placesOf(1)).single.uid;
+        // Another device has taken it away, and the same mail comes once more.
+        await box.applyNews(
+          FolderNews(folderId: inbox, uidValidity: 1, gone: [(uid, uid)]),
+        );
+        await box.applyNews(copy(inbox, uid + 1));
+        expect((await box.begin([id])).single.places, isEmpty);
+        await box.settle(id, const EntryDone());
+      }
+    });
+
+    test('a mark goes along with a move of our own', () async {
+      final (box, inbox, archive) = await open();
+      final [move, mark] = await box.enqueue([
+        (1, MoveWork(from: inbox, to: archive)),
+        (1, const FlagWork(add: MailFlags.seen)),
+      ]);
+      await box.begin([move]);
+      await box.openFolder(archive, 1);
+      await box.settle(
+        move,
+        EntryDone(
+          news: [
+            FolderNews(folderId: inbox, uidValidity: 1, gone: const [(1, 1)]),
+            copy(archive, 7),
+          ],
+        ),
+      );
+      final [begun] = await box.begin([mark]);
+      expect(
+        [for (final p in begun.places) (p.folderId, p.uid)],
+        [(archive, 7)],
+      );
+    });
+  });
 }

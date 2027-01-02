@@ -10,6 +10,7 @@ import '../store/mail_entries.dart';
 import '../store/mail_values.dart';
 import '../store/unsubscribed.dart';
 import '../talks/conversation_values.dart';
+import '../talks/filing_rules.dart' show Identities;
 import '../talks/hidden_senders.dart';
 import '../talks/sender_names.dart';
 import '../unsubscribe/ways.dart';
@@ -19,6 +20,9 @@ import '../unsubscribe/ways.dart';
 typedef AnswerHead = ({
   MailContact? answersTo,
   List<MailContact> others,
+
+  /// Of the user, whose address in them decides from where an answer goes.
+  List<String> own,
   List<String> references,
   List<UnsubscribeWay> ways,
   String? listId,
@@ -27,14 +31,40 @@ typedef AnswerHead = ({
 
 /// Puts the mails of one account into the words of the interface.
 final class TalkItems {
-  TalkItems(this._accountId, this._box);
+  TalkItems(this._accountId, this._box, {this.mostHeads = 4000});
 
   final String _accountId;
   final MailBox _box;
 
+  /// From which the user writes here, that of the account first.
+  List<String> get addresses => _addresses;
+  List<String> _addresses = const [];
+  set addresses(List<String> addresses) {
+    _addresses = addresses;
+    // Who counts as the user in them is another question now.
+    _heads.clear();
+  }
+
+  /// Another account has other addresses now, and they are the user's here too.
+  void forgetHeads() => _heads.clear();
+
+  /// The one of [addresses] to which [head] was written, or from which the user
+  /// has written it.
+  String answersFrom(AnswerHead? head) {
+    final identities = Identities();
+    for (final one in head?.own ?? const <String>[]) {
+      for (final address in addresses) {
+        if (identities.of(address) == one) return address;
+      }
+    }
+    return addresses.firstOrNull ?? '';
+  }
+
   /// Header blocks never change, so each is read once.
   final _heads = <int, AnswerHead>{};
-  static const _mostHeads = 2000;
+
+  /// So many are kept beside those that are asked for.
+  final int mostHeads;
 
   static String talkId(String accountId, int conversationId) =>
       '${MailTalk.idPrefix}$accountId:$conversationId';
@@ -61,10 +91,7 @@ final class TalkItems {
     final [item] = await items([filed], sends: sends);
     // An answer of the user does not hide what the sender has said.
     final received = filed.isOwn && conversation.count > 1
-        ? (await _box.conversations.mails(
-            conversation.id,
-            limit: 5,
-          )).mails.where((one) => !one.isOwn).firstOrNull
+        ? await _box.conversations.received(conversation.id)
         : null;
     final address = conversation.kind == ConversationKind.person
         ? conversation.address
@@ -79,6 +106,8 @@ final class TalkItems {
       name: name == address || name == _readable(address) ? null : name,
       ownName: conversation.name,
       claimedName: conversation.claimedNames.firstOrNull,
+      receivedMark: received?.mail.senderMark,
+      hasReceived: !filed.isOwn || received != null,
       count: conversation.count,
       unread: conversation.unread,
       newest: item,
@@ -130,6 +159,12 @@ final class TalkItems {
     bool isSpam = false,
   }) async {
     final waiting = sends ?? await this.sends();
+    // Never of those that are asked for now: without its head a mail could not
+    // be answered, and all of them would be read again with the next one.
+    if (_heads.length > mostHeads) {
+      final asked = {for (final one in filed) one.mail.id};
+      _heads.removeWhere((id, _) => !asked.contains(id));
+    }
     await _readHeads([
       for (final one in filed)
         if (!_heads.containsKey(one.mail.id)) one.mail,
@@ -163,6 +198,7 @@ final class TalkItems {
       from: mail.from == null ? null : _contact(mail.from!),
       to: mail.to.map(_contact).toList(),
       cc: mail.cc.map(_contact).toList(),
+      bcc: mail.blind.map(_contact).toList(),
       peopleCount: mail.peopleCount,
       isOwn: filed.isOwn,
       isUnread: !filed.isOwn && !filed.flags.has(MailFlag.seen),
@@ -181,6 +217,7 @@ final class TalkItems {
           !isSpam &&
           (verdict == null || verdict.reasons.contains(VerdictReason.noAnswer)),
       answersTo: head?.answersTo,
+      answersFrom: answersFrom(head),
       others: head?.others ?? const [],
       fileCount: mail.attachments,
       sending: switch (send?.state) {
@@ -195,6 +232,7 @@ final class TalkItems {
           ? send?.due
           : null,
       isSpam: isSpam,
+      isForwarded: filed.flags.has(MailFlag.forwarded),
       messageId: mail.messageId,
       answeredId: head?.answeredId,
       subscription: filed.isOwn || isSpam || head == null || head.ways.isEmpty
@@ -212,6 +250,7 @@ final class TalkItems {
     EntryProblem.signIn => MailFailure.wrongPassword,
     EntryProblem.refused => MailFailure.refused,
     EntryProblem.recipientRefused => MailFailure.recipientRefused,
+    EntryProblem.senderRefused => MailFailure.senderRefused,
     EntryProblem.tooLarge => MailFailure.tooLarge,
     EntryProblem.folderGone => MailFailure.noFolder,
     EntryProblem.interrupted => MailFailure.noConnection,
@@ -227,7 +266,6 @@ final class TalkItems {
 
   Future<void> _readHeads(List<StoredMail> mails) async {
     if (mails.isEmpty) return;
-    if (_heads.length > _mostHeads) _heads.clear();
     final found = <(StoredMail, Uint8List)>[
       for (final mail in mails)
         if (await _box.head(mail.id) case final head?) (mail, head),
@@ -268,10 +306,16 @@ final class TalkItems {
             seen.add(person.identity!))
           of(person),
     ];
+    final identities = Identities();
     final before = {...head.references, ...head.inReplyTo}.toList();
     return (
       answersTo: first == null ? null : of(first),
       others: others,
+      own: [
+        for (final person in isOwn ? [sender] : received)
+          if (_box.checks.isOfUser(person.address))
+            ?identities.of(person.address),
+      ],
       // The first one and the last ones are enough to find the thread.
       references: [
         if (before.length > 20) before.first,

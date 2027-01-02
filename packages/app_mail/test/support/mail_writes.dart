@@ -5,6 +5,9 @@ import 'package:app_mail/app_mail.dart';
 import 'invented.dart';
 import 'mail_storage.dart';
 
+/// Not the one that [prepare] begins with.
+const otherMailbox = 'imap.example.net anna';
+
 final killedAt = start.add(const Duration(days: 20));
 const _workplace = WorkplaceProfile(KeptDays.seven);
 
@@ -25,6 +28,7 @@ Future<void> prepare(MailStorage storage) async {
   final account = await store.addAccount(inventedAccount());
   storage.writeSecret(account.id, 'invented');
   final box = await store.box(account.id);
+  await box.belongTo('imap.example.org anna');
   await box.saveIdentity(MailIdentity(address: 'anna@example.org'));
   await box.saveIdentity(MailIdentity(address: 'anna2@example.org'));
   final inbox = await box.folder('INBOX');
@@ -147,6 +151,7 @@ final mailWrites = <String, MailWrite>{
     ListedFolder(path: 'Trash', role: FolderRole.trash),
   ]),
   'chooseRole': (_, box) => box.chooseRole(1, FolderRole.archive),
+  'belongTo': (_, box) => box.belongTo(otherMailbox),
   'openFolder': (_, box) => box.openFolder(1, 2),
   'applyNews': (_, box) => box.applyNews(_news(1)),
   'saveContent': (_, box) => box.saveContent(
@@ -182,6 +187,11 @@ final mailWrites = <String, MailWrite>{
   ),
   'retry': (_, box) => box.retry(3),
   'cancel': (_, box) => box.cancel([1, 2]),
+  // One that waits, and one that is done.
+  'undo': (_, box) => box.undo([
+    (id: 2, mail: 2, back: const MoveWork(from: 2, to: 1, most: 1)),
+    (id: 99, mail: 6, back: const MoveWork(from: 2, to: 1, most: 1)),
+  ]),
   'forgetLost': (_, box) => box.forgetLost(killedAt),
   'nameConversation': (_, box) => box.conversations.nameConversation(1, 'X'),
   'nameLane': (_, box) => box.conversations.nameLane(1, 'X'),

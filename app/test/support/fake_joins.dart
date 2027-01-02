@@ -33,6 +33,26 @@ final class FakeJoins implements PeopleJoins {
     return () async => _set(before, called);
   }
 
+  static final _time = DateTime(2026).millisecondsSinceEpoch;
+
+  String _newId() => '${_made++}';
+
+  Future<void> Function() _say(
+    PeopleStep step, [
+    Map<String, GivenName>? names,
+  ]) {
+    Map<String, Map<String, Object?>> after(PeopleRecords next) => {
+      for (final id in {..._values.keys, ...next.keys})
+        id: ?(next.containsKey(id) ? next[id] : _values[id]),
+    };
+    final called = _named;
+    _set(after(step.next), names);
+    return () async => _set(
+      after(now.words.undo(step, now: _time, newId: _newId)),
+      names == null ? null : called,
+    );
+  }
+
   Map<String, GivenName> _renamed(Set<String> ids, String? name) {
     final next = {..._named};
     for (final MapEntry(:key, :value)
@@ -48,45 +68,29 @@ final class FakeJoins implements PeopleJoins {
 
   @override
   Future<Future<void> Function()> join(List<String> contacts) async {
-    final persons = {for (final contact in contacts) ?now.of(contact)};
     final name = nameOfJoined(now, contacts);
-    final all = {for (final person in persons) ...person.contacts, ...contacts};
     final named = {
-      for (final contact in all)
-        if (!isMailContact(contact)) contact,
+      for (final contact in contacts)
+        for (final one in now.of(contact)?.contacts ?? [contact])
+          if (!isMailContact(one)) one,
     };
-    return _set({
-      for (final MapEntry(:key, :value) in _values.entries)
-        if (!persons.any((person) => person.id == key) &&
-            !JoinedPeople.isOver(value, all))
-          key: value,
-      '${_made++}': JoinedPeople.valueOf([
-        for (final person in persons) ...person.contacts,
-        ...contacts,
-      ]),
-    }, name == null ? null : _renamed(named, name));
+    return _say(
+      now.words.join(contacts, now: _time, newId: _newId),
+      name == null ? null : _renamed(named, name),
+    );
   }
 
   @override
   Future<Future<void> Function()> separate(
     String contact, {
     Iterable<String> along = const [],
-  }) async {
-    final gone = {contact, ...along};
-    List<String> restOf(JoinedPerson person) => [
-      for (final other in person.contacts)
-        if (!gone.contains(other)) other,
-    ];
-    return _set({
-      ..._values,
-      for (final person in now.all)
-        person.id: JoinedPeople.valueOf(switch (restOf(person)) {
-          final rest when rest.every(isMailContact) => const [],
-          final rest => rest,
-        }),
-      if (now.of(contact) case final person?)
-        for (final one in gone)
-          '${_made++}': JoinedPeople.apartOf(one, restOf(person)),
-    });
-  }
+  }) async => switch (now.words.separate(
+    contact,
+    along: along,
+    now: _time,
+    newId: _newId,
+  )) {
+    null => () async {},
+    final step => _say(step),
+  };
 }

@@ -2,6 +2,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:app_core/app_core.dart' show cleanName;
+import 'package:app_mail/app_mail.dart' show runApart;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
@@ -51,27 +53,47 @@ final class SystemContacts {
   };
 
   /// The contacts in a vCard file. Null if it is none. Somebody else may have
-  /// made it, so it is read beside the screen, and no part of it is trusted.
-  static Future<List<SystemEntry>?> inFile(Uint8List file) async {
+  /// made it, so it is read beside the screen, and no part of it is trusted. What
+  /// takes longer than [limit] is given up: an ordinary file is read in a moment.
+  static Future<List<SystemEntry>?> inFile(
+    Uint8List file, {
+    Duration limit = const Duration(seconds: 20),
+  }) async {
     try {
-      return await compute(_readFile, file);
+      return (await runApart(file, _readFile, limit)).answer;
     } on Object {
       return null;
     }
   }
 
+  /// More than anybody has. Who makes a file to do harm can put any number into
+  /// one entry, and each as long as they like.
+  static const _mostEntries = 20000, _mostOfOne = 100, _longest = 320;
+
+  static List<String> _some(List<String> all) => [
+    ...all.where((one) => one.length <= _longest).take(_mostOfOne),
+  ];
+
   static List<SystemEntry> _readFile(Uint8List file) => [
-    for (final one in FlutterContacts.vCard.import(
-      utf8.decode(file, allowMalformed: true),
-    ))
+    for (final one
+        in FlutterContacts.vCard
+            .import(utf8.decode(file, allowMalformed: true))
+            .take(_mostEntries))
       if (_entryOf(one, '') case final entry)
-        (
-          // It has no ID that stays. The same entry is the same in the next file.
-          id: [entry.name, ...entry.numbers, ...entry.addresses].join('|'),
-          name: entry.name,
-          numbers: entry.numbers,
-          addresses: entry.addresses,
-        ),
+        if ((
+              name: cleanName(entry.name),
+              numbers: _some(entry.numbers),
+              addresses: _some(entry.addresses),
+            )
+            case (:final name, :final numbers, :final addresses))
+          (
+            // It has no ID that stays. The same entry is the same in the next
+            // file, and one that has changed is found by what it still has.
+            id: [name, ...numbers, ...addresses].join('|'),
+            name: name,
+            numbers: numbers,
+            addresses: addresses,
+          ),
   ];
 
   /// The system says that some entry is another one now. Only to be heard once

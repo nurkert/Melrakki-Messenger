@@ -14,6 +14,7 @@ import '../media/avatar_store.dart' show listedAvatar;
 import '../people/same_person_dialog.dart';
 import '../shared/action_button.dart';
 import '../shared/chat_texts.dart';
+import 'begun_text.dart';
 import 'mail_avatar.dart';
 import 'mail_join_dialog.dart';
 import 'mail_providers.dart';
@@ -186,9 +187,7 @@ class _MailTileState extends ConsumerState<MailTile> {
     final entries = mailTalkEntries(context, texts, ref, talk);
     final draft = isOpen
         ? ''
-        : (ref.read(localStoreProvider)[mailDraftName(talk.id)] ?? '')
-              .replaceAll(RegExp(r'\s+'), ' ')
-              .trim();
+        : begunWords(ref.read(localStoreProvider), talk.id);
     final toasts = ref.read(mailToastProvider.notifier);
     final name = texts.mailTalkName(talk);
     final preview = draft.isEmpty
@@ -384,6 +383,7 @@ class ListToast extends ConsumerWidget {
       child: AppToast(
         text: switch (toast) {
           MailToast(:final failure?) => texts.mailFailure(failure),
+          MailToast(:final order?) => order(texts),
           MailToast(:final joined?, :final isOwnName?) =>
             isOwnName
                 ? texts.mailRenamed(shortName(joined))

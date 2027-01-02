@@ -194,7 +194,7 @@ void main() {
       await app.settle();
       expect(app.mail!.stored.first.mails.where((one) => one.isOwn), isEmpty);
       expect(tester.widget<EditableText>(field).controller.text, 'Here it is');
-      await app.tap(find.bySemanticsLabel(en.mailAnswerNewest));
+      await app.tap(find.text(en.mailAgree('\u2068$lenaMail\u2069')));
       expect(find.text(en.mailAnswerGone), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await app.settle();

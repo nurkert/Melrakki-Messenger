@@ -14,8 +14,8 @@ import '../tokens.g.dart';
 import 'app_lane_lines.dart';
 import 'lane_colors.dart';
 
-/// Says that not all lanes are shown, and leads back to all of them. It stands
-/// at the title of the conversation.
+/// Says that not all lanes are shown, and leads back to all of them, or that one
+/// of them is not here yet. It stands at the title of the conversation.
 class AppLaneBar extends StatelessWidget {
   const AppLaneBar({
     super.key,
@@ -25,6 +25,7 @@ class AppLaneBar extends StatelessWidget {
     this.detail,
     this.news,
     required this.actionLabel,
+    this.actionIcon,
     this.shortcut = const [],
     this.isWide = false,
     required this.onAction,
@@ -42,6 +43,9 @@ class AppLaneBar extends StatelessWidget {
   /// room for more: there the whole [title] is said, on two lines if needed.
   final String? news;
   final String actionLabel;
+
+  /// In place of the words where there is no room for them. Null is a cross.
+  final AppIconData? actionIcon;
   final List<String> shortcut;
   final VoidCallback onAction;
 
@@ -121,7 +125,7 @@ class AppLaneBar extends StatelessWidget {
                 const SizedBox(width: 8),
                 if (isTight)
                   AppIconButton(
-                    icon: AppIcon(AppIcons.close),
+                    icon: AppIcon(actionIcon ?? AppIcons.close),
                     label: actionLabel,
                     shortcut: shortcut,
                     touch: isTouchPlatform,

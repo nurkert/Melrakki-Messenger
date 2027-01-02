@@ -115,7 +115,10 @@ void main() {
       expect(openId(tester), 'signal');
       expect(tabs(tester), ['matrix', 'signal']);
       expect(chosen(tester), 'signal');
-      expect(find.text('Message on \u2068Signal\u2069'), findsOneWidget);
+      // In the wide letters of a test a phone has room for the name alone.
+      String field() =>
+          tester.widget<AppComposer>(find.byType(AppComposer)).label;
+      expect(field(), 'Message on \u2068Signal\u2069');
       // Both stand in one conversation, each beside the line of its service.
       expect(find.byType(AppBubble), findsNWidgets(2));
       final lines = linesOf(tester)!;
@@ -131,7 +134,7 @@ void main() {
       await app.tap(tab('Matrix'));
       expect(openId(tester), 'matrix');
       expect(chosen(tester), 'matrix');
-      expect(find.text('Message on Matrix'), findsOneWidget);
+      expect(field(), 'Message on Matrix');
       expect(find.byType(AppBubble), findsNWidgets(2));
       expect(tester.state(find.byType(AppTimelineView)), same(list));
       // Once more: only this one.

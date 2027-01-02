@@ -58,15 +58,18 @@ final bookProposalsProvider = Provider<List<BookProposal>>((ref) {
             if (chat.isDirect &&
                 chat.contactId != null &&
                 chat.goesOnIn == null &&
-                people.ownOf(chat)?.id == id)
+                people.ownOf(chat)?.id == id &&
+                talks.any((talk) => people.mayBeWith(chat, talk)))
               chat,
         ].take(1).toList();
-    if (ways.isNotEmpty) {
-      result.add((entry: talks.first.entry!, ways: ways, talks: talks));
-      continue;
+    bool fits(MailTalk talk) =>
+        ways.isNotEmpty && ways.every((way) => people.mayBeWith(way, talk));
+    final fitting = talks.where(fits).toList();
+    if (fitting.isNotEmpty || ways.length > 1) {
+      result.add((entry: talks.first.entry!, ways: ways, talks: fitting));
     }
     for (final talk in talks) {
-      (byMail[(id, talk.accountId)] ??= []).add(talk);
+      if (!fits(talk)) (byMail[(id, talk.accountId)] ??= []).add(talk);
     }
   }
   return [
@@ -169,7 +172,7 @@ class _ContactsDialogState extends ConsumerState<ContactsDialog> {
                 ? await mail.joinAll(talks.first, talks)
                 : await joins.join([
                     for (final way in ways) way.contactId!,
-                    for (final talk in talks) ...contactsOfMail(talk),
+                    for (final talk in talks) ...contactsToJoin(talk),
                   ]),
           );
         }
@@ -178,18 +181,16 @@ class _ContactsDialogState extends ConsumerState<ContactsDialog> {
       }
     });
     final first = chosen.expand((one) => one.ways).firstOrNull;
-    if (undo.isNotEmpty && first != null) {
-      toasts.show(
-        ChatToast(
-          ChatNote.joined,
-          chat: first,
-          onAction: () async {
-            for (final back in undo.reversed) {
-              await back();
-            }
-          },
-        ),
-      );
+    Future<void> back() async {
+      for (final one in undo.reversed) {
+        await one();
+      }
+    }
+
+    if (undo.isNotEmpty) {
+      first != null
+          ? toasts.show(ChatToast(ChatNote.joined, chat: first, onAction: back))
+          : mail.joined(chosen.first.talks.first, back);
     }
     if (!mounted) return;
     setState(() {

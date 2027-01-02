@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
 
+import 'fake_orders.dart';
+
 const ownMail = 'anna@example.org';
 
 /// A plain mail with [files], as another program would write it.
@@ -41,7 +43,7 @@ final class FakeMailItem {
     this.isUnread = false,
     this.lane = '1',
     this.from,
-    this.to = const [MailContact(ownMail, 'Anna')],
+    this.to = toUser,
     this.others = const [],
     this.mark = SenderMark.none,
     this.reasons = const [],
@@ -59,6 +61,8 @@ final class FakeMailItem {
     Map<String, List<int>> files = const {},
   }) : raw = raw ?? plainMail(text, subject: subject, files: files);
 
+  static const toUser = [MailContact(ownMail, 'Anna')];
+
   final String text;
   final Uint8List raw;
   final String subject;
@@ -67,15 +71,21 @@ final class FakeMailItem {
   bool isUnread;
   final String lane;
   final MailContact? from;
-  final List<MailContact> to;
-  final List<MailContact> others;
+  List<MailContact> to;
+  List<MailContact> others;
+
+  /// Those that went out with an own mail.
+  List<MailFileToSend> sentFiles = const [];
+  String passedOn = '';
+  List<MailContact> bcc = const [];
   SenderMark mark;
 
   /// It lies in the folder for spam, and is still here.
   bool isSpam = false;
+  bool isForwarded = false;
   final List<VerdictReason> reasons;
   final String? domain, passedBy;
-  final MailContact? answersTo;
+  MailContact? answersTo;
   final bool canAnswer;
   MailSendState sending;
   MailFailure? problem;
@@ -237,7 +247,19 @@ final class FakeMailDesk implements MailDesk {
     List<FakeMailTalk> talks = const [],
     this.folderList = const [],
     this.now = DateTime.now,
+    this.losesFiles = false,
   }) : stored = [...talks];
+
+  /// The same mail after a start: [before] is closed.
+  FakeMailDesk.after(FakeMailDesk before)
+    : accounts = before.accounts,
+      folderList = before.folderList,
+      now = before.now,
+      stored = before.stored,
+      losesFiles = before.losesFiles {
+    _ids = before._ids;
+    _next = before._next;
+  }
 
   final DateTime Function() now;
   List<FakeMailTalk> stored;
@@ -280,6 +302,9 @@ final class FakeMailDesk implements MailDesk {
   Future<void>? searching;
   Future<void>? signingIn;
 
+  @override
+  late final FakeOrders orders = FakeOrders(this);
+
   /// What the desk was told, in words.
   final said = <String>[];
   String? password;
@@ -310,7 +335,7 @@ final class FakeMailDesk implements MailDesk {
     if (!stored.contains(talk)) stored.add(talk);
     talk.mails = [mail, ...talk.mails];
     _arrived.add(mail);
-    tell(arrival: arrival, arrived: {_idOf(mail)});
+    tell(arrival: arrival, arrived: {idOf(mail)});
   }
 
   void tell({Arrival arrival = Arrival.live, Set<String> arrived = const {}}) {
@@ -340,7 +365,7 @@ final class FakeMailDesk implements MailDesk {
   MailItem itemIn(FakeMailFolder folder, FakeMailItem mail) {
     final isSpam = folder.kind == MailFolderKind.spam;
     return MailItem(
-      id: mail.id = _idOf(mail),
+      id: mail.id = idOf(mail),
       laneId: '0',
       subject: mail.subject,
       // Spam is not read before somebody opens it.
@@ -407,8 +432,15 @@ final class FakeMailDesk implements MailDesk {
             ),
   ];
 
+  /// What open mails still say although the address is gone.
+  String? keepsAnswersFrom;
+
+  /// A new mail is among the others already, and whoever wrote it waits for
+  /// this.
+  Future<void> Function()? writing;
+
   MailItem itemOf(FakeMailTalk talk, FakeMailItem mail) {
-    mail.id = _idOf(mail);
+    mail.id = idOf(mail);
     final other = MailContact(talk.address, talk.name ?? '');
     return MailItem(
       id: mail.id,
@@ -418,14 +450,18 @@ final class FakeMailDesk implements MailDesk {
       time: mail.time,
       size: mail.size ?? mail.raw.length,
       from: mail.isOwn
-          ? const MailContact(ownMail, 'Anna')
+          ? mail.from ?? const MailContact(ownMail, 'Anna')
           : mail.from ?? (talk.kind == ConversationKind.unclear ? null : other),
-      to: mail.isOwn ? [other] : mail.to,
+      to: mail.isOwn && identical(mail.to, FakeMailItem.toUser)
+          ? [other]
+          : mail.to,
       cc: mail.others,
+      bcc: mail.bcc,
       peopleCount: 1 + mail.others.length,
       isOwn: mail.isOwn,
       isUnread: mail.isUnread,
       isSpam: mail.isSpam,
+      isForwarded: mail.isForwarded,
       mark: mail.mark,
       reasons: mail.reasons,
       domain: mail.domain,
@@ -434,6 +470,17 @@ final class FakeMailDesk implements MailDesk {
       answersTo: mail.canAnswer && talk.kind != ConversationKind.unclear
           ? mail.answersTo ?? other
           : null,
+      answersFrom:
+          keepsAnswersFrom ??
+          [
+            for (final one in accounts)
+              if (one.id == talk.accountId)
+                one.addresses.firstWhere(
+                  (address) => mail.to.any((to) => to.address == address),
+                  orElse: () => one.address,
+                ),
+          ].firstOrNull ??
+          '',
       others: mail.others,
       sending: mail.sending,
       sendingProblem: mail.problem,
@@ -441,7 +488,7 @@ final class FakeMailDesk implements MailDesk {
       messageId: '${mail.id}@example.org',
       answeredId: switch (mail.answers) {
         null => null,
-        final one => '${_idOf(one)}@example.org',
+        final one => '${idOf(one)}@example.org',
       },
       subscription: mail.ways.isEmpty && mail.doubt == null
           ? null
@@ -449,10 +496,15 @@ final class FakeMailDesk implements MailDesk {
     );
   }
 
-  final _ids = Expando<String>();
-  String _idOf(FakeMailItem mail) => _ids[mail] ??= '${_next++}';
+  var _ids = Expando<String>();
+  String idOf(FakeMailItem mail) => _ids[mail] ??= '${_next++}';
 
-  MailTalk? talkOf(FakeMailTalk talk) => talk.mails.isEmpty
+  MailTalk? talkOf(FakeMailTalk talk) {
+    _were[talk.id] = (talk.accountId, talk.address);
+    return _talkOf(talk);
+  }
+
+  MailTalk? _talkOf(FakeMailTalk talk) => talk.mails.isEmpty
       ? null
       : MailTalk(
           id: talk.id,
@@ -464,6 +516,8 @@ final class FakeMailDesk implements MailDesk {
           ownName: talk.ownName,
           claimedName: talk.name,
           count: talk.mails.length,
+          receivedMark: talk.mails.where((one) => !one.isOwn).firstOrNull?.mark,
+          hasReceived: talk.mails.any((one) => !one.isOwn),
           unread: talk.mails.where((mail) => mail.isUnread).length,
           newest: itemOf(talk, talk.mails.first),
           subscription: switch (talk.mails.where((one) => !one.isOwn)) {
@@ -549,6 +603,7 @@ final class FakeMailDesk implements MailDesk {
     MailChecker? checker,
     bool? asksForKeys,
     String? signature,
+    List<OwnMailAddress>? aliases,
   }) {
     accounts = [
       for (final one in accounts)
@@ -563,6 +618,7 @@ final class FakeMailDesk implements MailDesk {
                 checker: checker ?? one.checker,
                 asksForKeys: asksForKeys ?? one.asksForKeys,
                 signature: signature ?? one.signature,
+                aliases: aliases ?? one.aliases,
               ),
     ];
     tell();
@@ -599,6 +655,56 @@ final class FakeMailDesk implements MailDesk {
   Future<void> sign(String accountId, String signature) async {
     said.add('sign $signature');
     _change(accountId, signature: signature);
+  }
+
+  /// What the next call of [saveAlias] fails with.
+  MailFailure? aliasFailure;
+
+  /// Mails came to these.
+  List<String> proposed = const [];
+
+  OwnMailAccount _accountOf(String id) =>
+      accounts.firstWhere((one) => one.id == id);
+
+  @override
+  Future<void> saveAlias(String accountId, OwnMailAddress alias) async {
+    said.add('alias ${alias.address} "${alias.name}" "${alias.signature}"');
+    if (aliasFailure case final failure?) throw MailException(failure);
+    final known = _accountOf(accountId).aliases;
+    final saved = OwnMailAddress(
+      id: alias.id.isEmpty ? 'alias ${_next++}' : alias.id,
+      address: alias.address,
+      name: alias.name,
+      signature: alias.signature,
+    );
+    _change(
+      accountId,
+      aliases: [
+        for (final one in known) one.id == alias.id ? saved : one,
+        if (alias.id.isEmpty) saved,
+      ],
+    );
+  }
+
+  @override
+  Future<void> removeAlias(String accountId, String aliasId) async {
+    said.add('remove $aliasId');
+    _change(
+      accountId,
+      aliases: [
+        for (final one in _accountOf(accountId).aliases)
+          if (one.id != aliasId) one,
+      ],
+    );
+  }
+
+  @override
+  Future<List<String>> proposedAliases(String accountId) async {
+    final known = _accountOf(accountId).addresses;
+    return [
+      for (final one in proposed)
+        if (!known.contains(one)) one,
+    ];
   }
 
   @override
@@ -712,9 +818,37 @@ final class FakeMailDesk implements MailDesk {
         for (final mail in talk.mails)
           if (mail.mark == SenderMark.isFalse &&
               wanted.contains(mailContact(mail.from?.address ?? '')))
-            _idOf(mail),
+            idOf(mail),
       ];
       if (ids.isNotEmpty) return (talkId: talk.id, mailIds: ids);
+    }
+    return null;
+  }
+
+  /// The address of each conversation that was ever there, by its ID.
+  final _were = <String, (String, String)>{};
+
+  @override
+  Future<String?> talkNow(String talkId, {String? mailId}) async {
+    final all = [
+      for (final talk in [...stored, ...older])
+        if (talk.kind != ConversationKind.unclear) talk,
+    ];
+    for (final talk in all) {
+      if (mailId != null &&
+          talk.accountId == _were[talkId]?.$1 &&
+          talk.mails.any((mail) => idOf(mail) == mailId)) {
+        return talk.id;
+      }
+    }
+    for (final talk in all) {
+      if (talk.id == talkId) return talkId;
+    }
+    for (final talk in all) {
+      if (talk.accountId == _were[talkId]?.$1 &&
+          talk.addresses.contains(_were[talkId]?.$2)) {
+        return talk.id;
+      }
     }
     return null;
   }
@@ -873,8 +1007,16 @@ final class FakeMailDesk implements MailDesk {
     };
   }
 
-  FakeMailItem _own(String text, String subject, String lane) => FakeMailItem(
+  FakeMailItem _own(
+    String text,
+    String subject,
+    String lane, {
+    String? from,
+    FakeMailItem? answers,
+  }) => FakeMailItem(
     text,
+    answers: answers,
+    from: from == null ? null : MailContact(from, 'Anna'),
     subject: subject,
     time: now(),
     isOwn: true,
@@ -885,50 +1027,91 @@ final class FakeMailDesk implements MailDesk {
   @override
   Future<String> write({
     required String accountId,
-    required String to,
+    required List<String> to,
+    List<String> cc = const [],
+    List<String> bcc = const [],
     required String subject,
     required String text,
+    String passedOn = '',
+    String? from,
+    String? forwards,
     List<MailFileToSend> files = const [],
   }) async {
     if (sendFailure case final failure?) throw MailException(failure);
     for (final file in files) {
       said.add('file ${file.name} ${file.type}');
     }
-    said.add('write $to "$subject" "$text"');
-    final mail = _own(text, subject, 'new ${_next++}');
-    final known = stored.where((one) => one.address == to).firstOrNull;
+    said.add(
+      'write ${to.join(' ')} "$subject" "$text"'
+      '${passedOn.isEmpty ? '' : ' passes on "$passedOn"'}${_copies(cc, bcc)}'
+      '${from == _accountOf(accountId).address ? '' : ' from $from'}'
+      '${forwards == null ? '' : ' forwards $forwards'}',
+    );
+    if (forwards != null) _find(forwards).$2.isForwarded = true;
+    final mail =
+        _own(
+            text,
+            subject,
+            'new ${_next++}',
+            from: from ?? _accountOf(accountId).address,
+          )
+          ..others = [
+            for (final one in [...to.skip(1), ...cc]) MailContact(one),
+          ]
+          ..bcc = [for (final one in bcc) MailContact(one)]
+          ..passedOn = passedOn;
+    final known = stored
+        .where((one) => one.address == to.first && one.accountId == accountId)
+        .firstOrNull;
     known?.mails = [mail, ...known.mails];
     final talk =
         known ??
         FakeMailTalk(
           'mail:$accountId:${_next++}',
-          to,
+          to.first,
           accountId: accountId,
           mails: [mail],
         );
     if (known == null) stored.add(talk);
     tell();
+    await writing?.call();
     return talk.id;
   }
 
   (FakeMailTalk, FakeMailItem) _find(String mailId) {
     for (final talk in stored) {
       for (final mail in talk.mails) {
-        if (_idOf(mail) == mailId) return (talk, mail);
+        if (idOf(mail) == mailId) return (talk, mail);
       }
     }
     throw const MailException(MailFailure.gone);
   }
 
+  /// Files cannot be had back from a mail that is taken back.
+  bool losesFiles;
+
   @override
-  Future<String> takeBackMail(String accountId, String mailId) async {
+  Future<TakenBackMail> takeBackMail(String accountId, String mailId) async {
     final (talk, mail) = _find(mailId);
     if (mail.sending == MailSendState.onItsWay) {
       throw const MailException(MailFailure.gone);
     }
     talk.mails = [...talk.mails]..remove(mail);
     tell();
-    return mail.text;
+    final item = itemOf(talk, mail);
+    return TakenBackMail(
+      text: mail.text,
+      passedOn: mail.passedOn,
+      from: item.from!.address,
+      to: [for (final one in item.to) one.address],
+      cc: [for (final one in item.cc) one.address],
+      bcc: [for (final one in item.bcc) one.address],
+      files: losesFiles ? const [] : mail.sentFiles,
+      lostFiles: [
+        if (losesFiles)
+          for (final file in mail.sentFiles) file.name,
+      ],
+    );
   }
 
   @override
@@ -959,6 +1142,11 @@ final class FakeMailDesk implements MailDesk {
     await _news.close();
   }
 }
+
+String _copies(List<String> cc, List<String> bcc) => [
+  if (cc.isNotEmpty) ' cc ${cc.join(' ')}',
+  if (bcc.isNotEmpty) ' bcc ${bcc.join(' ')}',
+].join();
 
 final class FakeOpenTalk implements OpenMailTalk {
   FakeOpenTalk._(this._desk, this._talk);
@@ -1011,23 +1199,63 @@ final class FakeOpenTalk implements OpenMailTalk {
   Future<void> answer(
     String mailId,
     String text, {
-    bool toAll = false,
+    required String to,
+    List<String>? others,
+    String? from,
+    List<String> cc = const [],
+    List<String> bcc = const [],
     List<MailFileToSend> files = const [],
   }) async {
     if (_desk.sendFailure case final failure?) throw MailException(failure);
     final answered = _desk._find(mailId).$2;
+    final item = _desk.itemOf(_talk, answered);
+    if (mailContact(item.answersTo!.address) != mailContact(to) ||
+        others != null &&
+            '${[for (final one in answered.others) one.address]..sort()}' !=
+                '${[...others]..sort()}') {
+      throw const MailException(MailFailure.otherRecipient);
+    }
+    final toAll = others != null;
     for (final file in files) {
       _desk.said.add('file ${file.name} ${file.type}');
     }
     _desk.said.add(
-      'answer "${answered.subject}" "$text"${toAll ? ' to all' : ''}',
+      'answer "${answered.subject}" "$text"${toAll ? ' to all' : ''}${_copies(cc, bcc)}'
+      '${from == null || from == item.answersFrom ? '' : ' from $from'}',
     );
     final subject = answered.subject.startsWith('Re: ')
         ? answered.subject
         : 'Re: ${answered.subject}';
-    _talk.mails = [_desk._own(text, subject, answered.lane), ..._talk.mails];
+    final answer =
+        _desk._own(
+            text,
+            subject,
+            answered.lane,
+            from: from ?? item.answersFrom,
+            answers: answered,
+          )
+          ..to = [item.answersTo!]
+          ..sentFiles = files
+          ..others = [
+            if (toAll) ...answered.others,
+            for (final one in cc) MailContact(one),
+          ]
+          ..bcc = [for (final one in bcc) MailContact(one)];
+    _talk.mails = [answer, ..._talk.mails];
     _desk.tell();
     await _desk.answering?.call();
+  }
+
+  @override
+  Future<MailItem?> find(String mailId, {String? messageId}) async {
+    final all = [
+      for (final mail in [..._talk.mails, ..._talk.older])
+        _desk.itemOf(_talk, mail),
+    ];
+    return all.where((mail) => mail.id == mailId).firstOrNull ??
+        all
+            .where((mail) => messageId != null && mail.messageId == messageId)
+            .firstOrNull;
   }
 
   @override
@@ -1072,7 +1300,7 @@ final class FakeOpenTalk implements OpenMailTalk {
   }) async {
     final from = upTo == null
         ? 0
-        : _talk.mails.indexWhere((mail) => _desk._idOf(mail) == upTo);
+        : _talk.mails.indexWhere((mail) => _desk.idOf(mail) == upTo);
     for (final mail in _talk.mails.skip(from)) {
       if (whose?.call(_desk.itemOf(_talk, mail).from) ?? true) {
         mail.isUnread = false;
@@ -1087,7 +1315,7 @@ final class FakeOpenTalk implements OpenMailTalk {
     _talk.mails
             .firstWhere(
               (mail) =>
-                  mailId == null ? !mail.isOwn : _desk._idOf(mail) == mailId,
+                  mailId == null ? !mail.isOwn : _desk.idOf(mail) == mailId,
             )
             .isUnread =
         true;
@@ -1099,7 +1327,7 @@ final class FakeOpenTalk implements OpenMailTalk {
     final before = _talk.mails;
     _talk.mails = [
       for (final mail in before)
-        if (mailId != null && _desk._idOf(mail) != mailId) mail,
+        if (mailId != null && _desk.idOf(mail) != mailId) mail,
     ];
     _desk.said.add('${shelf.name} ${before.length - _talk.mails.length}');
     _desk.tell();
@@ -1130,7 +1358,7 @@ final class FakeOpenFolder implements OpenMailFolder {
   }
 
   FakeMailItem _mail(String id) => _folder.mails.firstWhere(
-    (mail) => _desk._idOf(mail) == id,
+    (mail) => _desk.idOf(mail) == id,
     orElse: () => throw const MailException(MailFailure.gone),
   );
 

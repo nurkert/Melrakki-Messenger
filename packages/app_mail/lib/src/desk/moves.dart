@@ -97,14 +97,23 @@ final class Shelves {
     MailFolder target,
     List<MailPlace> places,
   ) {
-    final flags = <int, MailFlags>{};
+    final flags = <int, MailFlags>{}, counts = <int, int>{};
     for (final place in places) {
+      counts.update(place.folderId, (n) => n + 1, ifAbsent: () => 1);
       flags[place.folderId] =
           (flags[place.folderId] ?? MailFlags.none) + place.flags;
     }
     return [
       for (final MapEntry(key: from, value: before) in flags.entries)
-        _move(mail, shelf, _of(from)?.role, from, target.id, before),
+        _move(
+          mail,
+          shelf,
+          _of(from)?.role,
+          from,
+          target.id,
+          before,
+          counts[from]!,
+        ),
     ];
   }
 
@@ -115,6 +124,7 @@ final class Shelves {
     int from,
     int to,
     MailFlags before,
+    int count,
   ) {
     final add = switch (shelf) {
       MailShelf.spam => _isJunk,
@@ -134,6 +144,8 @@ final class Shelves {
         to: from,
         add: MailFlags.fromBits(remove.bits & before.bits),
         remove: add - before,
+        // Others can have come there from elsewhere.
+        most: count,
       ),
     );
   }
@@ -144,7 +156,8 @@ final class PutAway implements MailStep {
   PutAway._(
     this._held,
     this._moves,
-    this._ids, {
+    this._ids,
+    this._mailbox, {
     required this.count,
     required this.until,
   });
@@ -162,12 +175,22 @@ final class PutAway implements MailStep {
             for (final (:mail, :work, back: _) in moves) (mail, work),
           ], due: until);
     held.line.hurry();
-    return PutAway._(held, moves, ids, count: count, until: until);
+    return PutAway._(
+      held,
+      moves,
+      ids,
+      held.mailbox,
+      count: count,
+      until: until,
+    );
   }
 
   final HeldAccount _held;
   final List<Move> _moves;
   final List<int> _ids;
+
+  /// Where they were begun.
+  final String _mailbox;
   var _isTakenBack = false;
 
   @override
@@ -177,26 +200,20 @@ final class PutAway implements MailStep {
   final DateTime until;
 
   /// Works also after the conversation was closed, which is often what follows
-  /// when it was put away.
+  /// when it was put away, and can be tried again if it fails.
   @override
   Future<void> takeBack() => asMailFailure(() async {
     if (_isTakenBack) return;
     _isTakenBack = true;
-    final box = _held.box;
-    final back = <(int, EntryWork)>[];
-    for (final (i, id) in _ids.indexed) {
-      try {
-        await box.cancel([id]);
-      } on AccountException catch (error) {
-        if (error.reason != RefusalReason.notFound &&
-            error.failure != AccountFailure.wrongState) {
-          rethrow;
-        }
-        // It has begun or is done. This comes behind it.
-        back.add((_moves[i].mail, _moves[i].back));
-      }
+    try {
+      await _held.box.undo([
+        for (final (i, id) in _ids.indexed)
+          (id: id, mail: _moves[i].mail, back: _moves[i].back),
+      ], isByContent: _held.mailbox != _mailbox);
+    } on Object {
+      _isTakenBack = false;
+      rethrow;
     }
-    if (back.isNotEmpty) await box.enqueue(back);
     _held.line.hurry();
   });
 }

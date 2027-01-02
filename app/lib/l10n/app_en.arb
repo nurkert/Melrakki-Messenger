@@ -2314,7 +2314,7 @@
   "stickerPlay": "Play sticker",
   "stickerStop": "Stop sticker",
   "stickerNotShown": "This picture cannot be shown here.",
-  "actionForward": "Forward sticker",
+  "actionForward": "Forward sticker or mail",
   "forward": "Forward",
   "forwardTitle": "Forward sticker",
   "forwardSearch": "Search chats",
@@ -5778,6 +5778,7 @@
   "mailFailAdded": "This address is here already.",
   "mailFailFolder": "The mail server has no folder for this.",
   "mailFailRecipient": "The mail server does not accept this recipient.",
+  "mailFailSender": "Your mail server does not let you write from this address. Take the mail back and choose another one.",
   "mailFailLarge": "This mail is too large.",
   "mailFailGone": "This mail is not there any more.",
   "mailFailRefused": "The mail server refused.",
@@ -5841,7 +5842,41 @@
   "mailToField": "To",
   "mailSubjectField": "Subject",
   "mailTextField": "Text",
+  "mailTextHint": "**Bold**, *italic* and lists with - also go out as such.",
   "mailToMissing": "Who should get this mail? Enter an address.",
+  "mailAddressWrong": "“{text}” is not a mail address.",
+  "@mailAddressWrong": {
+    "placeholders": {
+      "text": {
+        "type": "String",
+        "example": "ben@"
+      }
+    }
+  },
+  "mailCopies": "Copies",
+  "mailCopiesAdd": "Add copies",
+  "mailCcField": "Copy (Cc)",
+  "mailCcHint": "Everybody who gets the mail sees these. Write a comma between several.",
+  "mailBccField": "Blind copy (Bcc)",
+  "mailBccHint": "Nobody else sees these, and the mail does not name them.",
+  "mailCopyTo": "Copy to {names}",
+  "@mailCopyTo": {
+    "placeholders": {
+      "names": {
+        "type": "String",
+        "example": "ben@example.org"
+      }
+    }
+  },
+  "mailBlindCopyTo": "Blind copy to {names}",
+  "@mailBlindCopyTo": {
+    "placeholders": {
+      "names": {
+        "type": "String",
+        "example": "ben@example.org"
+      }
+    }
+  },
   "mailTextMissing": "There is no text yet.",
   "mailSubjectMissing": "There is no subject. Press again to send it like this.",
   "mailAnswer": "Answer",
@@ -5882,6 +5917,13 @@
   "pullLooks": "Looking for new mail",
   "pullDone": "Up to date",
   "mailAnswerThis": "Answer this mail",
+  "mailForward": "Forward",
+  "mailForwardTitle": "Forward mail",
+  "mailForwardLine": "Forwarded mail",
+  "mailForwardDate": "Date",
+  "mailForwardCut": "This mail is very long. Only its beginning goes along.",
+  "mailForwardNot": "This mail cannot be opened here, so it cannot be forwarded either. Save it from the opened mail to pass it on as a file.",
+  "mailForwarded": "Forwarded",
   "mailAnswerNewest": "Answer the newest mail instead",
   "mailShowAll": "Show all",
   "mailShowLess": "Show less",
@@ -6303,6 +6345,55 @@
   },
   "falseMailsText": "They name this address, and somebody else wrote them. So they are not in the conversation.",
   "mailAnswerGone": "The mail you were answering is not here any more",
+  "mailAnswerUnclear": "Check who gets this text",
+  "mailAnswerChanged": "This would go to somebody else now than when you began",
+  "mailAnswerDoubt": "It is in doubt now who wrote the mail you answer",
+  "mailFromGone": "You cannot write from {address} any more",
+  "@mailFromGone": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailFilesGone": "Attach again: {names}",
+  "@mailFilesGone": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "mailFromUnclear": "Check from which address this goes out",
+  "mailAgree": "Answer {address}",
+  "@mailAgree": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailAgreeMany": "Answer {address} and {count} more",
+  "@mailAgreeMany": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailAgreeFrom": "Write from {address}",
+  "@mailAgreeFrom": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailSendWithout": "Go on without",
+  "mailFailOther": "The recipient has changed meanwhile, so nothing was sent. Look at it again.",
   "samePersonSearch": "Who is the same person?",
   "sameNameOnly": "Has the same name. That proves nothing.",
   "separatePerson": "Separate",
@@ -6538,6 +6629,25 @@
   "mailSignature": "Signature",
   "mailSignatureHint": "It stands below each mail you write from this account. Leave it empty for none.",
   "mailSignatureNone": "None",
+  "mailAliases": "Your other addresses",
+  "mailAliasesNone": "None",
+  "mailAliasesText": "You can also write from other addresses whose mails arrive in this account. An answer goes out from the address that the mail was sent to.",
+  "mailAliasAdd": "Add an address",
+  "mailAliasHint": "Your provider has to know this address as yours. If it does not, it refuses the first mail from it, and you see that below the mail.",
+  "mailAliasSignatureHint": "It stands below each mail from this address. Leave it empty for none.",
+  "mailAliasFound": "Perhaps yours too",
+  "mailAliasFoundText": "Mails came to these addresses of “Hide My Email”. Add only those that you know: anybody can write an address into a mail.",
+  "mailAliasRemove": "Remove address",
+  "mailFromAddress": "From {address}",
+  "@mailFromAddress": {
+    "placeholders": {
+      "address": {
+        "type": "String",
+        "example": "anna@example.org"
+      }
+    }
+  },
+  "mailFromChoose": "Which address do you write from?",
   "mailKeys": "Check senders when mail arrives",
   "mailKeysText": "This device asks the domain of the sender for that. The domain can learn when the mail came, but not when you read it.",
   "mailChecker": "Who checks senders",
@@ -6658,6 +6768,203 @@
     }
   },
   "mailTidyNever": "Do not show again",
+  "orderTitle": "Order {number}",
+  "@orderTitle": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "orderStatusProcessing": "Being prepared",
+  "orderStatusPaymentDue": "Waits for payment",
+  "orderStatusInTransit": "On its way",
+  "orderStatusPickup": "Ready to collect",
+  "orderStatusDelivered": "Delivered",
+  "orderStatusReturned": "Returned",
+  "orderStatusCancelled": "Cancelled",
+  "orderStatusProblem": "There is a problem",
+  "orderItem": "{count} × {name}",
+  "@orderItem": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "orderMoreItems": "{count, plural, =1{and 1 more} other{and {count} more}}",
+  "@orderMoreItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orderMails": "{count, plural, =1{1 mail} other{{count} mails}}",
+  "@orderMails": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orderSays": "From here: {values}",
+  "@orderSays": {
+    "placeholders": {
+      "values": {
+        "type": "String"
+      }
+    }
+  },
+  "orderValueStatus": "status",
+  "orderValueItems": "things",
+  "orderValuePrice": "price",
+  "orderCardOf": "Card for order {number}",
+  "@orderCardOf": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "orderPut": "Put to order {number}",
+  "@orderPut": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "orderTakeOut": "Take out of order {number}",
+  "@orderTakeOut": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "orderTakeApart": "Take the card apart",
+  "orderRule": "Rule for these cards",
+  "orderSuggest": "{count, plural, other{{count} mails from {domain} are about orders.}}",
+  "@orderSuggest": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "orderSuggestLook": "See as cards",
+  "orderSuggestNever": "Not here",
+  "orderAskTitle": "Cards for orders",
+  "orderAskText": "Mails from {domain} about the same order become one card. Every mail stays and can be opened from the card, and all of it can be taken back.",
+  "@orderAskText": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "orderAskPreview": "This is what it would be",
+  "orderMake": "Make cards",
+  "orderChange": "Change",
+  "orderFound": "{cards, plural, =0{Nothing would be found.} =1{1 order in {mails, plural, =1{1 mail} other{{mails} mails}}} other{{cards} orders in {mails} mails}}",
+  "@orderFound": {
+    "placeholders": {
+      "cards": {
+        "type": "int"
+      },
+      "mails": {
+        "type": "int"
+      }
+    }
+  },
+  "orderRulesTitle": "Cards for orders",
+  "orderRulesHint": "For which senders, and how they are found",
+  "orderRulesNone": "There is no rule yet. Three similar mails about orders from one sender, and a suggestion stands below them.",
+  "orderRuleOff": "Switched off",
+  "orderRuleOn": "Make cards",
+  "orderRuleFrom": "Only mails that are confirmed to come from exactly {domain}",
+  "@orderRuleFrom": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "orderRuleData": "Read what the mail says to programs",
+  "orderRuleDataHint": "Many shops add number, things, price and status in a form that programs can read.",
+  "orderRuleDataShort": "Reads what the mail says to programs",
+  "orderRuleWords": "Words before the number, in the subject",
+  "orderRuleWordsHint": "Several with commas between them. They find the number only.",
+  "orderRuleWordsShort": "The subject has “{words}” and a number",
+  "@orderRuleWordsShort": {
+    "placeholders": {
+      "words": {
+        "type": "String"
+      }
+    }
+  },
+  "orderRulePattern": "Pattern for the subject",
+  "orderRulePatternHint": "For those who know regular expressions. The first part in brackets is the number.",
+  "orderRulePatternWrong": "This pattern does not work, or has no part in brackets.",
+  "orderRulePatternShort": "A pattern for the subject",
+  "orderRuleEmpty": "Choose at least one way to find an order.",
+  "orderRuleRemove": "Remove the rule",
+  "orderDoneMade": "These orders are cards now",
+  "orderDoneChanged": "Rule for {domain} changed",
+  "@orderDoneChanged": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "orderDoneRemoved": "Rule for {domain} removed",
+  "@orderDoneRemoved": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "orderDoneDeclined": "No cards are proposed for {domain} any more",
+  "@orderDoneDeclined": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "orderDonePut": "Put to order {number}",
+  "@orderDonePut": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "orderDoneOut": "Taken out of order {number}",
+  "@orderDoneOut": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "orderDoneApart": "Order {number} is single mails again",
+  "@orderDoneApart": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
   "mailSelect": "Select several",
   "mailSelectEnd": "End selecting",
   "mailSelected": "{count, plural, =0{Nothing selected} other{{count} selected}}",
@@ -6787,6 +7094,35 @@
   },
   "wayNext": "Next message on this service",
   "wayPrevious": "Previous message on this service",
+  "wayNotHere": "Not here yet: {ways}",
+  "@wayNotHere": {
+    "placeholders": {
+      "ways": {
+        "type": "String"
+      }
+    }
+  },
+  "wayNotHereText": "Messages from there are missing.",
+  "mailFromOwn": "from {address}",
+  "@mailFromOwn": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsRemoveBegun": "What you have begun to write there is lost too.",
+  "typingThere": "{way}: {typing}",
+  "@typingThere": {
+    "placeholders": {
+      "way": {
+        "type": "String"
+      },
+      "typing": {
+        "type": "String"
+      }
+    }
+  },
   "mailLaneSeparate": "Separate this address",
   "contactsOffer": "Is this {name} from your contacts?",
   "@contactsOffer": {

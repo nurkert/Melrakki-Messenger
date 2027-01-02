@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../chats/session_providers.dart';
 import '../home/link_dialog.dart';
 import '../media/avatar_store.dart';
 import '../shared/failure_text.dart';
@@ -18,6 +19,7 @@ import 'mail_folders_dialog.dart';
 import 'mail_providers.dart';
 import 'mail_texts.dart';
 import 'mail_tidy_dialog.dart';
+import 'order_rules_dialog.dart';
 import 'sender_logos.dart';
 
 /// The way to the mail accounts, in the dialog for the own account. Not there
@@ -60,6 +62,8 @@ enum _Step {
   servers,
   name,
   signature,
+  aliases,
+  alias,
   password,
   checker,
   remove,
@@ -86,6 +90,13 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
   final _name = TextEditingController();
   final _signature = TextEditingController();
   final _user = TextEditingController();
+  final _alias = TextEditingController();
+
+  /// The other address whose page is open. Without an ID it is a new one.
+  OwnMailAddress _opened = const OwnMailAddress(address: '');
+
+  /// Addresses to which mails came and that could be the user's own.
+  List<String> _proposed = const [];
   final _incoming = TextEditingController();
   final _outgoing = TextEditingController();
   late final MailDesk _desk = ref.read(mailDeskProvider)!;
@@ -97,6 +108,9 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
   /// The account whose page is open.
   String? _shown;
   int _unsent = 0;
+
+  /// A text that was begun for a mail from there.
+  bool _hasBegun = false;
 
   /// What is known about the provider, without asking anybody, and of whom.
   MailProviderHint? _hint;
@@ -140,6 +154,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
       _name,
       _signature,
       _user,
+      _alias,
       _incoming,
       _outgoing,
     ]) {
@@ -414,6 +429,56 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
     if (mounted && isDone) _back();
   }
 
+  Future<void> _openAliases(OwnMailAccount account) async {
+    _proposed = const [];
+    _go(_Step.aliases);
+    await _propose(account);
+  }
+
+  /// Looks which addresses could be the user's own. Nothing waits for it.
+  Future<void> _propose(OwnMailAccount account) async {
+    try {
+      final found = await _desk.proposedAliases(account.id);
+      if (mounted) setState(() => _proposed = found);
+    } on MailException {
+      // They are only a help.
+    }
+  }
+
+  void _openAlias(OwnMailAddress alias) {
+    _opened = alias;
+    _alias.text = alias.address;
+    _name.text = alias.name;
+    _signature.text = alias.signature;
+    _go(_Step.alias);
+  }
+
+  Future<void> _saveAlias(OwnMailAccount account) async {
+    final address = mailAddressIn(_alias.text);
+    if (address == null) return setState(() => _isChecked = true);
+    final isDone = await _run(
+      () => _desk.saveAlias(
+        account.id,
+        OwnMailAddress(
+          id: _opened.id,
+          address: address,
+          name: _name.text,
+          signature: _signature.text,
+        ),
+      ),
+    );
+    if (!mounted || !isDone) return;
+    _back();
+    await _propose(account);
+  }
+
+  Future<void> _removeAlias(OwnMailAccount account) async {
+    final isDone = await _run(() => _desk.removeAlias(account.id, _opened.id));
+    if (!mounted || !isDone) return;
+    _back();
+    await _propose(account);
+  }
+
   Future<void> _answer(OwnMailAccount account, CheckerAnswer answer) async {
     final isDone = await _run(
       () => _desk.answerChecker(account.id, account.checker!.server, answer),
@@ -431,6 +496,10 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
     await _run(() async => unsent = await _desk.countUnsent(account.id));
     if (!mounted) return;
     _unsent = unsent;
+    final store = ref.read(localStoreProvider);
+    _hasBegun = mailDraftsOf(account.id)
+        .expand(store.namesWith)
+        .any((name) => store[name]!.trim().isNotEmpty);
     _go(_Step.remove);
   }
 
@@ -468,6 +537,8 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
             _ when account == null => null,
             _Step.name => _namePage(texts, account),
             _Step.signature => _signaturePage(texts, account),
+            _Step.aliases => _aliasesPage(texts, account),
+            _Step.alias => _aliasPage(texts, account),
             _Step.password => _passwordPage(texts, account),
             _Step.checker when account.checker == null => null,
             _Step.checker => _checkerPage(texts, account),
@@ -588,6 +659,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
         ),
         const MailFoldersRow(),
         if (accounts.isNotEmpty) const MailTidyRow(),
+        if (accounts.isNotEmpty) const OrderRulesRow(),
         if (accounts.isNotEmpty) const SenderLogosRow(),
       ],
     ),
@@ -645,6 +717,18 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
                       _signature.text = account.signature;
                       _go(_Step.signature);
                     },
+            ),
+            AppRow(
+              icon: AppIcons.mail,
+              title: texts.mailAliases,
+              text: account.aliases.isEmpty
+                  ? texts.mailAliasesNone
+                  : account.aliases
+                        .map((one) => shownAddress(one.address))
+                        .join(', '),
+              onPressed: _isBusy
+                  ? null
+                  : () => unawaited(_openAliases(account)),
             ),
             AppRow(
               icon: AppIcons.globe,
@@ -1009,6 +1093,109 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
     ),
   );
 
+  AppDialogPage _aliasesPage(AppLocalizations texts, OwnMailAccount account) =>
+      AppDialogPage(
+        key: const ValueKey('aliases'),
+        title: texts.mailAliases,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _words(texts.mailAliasesText),
+            for (final alias in account.aliases)
+              AppRow(
+                icon: AppIcons.mail,
+                title: shownAddress(alias.address),
+                text: alias.name.isEmpty ? null : foreignName(alias.name),
+                onPressed: () => _openAlias(alias),
+              ),
+            AppRow(
+              icon: AppIcons.plus,
+              title: texts.mailAliasAdd,
+              onPressed: () =>
+                  _openAlias(OwnMailAddress(address: '', name: account.name)),
+            ),
+            if (_proposed.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              AppSectionLabel(texts.mailAliasFound),
+              _words(texts.mailAliasFoundText),
+              for (final address in _proposed)
+                AppRow(
+                  icon: AppIcons.plus,
+                  title: shownAddress(address),
+                  onPressed: () => _openAlias(
+                    OwnMailAddress(address: address, name: account.name),
+                  ),
+                ),
+            ],
+          ],
+        ),
+      );
+
+  AppDialogPage _aliasPage(AppLocalizations texts, OwnMailAccount account) {
+    final isNew = _opened.id.isEmpty;
+    return AppDialogPage(
+      key: const ValueKey('alias'),
+      title: isNew ? texts.mailAliasAdd : shownAddress(_opened.address),
+      actions: [
+        AppButton(
+          label: texts.save,
+          kind: AppButtonKind.primary,
+          busy: _isBusy,
+          onPressed: () => unawaited(_saveAlias(account)),
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppTextField(
+            label: texts.mailField,
+            controller: _alias,
+            placeholder: 'shop@example.org',
+            hint: texts.mailAliasHint,
+            error: _isChecked && mailAddressIn(_alias.text) == null
+                ? texts.mailFailAddress
+                : null,
+            autofocus: _opened.address.isEmpty,
+            enabled: !_isBusy,
+            keyboardType: TextInputType.emailAddress,
+            onChanged: _edited,
+          ),
+          const SizedBox(height: 16),
+          AppTextField(
+            label: texts.mailsNameField,
+            controller: _name,
+            enabled: !_isBusy,
+            capitalization: TextCapitalization.words,
+            onChanged: _edited,
+          ),
+          const SizedBox(height: 16),
+          AppTextField(
+            label: texts.mailSignature,
+            controller: _signature,
+            hint: texts.mailAliasSignatureHint,
+            enabled: !_isBusy,
+            maxLines: 6,
+            capitalization: TextCapitalization.sentences,
+            onChanged: _edited,
+          ),
+          if (!isNew) ...[
+            const SizedBox(height: 12),
+            AppRow(
+              icon: AppIcons.trash,
+              title: texts.mailAliasRemove,
+              warns: true,
+              leads: false,
+              onPressed: _isBusy
+                  ? null
+                  : () => unawaited(_removeAlias(account)),
+            ),
+          ],
+          _state(texts, _Step.alias),
+        ],
+      ),
+    );
+  }
+
   AppDialogPage _passwordPage(AppLocalizations texts, OwnMailAccount account) =>
       AppDialogPage(
         key: const ValueKey('password'),
@@ -1107,6 +1294,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
                 tone: AppNoticeTone.warning,
                 text: texts.mailsRemoveUnsent(_unsent),
               ),
+            if (_hasBegun) _words(texts.mailsRemoveBegun),
             _state(texts, _Step.remove),
           ],
         ),

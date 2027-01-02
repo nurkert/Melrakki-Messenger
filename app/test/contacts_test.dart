@@ -425,7 +425,20 @@ void main() {
     List<String?> names() => [
       for (final talk in inside(tester).read(mailTalksProvider)) talk.shownName,
     ];
-    expect(names(), ['Lena Brandt', 'Lena Brandt', 'Ben']);
+    // What the forged one calls itself would look like him.
+    expect(names(), ['Lena Brandt', 'Lena Brandt', null]);
+    final list = [
+      for (final tile in tester.widgetList<AppConversationTile>(
+        find.byType(AppConversationTile),
+      ))
+        '${tile.name} ${tile.preview}',
+    ];
+    expect(
+      list,
+      contains(
+        allOf(contains('ben@example.org'), contains('Sender not confirmed')),
+      ),
+    );
     await app.run(AppAction.openAccount);
     await app.tap(find.text(en.contacts));
     expect(find.textContaining('work@example.net'), findsWidgets);
@@ -435,6 +448,106 @@ void main() {
     expect(one.first.addresses, hasLength(2));
     // The name from the contacts is not stored with the mails.
     expect(one.map((talk) => talk.ownName), isNot(contains('Lena Brandt')));
+  }, variant: onIPhone);
+
+  testWidgets('conversations by mail that were joined here have a way back', (
+    tester,
+  ) async {
+    FakeMailItem mail(String text) =>
+        FakeMailItem(text, time: DateTime(2026, 5, 1, 9));
+    contacts.entries = [
+      FakeContacts.entry(
+        'lena',
+        'Lena Brandt',
+        addresses: ['lena@example.org', 'work@example.net'],
+      ),
+    ];
+    final app = await open(
+      tester,
+      mail: FakeMailDesk(
+        talks: [
+          FakeMailTalk(
+            'mail:1',
+            'lena@example.org',
+            name: 'L. B.',
+            mails: [mail('A')],
+          ),
+          FakeMailTalk(
+            'mail:2',
+            'work@example.net',
+            name: 'Office',
+            mails: [mail('B')],
+          ),
+        ],
+      ),
+    );
+    await app.run(AppAction.openAccount);
+    await app.tap(find.text(en.contacts));
+    await app.press(en.joinPerson);
+    expect(inside(tester).read(mailTalksProvider), hasLength(1));
+    expect(inside(tester).read(mailToastProvider)?.undo, isNotNull);
+    await whole(app, inside(tester).read(mailToastProvider.notifier).undo());
+    await app.settle();
+    expect(inside(tester).read(mailTalksProvider), hasLength(2));
+  }, variant: onIPhone);
+
+  testWidgets('whoever was separated is not proposed, nor joined with others', (
+    tester,
+  ) async {
+    final app = await open(tester, joined: [whatsApp, signalId]);
+    await app.account.joins.separate(signalId);
+    await app.settle();
+    await app.run(AppAction.openAccount);
+    await app.tap(find.text(en.contacts));
+    expect(find.text(en.contactsSeveralNone), findsOneWidget);
+    expect(find.byType(WayToChoose), findsNothing);
+    expect(find.widgetWithText(AppButton, en.joinPerson), findsNothing);
+  }, variant: onIPhone);
+
+  testWidgets('a mail that was separated is not proposed again', (
+    tester,
+  ) async {
+    final app = await open(
+      tester,
+      mail: FakeMailDesk(
+        talks: [
+          FakeMailTalk(
+            'mail:1',
+            'lena@example.org',
+            name: 'L. B.',
+            mails: [FakeMailItem('A', time: DateTime(2026, 5, 1, 9))],
+          ),
+        ],
+      ),
+    );
+    app.account.chats = chats();
+    await app.settle();
+    // The own number at WhatsApp says the country of the others.
+    await refresh(app);
+    await app.settle();
+    List<MailTalk> proposed() => [
+      for (final one in inside(tester).read(bookProposalsProvider))
+        ...one.talks,
+    ];
+    expect(proposed(), hasLength(1));
+    final mail = mailContact('lena@example.org');
+    Future<void> part(String one, String other) async {
+      await app.account.joins.join([one, other]);
+      await app.account.joins.separate(other);
+      await app.settle();
+    }
+
+    await part(whatsApp, mail);
+    await part(whatsApp, signalId);
+    // It can still be with the other chat of the entry, and there only.
+    final left = inside(tester).read(bookProposalsProvider).single;
+    expect(left.ways.map((way) => way.id), ['signal']);
+    expect(left.talks, hasLength(1));
+    await openPerson(app, 'wa');
+    expect(find.byType(MailToChoose), findsNothing);
+    expect(find.byType(WayToChoose), findsNothing);
+    await part(signalId, mail);
+    expect(proposed(), isEmpty);
   }, variant: onIPhone);
 
   testWidgets('what the service says stays in the details', (tester) async {
@@ -573,6 +686,8 @@ void main() {
       signalId,
     });
     expect(store()['bridge_numbers'], contains('+4915550100200'));
+    // The line of both reads the picture of the contact once more.
+    await app.pictures();
   }, variant: onIPhone);
 
   testWidgets('what a bridge has said waits in the vault, and goes with the '
@@ -733,6 +848,38 @@ void main() {
       expect(store['contacts'], isNot(contains('secret')));
       // The package is never asked there: it does not know these systems.
       expect(contacts.calls, isEmpty);
+
+      // What the user has said of an entry holds in the next file, where it has
+      // one number more. Of two who could be meant it is neither.
+      String card(String name, List<String> lines) =>
+          'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:$name\r\n'
+          '${lines.join('\r\n')}\r\nEND:VCARD\r\n';
+      final keeper = inside(tester).read(addressBookProvider.notifier);
+      BookEntry entry(String name) =>
+          inside(tester)
+              .read(addressBookProvider)!
+              .book
+              .entries
+              .singleWhere((entry) => entry.name == name);
+      await choose(
+        card('Lena Brandt', ['TEL:+4915550100200']) +
+            card('Mira', ['TEL:+4915550100700']),
+      );
+      keeper
+        ..choose(named(app, 'insta'), entry('Lena Brandt'))
+        ..choose(named(app, 'signal'), entry('Mira'));
+      await app.settle();
+      await choose(
+        card('Lena Brandt', ['TEL:+4915550100200', 'TEL:+4915550100600']) +
+            card('Mira', ['TEL:+4915550100701']) +
+            card('Mira', ['TEL:+4915550100702']),
+      );
+      expect(named(app, 'insta').entry?.name, 'Lena Brandt');
+      expect(named(app, 'signal').entry, isNull);
+      // With the file from before they are back.
+      await choose(card('Mira', ['TEL:+4915550100700']));
+      expect(named(app, 'signal').entry?.name, 'Mira');
+
       await app.tap(find.widgetWithText(AppSwitchRow, en.contactsUse));
       expect(named(app, 'wa').entry, isNull);
       expect(store['contacts'], isNull);
