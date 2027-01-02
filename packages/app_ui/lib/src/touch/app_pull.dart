@@ -304,9 +304,11 @@ class _AppPullState extends State<AppPull> with SingleTickerProviderStateMixin {
         ..jump(0)
         ..delay = _seconds(AppDurations.look)
         ..target = 1;
-      _wave
-        ..jump(0)
-        ..target = 1;
+      if (!news.isTrouble) {
+        _wave
+          ..jump(0)
+          ..target = 1;
+      }
       _light.target = 0;
       _all.send(_slot, needs + _gap);
       _roomGoal = needs + _gap + AppPull.air;

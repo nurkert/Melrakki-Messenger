@@ -224,7 +224,7 @@ abstract final class PolarStrip {
       foot: 0.80,
       high: 0.62,
       folds: 1.15,
-      wide: 0.10,
+      wide: 0.07,
       start: 0.4,
       pace: 0.55,
       bright: 1.0,
@@ -235,7 +235,7 @@ abstract final class PolarStrip {
       foot: 0.60,
       high: 0.56,
       folds: 1.7,
-      wide: 0.085,
+      wide: 0.048,
       start: 2.6,
       pace: -0.42,
       bright: 0.85,
@@ -246,7 +246,7 @@ abstract final class PolarStrip {
       foot: 0.46,
       high: 0.46,
       folds: 2.3,
-      wide: 0.06,
+      wide: 0.036,
       start: 4.4,
       pace: 0.34,
       bright: 0.75,
@@ -337,32 +337,36 @@ abstract final class PolarStrip {
     for (var column = 0; column <= _columns; column++) {
       final s = column / _columns;
       final a = s * 2 * math.pi * one.folds;
-      // Where the ribbon turns back on itself it is seen twice, and is brighter.
       final x =
           -0.12 +
           1.24 * s +
           one.wide * math.sin(a * 1.35 + t) +
-          0.035 * math.sin(a * 2.9 - t * 1.3);
+          0.01 * math.sin(a * 2.9 - t * 1.3);
       final foot =
           one.foot +
           0.085 * math.sin(a * 0.9 + t * 0.8 + 1) +
           0.05 * math.cos(a * 1.35 + t);
       final rays =
-          0.5 + 0.5 * math.sin(s * 47 + t * 1.9) * math.sin(s * 19 - t * 1.1);
+          0.5 + 0.5 * math.sin(s * 83 + t * 1.9) * math.sin(s * 29 - t * 1.1);
       final fold = 0.5 + 0.5 * math.sin(a * 1.1 - t * 0.7 + number);
       final height = rise * (0.62 + 0.28 * fold + 0.2 * rays);
-      // There it stands edgewise and runs out, or its end would be a hard line.
-      final turn =
-          1.24 +
-          one.wide * 1.35 * 2 * math.pi * one.folds * math.cos(a * 1.35 + t) +
-          0.035 * 2.9 * 2 * math.pi * one.folds * math.cos(a * 2.9 - t * 1.3);
+      // Where the ribbon is gathered more of it is seen at once. It never turns
+      // back on itself: that would end in a hard line.
+      final gathered =
+          1 +
+          one.wide /
+              1.24 *
+              (1.35 * 2 * math.pi * one.folds) *
+              math.cos(a * 1.35 + t);
       final bright =
           strength *
-          _soft(0, 0.9, turn.abs()) *
-          (0.3 + 0.36 * fold + 0.34 * rays);
+          (0.28 + 0.3 * fold + 0.42 * rays * rays) *
+          (0.55 + 0.5 / gathered);
+      // Its head leans a little, each part its own way, as seen from below.
+      final lean = 0.05 * math.sin(a * 0.8 - t * 0.6 + number);
       for (final (way, color, part) in _rows) {
         final y = foot - height * (1 - way);
-        _places[place++] = sky.left + x * sky.width;
+        _places[place++] = sky.left + (x + lean * (1 - way)) * sky.width;
         _places[place++] = sky.top + y * sky.height;
         // Nothing of them is cut at the top.
         final alpha = bright * part * _soft(0, 0.2, y);
