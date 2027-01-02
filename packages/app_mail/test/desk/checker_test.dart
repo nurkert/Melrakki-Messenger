@@ -163,24 +163,24 @@ void main() {
     'a mail that rested without a verdict is looked at after a yes',
     () async {
       await shops();
+      // Signed and long here, so nobody was asked for its key.
       final id = await arrive(
-        _shop(
-          60,
-          more:
-              'DKIM-Signature: v=1; a=rsa-sha256; d=shop60.org; s=x; '
-              'h=from:subject:date; bh=YQ==; b=YQ==\r\n',
+        taken(
+          signedMails['good']!,
+          '${_pass}example.org; dmarc=pass header.from=example.org',
         ),
         received: now.subtract(const Duration(days: 40)),
       );
       await look();
-      await box().checks.rest(id);
-      final before = (await box().mail(id))!.verdict;
+      expect((await box().mail(id))!.verdict, isNull);
+      expect(await box().checks.due(now), isEmpty);
       await answer(CheckerAnswer.yes);
       await look();
-      final after = (await box().mail(id))!.verdict;
-      expect(after, isNotNull);
-      expect(after, isNot(before));
-      expect(after!.basis, VerdictBasis.providerHeader);
+      expect(
+        (await box().mail(id))!.verdict?.basis,
+        VerdictBasis.providerHeader,
+      );
+      expect(await markOf(id), SenderMark.none);
       expect(asked, isEmpty);
     },
   );
@@ -252,7 +252,7 @@ void main() {
     await desk.close();
     await storage.closeAll();
     await openDeskHere();
-    await held().forgetOld();
+    await comes('the old words go', () => !held().account.hasOldVerdicts);
     expect(await markOf(id), SenderMark.notChecked);
     expect(held().account.hasOldVerdicts, isFalse);
   });
