@@ -99,3 +99,18 @@ extension StoredContent on MailContent {
       ),
   ];
 }
+
+extension StoredHeadInTime on HeadInTime {
+  /// Every mail is stored, also one that nobody could read. If only the time was
+  /// too short, that is noted with it, and it is read again.
+  NewMail toNewMail({
+    required Uint8List head,
+    required int size,
+    required DateTime received,
+  }) =>
+      this.head?.toNewMail(head: head, size: size, received: received) ??
+      NewMail(head: head, size: size, received: received, links: links);
+
+  MailLinks get links =>
+      head?.links ?? (isLate ? const MailLinks.late() : const MailLinks.none());
+}

@@ -45,10 +45,14 @@ Row rowOfMail(NewMail mail, int received) => {
 ///    whose the mail is.
 /// 2. A newsletter is from its sender and no list, and programs are known.
 /// 3. Programs are known by more signs.
+///
+/// Below zero nobody could read it in time, and it is how often that is still
+/// tried.
 const headRules = 3;
+const lateTries = 2;
 
 Row rowOfLinks(int mailId, MailLinks links) => {
-  'read_with': headRules,
+  'read_with': links.isLate ? -lateTries : headRules,
   'mail_id': mailId,
   'refs': jsonEncode(links.references),
   'list_id': links.listId,

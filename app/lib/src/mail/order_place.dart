@@ -265,6 +265,15 @@ List<MailWayOut> orderWaysOut(
             (texts) => texts.orderDonePut(foreignName(card.number)),
           ),
         ),
+    for (final card in orders.apartOf(mail.id).take(most))
+      (
+        texts.orderTogether(foreignName(card.number)),
+        AppIcons.box,
+        () => go(
+          (orders) => orders.putTogether(card),
+          (texts) => texts.orderDoneTogether(foreignName(card.number)),
+        ),
+      ),
     for (final card in here.take(most))
       (
         texts.orderTakeOut(foreignName(card.number)),

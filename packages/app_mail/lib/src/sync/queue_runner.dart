@@ -35,29 +35,10 @@ final class QueueRunner {
   DateTime _later(MailEntry entry) =>
       _now().add(Duration(seconds: 5 << entry.tries.clamp(0, 9)));
 
-  static bool _isSending(MailEntry entry) => entry.work is SendWork;
-
-  /// When the next entry is due that is a mail to be sent, or that is none.
-  Future<DateTime?> nextDue({required bool ofSending}) async {
-    DateTime? next;
-    for (final entry in await _box.entries()) {
-      if (entry.state != EntryState.waiting ||
-          _isSending(entry) != ofSending ||
-          next != null && !entry.due.isBefore(next)) {
-        continue;
-      }
-      next = entry.due;
-    }
-    return next;
-  }
-
   /// Does what is due first, with all that can go in one step with it. Returns
   /// the folders that are different now, or null if nothing was due.
   Future<Set<int>?> doNext(ImapSession session) async {
-    final ready = [
-      for (final entry in await _box.readyEntries(limit: 200))
-        if (!_isSending(entry)) entry,
-    ];
+    final ready = await _box.readyEntries(limit: 200, ofSending: false);
     if (ready.isEmpty) return null;
     final first = ready.first;
     switch (first.work) {
@@ -94,7 +75,8 @@ final class QueueRunner {
         );
 
   Future<Map<int, MailFolder>> _folders() async => {
-    for (final folder in await _box.folders()) folder.id: folder,
+    for (final folder in await _box.folders(isCounted: false))
+      folder.id: folder,
   };
 
   /// Opens [folder] unless it is open, for the mails with [uids]. False if the
@@ -181,23 +163,23 @@ final class QueueRunner {
     } on MailFault catch (error) {
       fault = error;
     }
-    for (final (i, entry) in begun.indexed) {
-      final told = i == 0 ? news : const <FolderNews>[];
-      // To mark twice does no harm, so nothing of this is ever unknown.
-      await _box.settle(entry.id, switch (fault?.problem) {
-        null
-            when entry.places.every(
-                  (one) => gone.contains((one.folderId, one.uid)),
-                ) ||
-                entry.places.any(
-                  (one) => renumbered.containsKey(one.folderId),
-                ) =>
-          _untilRead(entry, news: told),
-        null => EntryDone(news: told),
-        MailProblem.refused => const EntryFailed(EntryProblem.refused),
-        _ => EntryPostponed(_later(entry), EntryProblem.noConnection),
-      });
-    }
+    // To mark twice does no harm, so nothing of this is ever unknown.
+    await _box.settleAll({
+      for (final (i, entry) in begun.indexed)
+        entry.id: switch (fault?.problem) {
+          null
+              when entry.places.every(
+                    (one) => gone.contains((one.folderId, one.uid)),
+                  ) ||
+                  entry.places.any(
+                    (one) => renumbered.containsKey(one.folderId),
+                  ) =>
+            _untilRead(entry, news: i == 0 ? news : const []),
+          null => EntryDone(news: i == 0 ? news : const []),
+          MailProblem.refused => const EntryFailed(EntryProblem.refused),
+          _ => EntryPostponed(_later(entry), EntryProblem.noConnection),
+        },
+    });
     await _noteRenumbered(renumbered);
     if (fault != null && !session.isOpen) throw fault;
     return places.keys.toSet();
@@ -546,8 +528,7 @@ final class QueueRunner {
     final sent = folders.values
         .where((folder) => folder.role == FolderRole.sent)
         .firstOrNull;
-    for (final entry in await _box.entries()) {
-      if (entry.state != EntryState.unknown) continue;
+    for (final entry in await _box.unknownEntries()) {
       switch (entry.work) {
         case FlagWork() || UploadWork():
           await _box.settle(
@@ -654,10 +635,8 @@ final class QueueRunner {
   }
 
   /// The mails that are to be sent now.
-  Future<List<MailEntry>> toSend() async => [
-    for (final entry in await _box.readyEntries(limit: 200))
-      if (_isSending(entry)) entry,
-  ];
+  Future<List<MailEntry>> toSend() =>
+      _box.readyEntries(limit: 200, ofSending: true);
 
   /// Sends one mail. Only after [session] has signed in, so that as little as
   /// possible can become unknown.

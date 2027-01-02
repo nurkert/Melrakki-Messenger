@@ -505,6 +505,23 @@ void main() {
     expect((await verdictOf(byHeader)).reasons, [Why.noProof]);
   });
 
+  test(
+    'one mail that cannot be checked does not keep the others away',
+    () async {
+      final others = [await arrive('From: a@example.org\r\n\r\n')];
+      final bad = await arrive(good);
+      others.add(await arrive('From: b@example.org\r\n\r\n'));
+      server = (_) => throw StateError('invented');
+      await check.checkDue();
+      for (final id in others) {
+        expect((await box.mail(id))!.verdict, isNotNull);
+      }
+      // It has another turn in the next round.
+      expect((await box.mail(bad))!.verdict, isNull);
+      expect(await box.checks.due(now), [bad]);
+    },
+  );
+
   test('a server is proposed from the mails that are here', () async {
     account = MailAccount(
       id: account.id,

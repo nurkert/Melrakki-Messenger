@@ -141,6 +141,9 @@ final class OrderSuggestion {
   final String newestMailId;
 }
 
+/// The user wants no cards proposed for the mails of this domain.
+typedef DeclinedOrders = ({String accountId, String domain});
+
 /// What a rule would do now.
 typedef OrderPreview = ({List<OrderCard> cards, int cardCount, int mailCount});
 
@@ -174,7 +177,14 @@ abstract interface class OrderDesk {
   Future<OrderUndo> remove(OrderRule rule);
 
   /// Never proposes anything for this domain again.
+  /// But see [allow].
   Future<OrderUndo> decline(OrderSuggestion suggestion);
+
+  /// Of all accounts, by their domains.
+  Future<List<DeclinedOrders>> declined();
+
+  /// Takes back [decline], whenever that was.
+  Future<OrderUndo> allow(DeclinedOrders declined);
 
   /// Puts a mail of the same conversation to a card. It changes nothing that
   /// the card says.
@@ -185,4 +195,10 @@ abstract interface class OrderDesk {
 
   /// The mails stand alone again, also those that come later for this order.
   Future<OrderUndo> takeApart(OrderCard card);
+
+  /// The cards of one conversation that were taken apart, as they would be now.
+  Future<List<OrderCard>> apartIn(String talkId);
+
+  /// Takes back [takeApart], whenever that was.
+  Future<OrderUndo> putTogether(OrderCard card);
 }

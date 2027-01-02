@@ -88,7 +88,7 @@ final class OrderPile {
   final _placesOf = <int, Set<_Place>>{};
   final _orders = <_Place, _Order>{};
   final _touched = <_Place>{};
-  var _cards = <_Made>[];
+  var _cards = <_Made>[], _apart = <_Made>[];
 
   Iterable<int> get mailIds => _mails.keys;
 
@@ -176,27 +176,36 @@ final class OrderPile {
     final touched = {..._touched};
     _touched.clear();
     if (touched.isEmpty) return [for (final one in _cards) one.card];
-    final next = <_Made>[];
+    final next = <_Made>[], apart = <_Made>[];
     for (final place in touched) {
       final order = _orders[place]!;
       if (order.own.isEmpty) {
         if (order.added.isEmpty) _orders.remove(place);
-      } else if (order.apart.isEmpty) {
+      } else {
         _work.made++;
-        next.add(_card(place, order));
+        (order.apart.isEmpty ? next : apart).add(_card(place, order));
       }
       if (slices.rest() case final Future<void> pause) await pause;
     }
-    _cards = [
-      for (final one in _cards)
-        if (!touched.contains(one.place)) one,
-    ];
-    for (final one in next) {
-      _insert(_cards, one, _byNewest);
-      if (slices.rest() case final Future<void> pause) await pause;
+    Future<List<_Made>> merged(List<_Made> before, List<_Made> made) async {
+      final all = [
+        for (final one in before)
+          if (!touched.contains(one.place)) one,
+      ];
+      for (final one in made) {
+        _insert(all, one, _byNewest);
+        if (slices.rest() case final Future<void> pause) await pause;
+      }
+      return all;
     }
+
+    _cards = await merged(_cards, next);
+    _apart = await merged(_apart, apart);
     return [for (final one in _cards) one.card];
   }
+
+  /// Those that the user has taken apart, as [cards] has found them last.
+  List<OrderCard> get apart => [for (final one in _apart) one.card];
 
   void close() => setRules(const []);
 

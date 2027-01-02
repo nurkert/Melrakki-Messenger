@@ -126,6 +126,15 @@ final class FiledMail {
   MailCursor get cursor => (time: millisOf(mail.received), id: mail.id);
 }
 
+/// What is needed of a mail to do something with all of its conversation. The
+/// values are those of [FiledMail].
+typedef BriefMail = ({
+  MailCursor cursor,
+  MailAddress? from,
+  bool isOwn,
+  List<int> copies,
+});
+
 /// The newest first.
 typedef FiledPage = ({List<FiledMail> mails, bool hasOlder, bool hasNewer});
 

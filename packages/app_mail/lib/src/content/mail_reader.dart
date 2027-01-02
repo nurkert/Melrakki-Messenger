@@ -43,6 +43,20 @@ Future<List<MailHead?>> readHeads(
   List<Uint8List> raw, {
   @visibleForTesting Duration together = ContentLimits.time,
   @visibleForTesting Duration alone = ContentLimits.head,
+}) async => [
+  for (final (:head, isLate: _) in await readHeadsInTime(
+    raw,
+    together: together,
+    alone: alone,
+  ))
+    head,
+];
+
+/// The same as [readHeads] for whoever stores what it says.
+Future<List<HeadInTime>> readHeadsInTime(
+  List<Uint8List> raw, {
+  Duration together = ContentLimits.time,
+  Duration alone = ContentLimits.head,
 }) async {
   if (raw.isEmpty) return const [];
   Future<List<MailHead?>?> read(List<Uint8List> some, Duration limit) async {
@@ -53,10 +67,15 @@ Future<List<MailHead?>> readHeads(
   }
 
   final all = await read(raw, together);
-  if (all != null) return all;
-  if (raw.length == 1) return const [null];
+  if (all != null) {
+    return [for (final head in all) (head: head, isLate: false)];
+  }
   return [
-    for (final one in raw) (await read([one], alone))?.single,
+    for (final one in raw)
+      switch (await read([one], alone)) {
+        null => (head: null, isLate: true),
+        final found => (head: found.single, isLate: false),
+      },
   ];
 }
 

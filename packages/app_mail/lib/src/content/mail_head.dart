@@ -222,3 +222,8 @@ enum MailWarning {
   /// A longer text than is read.
   textCut,
 }
+
+/// What reading the headers of a mail has come to. With `isLate` there was no
+/// answer. That says little about the mail: the time is real time, and the
+/// device can have slept.
+typedef HeadInTime = ({MailHead? head, bool isLate});

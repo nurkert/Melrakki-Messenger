@@ -350,7 +350,8 @@ final class MailLinks {
     String listName = '',
     Iterable<String> answersTo = const [],
     this.isMachineMade = false,
-  }) : references = List.unmodifiable(_few(references)),
+  }) : isLate = false,
+       references = List.unmodifiable(_few(references)),
        listId = nameOrNull(listId, 255),
        listName = cleanName(listName),
        answersTo = List.unmodifiable(
@@ -358,12 +359,21 @@ final class MailLinks {
              .take(MailLimits.answersTo),
        );
 
-  const MailLinks.none()
+  const MailLinks.none() : this._empty(isLate: false);
+
+  /// Of a mail whose headers could not be read in time.
+  const MailLinks.late() : this._empty(isLate: true);
+
+  const MailLinks._empty({required this.isLate})
     : references = const [],
       listId = null,
       listName = '',
       answersTo = const [],
       isMachineMade = false;
+
+  /// Nobody knows yet what the mail says. It is read again, see
+  /// `MailBox.readLate`.
+  final bool isLate;
 
   /// Message IDs of earlier mails: `References`, then `In-Reply-To`.
   final List<String> references;
