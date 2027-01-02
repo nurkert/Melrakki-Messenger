@@ -152,7 +152,6 @@ class _MailAvatarState extends ConsumerState<MailAvatar> {
       fadesIn: _fadesIn,
       size: size,
       isEnd: isEnd,
-      isSeveral: talk.addresses.length > 1 && !isEnd,
       icon: switch (talk.kind) {
         ConversationKind.person => null,
         ConversationKind.list => AppIcons.group,

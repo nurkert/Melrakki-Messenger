@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../icons/app_icon.dart';
@@ -61,7 +63,6 @@ class AppAvatar extends StatelessWidget {
     this.size = 40,
     this.ground,
     this.isEnd = false,
-    this.isSeveral = false,
     this.quiet = 0,
   }) : assert(quiet >= 0 && quiet <= 1);
 
@@ -91,8 +92,9 @@ class AppAvatar extends StatelessWidget {
   final ServiceLook? service;
 
   /// More services through which somebody is reached, the more important first.
-  /// The sign of one looks out beside that of [service], and of further ones
-  /// only their number.
+  /// With another one than [service] there is no sign: a thin ring around the
+  /// picture has a part for each, see [AppServiceRing]. Nothing says so aloud
+  /// here, so whoever uses it has to.
   final List<ServiceLook> others;
   final double size;
 
@@ -102,10 +104,6 @@ class AppAvatar extends StatelessWidget {
   /// Whether it is the round end of something as high as it is. The mark of a
   /// service stays within that height then, and stands a little further out.
   final bool isEnd;
-
-  /// It stands for more than one: another circle looks out behind it. Nothing
-  /// says so aloud here, so whoever uses it has to.
-  final bool isSeveral;
 
   /// 1 takes the colour out: nothing connects the user with them yet. 0 is as
   /// everywhere, and in between it is on its way.
@@ -136,6 +134,30 @@ class AppAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final services = {?service, ...others};
+    final face = services.length < 2
+        ? _face(context, size, service: service, isEnd: isEnd)
+        // Within its size: every picture of a list is equally large, and
+        // nothing reaches out of a row. On the edge of a title the ring would
+        // look like a broken one of that.
+        : AppServiceRing(
+            services: [...services],
+            size: size,
+            inset: isEnd ? 3 : 0,
+            builder: _face,
+          );
+    return label == null
+        ? face
+        : Semantics(image: true, label: label, child: face);
+  }
+
+  /// The circle itself, with the sign of one [service].
+  Widget _face(
+    BuildContext context,
+    double size, {
+    ServiceLook? service,
+    bool isEnd = false,
+  }) {
     final theme = AppTheme.of(context);
     final colors = theme.colors;
     final pair = avatarColorsFor(id);
@@ -153,7 +175,6 @@ class AppAvatar extends StatelessWidget {
       quiet,
     )!;
     final picture = this.picture;
-    final service = this.service;
     final letters = Center(
       child: icon != null
           ? AppIcon(icon!, size: size * 0.5, color: foreground)
@@ -170,7 +191,6 @@ class AppAvatar extends StatelessWidget {
         !isComing &&
         label == null &&
         service == null &&
-        !isSeveral &&
         !isEnd &&
         !MediaQuery.highContrastOf(context)) {
       // Letters alone need nothing to lie on each other.
@@ -204,39 +224,13 @@ class AppAvatar extends StatelessWidget {
         ),
       ),
     };
-    final result = ExcludeSemantics(
+    return ExcludeSemantics(
       child: SizedBox.square(
         dimension: size,
         child: Stack(
           clipBehavior: Clip.none,
           fit: StackFit.expand,
           children: [
-            if (isSeveral) ...[
-              PositionedDirectional(
-                start: size * 0.13,
-                end: -size * 0.13,
-                top: -size * 0.07,
-                bottom: size * 0.07,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Color.lerp(background, ground ?? colors.pane, 0.25),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ),
-              Positioned.fill(
-                left: -2,
-                right: -2,
-                top: -2,
-                bottom: -2,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: ground ?? colors.pane,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ),
-            ],
             // The ground is a circle by itself. Cutting costs time in a list,
             // so only a picture is cut.
             DecoratedBox(
@@ -286,10 +280,11 @@ class AppAvatar extends StatelessWidget {
               PositionedDirectional(
                 end: isEnd ? -size * 0.145 : -3,
                 bottom: isEnd ? size * 0.07 : -3,
-                child: _signs(
-                  service,
-                  size * 0.2 + 9,
-                  ground ??
+                child: AppServiceBadge(
+                  service: service,
+                  size: size * 0.2 + 9,
+                  ground:
+                      ground ??
                       (isEnd
                           ? Color.alphaBlend(colors.glass, colors.window)
                           : colors.pane),
@@ -297,35 +292,6 @@ class AppAvatar extends StatelessWidget {
               ),
           ],
         ),
-      ),
-    );
-    return label == null
-        ? result
-        : Semantics(image: true, label: label, child: result);
-  }
-
-  Widget _signs(ServiceLook service, double size, Color ground) {
-    Widget sign(ServiceLook service) =>
-        AppServiceBadge(service: service, size: size, ground: ground);
-    if (others.isEmpty) return sign(service);
-    // The first one lies on top, at the place that it has alone.
-    final signs = [
-      if (others.length > 1)
-        _MoreServices(others.length - 1, size: size, ground: ground),
-      sign(others.first),
-      sign(service),
-    ];
-    // Each covers a part of the one before it.
-    final step = size * 0.84;
-    return SizedBox(
-      width: size + step * (signs.length - 1),
-      height: size,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          for (final (i, sign) in signs.indexed)
-            PositionedDirectional(start: step * i, top: 0, child: sign),
-        ],
       ),
     );
   }
@@ -418,38 +384,84 @@ class AppServiceBadge extends StatelessWidget {
   }
 }
 
-/// How many more there are, in the place of a sign.
-class _MoreServices extends StatelessWidget {
-  const _MoreServices(this.count, {required this.size, required this.ground});
+/// A thin ring around the picture of somebody who is reached in several ways:
+/// a part for each of [services], in its colour. The first begins at the top,
+/// and the others follow clockwise.
+///
+/// It takes the place of signs, which would lie on the face. Whoever does not
+/// see the colours reads the names in the title.
+class AppServiceRing extends StatelessWidget {
+  const AppServiceRing({
+    super.key,
+    required this.services,
+    required this.size,
+    this.inset = 0,
+    required this.builder,
+  });
 
-  final int count;
-  final double size;
-  final Color ground;
+  /// Each of them once.
+  final List<ServiceLook> services;
+
+  /// Of all of it, and how much of that stays free around the ring.
+  final double size, inset;
+
+  /// The picture, as large as it is told.
+  final Widget Function(BuildContext context, double size) builder;
+
+  /// What stays free inside of it.
+  static const _space = 2.0;
 
   @override
   Widget build(BuildContext context) {
-    final theme = AppTheme.of(context);
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: theme.colors.textMuted,
-        shape: BoxShape.circle,
-        boxShadow: [BoxShadow(color: ground, spreadRadius: 2.5)],
-      ),
-      child: Text(
-        '+$count',
-        // The circle does not grow with the text.
-        textScaler: TextScaler.noScaling,
-        style: theme
-            .text(
-              size * 0.52,
-              weight: FontWeight.w700,
-              color: theme.colors.background,
-            )
-            .copyWith(letterSpacing: 0, height: 1),
+    final colors = AppTheme.of(context).colors;
+    final width = MediaQuery.highContrastOf(context) ? 3.0 : 1.5;
+    return SizedBox.square(
+      dimension: size,
+      child: CustomPaint(
+        painter: _ServiceRing(
+          [for (final service in services) service.color(colors)],
+          width: width,
+          inset: inset,
+        ),
+        child: Center(
+          child: builder(context, size - 2 * (inset + width + _space)),
+        ),
       ),
     );
   }
+}
+
+class _ServiceRing extends CustomPainter {
+  const _ServiceRing(this.colors, {required this.width, required this.inset});
+
+  final List<Color> colors;
+  final double width, inset;
+
+  /// Between two parts.
+  static const _gap = 3.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final area = (Offset.zero & size).deflate(inset + width / 2);
+    final part = 2 * math.pi / colors.length;
+    final gap = _gap / (area.width / 2);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width;
+    for (final (i, color) in colors.indexed) {
+      canvas.drawArc(
+        area,
+        -math.pi / 2 + i * part + gap / 2,
+        part - gap,
+        false,
+        paint..color = color,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ServiceRing old) =>
+      width != old.width ||
+      inset != old.inset ||
+      !listEquals(colors, old.colors);
 }
