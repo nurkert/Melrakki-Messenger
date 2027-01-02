@@ -95,10 +95,10 @@ void main() {
       await hands.closeDialogs();
       expect(find.byType(MailTile), findsNothing);
       expect(hands.tile('Mira'), findsOneWidget);
-      expect(
-        _filesOf(hands).length,
-        lessThan(mailFiles.length),
-        reason: '$mailFiles',
+      // The account leaves the list first, and then its files go.
+      await hands.comes(
+        'less files than $mailFiles',
+        () => _filesOf(hands).length < mailFiles.length,
       );
       await hands.restart();
       expect(find.byType(MailTile), findsNothing);
