@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../chats/session_providers.dart';
 import '../home/link_dialog.dart';
 import '../media/avatar_store.dart';
 import '../shared/failure_text.dart';
@@ -98,6 +99,9 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
   /// The account whose page is open.
   String? _shown;
   int _unsent = 0;
+
+  /// A text that was begun for a mail from there.
+  bool _hasBegun = false;
 
   /// What is known about the provider, without asking anybody, and of whom.
   MailProviderHint? _hint;
@@ -432,6 +436,10 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
     await _run(() async => unsent = await _desk.countUnsent(account.id));
     if (!mounted) return;
     _unsent = unsent;
+    _hasBegun = ref
+        .read(localStoreProvider)
+        .all(mailDraftsOf(account.id))
+        .any((text) => text.trim().isNotEmpty);
     _go(_Step.remove);
   }
 
@@ -1109,6 +1117,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
                 tone: AppNoticeTone.warning,
                 text: texts.mailsRemoveUnsent(_unsent),
               ),
+            if (_hasBegun) _words(texts.mailsRemoveBegun),
             _state(texts, _Step.remove),
           ],
         ),

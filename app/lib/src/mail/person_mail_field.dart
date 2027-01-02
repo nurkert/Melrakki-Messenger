@@ -19,6 +19,7 @@ class PersonMailField extends ConsumerStatefulWidget {
     required this.maxHeight,
     required this.takesFocus,
     required this.onStored,
+    this.ownAddress,
   });
 
   final MailTalk talk;
@@ -26,6 +27,9 @@ class PersonMailField extends ConsumerStatefulWidget {
 
   /// The keyboard goes to it as soon as it is there.
   final bool takesFocus;
+
+  /// From which own address it goes, if the person writes to several of them.
+  final String? ownAddress;
 
   /// The mail is among the others now, and waits to go out.
   final ValueChanged<MailItem> onStored;
@@ -55,6 +59,9 @@ class PersonMailFieldState extends ConsumerState<PersonMailField>
   /// Only while it is this field that the user has before them.
   @override
   bool get maySendMail => ref.read(mailWayProvider) == widget.talk.id;
+
+  @override
+  String? get ownAddress => widget.ownAddress;
 
   @override
   void onMailStored(MailItem sent) => widget.onStored(sent);

@@ -601,10 +601,16 @@ final class FakeAccount
   /// Chats that take as long as this to open.
   final opening = <String, Future<void>>{};
 
+  /// And those that do not open.
+  final openFailures = <String, AccountFailure>{};
+
   @override
   Future<ChatTimeline> openTimeline(String chatId) async {
     await call('openTimeline $chatId');
     await opening[chatId];
+    if (openFailures[chatId] case final failure?) {
+      throw AccountException(failure);
+    }
     return timelines.putIfAbsent(chatId, () => FakeTimeline([]))
       ..ignored = ignoredPeople
       ..closes = 0;

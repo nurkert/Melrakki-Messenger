@@ -58,6 +58,26 @@ final class MailNowNotifier extends Notifier<MailNow> {
   }
 }
 
+/// A text for a mail goes with the account that would send it: nothing leads to
+/// it any more, and it may not lie in the vault for ever. Watched by the home
+/// screen.
+final mailDraftsGoProvider = Provider<void>((ref) {
+  // Without a desk nobody knows which accounts there are.
+  if (ref.watch(mailDeskProvider) == null) return;
+  ref.watch(
+    mailNowProvider.select(
+      (now) => now.accounts.map((one) => one.id).join(' '),
+    ),
+  );
+  final accounts = ref.read(mailNowProvider).accounts;
+  final store = ref.read(localStoreProvider);
+  for (final name in store.namesWith(mailDraftName(MailTalk.idPrefix))) {
+    if (!accounts.any((one) => name.startsWith(mailDraftsOf(one.id)))) {
+      store[name] = null;
+    }
+  }
+});
+
 /// The conversations by mail for the list, the newest first. Mail belongs to the
 /// vault and not to the account for chats, and is shown once that is there.
 final mailTalksProvider = Provider<List<MailTalk>>((ref) {
@@ -522,18 +542,25 @@ final class _Steps implements MailStep {
 /// Under which name the vault keeps the text that is not sent yet.
 String mailDraftName(String talkId) => 'mail_draft:$talkId';
 
+/// With what the names of all such texts of one account begin.
+String mailDraftsOf(String accountId) =>
+    mailDraftName('${MailTalk.idPrefix}$accountId:');
+
 /// A mail that was read for the screen, with its bytes.
 typedef ReadMailNow = ({Uint8List raw, ViewedMail viewed});
 
-/// Reads mails for the screen. Tests replace it, because it uses isolates.
+/// Reads mails for the screen.
 typedef ReadsMail = Future<ViewedMail> Function(
   Uint8List raw,
   Iterable<String> knownDomains,
 );
 
+/// Reads mails in tests, without an isolate.
+@visibleForTesting
+ReadsMail? otherMailReader;
+
 final readsMailProvider = Provider<ReadsMail>(
-  (_) =>
-      (raw, known) => viewMail(raw, knownDomains: known),
+  (_) => otherMailReader ?? (raw, known) => viewMail(raw, knownDomains: known),
 );
 
 /// The mails of one open conversation or folder that were read already. Two at a time: a
@@ -545,21 +572,77 @@ final class MailsRead {
   final ReadsMail _read;
   final Iterable<String> Function() _known;
   final _all = <String, Future<ReadMailNow>>{};
+  final _done = <String, ReadMailNow>{};
+
+  /// Why one could not be read before it was shown. Whoever shows it says that,
+  /// without another question to the server.
+  final _failed = <String, Object>{};
   final _waiting = <Completer<void>>[];
   var _running = 0;
 
   /// So many stay in memory. Each can have many megabytes.
   static const _most = 40;
 
+  /// A larger one is read after a press: a phone may be on the road.
+  static const byItself = 3 * 1000 * 1000;
+
+  /// As many as can stand on a screen when a conversation is opened.
+  static const _first = 8;
+
+  /// What was read already, for whoever draws it now.
+  ReadMailNow? ready(String mailId) => _done[mailId];
+
+  /// Those of [mails], the newest first, that are to be seen at once and were
+  /// not read yet, although this device has them.
+  List<String> awaited(List<MailItem> mails) => [
+    for (final mail in mails.take(_first))
+      if (mail.preview != null &&
+          mail.size <= byItself &&
+          !_done.containsKey(mail.id))
+        mail.id,
+  ];
+
+  /// Reads them, so that they stand there as they are from the first frame on.
+  /// Nobody waits long for that.
+  Future<void> prepare(List<String> mailIds) async {
+    if (mailIds.isEmpty) return;
+    final over = Completer<void>();
+    final timer = Timer(AppDurations.late, over.complete);
+    void done() {
+      if (!over.isCompleted) over.complete();
+    }
+
+    unawaited(
+      Future.wait([
+        for (final id in mailIds)
+          of(id).then<void>(
+            (_) {},
+            onError: (Object failure) => _failed[id] = failure,
+          ),
+      ]).then((_) => done()),
+    );
+    await over.future;
+    timer.cancel();
+  }
+
   Future<ReadMailNow> of(String mailId) {
+    if (_failed.remove(mailId) case final failure?) {
+      return Future.error(failure);
+    }
     final known = _all[mailId];
     final read = _all[mailId] = known ?? _load(mailId);
     if (known == null) {
-      if (_all.length > _most) unawaited(_all.remove(_all.keys.first));
+      if (_all.length > _most) {
+        final oldest = _all.keys.first;
+        unawaited(_all.remove(oldest));
+        _done.remove(oldest);
+      }
       // Another try may ask again.
       unawaited(
         read.then(
-          (_) {},
+          (now) {
+            if (_all[mailId] == read) _done[mailId] = now;
+          },
           onError: (_) {
             if (_all[mailId] == read) unawaited(_all.remove(mailId));
           },

@@ -44,6 +44,9 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
   /// goes out.
   bool get maySendMail => true;
 
+  /// From which own address it goes, where that has to be said.
+  String? get ownAddress => null;
+
   void onMailStored(MailItem sent);
 
   /// The last mail was taken back, so the conversation is gone. Its text is in
@@ -237,9 +240,11 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
         onAttach: _isSending ? null : attach,
         attachLabel: texts.attachButton,
         head: AppMailBar(
-          to: isToAll
-              ? texts.mailToMany(address, others)
-              : texts.mailTo(address),
+          to: [
+            isToAll ? texts.mailToMany(address, others) : texts.mailTo(address),
+            if (ownAddress case final own?)
+              texts.mailFromOwn(readableAddress(own)),
+          ].join(' · '),
           subject: answered == null ? '' : texts.mailSubject(answered.subject),
           onOpen:
               answerFocus.hasFocus ||

@@ -30,6 +30,7 @@ class AppMailCard extends StatelessWidget {
     this.quote,
     required this.pieces,
     this.preview,
+    this.isBeginning = false,
     required this.texts,
     required this.pictures,
     required this.onLink,
@@ -65,6 +66,10 @@ class AppMailCard extends StatelessWidget {
   /// The first words, while [pieces] are not read yet, or what stands in their
   /// place. Quiet, because it is not all.
   final String? preview;
+
+  /// The rest of [preview] is here in a moment. It has its letters already, so
+  /// that the words do not change when it comes.
+  final bool isBeginning;
   final AppMailTexts texts;
   final AppMailPictures pictures;
   final ValueChanged<ShownLink> onLink;
@@ -244,9 +249,14 @@ class AppMailCard extends StatelessWidget {
           ),
         if (preview case final preview?)
           Padding(
-            padding: EdgeInsets.symmetric(vertical: theme.space(3)),
+            padding: EdgeInsets.symmetric(
+              vertical: theme.space(isBeginning ? 2 : 3),
+            ),
             child: onOpen == null
-                ? Text(preview, style: quiet)
+                ? Text(
+                    preview,
+                    style: isBeginning ? theme.text(AppTextSizes.body) : quiet,
+                  )
                 : Text(
                     preview,
                     maxLines: 4,

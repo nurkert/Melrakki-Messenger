@@ -316,6 +316,7 @@ class _ChatsState extends ConsumerState<_Chats> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(mailDraftsGoProvider);
     ref.listen(accountStateProvider, (_, next) => _renewAgain(next));
     ref.listen(leavingQuestionProvider, (_, chat) {
       if (chat == null) return;
