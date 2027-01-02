@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app_core/app_core.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 
 /// One message, or the pictures of an album, with its place among its
 /// neighbours.
@@ -58,6 +59,23 @@ final class MessageRow {
   /// How long nobody had written before this, if that was [longSilence] or more.
   /// Null above the oldest message that is loaded: there could be more.
   final Duration? silence;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MessageRow &&
+      identical(other.message, message) &&
+      listEquals(other.album, album) &&
+      other.startsDay == startsDay &&
+      other.isFirst == isFirst &&
+      other.isLast == isLast &&
+      other.joinsOlder == joinsOlder &&
+      other.joinsNewer == joinsNewer &&
+      other.startsBackup == startsBackup &&
+      other.isLoneBackup == isLoneBackup &&
+      other.silence == silence;
+
+  @override
+  int get hashCode => Object.hash(message, album.length, isFirst, isLast);
 
   /// The same between other neighbours, see `mergeWays`.
   MessageRow among({
@@ -425,5 +443,25 @@ final class TimelineRows {
       }
     }
     return TimelineRows._(messages, List.from(rows, growable: false), this);
+  }
+}
+
+/// The messages of [next] that were in [last] as well and are not the same any
+/// more, as they were and as they are. Each list is gone through once: both can
+/// have many thousands.
+Iterable<(Message before, Message now)> changedMessages(
+  List<Message> last,
+  List<Message> next,
+) sync* {
+  Map<String, Message>? byKey;
+  final same = Set<Message>.identity()..addAll(last);
+  for (final message in next) {
+    if (same.contains(message)) continue;
+    byKey ??= {
+      // The first one counts, and its key more than the ID of another one.
+      for (final one in last.reversed) one.id: one,
+      for (final one in last.reversed) one.key: one,
+    };
+    if (byKey[message.key] case final before?) yield (before, message);
   }
 }
