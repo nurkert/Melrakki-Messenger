@@ -465,6 +465,18 @@ void main() {
       expect(await numbers(), {for (final name in _names) name: 1});
     });
 
+    test('finds them also if a mark was left from an earlier end', () async {
+      await expectLater(endInTheMiddle(done: {}), _throws(NotForward.putBack));
+      before.renameSync('${before.path}.part');
+      final session = await unlock();
+      await expectLater(
+        session.bringForward((_, _) async => throw const FormatException()),
+        _throws(NotForward.putBack),
+      );
+      await session.close();
+      expect(await numbers(), {for (final name in _names) name: 1});
+    });
+
     test('a step that loses the mark does not count', () async {
       final session = await unlock();
       await expectLater(
