@@ -1503,11 +1503,12 @@ final class _App {
         matching: find.text('Connected'),
       ),
     );
-    await waitForValue(() {
-      if (find.byType(AppDialog).evaluate().isEmpty) return true;
-      unawaited(tester.sendKeyEvent(LogicalKeyboardKey.escape));
-      return null;
-    });
+    // One page lies behind the other.
+    for (var i = 0; find.byType(AppDialog).evaluate().isNotEmpty; i++) {
+      if (i == 200) fail('the dialog stays open');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     await _inMail(() async {
       await waitFor(_onCard('$marker by mail'));
       await press('Answer');
