@@ -673,6 +673,9 @@ void main() {
       '@wanderfalke:example.org',
       '@signal_schleiereule:example.org',
     ]);
+    await phone.account.joins.rename({
+      '@wasseramsel:example.org',
+    }, 'Zaunkönigin');
     final mac = await nextDevice(user, recoveryKey, isPlain: true);
     mac.write('!b:example.org', 'Ein Faultier');
     await agree([phone, mac]);
@@ -696,6 +699,8 @@ void main() {
       Mark('name of a bridge', 'Eisvogel'),
       Mark('person', 'wanderfalke'),
       Mark('the same person elsewhere', 'schleiereule'),
+      Mark('who was named', 'wasseramsel'),
+      Mark('the name by hand', 'Zaunkönigin'),
       Mark('keys of a shortcut', 'Murmeltier'),
       Mark.bytes('sharing key', phone.note.key!.bytes),
     ];

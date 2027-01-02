@@ -450,9 +450,21 @@ final class MailHands {
   Finder card(String text) =>
       find.ancestor(of: said(text), matching: find.byType(AppMailCard));
 
-  /// The words on a card, which is as wide as the conversation itself.
-  Finder onCard(String text) =>
-      find.descendant(of: find.byType(AppMailCard), matching: said(text)).first;
+  /// The words of mails on their cards, which are as wide as the conversation
+  /// itself. Not where an answer repeats them above its own.
+  Finder onCards(String text) => find.descendant(
+    of: find.byType(AppMailCard),
+    matching: find.byElementPredicate(
+      (e) => switch (e.widget) {
+        RichText(text: final said) =>
+          said.toPlainText().contains(text) &&
+              e.findAncestorWidgetOfExactType<AppQuote>() == null,
+        _ => false,
+      },
+    ),
+  );
+
+  Finder onCard(String text) => onCards(text).first;
 
   /// The same for the mail that says [text].
   Future<void> inMenuOf(String text, Pattern entry) =>

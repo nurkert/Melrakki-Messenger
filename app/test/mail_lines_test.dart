@@ -27,11 +27,11 @@ void main() {
           final container = ProviderContainer(
             overrides: [
               mailDeskProvider.overrideWithValue(world.desk),
-              openChatProvider.overrideWithBuild((_, _) => null),
-              quietOpenProvider.overrideWithBuild((_, _) => false),
               bookedPeopleProvider.overrideWithValue(
                 BookedPeople(AddressBook.none, joined: JoinedPeople.none),
               ),
+              openChatProvider.overrideWithBuild((_, _) => null),
+              quietOpenProvider.overrideWithBuild((_, _) => false),
               awayChatsProvider.overrideWithValue(const <String>{}),
               joinedPeopleProvider.overrideWithBuild(
                 (_, _) => JoinedPeople.none,
