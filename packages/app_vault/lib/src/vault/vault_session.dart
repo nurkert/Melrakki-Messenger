@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:app_core/app_core.dart';
+import 'package:app_core/stored.dart' show NoRoomForStep, markOfCopy;
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:sodium/sodium_sumo.dart';
@@ -31,6 +32,8 @@ final class Forward {
     required this.known,
     required this.behind,
     required this.copied,
+    this.marks = const {},
+    this.marked = const {},
   });
 
   /// For a vault in which nothing is behind.
@@ -50,6 +53,16 @@ final class Forward {
 
   /// With those that are [behind].
   final Set<String> copied;
+
+  /// See `Vault.marks`.
+  final Set<String> marks;
+
+  /// Those that have a mark now.
+  Set<String> marked;
+
+  /// Whether the copy that counts is from this session. Any other one has
+  /// nothing to do with the vault as it is.
+  bool isOwn = false;
 
   /// What makes the copy now.
   KeyChange? copying;
@@ -212,9 +225,11 @@ final class VaultSession implements LockTarget {
   }
 
   /// Whether databases have to take steps before this version can use them, or
-  /// the copy from before such steps is still there.
+  /// something is left of that: a copy that counts, or a mark.
   bool get needsForward =>
-      _forward.behind.isNotEmpty || _forward.copy.leavesSomething;
+      _forward.behind.isNotEmpty ||
+      _forward.marked.isNotEmpty ||
+      _forward.copy.counts;
 
   /// Brings the databases that are behind to this version. To be called before
   /// any other than the [mainDatabase] is opened.
@@ -258,7 +273,9 @@ final class VaultSession implements LockTarget {
     final behind = _forward.behind;
     if (behind.isNotEmpty) {
       // From a try in this session that did not come to its end.
-      if (copy.counts) await _putBack();
+      if (_forward.isOwn && copy.counts) await _putBack();
+      // Or from an end before the copy counted. It may not get into a new one.
+      await _unmark();
       if (isAsked) copy.tries = 0;
       if (!withoutCopy) {
         final tries = copy.tries;
@@ -277,13 +294,18 @@ final class VaultSession implements LockTarget {
           await steps({...behind}, _openCopied);
           await _requireSteps(behind);
           _requireOpen();
-        } catch (_) {
+        } catch (error) {
           if (!isOpen) {
             // That was no fault of the steps.
             copy.tries = tries;
             throw StateError('the vault is closed');
           }
           await _putBack();
+          if (_isFull(error)) {
+            // Nor was this. Without the copy there may be enough.
+            copy.tries = tries;
+            throw const VaultNotForward(NotForward.noRoom);
+          }
           throw const VaultNotForward(NotForward.putBack);
         }
       }
@@ -295,7 +317,60 @@ final class VaultSession implements LockTarget {
     } on FileSystemException {
       throw const VaultNotForward(NotForward.copyStays);
     }
+    _forward.isOwn = false;
+    await _unmark();
     copy.tries = 0;
+  }
+
+  static bool _isFull(Object error) => switch (error) {
+    NoRoomForStep() => true,
+    KeyNotChanged(:final failure) => failure == ProtectionFailure.diskFull,
+    DatabaseException() => error.getResultCode() == 13, // SQLITE_FULL
+    FileSystemException() => isDiskFull(error),
+    _ => false,
+  };
+
+  /// From now on a version of the app that knows of no copies leaves the vault
+  /// alone. In the file itself and not only in its journal, which goes first
+  /// when the copy is put back.
+  Future<void> _mark() async {
+    final names = _forward.copied.intersection(_forward.marks);
+    for (final name in names.isEmpty ? const [mainDatabase] : names) {
+      final db = await _opened(name);
+      await db.execute('PRAGMA fullfsync = ON');
+      await db.execute('PRAGMA checkpoint_fullfsync = ON');
+      _forward.marked = {..._forward.marked, name};
+      await _setNumber(db, (found) => found + markOfCopy);
+      CopyBefore.onChange?.call();
+      final [log] = await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+      if (log['busy'] != 0) throw StateError('the mark is not in the file');
+    }
+  }
+
+  Future<void> _unmark() async {
+    try {
+      for (final name in _forward.marked) {
+        await _setNumber(
+          await _opened(name),
+          (found) => found >= markOfCopy ? found - markOfCopy : found,
+        );
+      }
+      _forward.marked = const {};
+    } catch (error) {
+      if (!isOpen) throw StateError('the vault is closed');
+      throw VaultNotForward(
+        _isFull(error) ? NotForward.noRoom : NotForward.unfinished,
+      );
+    }
+  }
+
+  static Future<void> _setNumber(
+    Database db,
+    int Function(int found) change,
+  ) async {
+    final [row] = await db.rawQuery(schemaVersion);
+    CopyBefore.onChange?.call();
+    await db.execute('$schemaVersion = ${change(row.values.single! as int)}');
   }
 
   Future<Database> _openCopied(String name) async {
@@ -311,8 +386,11 @@ final class VaultSession implements LockTarget {
           in _forward.known[name]!.entries) {
         final rows = await db.rawQuery(statement);
         if (rows.isEmpty) continue;
-        if ((int.tryParse('${rows.first.values.first}') ?? 0) < newest) {
-          throw StateError('$name has not taken its steps');
+        final found = int.tryParse('${rows.first.values.first}') ?? 0;
+        final isMarked =
+            statement == schemaVersion && _forward.marked.contains(name);
+        if (found < newest + (isMarked ? markOfCopy : 0)) {
+          throw StateError('$name has not taken its steps, or lost its mark');
         }
       }
     }
@@ -351,20 +429,15 @@ final class VaultSession implements LockTarget {
         ),
       );
       _requireOpen();
+      await _mark();
+      _requireOpen();
       copy.finish();
+      _forward.isOwn = true;
     } catch (error) {
       // What a full disk has taken comes back before it is asked for.
-      try {
-        await copy.drop();
-      } on FileSystemException {
-        // The next try deletes it first.
-      }
+      await copy.tidy();
       if (!isOpen) throw StateError('the vault is closed');
-      final isFull = switch (error) {
-        KeyNotChanged(:final failure) => failure == ProtectionFailure.diskFull,
-        FileSystemException() => isDiskFull(error),
-        _ => false,
-      };
+      final isFull = _isFull(error);
       throw VaultNotForward(
         isFull ? NotForward.noRoom : NotForward.notCopied,
         missing: isFull ? missing() : null,
@@ -385,7 +458,10 @@ final class VaultSession implements LockTarget {
             _ignoring(open.then(EncryptedDatabase.close)),
       ]).timeout(const Duration(seconds: 30));
       await _filesClosed.timeout(const Duration(seconds: 30));
-      await _forward.copy.putBack();
+      await _forward.copy.putBack(_forward.marked);
+      _forward
+        ..marked = _forward.marked.difference(_forward.copied)
+        ..isOwn = false;
     } on Exception {
       throw const VaultNotForward(NotForward.unfinished);
     }

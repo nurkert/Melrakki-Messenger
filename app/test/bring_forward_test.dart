@@ -11,6 +11,7 @@ import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/environment.dart';
 import 'package:app/src/start/local_store.dart';
 import 'package:app_core/app_core.dart';
+import 'package:app_core/stored.dart' show NoRoomForStep;
 import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/app_vault.dart';
 import 'package:flutter/widgets.dart';
@@ -269,6 +270,31 @@ void main() {
 
     app.bringForward = null;
     await type(app);
+    await expectArrives(former);
+  });
+
+  testWidgets('a disk that is full in a step lets one go on without a copy', (
+    tester,
+  ) async {
+    final former = await create(tester);
+    final app = former.app;
+    app.bringForward = (profile, behind, open) async {
+      await _steps(profile, {'matrix'}, open);
+      throw const NoRoomForStep();
+    };
+    await app.start();
+    // As often as somebody likes: that is no end that nobody can explain.
+    for (var i = 0; i < 3; i++) {
+      await type(app);
+      await app.until(() => app.phase is NotBroughtForward);
+      expect(find.text('Not enough room for the new version'), findsOneWidget);
+      await app.tap(find.text('Lock'));
+    }
+    await type(app);
+    await app.until(() => app.phase is NotBroughtForward);
+    await expectSilence(former);
+    await app.tap(find.text('Go on without a copy'));
+    await app.press('Go on without it');
     await expectArrives(former);
   });
 

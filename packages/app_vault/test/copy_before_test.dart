@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:app_core/app_core.dart';
+import 'package:app_core/stored.dart' show NoRoomForStep, markOfCopy;
 import 'package:app_vault/app_vault.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -76,7 +77,7 @@ void main() {
     await session.bringForward((behind, open) async {
       expect(behind, {'trust', 'work', 'mail'});
       for (final name in behind) {
-        await (await open(name)).execute('PRAGMA user_version = 2');
+        await setNumber(await open(name), 2);
       }
     });
   });
@@ -116,7 +117,7 @@ void main() {
     await session.bringForward((behind, open) async {
       expect([
         for (final f in before.listSync()) p.basename(f.path),
-      ], unorderedEquals([..._names, 'copied.list']));
+      ], unorderedEquals(_names));
       seen.createSync();
       for (final file in before.listSync().whereType<File>()) {
         final bytes = file.readAsBytesSync();
@@ -325,38 +326,35 @@ void main() {
       await end();
       damage('${before.path}/mail_1');
       session = await unlock();
+      await session.bringForward((_, _) async => fail('they are done'));
       expect(await words(session), all('after'));
     });
 
-    test('nor is one in which a file is missing', () async {
+    test('and one in which a file is missing gives back the others', () async {
       await end();
       File('${before.path}/work').deleteSync();
       final session = await unlock();
+      await session.bringForward((behind, open) {
+        expect(behind, {'trust', 'mail', 'mail_1'});
+        return takeSteps(behind, open);
+      });
       expect(await words(session), all('after'));
+      expect(beside(), nothingBeside);
     });
 
-    for (final (what, change) in <(String, void Function(File list))>[
-      ('gone', (list) => list.deleteSync()),
-      ('empty', (list) => list.writeAsBytesSync([])),
-      ('no text', (list) => list.writeAsBytesSync([0xff, 0xfe, 0])),
-      ('of other files', (list) => list.writeAsStringSync('invented\n.')),
-      ('cut off', (list) => list.writeAsStringSync(_names.join('\n'))),
-      (
-        'a folder',
-        (list) {
-          list.deleteSync();
-          Directory(list.path).createSync();
-        },
-      ),
-    ]) {
-      test('keeps the vault closed if putting it back may have begun: the '
-          'list is $what', () async {
-        await end();
-        change(File('${before.path}/copied.list'));
-        damage('${before.path}/mail', part: 0.1);
-        await expectStaysClosed();
-      });
-    }
+    test('is not needed either if putting it back was cut off after a journal '
+        'had gone', () async {
+      await end();
+      // What the vault says is only in its journals.
+      expect(File('${vaultFolder.path}/work-wal').lengthSync(), isPositive);
+      File('${vaultFolder.path}/work-wal')
+          .renameSync('${before.path}/work-kept');
+      damage('${before.path}/mail', part: 0.1);
+      final session = await unlock();
+      await session.bringForward((_, _) async => fail('they are done'));
+      expect(await words(session), all('after'));
+      expect(beside(), nothingBeside);
+    });
 
     test('keeps it closed if a database is damaged as well', () async {
       await end();
@@ -386,6 +384,7 @@ void main() {
       await expectLater(unlock(version: 1), throwsA(isA<VaultIsNewer>()));
       expect(contents(), was);
       final session = await unlock();
+      await session.bringForward((_, _) async => fail('they are done'));
       expect(await words(session), all('after'));
     });
 
@@ -403,6 +402,164 @@ void main() {
       expect(await words(session), all('after'));
     });
   });
+
+  group('a former version that knows of no copies', () {
+    /// What such a version reads before it uses anything.
+    Future<Map<String, int>> numbers() async {
+      final key = await KeySlots(
+        sodium,
+        FileSlotStore(vaultFolder),
+      ).openPassphraseSlot(oldPassphrase);
+      final found = <String, int>{};
+      for (final name in _names) {
+        final db = await EncryptedDatabase.open(
+          '${vaultFolder.path}/$name',
+          key,
+        );
+        found[name] =
+            (await db.rawQuery('PRAGMA user_version')).single.values.single!
+                as int;
+        await EncryptedDatabase.close(db);
+      }
+      key.dispose();
+      return found;
+    }
+
+    test('takes the vault for a newer one while there is a copy, and only '
+        'then', () async {
+      final usual = {for (final name in _names) name: 1};
+      expect(await numbers(), usual);
+      final session = await unlock();
+      await session.bringForward((behind, open) async {
+        for (final name in ['trust', 'mail']) {
+          final [row] = await (await open(name))
+              .rawQuery('PRAGMA user_version');
+          expect(row.values.single, 1 + markOfCopy, reason: name);
+        }
+        await takeSteps(behind, open);
+      });
+      await session.close();
+      await open!.release();
+      open = null;
+      expect(await numbers(), {
+        for (final name in _names) name: name == 'chats' ? 1 : 2,
+      });
+    });
+
+    test('finds its numbers again after a step that fails', () async {
+      final session = await unlock();
+      await expectLater(
+        session.bringForward((_, _) async => throw const FormatException()),
+        _throws(NotForward.putBack),
+      );
+      await session.close();
+      expect(await numbers(), {for (final name in _names) name: 1});
+    });
+
+    test('a step that loses the mark does not count', () async {
+      final session = await unlock();
+      await expectLater(
+        session.bringForward((behind, open) async {
+          await takeSteps(behind, open);
+          await (await open('trust')).execute('PRAGMA user_version = 2');
+        }),
+        _throws(NotForward.putBack),
+      );
+    });
+
+    test(
+      'has erased everything: the vault that was begun anew opens',
+      () async {
+        await expectLater(endInTheMiddle(), _throws(NotForward.putBack));
+        // It knows neither the copy nor the count.
+        vaultFolder.deleteSync(recursive: true);
+        final anew = Directory.systemTemp.createTempSync('anew-');
+        addTearDown(() => anew.deleteSync(recursive: true));
+        await makeFormer(sodium, anew);
+        Process.runSync('cp', ['-R', '${anew.path}/vault', root.path]);
+        expect(before.existsSync(), isTrue);
+
+        final session = await unlock();
+        expect(before.existsSync(), isFalse);
+        await session.bringForward(takeSteps, isAsked: true);
+        expect(await words(session), all('after'));
+        expect(beside(), nothingBeside);
+      },
+    );
+  });
+
+  test('a mark without a copy goes', () async {
+    // The end came right after it, before the copy counted.
+    await expectLater(endInTheMiddle(done: {}), _throws(NotForward.putBack));
+    before.renameSync('${before.path}.part');
+    final session = await unlock();
+    expect(beside(), ['vault', 'vault.lock', 'vault.tries']);
+    await session.bringForward(takeSteps);
+    expect(await words(session), all('after'));
+    expect(beside(), nothingBeside);
+  });
+
+  test('what counts no more and cannot be deleted closes nothing', () async {
+    final part = Directory('${before.path}.part/inside')
+      ..createSync(recursive: true);
+    File('${part.path}/file').createSync();
+    Future<void> rights(String mode) async =>
+        expect((await Process.run('chmod', [mode, part.path])).exitCode, 0);
+    await rights('500');
+    addTearDown(() => part.existsSync() ? rights('700') : null);
+    // In the way of a new copy, but not of an open vault.
+    var session = await unlock(version: 1);
+    expect(session.needsForward, isFalse);
+    expect(await words(session), all('before'));
+    await session.close();
+
+    session = await unlock();
+    await expectLater(
+      session.bringForward((_, _) async => fail('there is no copy')),
+      _throws(NotForward.notCopied),
+    );
+    await rights('700');
+    await session.bringForward((behind, open) async {
+      await takeSteps(behind, open);
+      // And now it is the copy itself, as soon as it counts no more.
+      final inside = Directory('${before.path}/inside')..createSync();
+      File('${inside.path}/file').createSync();
+      await Process.run('chmod', ['500', inside.path]);
+    });
+    expect(before.existsSync(), isFalse);
+    expect(part.existsSync(), isTrue);
+    expect(await words(session), all('after'));
+    await session.close();
+    session = await unlock();
+    expect(session.needsForward, isFalse);
+    expect(await words(session), all('after'));
+    await rights('700');
+    await session.close();
+    await unlock();
+    expect(beside(), nothingBeside);
+  }, skip: Platform.isWindows);
+
+  test('a disk that is full in a step says so, and is no try', () async {
+    final session = await unlock();
+    for (final error in <Exception>[
+      const NoRoomForStep(),
+      const FileSystemException('invented', '', OSError('full', 28)),
+    ]) {
+      for (var i = 0; i < 3; i++) {
+        await expectLater(
+          session.bringForward((behind, open) async {
+            await takeSteps({'trust'}, open);
+            throw error;
+          }),
+          _throws(NotForward.noRoom),
+        );
+        expect(tries.existsSync(), isFalse);
+      }
+    }
+    // Without a copy there is more room.
+    await session.bringForward((_, _) async => fail(''), withoutCopy: true);
+    expect(await words(session), all('before'));
+  }, skip: Platform.isWindows);
 
   group('what somebody else has put there', () {
     for (final (what, bytes) in [
@@ -431,15 +588,17 @@ void main() {
       expect(beside(), ['vault.lock']);
     });
 
-    test('a copy that does not open with the key changes nothing', () async {
+    test('as a copy, that the vault knows nothing of, goes and changes '
+        'nothing', () async {
       before.createSync();
       File('${before.path}/work').writeAsBytesSync(List.filled(8192, 7));
-      final was = File('${vaultFolder.path}/work').readAsBytesSync();
-      await expectLater(unlock(), throwsA(isA<CopyNotPutBack>()));
-      expect(File('${vaultFolder.path}/work').readAsBytesSync(), was);
-      expect(before.existsSync(), isTrue);
-      await open!.erase();
-      expect(beside(), ['vault.lock']);
+      // Not even if it opens: it may be from before the vault was used.
+      File('${vaultFolder.path}/mail').copySync('${before.path}/mail');
+      final session = await unlock(version: 1);
+      expect(before.existsSync(), isFalse);
+      expect(session.needsForward, isFalse);
+      expect(await words(session), all('before'));
+      expect(beside(), nothingBeside);
     });
 
     test('files of the system in the copy do no harm', () async {
@@ -511,7 +670,7 @@ void main() {
             await db.execute('INSERT INTO large VALUES (randomblob(200000))');
           }
         }),
-        _throws(NotForward.putBack),
+        _throws(NotForward.noRoom),
       );
       await session.close();
       session = await unlockThere(version: 1);
@@ -738,8 +897,7 @@ void main() {
     await expectLater(protect(), throwsStateError);
     expect(session.isOpen, isTrue);
     await session.bringForward(
-      (_, open) async =>
-          (await open('work')).execute('PRAGMA user_version = 2'),
+      (_, open) async => setNumber(await open('work'), 2),
     );
     // One with the old key would open what is protected from now on.
     Directory('${folder.path}/vault.before').createSync();

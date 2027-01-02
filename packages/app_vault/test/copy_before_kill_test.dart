@@ -9,6 +9,7 @@ import 'package:app_vault/app_vault.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sodium/sodium_sumo.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'forward_child.dart';
 import 'vault_child.dart' show oldPassphrase;
@@ -117,6 +118,133 @@ void main() {
     );
   }
 
+  /// Versions without copies, as they are used after an end at any moment. They
+  /// work with the files themselves and know nothing of what lies beside.
+  /// Returns which files they have used.
+  ///
+  /// Those since 2 January 2027 look at all numbers first. The ones before open
+  /// the chats, and then the mail, and each refuses at its first file.
+  Future<Set<String>> useFormer(Directory there, {required bool looks}) async {
+    final folder = Directory('${there.path}/vault');
+    final key = await KeySlots(
+      sodium,
+      FileSlotStore(folder),
+    ).openPassphraseSlot(oldPassphrase);
+    final open = <String, Database>{};
+    final used = <String>{};
+    try {
+      for (final name in families.expand((names) => names)) {
+        open[name] = await EncryptedDatabase.open('${folder.path}/$name', key);
+      }
+      Future<bool> isNewer(String name) async =>
+          ((await open[name]!.rawQuery('PRAGMA user_version'))
+                  .single
+                  .values
+                  .single!
+              as int) >
+          1;
+      Future<void> use(String name) async {
+        await open[name]!.insert('said', {'word': 'later'});
+        used.add(name);
+      }
+
+      if (looks) {
+        for (final name in open.keys) {
+          if (await isNewer(name)) return {};
+        }
+      }
+      // It did not look at the number of "chats" before it had one.
+      if (await isNewer('trust') || await isNewer('work')) return {};
+      for (final name in families.first) {
+        await use(name);
+      }
+      if (await isNewer('mail')) return used;
+      await use('mail');
+      if (!await isNewer('mail_1')) await use('mail_1');
+      return used;
+    } finally {
+      for (final db in open.values) {
+        await EncryptedDatabase.close(db);
+      }
+      key.dispose();
+    }
+  }
+
+  /// Nothing that a former version has written in between is lost, and a vault
+  /// that it has begun anew opens.
+  Future<int> expectNothingLost(String reason) async {
+    final there = Directory('${root.path}.former');
+    addTearDown(() {
+      if (there.existsSync()) there.deleteSync(recursive: true);
+    });
+    var uses = 0;
+    for (final looks in [true, false]) {
+      copy(root, there);
+      final used = await useFormer(there, looks: looks);
+      if (used.isEmpty) continue;
+      uses++;
+      final young = appOf(sodium, there);
+      final session = await young.unlockWithPassphrase(oldPassphrase);
+      await session.bringForward((behind, open) async {
+        for (final name in behind) {
+          await setNumber(await open(name), 2);
+        }
+      }, isAsked: true);
+      for (final name in used) {
+        final rows = await (await session.openDatabase(name)).query('said');
+        expect(
+          [for (final row in rows) row['word']],
+          contains('later'),
+          reason: '$reason, $name, looks: $looks',
+        );
+      }
+      await session.close();
+      await young.release();
+    }
+
+    copy(root, there);
+    Directory('${there.path}/vault').deleteSync(recursive: true);
+    copy(Directory('${former.path}/vault'), Directory('${there.path}/vault'));
+    final young = appOf(sodium, there);
+    final session = await young.unlockWithPassphrase(oldPassphrase);
+    await session.bringForward(takeSteps, isAsked: true);
+    expect(await words(session), {'after'}, reason: reason);
+    await session.close();
+    await young.release();
+    return uses;
+  }
+
+  test(
+    'a version without copies loses nothing, whenever it was killed',
+    () async {
+      var step = 0;
+      var uses = 0;
+      while (await isKilled(await start(step))) {
+        uses += await expectNothingLost('$step');
+        copy(former, root);
+        step++;
+      }
+      // At least before the mark.
+      expect(uses, greaterThan(3));
+      // And from there on, while the copy is put back.
+      final ended = Directory('${kept.path}/for-former');
+      for (var step = 0; await isKilled(await start(step)); step++) {
+        if (Directory('${root.path}/vault.before').existsSync()) {
+          copy(root, ended);
+        }
+        copy(former, root);
+      }
+      step = 0;
+      while (true) {
+        copy(ended, root);
+        if (!await isKilled(await start(step))) break;
+        await expectNothingLost('put back, $step');
+        step++;
+      }
+    },
+    timeout: const Timeout(Duration(minutes: 8)),
+  );
+
   test('killed at any step everything is as before, or done', () async {
     var step = 0;
     while (await isKilled(await start(step))) {
@@ -139,25 +267,8 @@ void main() {
       copy(former, root);
     }
     copy(interrupted, root);
-    List<String> namesIn(Directory from, String folder) => [
-      for (final file in Directory(
-        '${from.path}/$folder',
-      ).listSync().whereType<File>())
-        if (!file.path.endsWith('-shm')) p.basename(file.path),
-    ]..sort();
     var step = 0;
-    var isSame = true;
     while (await isKilled(await start(step))) {
-      // Until it is back. What follows is a copy of its own.
-      isSame &= Directory('${root.path}/vault.before').existsSync();
-      if (isSame) {
-        final copied = namesIn(root, 'vault.before');
-        if (namesIn(root, 'vault').length <
-                namesIn(interrupted, 'vault').length ||
-            copied.length < namesIn(interrupted, 'vault.before').length) {
-          expect(copied, isNot(contains('copied.list')), reason: '$step');
-        }
-      }
       await expectWhole('$step');
       copy(interrupted, root);
       step++;
@@ -172,7 +283,6 @@ void main() {
       final before = Directory('${root.path}/vault.before');
       if (before.existsSync()) {
         for (final file in before.listSync().whereType<File>()) {
-          if (file.path.endsWith('copied.list')) continue;
           final bytes = file.readAsBytesSync();
           bytes.fillRange(100, 400, 7);
           file.writeAsBytesSync(bytes);

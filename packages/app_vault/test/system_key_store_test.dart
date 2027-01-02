@@ -368,6 +368,7 @@ void main() {
         const BiometricPromptText(title: 'T', subtitle: 'S', cancel: 'C'),
         known: (_) => null,
         copied: Vault.onlyBehind,
+        marks: const {},
         hasKeyStore: hasKeyStore,
       );
       expect(vault.deviceKeys, hasKeyStore ?? false ? isNotNull : isNull);

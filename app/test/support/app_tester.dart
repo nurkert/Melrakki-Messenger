@@ -262,6 +262,7 @@ final class AppTester {
     now: () => now(),
     known: knownSchema,
     copied: copiedBefore,
+    marks: markedFiles,
   );
 
   /// A vault that opens by itself, without the screens.

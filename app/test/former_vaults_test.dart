@@ -61,6 +61,7 @@ void main() {
         Directory('${root.path}/vault'),
         known: knownSchema,
         copied: copiedBefore,
+        marks: markedFiles,
       );
       addTearDown(vault.release);
       return vault.unlockWithPassphrase(former['passphrase']! as String);

@@ -7,6 +7,7 @@ library;
 import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
+import 'package:app_core/stored.dart';
 import 'package:app_mail/app_mail.dart';
 import 'package:app_mail/src/store/mail_passwords.dart';
 import 'package:app_mail/src/store/mail_rows.dart';
@@ -133,6 +134,22 @@ void main() {
     expect(mailSchema('mail_1_search'), isNull);
     expect(mailSchema('matrix'), isNull);
   });
+
+  test(
+    'the mark of a copy stays, and stops whoever does not expect it',
+    () async {
+      await storage.inspect(mailMarked, (db) async {
+        await db.execute('PRAGMA user_version = $markOfCopy');
+        await bringMailForward(mailMarked, db);
+        final [row] = await db.rawQuery('PRAGMA user_version');
+        expect(row.values.single, MailSteps.accounts.length + markOfCopy);
+      });
+      await expectLater(
+        storage.openStore(),
+        failsWith(AccountFailure.startFailed),
+      );
+    },
+  );
 
   test('the steps alone bring every file to this version', () async {
     final schemas = <String, List<Object?>>{};

@@ -28,23 +28,42 @@ final matrixSchemas = <String, Map<String, int>>{
 };
 
 /// Has the file [name] take every step that is missing, as its first opening
-/// would. Nothing here knows a server, so nothing connects.
+/// would. Nothing here knows a server, so nothing connects. Throws
+/// [NoRoomForStep] if the disk is full.
 Future<void> bringMatrixForward(
   String name,
   Database db,
   DeviceProfile profile,
-) => quietly(
-  () => switch (name) {
-    'matrix' => MatrixStore.bringForward(
-      db,
-      isWorkplace: profile is WorkplaceProfile,
-    ),
-    'matrix_trust' => takeSteps(db, TrustStore.steps),
-    'matrix_work' => takeSteps(db, WorkStore.steps),
-    'matrix_files' => FileStore.bringForward(db),
-    _ => throw ArgumentError('not of an account'),
-  },
-);
+) async {
+  var isFull = false;
+  try {
+    await quietly(() async {
+      try {
+        await switch (name) {
+          'matrix' => MatrixStore.bringForward(
+            db,
+            isWorkplace: profile is WorkplaceProfile,
+          ),
+          matrixMarked => takeSteps(db, TrustStore.steps, isCopied: true),
+          'matrix_work' => takeSteps(db, WorkStore.steps),
+          'matrix_files' => FileStore.bringForward(db),
+          _ => throw ArgumentError('not of an account'),
+        };
+      } on DatabaseException catch (error) {
+        isFull = error.getResultCode() == 13; // SQLITE_FULL
+        rethrow;
+      }
+    });
+  } on AccountException {
+    if (isFull) throw const NoRoomForStep();
+    rethrow;
+  }
+}
+
+/// The file that gets the [markOfCopy] for the others of [matrixFamily]. Every
+/// version looks at its number before it uses any of them, also those that do
+/// not look at all numbers first.
+const matrixMarked = 'matrix_trust';
 
 /// Of the files [all], those that have to fit to the ones that are [behind]:
 /// they name the chats, messages and keys of each other. That of the pictures

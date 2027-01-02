@@ -37,6 +37,7 @@ void main() {
       const BiometricPromptText(title: 'T', subtitle: 'S', cancel: 'C'),
       known: (_) => null,
       copied: Vault.onlyBehind,
+      marks: const {},
       hasKeyStore: false,
     );
     final vault = await open();

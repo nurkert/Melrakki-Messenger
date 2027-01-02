@@ -1152,6 +1152,7 @@ final class _App {
             prompt,
             known: knownSchema,
             copied: copiedBefore,
+            marks: markedFiles,
           ),
           startRecord: () async => StartRecord(folder),
           openMail: mailServers.isEmpty

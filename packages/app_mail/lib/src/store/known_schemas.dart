@@ -27,12 +27,16 @@ Map<String, int>? mailSchema(String name) {
 /// Has the file [name] take every step that is missing, as its first opening
 /// would. Nothing here knows a server, so nothing connects.
 Future<void> bringMailForward(String name, Database db) => switch (name) {
-  MailStore.databaseName => takeSteps(db, MailSteps.accounts),
+  mailMarked => takeSteps(db, MailSteps.accounts, isCopied: true),
   MailPasswords.databaseName => takeSteps(db, MailPasswords.steps),
   _ when _box.hasMatch(name) => MailBox.bringForward(db),
   _ when _raw.hasMatch(name) => takeSteps(db, MailSteps.raw),
   _ => throw ArgumentError('no mail is in it'),
 };
+
+/// The file that gets the [markOfCopy] for the others of [mailFamily]. Every
+/// version looks at its number before it opens an account.
+const mailMarked = MailStore.databaseName;
 
 /// Of the files [all], those that have to fit to the ones that are [behind]: the
 /// accounts, their passwords and what each of them holds. The bytes of the mails

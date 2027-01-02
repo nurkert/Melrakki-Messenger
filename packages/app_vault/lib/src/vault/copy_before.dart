@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:io';
 
+import 'package:app_core/stored.dart' show markOfCopy;
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
@@ -60,16 +61,18 @@ final class CopyNotPutBack implements Exception {
 /// folder beside the vault and with the same key.
 ///
 /// 1. `.before.part` is filled. What an interruption leaves of it is deleted.
-/// 2. It is renamed to `.before`. From here on the copy counts: whoever finds
-///    it puts it back before anything is opened.
-/// 3. The steps run.
-/// 4. It is renamed to `.before.part`, and with that it counts no more. Then it
+/// 2. One database of each family in the vault gets the [markOfCopy]. Versions
+///    of the app that know of no copies take the vault for a newer one then.
+/// 3. The copy is renamed to `.before`. From here on it counts: whoever finds
+///    it puts it back before anything is opened. But only if the vault has a
+///    mark: without one somebody has used the vault since, or it is another
+///    one, and the copy is only deleted.
+/// 4. The steps run.
+/// 5. It is renamed to `.before.part`, and with that it counts no more. Then it
 ///    is deleted.
+/// 6. The marks go.
 ///
-/// Putting it back begins with taking the list out of its folder, see
-/// [isUntouched].
-///
-/// **Nothing may connect between 2 and the end of 4.** The copy holds the state
+/// **Nothing may connect between 3 and the renaming in 5.** The copy holds the state
 /// of the encryption. If it came back after something was sent or received,
 /// keys would be used a second time.
 @internal
@@ -78,19 +81,15 @@ final class CopyBefore {
 
   final Directory _vault;
 
-  /// Called before each change of a file or folder.
-  @visibleForTesting
+  /// Called before each change of a file, folder or mark. Only tests set it.
   static void Function()? onChange;
 
   late final folder = Directory('${_vault.path}.before');
   late final part = Directory('${_vault.path}.before.part');
   late final _tries = File('${_vault.path}.tries');
 
-  /// Whether it counts.
+  /// Whether it counts, if the vault has a mark.
   bool get counts => folder.existsSync();
-
-  /// Whether anything of a copy is there, also one that counts no more.
-  bool get leavesSomething => counts || part.existsSync();
 
   /// So often it is tried without being asked.
   static const mostTries = 2;
@@ -125,7 +124,7 @@ final class CopyBefore {
 
   /// An empty folder for the copy.
   Future<Directory> begin() async {
-    await _dropPart();
+    await _dropPart(part);
     onChange?.call();
     await part.create();
     excludeFromBackup(part);
@@ -134,110 +133,108 @@ final class CopyBefore {
 
   /// In one piece, so that no lock comes between the last look and this.
   void finish() {
-    onChange?.call();
-    _list(part)
-        .writeAsStringSync([...names(part), _end].join('\n'), flush: true);
     flushFolder(part);
     onChange?.call();
     part.renameSync(folder.path);
     flushFolder(_vault.parent);
   }
 
-  Future<void> _dropPart() async {
+  static Future<void> _dropPart(Directory part) async {
     if (!part.existsSync()) return;
     onChange?.call();
     await patiently(() => part.delete(recursive: true));
   }
 
-  /// Completes only when nothing of it can come back, also after a loss of
-  /// power.
+  /// When this completes, nothing of it can come back, also after a loss of
+  /// power. Throws only if it still counts. What counts no more and cannot be
+  /// deleted stays, and the next opening tries again: it is encrypted like the
+  /// vault, and nobody puts it back.
   Future<void> drop() async {
-    if (!leavesSomething) return;
-    await _dropPart();
     if (counts) {
+      var to = part;
+      for (var i = 1; to.existsSync(); i++) {
+        try {
+          await _dropPart(to);
+        } on FileSystemException {
+          to = Directory('${part.path}$i');
+        }
+      }
       onChange?.call();
-      await patiently(() => folder.rename(part.path));
+      await patiently(() => folder.rename(to.path));
       flushFolder(_vault.parent);
-      await _dropPart();
     }
-    flushFolder(_vault.parent);
+    await tidy();
   }
 
-  /// For whoever erases the vault: everything, whatever lies there.
+  /// Deletes what is left of copies that count no more, if the system lets it.
+  Future<void> tidy() async {
+    for (final entry in _all()) {
+      if (entry.path == folder.path || entry is! Directory) continue;
+      try {
+        await _dropPart(entry);
+      } on FileSystemException {
+        // The next opening tries again.
+      }
+    }
+  }
+
+  /// Everything of it, whatever it is, and without the count.
+  List<FileSystemEntity> _all() => _vault.parent.existsSync()
+      ? [
+          for (final entry in _vault.parent.listSync(followLinks: false))
+            if (p
+                .basename(entry.path)
+                .startsWith('${p.basename(_vault.path)}.before'))
+              entry,
+        ]
+      : const [];
+
+  /// For whoever erases the vault or gives it another key: everything, whatever
+  /// lies there. Throws if something stays.
   Future<void> erase() async {
-    for (final entry in [folder, part, _tries]) {
-      final there = switch (FileSystemEntity.typeSync(
-        entry.path,
-        followLinks: false,
-      )) {
-        FileSystemEntityType.notFound => null,
-        FileSystemEntityType.directory => Directory(entry.path),
-        FileSystemEntityType.link => Link(entry.path),
-        _ => File(entry.path),
-      };
-      await there?.delete(recursive: true);
+    for (final entry in [
+      ..._all(),
+      if (FileSystemEntity.isDirectorySync(_tries.path))
+        Directory(_tries.path)
+      else if (_tries.existsSync())
+        _tries,
+    ]) {
+      await entry.delete(recursive: true);
     }
   }
 
-  /// The databases in the copy, or in its [part].
-  List<String> names([Directory? part]) => [
-    for (final file in (part ?? folder).listSync().whereType<File>())
-      if (!_journal.hasMatch(file.path) &&
-          !ofTheSystem.hasMatch(p.basename(file.path)) &&
-          p.basename(file.path) != _listName)
+  /// The databases in the copy.
+  List<String> names() => [
+    for (final file in folder.listSync().whereType<File>())
+      if (!_besideOne.hasMatch(file.path) &&
+          !ofTheSystem.hasMatch(p.basename(file.path)))
         p.basename(file.path),
   ]..sort();
 
-  /// What was copied lies beside it as a list. It goes before anything else
-  /// when the copy is put back. So what it says is the other way round: as long
-  /// as it is there and right, the vault itself still has all its journals. If
-  /// it is gone, damaged or not to be read, they may be gone. To take it away
-  /// also works on a full disk.
-  static const _listName = 'copied.list';
-  static const _end = '.';
-  static File _list(Directory folder) => File(p.join(folder.path, _listName));
+  static final _besideOne = RegExp('-(wal|shm|journal|$_kept)\$');
+  static const _kept = 'kept';
 
-  List<String>? get _listed {
-    try {
-      final lines = _list(folder).readAsStringSync().split('\n');
-      if (lines.length < 2 || lines.removeLast() != _end) return null;
-      return names().every(lines.contains) ? lines : null;
-    } on FileSystemException {
-      return null;
-    }
-  }
-
-  /// Whether nobody has begun to put it back.
-  bool get isUntouched => _listed != null;
-
-  /// Whether a file of it is missing, as far as that is known.
-  bool get isIncomplete {
-    final listed = _listed;
-    return listed != null && listed.length != names().length;
-  }
-
-  static final _journal = RegExp(r'-(wal|shm|journal)$');
-
-  /// Gives every file its old place again. Nothing may have them open. An
-  /// interruption at any point leaves the rest in [folder], and doing it again
-  /// goes on from there.
-  Future<void> putBack() async {
-    final list = _list(folder);
-    if (list.existsSync()) {
-      onChange?.call();
-      await patiently(list.delete);
-    }
-    // On the disk before the first journal goes.
-    flushFolder(folder);
-    for (final name in names()) {
+  /// Gives every file its old place again, those of [marked] last: as long as
+  /// one of them still has its mark, nobody else uses the vault. Nothing may
+  /// have them open. An interruption at any point leaves the rest in [folder],
+  /// and doing it again goes on from there.
+  Future<void> putBack(Set<String> marked) async {
+    final all = names();
+    for (final name in [
+      ...all.where((name) => !marked.contains(name)),
+      ...all.where(marked.contains),
+    ]) {
       final path = p.join(_vault.path, name);
       // First: SQLite would take the changes in it for those of the old file.
-      for (final end in ['-wal', '-shm', '-journal']) {
-        final file = File('$path$end');
-        if (!file.existsSync()) continue;
+      // It is kept until that one is here, see [bringJournalsBack].
+      final journal = File('$path-wal');
+      if (journal.existsSync()) {
         onChange?.call();
-        await patiently(file.delete);
+        await patiently(() => journal.rename(_journalOf(name).path));
       }
+      final index = File('$path-shm');
+      if (index.existsSync()) await patiently(index.delete);
+      flushFolder(folder);
       flushFolder(_vault);
       onChange?.call();
       await patiently(() => File(p.join(folder.path, name)).rename(path));
@@ -246,5 +243,20 @@ final class CopyBefore {
     onChange?.call();
     await patiently(() => folder.delete(recursive: true));
     flushFolder(_vault.parent);
+  }
+
+  File _journalOf(String name) => File(p.join(folder.path, '$name-$_kept'));
+
+  /// Makes the vault whole again after putting back was interrupted: a database
+  /// that is not replaced yet may be without its journal, and with it without
+  /// its last changes. Only while the vault has a mark.
+  Future<void> bringJournalsBack() async {
+    for (final name in names()) {
+      final journal = _journalOf(name);
+      if (!journal.existsSync()) continue;
+      onChange?.call();
+      await patiently(() => journal.rename('${p.join(_vault.path, name)}-wal'));
+    }
+    flushFolder(_vault);
   }
 }

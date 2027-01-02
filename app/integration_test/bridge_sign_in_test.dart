@@ -93,6 +93,7 @@ void main() {
               prompt,
               known: knownSchema,
               copied: copiedBefore,
+              marks: markedFiles,
             ),
             startRecord: () async => StartRecord(folder),
             // As on a phone: leaving the app closes the vault.

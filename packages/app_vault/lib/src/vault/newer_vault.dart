@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:io';
 
+import 'package:app_core/stored.dart' show markOfCopy;
 import 'package:path/path.dart' as p;
 import 'package:sodium/sodium_sumo.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -31,13 +32,19 @@ typedef Look = ({
   /// Those that have to take steps before this version can use them. One
   /// without a table is not among them: it is only about to be made.
   Set<String> behind,
+
+  /// Those with the [markOfCopy]. It does not count in the two above.
+  Set<String> marked,
+
+  /// Those that could not be read.
+  Set<String> unread,
 });
 
 /// Looks into the databases [known] of [folder], on another isolate. Changes
 /// nothing in them.
 ///
-/// A file that cannot be read says nothing. Whoever opens it afterwards says
-/// what is wrong with it.
+/// A file that cannot be read is neither newer nor behind. Whoever opens it
+/// afterwards says what is wrong with it.
 Future<Look> lookInto(
   SodiumSumo sodium,
   Directory folder,
@@ -52,39 +59,45 @@ Future<Look> _look(
   String folder,
   Map<String, KnownSchema> known,
 ) => sodium.runIsolated((keys, _) {
-  final behind = <String>{};
+  final behind = <String>{}, marked = <String>{}, unread = <String>{};
   var isNewer = false;
   try {
     for (final MapEntry(key: name, value: schema) in known.entries) {
-      _read(p.join(folder, name), keys[0], (db) {
+      final isRead = _read(p.join(folder, name), keys[0], (db) {
         for (final MapEntry(key: statement, value: highest) in schema.entries) {
-          final found = _numberIn(db, statement);
+          var found = _numberIn(db, statement);
           if (found == null) continue;
+          if (statement == schemaVersion && found >= markOfCopy) {
+            marked.add(name);
+            found -= markOfCopy;
+          }
           if (found > highest) isNewer = true;
           if (found < highest && !_isEmpty(db)) behind.add(name);
         }
       });
+      if (!isRead) unread.add(name);
     }
   } finally {
     keys[0].dispose();
   }
-  return (isNewer: isNewer, behind: behind);
+  return (isNewer: isNewer, behind: behind, marked: marked, unread: unread);
 }, secureKeys: [key]);
 
 bool _isEmpty(Database db) =>
     db.select('SELECT count(*) FROM sqlite_master').single.values.single == 0;
 
-void _read(String path, SecureKey key, void Function(Database db) use) {
+bool _read(String path, SecureKey key, void Function(Database db) use) {
   Database? db;
   try {
     db = _openToLook(path);
     // Without encryption the key would be ignored, and nothing may be said
     // about such a file. The usual opening refuses it.
-    if (db.select('PRAGMA cipher_version').isEmpty) return;
+    if (db.select('PRAGMA cipher_version').isEmpty) return false;
     db.execute('PRAGMA key = "${keyLiteral(key)}"');
     use(db);
+    return true;
   } on SqliteException {
-    // It says nothing.
+    return false;
   } finally {
     db?.close();
   }

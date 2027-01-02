@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:app_core/stored.dart' show markOfCopy;
 import 'package:app_vault/src/keys/slot.dart';
 import 'package:app_vault/src/keys/slot_store.dart';
 import 'package:app_vault/src/vault/copy_before.dart';
@@ -37,6 +38,7 @@ Vault appOf(SodiumSumo sodium, Directory root, {int version = 2}) {
     slots: FileSlotStore(folder),
     cost: PassphraseCost.minimum,
     known: (name) => _known(name, version),
+    marks: const {'trust', 'mail'},
     copied: (behind, all) => {
       for (final family in families)
         if (family.any(behind.contains)) ...family.intersection(all),
@@ -63,6 +65,13 @@ Future<void> makeFormer(SodiumSumo sodium, Directory root) async {
   await vault.release();
 }
 
+/// As the steps of the app do it: a mark stays.
+Future<void> setNumber(DatabaseExecutor db, int number) async {
+  final [row] = await db.rawQuery(schemaVersion);
+  final isMarked = (row.values.single! as int) >= markOfCopy;
+  await db.execute('$schemaVersion = ${number + (isMarked ? markOfCopy : 0)}');
+}
+
 /// Every file says "after" then, also the one that is not behind: the app
 /// writes into it while it takes the steps of the others.
 Future<void> takeSteps(
@@ -78,7 +87,7 @@ Future<void> takeSteps(
     before?.call(name);
     await db.transaction((t) async {
       await t.update('said', {'word': 'after'});
-      if (behind.contains(name)) await t.execute('PRAGMA user_version = 2');
+      if (behind.contains(name)) await setNumber(t, 2);
       before?.call(name);
     });
     before?.call(name);

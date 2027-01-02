@@ -157,6 +157,7 @@ final class AppEnvironment {
         prompt,
         known: knownSchema,
         copied: copiedBefore,
+        marks: markedFiles,
       );
 
   static Future<StartRecord> _startRecord() async =>
@@ -256,6 +257,10 @@ Set<String> copiedBefore(Set<String> behind, Set<String> all) => {
   ...matrixFamily(behind, all),
   ...mailFamily(behind, all),
 };
+
+/// The file of each of them that tells former versions to leave the vault alone
+/// while there is a copy.
+const markedFiles = {matrixMarked, mailMarked};
 
 /// A file that [knownSchema] forgets would be opened although a newer version of
 /// the app has written it.

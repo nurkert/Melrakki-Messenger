@@ -78,6 +78,7 @@ final class Vault {
     this.cost = PassphraseCost.standard,
     this.known = _knowsNone,
     this.copied = onlyBehind,
+    this.marks = const {},
     DateTime Function()? now,
   }) : _allSlots = slots,
        _claim = VaultClaim(File('${directory.path}.lock')),
@@ -104,6 +105,13 @@ final class Vault {
   /// See [VaultSession.bringForward].
   final CopiedBefore copied;
   static Set<String> onlyBehind(Set<String> behind, Set<String> all) => behind;
+
+  /// Which of the [copied] databases get the [markOfCopy], so that no version
+  /// that knows of no copies uses the vault while there is one. It has to be
+  /// one of each family, at which every version looks before it uses the others.
+  /// If none of them is there, the main database gets it, which at least the
+  /// versions notice that look at all numbers first.
+  final Set<String> marks;
 
   final SodiumSumo _sodium;
   final SlotStore _allSlots;
@@ -582,7 +590,7 @@ final class Vault {
       );
       await revoked;
       // It would have the old key.
-      await _before.drop();
+      await _before.erase();
       await _dropNext();
       await _dropPrevious();
       await prepare?.call(oldKey);
@@ -896,25 +904,44 @@ final class Vault {
   /// All databases first. If each were only looked at when it is opened, the
   /// ones before it would already have taken the steps of this version.
   Future<_Found> _lookInto(SecureKey key) async {
-    // The app ended while the databases took their steps. Before the look: the
-    // version that is here now may be the one from before those steps.
-    if (_before.counts) {
-      try {
-        if (!_before.isIncomplete &&
-            await areWhole(_sodium, _before.folder, key, _before.names())) {
-          await _before.putBack();
-        } else {
-          await _goWithoutCopy(key);
-        }
-      } on FileSystemException {
-        throw const CopyNotPutBack();
-      }
-    }
     final known = await _knownFiles();
+    if (_before.counts) {
+      await _useCopy(key, await lookInto(_sodium, directory, key, known));
+    }
+    await _before.tidy();
     if (known.isEmpty) return _foundNothing;
     final look = await lookInto(_sodium, directory, key, known);
     if (look.isNewer) throw const VaultIsNewer();
-    return (known: known, behind: look.behind);
+    return (known: known, behind: look.behind, marked: look.marked);
+  }
+
+  /// The app ended while the databases took their steps, and they are put back.
+  /// Before anything else: the version that is here now may be the one from
+  /// before those steps.
+  Future<void> _useCopy(SecureKey key, Look look) async {
+    if (look.marked.isEmpty) {
+      // Nobody knows whether it had one.
+      if (look.unread.any(_before.names().contains)) {
+        throw const CopyNotPutBack(isDamaged: true);
+      }
+      // Somebody has used the vault since, or erased it and begun anew. Putting
+      // the copy back would use keys of the encryption twice.
+      try {
+        await _before.drop();
+      } on FileSystemException {
+        // The session tries again before it opens anything.
+      }
+      return;
+    }
+    try {
+      await _before.bringJournalsBack();
+      if (await areWhole(_sodium, _before.folder, key, _before.names())) {
+        return await _before.putBack(look.marked);
+      }
+      await _goWithoutCopy(key);
+    } on FileSystemException {
+      throw const CopyNotPutBack();
+    }
   }
 
   Future<Map<String, KnownSchema>> _knownFiles() async {
@@ -929,10 +956,6 @@ final class Vault {
   /// The copy cannot be read. It is not needed if the vault itself is whole:
   /// nothing has connected since it was made, and each database takes its steps
   /// in transactions, so they go on from wherever each of them is.
-  ///
-  /// That does not hold once somebody has begun to put the copy back. Then a
-  /// database may have lost its journal, and with it its last changes, which no
-  /// check would notice.
   Future<void> _goWithoutCopy(SecureKey key) async {
     final known = await _knownFiles();
     // The copy is left to the version that has made it.
@@ -940,11 +963,10 @@ final class Vault {
       throw const VaultIsNewer();
     }
     final names = _before.names().toSet();
-    if (!_before.isUntouched ||
-        !await areWhole(_sodium, directory, key, {
-          ...names,
-          ...copied(names.intersection(known.keys.toSet()), known.keys.toSet()),
-        })) {
+    if (!await areWhole(_sodium, directory, key, {
+      ...names,
+      ...copied(names.intersection(known.keys.toSet()), known.keys.toSet()),
+    })) {
       throw const CopyNotPutBack(isDamaged: true);
     }
     await _before.drop();
@@ -998,6 +1020,8 @@ final class Vault {
                 ...found.behind,
                 ...copied(found.behind, found.known.keys.toSet()),
               },
+        marks: marks,
+        marked: found.marked,
       ),
     );
   }
@@ -1005,5 +1029,9 @@ final class Vault {
 
 /// The databases that this version knows something of, and those of them that
 /// have to take steps.
-typedef _Found = ({Map<String, KnownSchema> known, Set<String> behind});
-const _Found _foundNothing = (known: {}, behind: {});
+typedef _Found = ({
+  Map<String, KnownSchema> known,
+  Set<String> behind,
+  Set<String> marked,
+});
+const _Found _foundNothing = (known: {}, behind: {}, marked: {});

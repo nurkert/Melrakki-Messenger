@@ -19,7 +19,8 @@ import 'package:app/src/app.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/data_directory.dart';
 import 'package:app/src/start/device_check.dart';
-import 'package:app/src/start/environment.dart' show copiedBefore, knownSchema;
+import 'package:app/src/start/environment.dart'
+    show copiedBefore, knownSchema, markedFiles;
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/app_vault.dart';
@@ -143,6 +144,7 @@ Future<void> _clean(Directory folder) async {
     _prompt,
     known: knownSchema,
     copied: copiedBefore,
+    marks: markedFiles,
   );
   await vault.isCreated();
   await vault.erase();

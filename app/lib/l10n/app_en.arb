@@ -135,7 +135,7 @@
     }
   },
   "bothDamagedTitle": "The data on this device is damaged",
-  "bothDamagedText": "{appName} ended while it changed how things are stored. Now neither what is stored here nor the copy from before can be read whole. Trying again does not help, and nothing was changed or deleted. To use {appName} here again, erase everything and set it up anew. What your servers have comes back after you sign in; for encrypted messages you need the recovery key of your Matrix account.",
+  "bothDamagedText": "{appName} ended while it changed how things are stored. Now what is stored here cannot be read whole, and the copy from before does not help either. Trying again does not help, and nothing was changed or deleted. To use {appName} here again, erase everything and set it up anew. What your servers have comes back after you sign in; for encrypted messages you need the recovery key of your Matrix account.",
   "@bothDamagedText": {
     "placeholders": {
       "appName": {
