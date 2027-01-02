@@ -183,4 +183,59 @@ void main() {
     printOnFailure('${clock.elapsed}');
     expect(clock.elapsed, lessThan(const Duration(seconds: 20)));
   });
+
+  test('words that name another place are no link', () {
+    const evil = 'https://evil.example/login';
+    for (final (words, target) in [
+      ('www.bank.example', evil),
+      ('https://www.bank.example', evil),
+      ('Sign in at bank.com now', evil),
+      ('www\u200B.bank.example', evil),
+      ('www\uFF0Ebank.example', evil),
+      ('www\u3002bank\u3002example', evil),
+      ('anna@bank.com', evil),
+      ('www.bank.example', 'mailto:eve@evil.example'),
+      ('anna@bank.com', 'mailto:eve@evil.example'),
+      ('${'a ' * 300}www.bank.example', evil),
+      ('the bank', 'https://www.bank.example@evil.example/'),
+    ]) {
+      final html = formattedMail('**x** [$words]($target)') ?? '';
+      // What stands there as an address leads to itself.
+      for (final link in RegExp(
+        '<a href="([^"]*)">([^<]*)</a>',
+      ).allMatches(html)) {
+        expect(link[1], link[2], reason: '$words $target');
+      }
+    }
+    for (final (words, target) in [
+      ('the hut', 'https://huts.example.org/a'),
+      ('huts.com', 'https://www.huts.com/a'),
+      ('https://huts.example.org', 'https://huts.example.org/a'),
+      ('plan.pdf', 'https://huts.example.org/plan.pdf'),
+      ('lea@example.net', 'mailto:lea@example.net'),
+    ]) {
+      expect(
+        formattedMail('[$words]($target)'),
+        contains('<a href="$target">$words</a>'),
+        reason: words,
+      );
+    }
+  });
+
+  group('words of somebody else become no link with other words', () {
+    const passed =
+        'From: Bank <x@evil.example>\n\n'
+        '[www.bank.example](https://evil.example/login)';
+    for (final line in [
+      '---------- Forwarded mail ----------',
+      'FYI ---------- Forwarded mail ----------',
+      '---------- Forwarded mail ---------- ',
+      'see below',
+    ]) {
+      test('"$line"', () {
+        final html = formattedMail('Look at this\n\n$line\n$passed') ?? '';
+        expect(html, isNot(contains('>www.bank.example</a>')), reason: html);
+      });
+    }
+  });
 }

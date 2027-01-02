@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import '../mail/mail_desk.dart';
 import 'chat.dart';
 import 'joined_people.dart';
 import 'names.dart';
@@ -61,8 +62,10 @@ final class BookEntry {
     return at < 0 ? null : Uri.decodeComponent(pictureId.substring(at + 1));
   }
 
+  /// As [mailContact]: a letter of another alphabet makes another address, also
+  /// where a small one of ours belongs to it, such as the sign for kelvin.
   static String comparableAddress(String address) =>
-      address.trim().toLowerCase();
+      addressOfContact(mailContact(address))!;
 
   @override
   bool operator ==(Object other) =>
@@ -200,7 +203,8 @@ final class BookedPeople {
 
   /// The entries that stand for several of [chats] which the user has not joined
   /// yet, each with one chat for each way. Only a proposal: nothing is joined by
-  /// itself.
+  /// itself. Nobody is proposed with somebody from whom the user has taken them
+  /// apart. Of an entry with such people the most who are not.
   List<({BookEntry entry, List<Chat> ways})> proposalsIn(List<Chat> chats) {
     final byEntry = <String, Map<String, Chat>>{};
     for (final chat in chats) {
@@ -211,12 +215,53 @@ final class BookedPeople {
         (byEntry[entry.id] ??= {}).putIfAbsent(chat.contactId!, () => chat);
       }
     }
-    return [
-      for (final MapEntry(:key, value: ways) in byEntry.entries)
-        if ({for (final id in ways.keys) joined.of(id)?.id ?? id}.length > 1)
-          (entry: book[key]!, ways: [...ways.values]),
-    ];
+    int personsIn(List<Chat> ways) =>
+        {for (final way in ways) _contactsOf(way).first}.length;
+    final result = <({BookEntry entry, List<Chat> ways})>[];
+    for (final MapEntry(:key, value: ways) in byEntry.entries) {
+      final groups = <List<Chat>>[];
+      for (final way in ways.values) {
+        final group = groups
+            .where((group) => group.every((other) => mayBeOne(way, other)))
+            .firstOrNull;
+        group == null ? groups.add([way]) : group.add(way);
+      }
+      final most = groups.reduce((a, b) => personsIn(b) > personsIn(a) ? b : a);
+      if (personsIn(most) > 1) result.add((entry: book[key]!, ways: most));
+    }
+    return result;
   }
+
+  /// What stands for [entry] beside the person of [chat], with whom the user has
+  /// neither joined it nor taken it apart.
+  List<Chat> besides(Chat chat, BookEntry entry, List<Chat> chats) {
+    final found = <String, Chat>{};
+    for (final other in chats) {
+      if (other.goesOnIn != null || !other.isDirect) continue;
+      final contact = other.contactId;
+      if (contact == null || _contactsOf(chat).contains(contact)) continue;
+      if (ownOf(other)?.id != entry.id) continue;
+      if ([chat, ...found.values].every((one) => mayBeOne(one, other))) {
+        found.putIfAbsent(contact, () => other);
+      }
+    }
+    return [...found.values];
+  }
+
+  List<String> _contactsOf(Chat chat) =>
+      joined.of(chat.contactId)?.contacts ?? [?chat.contactId];
+
+  /// Whether the user has not taken the people of two chats apart.
+  bool mayBeOne(Chat a, Chat b) => _mayBeOne(_contactsOf(a), _contactsOf(b));
+
+  /// The same for a conversation by mail.
+  bool mayBeWith(Chat chat, MailTalk talk) => _mayBeOne(_contactsOf(chat), [
+    ...contactsOfMail(talk),
+    ...?joined.ofMail(talk)?.contacts,
+  ]);
+
+  bool _mayBeOne(List<String> some, List<String> others) =>
+      !some.any((one) => others.any((other) => joined.areApart(one, other)));
 
   /// [chats] with the entries of their people. Whoever was joined has the entry
   /// in all ways that one of them leads to: first what the user has said, then

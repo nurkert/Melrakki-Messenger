@@ -131,7 +131,10 @@ class _PersonEntryState extends ConsumerState<PersonEntry> {
   /// Mails that can be one with this chat.
   List<MailTalk> _mailsOf(BookEntry entry) => [
     for (final one in ref.watch(bookProposalsProvider))
-      if (one.entry.id == entry.id && one.ways.isNotEmpty) ...one.talks,
+      if (one.entry.id == entry.id && one.ways.isNotEmpty)
+        for (final talk in one.talks)
+          if (ref.watch(bookedPeopleProvider).mayBeWith(widget.chat, talk))
+            talk,
   ];
 
   /// What belongs to the same entry and is not joined with this chat yet.
@@ -140,24 +143,14 @@ class _PersonEntryState extends ConsumerState<PersonEntry> {
     BookedPeople people,
     BookEntry entry,
   ) {
-    final chats = ref.watch(chatsProvider);
-    final here = {
-      for (final way in people.joined.chatsWith(widget.chat, chats))
-        way.contactId,
-    };
-    final others = [
-      for (final one in people.proposalsIn(chats))
-        if (one.entry.id == entry.id)
-          for (final way in one.ways)
-            if (!here.contains(way.contactId)) way,
-    ];
+    final others = people.besides(widget.chat, entry, ref.watch(chatsProvider));
     final mails = _mailsOf(entry);
     if (others.isEmpty && mails.isEmpty) return const [];
     final chosen = [
       for (final way in others)
         if (!_left.contains(way.contactId)) way.contactId!,
       for (final talk in mails)
-        if (!_left.contains(talk.id)) ...contactsOfMail(talk),
+        if (!_left.contains(talk.id)) ...contactsToJoin(talk),
     ];
     return [
       for (final way in others)

@@ -128,7 +128,11 @@ final class MailEntry {
   final int tries;
   final EntryProblem? problem;
 
-  /// Where the mail was when this began the last time.
+  /// Where the mail was when the user decided it, without what has gone since.
+  /// A move is about these only: whoever puts another copy there meanwhile, or
+  /// another mail, has not been decided about. A mark, a way back, see
+  /// [MoveWork.most], and what is [isByContent] have those at which the mail is
+  /// when it begins.
   final List<MailPlace> places;
 
   /// It was begun at another mailbox. Nothing that is known by number counts,

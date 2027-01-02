@@ -14,7 +14,6 @@ import '../chats/session_providers.dart';
 import '../home/link_dialog.dart';
 import '../media/avatar_store.dart';
 import '../shared/failure_text.dart';
-import 'begun_text.dart';
 import 'mail_checker.dart';
 import 'mail_folders_dialog.dart';
 import 'mail_providers.dart';
@@ -498,14 +497,9 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
     if (!mounted) return;
     _unsent = unsent;
     final store = ref.read(localStoreProvider);
-    _hasBegun = store
-        .namesWith(mailDraftsOf(account.id))
-        .any(
-          (name) => begunWords(
-            store,
-            name.substring(mailDraftName('').length),
-          ).isNotEmpty,
-        );
+    _hasBegun = mailDraftsOf(account.id)
+        .expand(store.namesWith)
+        .any((name) => store[name]!.trim().isNotEmpty);
     _go(_Step.remove);
   }
 

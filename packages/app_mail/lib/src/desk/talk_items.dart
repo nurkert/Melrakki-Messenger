@@ -45,6 +45,9 @@ final class TalkItems {
     _heads.clear();
   }
 
+  /// Another account has other addresses now, and they are the user's here too.
+  void forgetHeads() => _heads.clear();
+
   /// The one of [addresses] to which [head] was written, or from which the user
   /// has written it.
   String answersFrom(AnswerHead? head) {

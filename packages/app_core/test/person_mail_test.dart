@@ -91,6 +91,26 @@ void main() {
     }
   });
 
+  test('somebody with more addresses than are shared is found by each', () {
+    final addresses = [for (var i = 0; i < 20; i++) 'l$i@example.net'];
+    MailTalk now(int newest) =>
+        mail('l$newest@example.net', 1, addresses: addresses);
+    final joining = contactsToJoin(now(12));
+    expect(joining, hasLength(9));
+    final people = joined([
+      ['@lena:example.test', ...joining],
+    ]);
+    // Then others of their addresses write, and it is still them.
+    final person = people.ofMail(now(17));
+    expect(person, isNotNull);
+    expect(contactsOfMail(now(17)).toSet(), containsAll(joining));
+    final only = joined([
+      ['@lena:example.test', mailContact('l15@example.net')],
+    ]);
+    expect(only.ofMail(now(3)), isNotNull);
+    expect(only.mailsWith(only.all.single, [now(3)]), hasLength(1));
+  });
+
   test('the line has the mails, and what is new in them', () {
     final [line, other] = lena.join(
       [chat('ben', 5), chat('lena', 1)],

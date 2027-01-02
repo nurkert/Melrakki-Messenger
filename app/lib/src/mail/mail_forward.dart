@@ -67,8 +67,6 @@ Future<Forwarded> forwardedOf(
   final t = mail.time.toUtc();
   String two(int number) => '$number'.padLeft(2, '0');
   final lines = [
-    '',
-    '',
     '---------- ${texts.mailForwardLine} ----------',
     if (from != null)
       '${texts.mailFromField}: '
@@ -99,7 +97,7 @@ Future<Forwarded> forwardedOf(
       accountId: accountId,
       from: mail.answersFrom,
       subject: forwardSubject(mail.subject),
-      text: lines.join('\n').trimRight(),
+      passedOn: lines.join('\n').trimRight(),
       files: [for (final file in files) file.name],
       isCut: isCut || (view?.isCut ?? false),
     ),

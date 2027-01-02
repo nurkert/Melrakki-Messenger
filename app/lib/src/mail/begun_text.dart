@@ -28,14 +28,18 @@ final class AnswerNote {
   });
 
   /// An answer to [mail] as it stands there now.
-  AnswerNote.of(MailItem mail, {this.isToAll = false, String? from})
-    : mailId = mail.id,
-      messageId = mail.messageId,
-      to = mail.answersTo?.address ?? '',
-      others = [for (final one in mail.others) one.address],
-      mark = mail.mark,
-      from = from ?? mail.answersFrom,
-      isFromChosen = from != null;
+  AnswerNote.of(
+    MailItem mail, {
+    this.isToAll = false,
+    String? from,
+    bool? isFromChosen,
+  }) : mailId = mail.id,
+       messageId = mail.messageId,
+       to = mail.answersTo?.address ?? '',
+       others = [for (final one in mail.others) one.address],
+       mark = mail.mark,
+       from = from ?? mail.answersFrom,
+       isFromChosen = isFromChosen ?? from != null;
 
   /// The number of the answered mail in the vault, and what it calls itself: the
   /// number is another one if the mail has come anew.

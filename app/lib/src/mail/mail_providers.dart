@@ -72,8 +72,12 @@ final mailDraftsGoProvider = Provider<void>((ref) {
   );
   final accounts = ref.read(mailNowProvider).accounts;
   final store = ref.read(localStoreProvider);
-  for (final name in store.namesWith(mailDraftName(MailTalk.idPrefix))) {
-    if (!accounts.any((one) => name.startsWith(mailDraftsOf(one.id)))) {
+  for (final name in [
+    ...store.namesWith(mailDraftName(MailTalk.idPrefix)),
+    // With the words of somebody else, out of a mail of that account.
+    ...store.namesWith(forwardDrafts),
+  ]) {
+    if (!accounts.any((one) => mailDraftsOf(one.id).any(name.startsWith))) {
       store[name] = null;
     }
   }
@@ -288,6 +292,10 @@ final class MailToasts extends Notifier<MailToast?> {
 
   void moved(MailShelf shelf, MailStep step) =>
       _show(MailToast.moved(shelf, step));
+
+  /// After [joinAll], with the way back.
+  void joined(MailTalk talk, Future<void> Function() back) =>
+      _show(MailToast.joined(talk, back));
 
   void unsubscribed(MailTalk talk, MailStep? step) =>
       _show(MailToast.unsubscribed(talk, step));
@@ -550,8 +558,14 @@ final class _Steps implements MailStep {
 String mailDraftName(String talkId) => 'mail_draft:$talkId';
 
 /// With what the names of all such texts of one account begin.
-String mailDraftsOf(String accountId) =>
-    mailDraftName('${MailTalk.idPrefix}$accountId:');
+List<String> mailDraftsOf(String accountId) => [
+  mailDraftName('${MailTalk.idPrefix}$accountId:'),
+  '$forwardDrafts$accountId:',
+];
+
+/// With what the names of all mails begin that are passed on, see
+/// `forwardSlot`.
+final forwardDrafts = mailDraftName('forward:');
 
 /// A mail that was read for the screen, with its bytes.
 typedef ReadMailNow = ({Uint8List raw, ViewedMail viewed});

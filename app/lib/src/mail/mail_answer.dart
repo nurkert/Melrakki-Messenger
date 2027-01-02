@@ -159,7 +159,7 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
     newest?.answersTo == null
         // Nothing has come yet that could be answered.
         ? answer.isUnclear = true
-        : answer.note = AnswerNote.of(newest!);
+        : answer.note = _noteFor(newest!);
   }
 
   BegunText get _begun => BegunText(
@@ -352,7 +352,7 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
   void answerMail(MailItem mail) {
     setState(
       () => answer
-        ..note = AnswerNote.of(mail)
+        ..note = _noteFor(mail)
         ..isUnclear = false
         ..isPressed = true
         ..home = null,
@@ -378,18 +378,34 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
       }
       final note = answer.note;
       answer
-        ..note = AnswerNote.of(
-          mail,
-          isToAll: _goesToAll(note, mail),
-          from: note != null && note.isFromChosen && _isOwn(note.from)
-              ? note.from
-              : null,
-        )
+        ..note = _noteFor(mail, isToAll: _goesToAll(note, mail), before: note)
         ..isUnclear = false
         ..home = null;
     });
     _keep();
   }
+
+  /// An answer to [mail], from where the user can write: the address that it was
+  /// written to can be gone, and the mail does not know it yet. What he has
+  /// chosen [before] counts first.
+  AnswerNote _noteFor(
+    MailItem mail, {
+    bool isToAll = false,
+    AnswerNote? before,
+  }) {
+    final isChosen =
+        before != null && before.isFromChosen && _isOwn(before.from);
+    return AnswerNote.of(
+      mail,
+      isToAll: isToAll,
+      from: isChosen ? before.from : _ownFor(mail),
+      isFromChosen: isChosen,
+    );
+  }
+
+  String _ownFor(MailItem mail) => _isOwn(mail.answersFrom)
+      ? mail.answersFrom
+      : ownAddresses.firstOrNull ?? mail.answersFrom;
 
   /// To all only where that was chosen for the same mail.
   static bool _goesToAll(AnswerNote? note, MailItem? mail) =>
@@ -456,9 +472,10 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
       if (!mounted) {
         // It must not wait there to be sent once more.
         if (_texts.of(place)?.text.trim() == text) _texts.keep(place, null);
+        _letGoOf(files);
         return;
       }
-      if (files != null) waiting.clear();
+      _letGoOf(files);
       // What was typed while it was made ready stays, for the same people.
       if (answerText.text.trim() == text) {
         answer.clear();
@@ -478,6 +495,11 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
     } finally {
       if (mounted) setState(() => _isSending = false);
     }
+  }
+
+  /// [files] are on their way. Others that wait by now stay.
+  void _letGoOf(ChosenFiles? files) {
+    if (files != null && identical(waiting.value, files)) waiting.clear();
   }
 
   /// For whom [taken] was: an answer to [answered], and who gets a copy besides.
@@ -599,6 +621,7 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
             bcc: taken.bcc.join(', '),
             subject: mail.subject,
             text: text,
+            passedOn: taken.passedOn,
             files: [
               for (final file in files?.files ?? const <ChosenFile>[])
                 file.name,
@@ -677,7 +700,9 @@ mixin MailAnswering<T extends ConsumerStatefulWidget>
     final writesFrom =
         note != null && answered?.id == note.mailId && _isOwn(note.from)
         ? note.from
-        : answered?.answersFrom;
+        : answered == null
+        ? null
+        : _ownFor(answered);
     final newest = _newest?.id;
     // Nobody has chosen these yet.
     final isOpen =

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:convert';
 
+import 'package:app_core/app_core.dart' show LinkDoubt, ShownLink;
 import 'package:markdown/markdown.dart';
 
+import '../view/links.dart';
 import 'mail_writer.dart' show partPassedOn;
 
 /// More than this is not looked at for signs. Nobody types that much.
@@ -166,8 +168,9 @@ final class _Writer {
         (target.isScheme('https') || target.isScheme('http')) &&
         target.host.isNotEmpty;
     final isMail = target != null && target.isScheme('mailto');
-    if (!isLink && !isMail || link.textContent.trim().isEmpty) {
-      // Nothing that a mail may lead to. It stands there as it was typed.
+    if (!isLink && !isMail || !_saysTheTruth(target, link.textContent)) {
+      // Nothing that a mail may lead to, or words that name another place. It
+      // stands there as it was typed.
       _text('[');
       _inline(link.children);
       return _text('](${link.attributes['href'] ?? ''})');
@@ -178,6 +181,38 @@ final class _Writer {
     _inline(link.children);
     _inLink = false;
     html.write('</a>');
+  }
+
+  static final _unseen = RegExp(
+    '[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]',
+  );
+  static final _dots = RegExp('[\u3002\uFF0E\uFF61]');
+  static final _person = RegExp(r'[^\s<>@]+@[^\s<>@]+');
+
+  /// Whether [words] may stand for a link to [target]. Whoever reads the mail
+  /// believes an address that he sees, so words that look like one have to be
+  /// that one, whoever has typed them.
+  static bool _saysTheTruth(Uri target, String words) {
+    final seen = _asTyped(words)
+        .replaceAll(_unseen, '')
+        .replaceAll(_dots, '.')
+        .trim();
+    // More is not compared.
+    if (seen.isEmpty || seen.length > 500) return false;
+    final links = LinkReader();
+    final ShownLink? link;
+    if (target.isScheme('mailto')) {
+      link = links.read('$target', seen);
+      // A name of a page in front of an address of a person.
+      final page = links.read('https://none.invalid/', seen);
+      if (page == null || page.doubts.contains(LinkDoubt.otherPlace)) {
+        return false;
+      }
+    } else {
+      link = links.read('$target', seen);
+      if (_person.hasMatch(seen)) return false;
+    }
+    return link != null && link.doubts.isEmpty;
   }
 
   bool _inLink = false;

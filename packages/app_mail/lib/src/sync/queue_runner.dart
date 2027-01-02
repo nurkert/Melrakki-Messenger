@@ -47,12 +47,7 @@ final class QueueRunner {
         return _mark(session, add, remove, [
           for (final entry in ready)
             if (entry.work case FlagWork(add: final a, remove: final r)
-                when a == add &&
-                    r == remove &&
-                    // One of these is looked for by itself.
-                    (entry.id == first.id ||
-                        !first.isByContent && !entry.isByContent) &&
-                    mails.add(entry.mailId))
+                when a == add && r == remove && mails.add(entry.mailId))
               entry.id,
         ]);
       case MoveWork():
@@ -64,10 +59,20 @@ final class QueueRunner {
     }
   }
 
-  /// Where a mail is looked for that is known by nothing but itself.
-  static const _ofTalks = {
-    FolderRole.inbox, FolderRole.sent, FolderRole.archive, //
-  };
+  /// How often a step waits for a folder to be read, in about two minutes.
+  /// After that the mail is nowhere that we know of, and the step is over.
+  static const _reads = 6;
+
+  /// Nobody knows yet where the mail is: its folder has other numbers than
+  /// before, or it has just moved. It waits until that was read.
+  EntryEnd _untilRead(MailEntry entry, {List<FolderNews> news = const []}) =>
+      entry.tries > _reads
+      ? EntryDone(news: news)
+      : EntryPostponed(
+          _now().add(Duration(seconds: 1 << entry.tries)),
+          EntryProblem.noConnection,
+          news: news,
+        );
 
   Future<Map<int, MailFolder>> _folders() async => {
     for (final folder in await _box.folders(isCounted: false))
@@ -105,26 +110,15 @@ final class QueueRunner {
       }
     }
     final news = <FolderNews>[];
+    final renumbered = <int, int>{};
     MailFault? fault;
     try {
-      if (places.isEmpty && begun.single.isByContent) {
-        for (final folder in folders.values) {
-          if (!_ofTalks.contains(folder.role) || !folder.canOpen) continue;
-          for (final place in await _findIn(
-            session,
-            folder,
-            begun.single.mailId,
-            isStrict: true,
-          )) {
-            (places[folder.id] ??= {})[place.uid] = place;
-          }
-        }
-      }
       for (final MapEntry(key: id, value: byUid) in places.entries) {
         final folder = folders[id];
         final validity = byUid.values.first.uidValidity;
-        if (folder == null ||
-            !await open(session, folder, validity, byUid.keys)) {
+        if (folder == null) continue;
+        if (!await open(session, folder, validity, byUid.keys)) {
+          renumbered[folder.id] = session.selected!.uidValidity;
           continue;
         }
         // Some servers keep no marks but their own, and nothing is lost by it.
@@ -155,13 +149,28 @@ final class QueueRunner {
     await _box.settleAll({
       for (final (i, entry) in begun.indexed)
         entry.id: switch (fault?.problem) {
+          null
+              when entry.places.isEmpty ||
+                  entry.places.any(
+                    (one) => renumbered.containsKey(one.folderId),
+                  ) =>
+            _untilRead(entry, news: i == 0 ? news : const []),
           null => EntryDone(news: i == 0 ? news : const []),
           MailProblem.refused => const EntryFailed(EntryProblem.refused),
           _ => EntryPostponed(_later(entry), EntryProblem.noConnection),
         },
     });
+    await _noteRenumbered(renumbered);
     if (fault != null && !session.isOpen) throw fault;
     return places.keys.toSet();
+  }
+
+  /// From now on nothing of these folders is known by its old number, and they
+  /// are read from the beginning.
+  Future<void> _noteRenumbered(Map<int, int> folders) async {
+    for (final MapEntry(key: id, value: validity) in folders.entries) {
+      await _box.openFolder(id, validity);
+    }
   }
 
   Future<Set<int>> _move(ImapSession session, int id) async {
@@ -180,19 +189,18 @@ final class QueueRunner {
     final news = <FolderNews>[];
     var isBegun = false;
     try {
-      if (places.length < (most ?? 1)) {
+      if (_isSearched(entry) && places.length < (most ?? 1)) {
         // A server that did not say where it has put them leaves them unknown.
-        final known = {for (final place in places) place.uid};
-        places.addAll([
-          for (final place in await _findIn(
-            session,
-            source,
-            entry.mailId,
-            most: most ?? 1,
-            isStrict: entry.isByContent,
-          ))
-            if (!known.contains(place.uid)) place,
-        ]);
+        places
+          ..clear()
+          ..addAll(
+            await _findIn(
+              session,
+              source,
+              entry.mailId,
+              most: await _waysBack(entry, source),
+            ),
+          );
       }
       if (most != null && places.length > most) {
         places
@@ -201,7 +209,11 @@ final class QueueRunner {
       }
       for (final place in places) {
         if (!await open(session, source, place.uidValidity, [place.uid])) {
-          continue;
+          // It waits first, so that it loses its old number with the others.
+          final validity = session.selected!.uidValidity;
+          await _box.settle(id, _untilRead(entry, news: news));
+          await _noteRenumbered({source.id: validity});
+          return {source.id};
         }
         isBegun = true;
         final flags = await _markMoving(session, place, add, remove);
@@ -232,18 +244,40 @@ final class QueueRunner {
   /// So many mails at the end of a folder are looked at for one that has no name.
   static const _lookedThrough = 50;
 
-  /// Where the copies of a mail are in [folder] that nobody here knows by their
-  /// numbers, at most the [most] that came last. Nothing if that is not clear.
-  ///
-  /// A single mail with the same name is the right one: this was written down
-  /// because one was put there. With [isStrict], and among several, only what has
-  /// the same size and header block counts: anybody can take a name.
+  /// Whether the mail may be looked for where nobody knows its number: to take
+  /// back a move of our own, and at another mailbox than when it was decided.
+  /// Everything else is about a place by its number, or it is over.
+  static bool _isSearched(MailEntry entry) =>
+      entry.isByContent ||
+      switch (entry.work) {
+        MoveWork(:final most) => most != null,
+        _ => false,
+      };
+
+  /// How many copies of its mail we have put into [folder] and take out again,
+  /// with those of [entry].
+  Future<int> _waysBack(MailEntry entry, MailFolder folder) async {
+    var all = 0;
+    for (final one in await _box.entries(mailId: entry.mailId)) {
+      if (one.state == EntryState.failed) continue;
+      if (one.work case MoveWork(:final from, :final most?)
+          when from == folder.id) {
+        all += most;
+      }
+    }
+    return max(all, 1);
+  }
+
+  /// Where a mail is in [folder] that nobody here knows by its number there: the
+  /// one with the same size and header block. Nothing if more than [most] are
+  /// like it, as then nobody can know which are meant. The Message-ID only
+  /// shortens the search: anybody can take it, and lists and copies have the
+  /// same one.
   Future<List<MailPlace>> _findIn(
     ImapSession session,
     MailFolder folder,
     int mailId, {
     int most = 1,
-    bool isStrict = false,
   }) async {
     final mail = await _box.mail(mailId);
     if (mail == null) return const [];
@@ -272,11 +306,10 @@ final class QueueRunner {
             !one.flags!.has(MailFlag.deleted))
           one,
     ];
-    final same = !isStrict && id != null && here.length == 1
-        ? here
-        : await _alike(session, mail, here);
+    final same = await _alike(session, mail, here);
+    if (same.length > most) return const [];
     return [
-      for (final one in same.take(most))
+      for (final one in same)
         MailPlace(
           folderId: folder.id,
           uidValidity: opened.uidValidity,
@@ -515,15 +548,28 @@ final class QueueRunner {
     MailFolder target,
   ) async {
     final news = <FolderNews>[];
-    final wasFound = entry.places.every((one) => one.folderId != source.id);
+    var isRenumbered = false;
+    for (final place in entry.places) {
+      if (place.folderId == source.id &&
+          !await open(session, source, place.uidValidity, [place.uid])) {
+        isRenumbered = true;
+      }
+    }
+    if (isRenumbered) {
+      await _noteRenumbered({source.id: session.selected!.uidValidity});
+    }
+    final wasFound =
+        isRenumbered ||
+        _isSearched(entry) &&
+            entry.places.every((one) => one.folderId != source.id);
     if (wasFound &&
         (await _findIn(
           session,
           source,
           entry.mailId,
-          isStrict: entry.isByContent,
+          most: await _waysBack(entry, source),
         )).isNotEmpty) {
-      // It was looked for when it began, and it is still there.
+      // By what it is, as nobody has its number. It is still there.
       return EntryPostponed(_now(), EntryProblem.noConnection);
     }
     for (final place in entry.places) {
@@ -536,15 +582,21 @@ final class QueueRunner {
       if (here != null && !(here.flags?.has(MailFlag.deleted) ?? false)) {
         // A server that moves in one step has not done it. With the others the
         // copy may be there already, and a second one is not wanted.
-        final id = (await _box.mail(entry.mailId))?.messageId;
+        final mail = await _box.mail(entry.mailId);
         if (session.canMove) {
           return EntryPostponed(_now(), EntryProblem.noConnection, news: news);
         }
-        if (id == null) {
+        if (mail?.messageId == null) {
           return EntryFailed(EntryProblem.interrupted, news: news);
         }
-        await session.select(target.path);
-        final isCopied = (await session.uidsWithId(id)).isNotEmpty;
+        // By its content: to remove the only copy because another mail has its
+        // name would lose it.
+        final isCopied = (await _findIn(
+          session,
+          target,
+          entry.mailId,
+          most: _lookedThrough,
+        )).isNotEmpty;
         if (!isCopied) {
           return EntryPostponed(_now(), EntryProblem.noConnection, news: news);
         }

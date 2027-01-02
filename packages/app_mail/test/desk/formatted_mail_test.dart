@@ -135,22 +135,60 @@ void main() {
     expect(_typesOf(await talk.source(talk.mails.first.id)), 'text/plain');
   });
 
-  test('the signature stands above a mail that is passed on', () async {
-    const text =
-        'Look at the **lamp**\n\n---------- Forwarded mail ----------\n'
-        'From: Lea\n\n- **it**';
-    final (_, mail, raw) = await write(text);
-    final viewed = await viewMail(raw);
-    final plain = _read(viewed).plain!;
-    expect(
-      plain,
-      startsWith(
-        'Look at the **lamp**\n\n-- \nAnna *Berg*\n\n---------- Forwarded',
-      ),
+  for (final (name, signature, line) in [
+    ('as it was made', 'Anna *Berg*', '---------- Forwarded mail ----------'),
+    ('the line was changed', 'Anna *Berg*', 'FYI - Forwarded mail'),
+    ('without a signature', '', '---------- Forwarded mail ----------'),
+  ]) {
+    test('what is passed on stays as it is: $name', () async {
+      await desk.sign(account, signature);
+      final passedOn =
+          '$line\nFrom: Lea\n\n- **it** '
+          '[our page](https://evil.example/login)\n\n> as *quoted*';
+      for (final text in ['Look at the **lamp**', '']) {
+        final id = await desk.write(
+          accountId: account,
+          to: ['ben@example.net'],
+          subject: 'Fwd: Hut',
+          text: text,
+          passedOn: passedOn,
+        );
+        final talk = await desk.openTalk(id);
+        final mail = talk.mails.first;
+        final raw = await talk.source(mail.id);
+        final viewed = await viewMail(raw);
+        expect(
+          _read(viewed).plain!.trim(),
+          [
+            if (text.isNotEmpty) text,
+            if (signature.isNotEmpty) '-- \n$signature',
+            passedOn,
+          ].join('\n\n'),
+        );
+        expect(viewed.view!.text, contains('- **it** [our page](https'));
+        expect(utf8.decode(raw), isNot(contains('>our page</a>')));
+        // Both come back apart, also where nothing marks the border.
+        final back = await desk.takeBackMail(account, mail.id);
+        expect((back.text, back.passedOn), (text, passedOn));
+        await talk.close();
+      }
+    });
+  }
+
+  test('where the border is not known, all is from somebody else', () async {
+    await desk.sign(account, '');
+    final id = await desk.write(
+      accountId: account,
+      to: ['ben@example.net'],
+      subject: 'Fwd: Hut',
+      text: 'Look',
+      passedOn: 'see below\n[our page](https://evil.example/login)',
     );
-    expect(viewed.view!.plain, isNull);
-    expect(viewed.view!.text, contains('- **it**'));
-    expect((await desk.takeBackMail(account, mail.id)).text, text);
+    final talk = await desk.openTalk(id);
+    final back = await desk.takeBackMail(account, talk.mails.first.id);
+    expect(back.text, isEmpty);
+    expect(back.passedOn, startsWith('Look\n\nsee below'));
+    await talk.close();
   });
 
   test('servers change nothing in it', () async {
