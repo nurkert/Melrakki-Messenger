@@ -6,6 +6,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
+import 'package:meta/meta.dart';
 
 import '../content/mail_content.dart';
 import '../content/mail_reader.dart' show isSameMail;
@@ -314,6 +315,30 @@ final class AccountLine {
     _tell();
   }
 
+  /// What the connection at the inbox waits for, in words of ours, for a test
+  /// that gives up. It holds no address and no word of a mail.
+  @visibleForTesting
+  String get inboxWaitsFor =>
+      '$_inboxAt for ${_inboxSince.elapsed.inMilliseconds} ms'
+      '${_isStopped ? ', stopped' : ''}${_isClosed ? ', closed' : ''}'
+      '${_sinceEnd == null ? '' : ', ending'}, last fault $_lastFault';
+  String _inboxAt = 'not begun';
+  String? _lastFault;
+  final _inboxSince = Stopwatch();
+
+  void _inboxGoesTo(String step) {
+    _inboxAt = step;
+    _inboxSince
+      ..reset()
+      ..start();
+  }
+
+  void _noteFault(Signal signal, String fault) {
+    if (signal != _inboxSignal) return;
+    _lastFault = '$fault at "$_inboxAt"';
+    _inboxGoesTo('the next try');
+  }
+
   /// Runs [turn] again and again. Each has a connection of its own, and one that
   /// has failed waits before the next.
   Future<void> _forEver(Signal signal, Future<void> Function() turn) async {
@@ -321,6 +346,7 @@ final class AccountLine {
     while (!_isClosed) {
       // Nothing begins any more, but for what is sent at the end.
       if (_isStopped || _sinceEnd != null && signal != _sendSignal) {
+        if (signal == _inboxSignal) _inboxGoesTo('a word of the user');
         await signal.wait();
         continue;
       }
@@ -331,6 +357,7 @@ final class AccountLine {
         continue;
       } on MailFault catch (fault) {
         if (_isClosed) return;
+        _noteFault(signal, '${fault.problem.name} ${fault.code}');
         if (signal != _sendSignal || _isAboutSignIn(fault)) {
           _failed(
             fault,
@@ -344,9 +371,10 @@ final class AccountLine {
           );
         }
         if (signal == _workSignal) _failRequests(fault);
-      } on AccountException {
+      } on AccountException catch (error) {
         // The vault closes, or something was taken away under our hands. What is
         // not done is done the next time.
+        _noteFault(signal, '$error');
         if (signal == _workSignal) {
           _failRequests(const MailFault(MailProblem.lost));
         }
@@ -440,6 +468,7 @@ final class AccountLine {
   // The inbox
 
   Future<void> _watchInbox() => _withEnding((ending) async {
+    _inboxGoesTo('the folders of the vault');
     final known = await _folderFor(FolderRole.inbox);
     if (known != null && !_hasFolders.isCompleted) _hasFolders.complete();
     if (known?.uidNext == null && !_isFirstSync) {
@@ -449,7 +478,9 @@ final class AccountLine {
     if (_state != MailAccountState.online) {
       _show(MailAccountState.connecting, _problem);
     }
+    _inboxGoesTo('the sign-in');
     final session = await _imap(ending);
+    _inboxGoesTo('the folders of the server');
     await _readFolders(session);
     var isLate = true;
     while (!_isClosed) {
@@ -457,6 +488,7 @@ final class AccountLine {
       if (inbox == null) throw const MailFault(MailProblem.unreadable);
       // Whoever has signed in is there, also while mails are still coming.
       _show(MailAccountState.online, null);
+      _inboxGoesTo('the mails of the inbox');
       await _catchUp(session, inbox.id);
       await _seekLost();
       await _noteArrivals(inbox.id, isLate: isLate);
@@ -469,6 +501,7 @@ final class AccountLine {
       }
       _workSignal.give();
       _checkSignal.give();
+      _inboxGoesTo('news');
       if (session.canIdle) {
         final news = _inboxSignal.wait(times.idle);
         try {

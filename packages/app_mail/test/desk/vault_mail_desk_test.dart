@@ -518,6 +518,11 @@ void main() {
       await comes(
         'online again',
         () => desk.accounts.single.state == MailAccountState.online,
+        state: () {
+          final OwnMailAccount(:state, :problem) = desk.accounts.single;
+          return '${state.name}, problem ${problem?.name}, waits for '
+              '${desk.held.single.line.inboxWaitsFor}';
+        },
       );
       await staysSo(() => again.length, 0, time: const Duration(seconds: 1));
       expect(told, hasLength(count));
