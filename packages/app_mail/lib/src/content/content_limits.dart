@@ -46,4 +46,7 @@ abstract final class ContentLimits {
   /// After this time the mail is shown as source. It is real time, so a device
   /// that slept meanwhile can pass it: see `SourceReason.tookTooLong`.
   static const time = Duration(seconds: 10);
+
+  /// For the headers of one mail alone. They take some thousandths of a second.
+  static const head = Duration(seconds: 2);
 }
