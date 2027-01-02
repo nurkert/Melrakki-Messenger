@@ -3,6 +3,7 @@ import 'bridge_registry.dart' show ConfirmedBridge;
 import 'bridge_text.dart';
 import 'fail_reason.dart';
 import 'sign_in.dart';
+import 'telephone_number.dart' show numberToSend;
 
 /// Open on purpose: a service nobody has heard of works without an update.
 extension type const ServiceId(String value) {}
@@ -218,6 +219,7 @@ final class BridgePerson {
     required this.name,
     this.user,
     this.chat,
+    this.numbers = const [],
   });
 
   /// What the bridge calls this person.
@@ -229,6 +231,10 @@ final class BridgePerson {
 
   /// The chat with this person, if there is one already.
   final String? chat;
+
+  /// The telephone numbers that the bridge names, with their countries, as
+  /// [numberToSend] writes them.
+  final List<String> numbers;
 }
 
 /// What of it works stands in [BridgeAbilities.actions]. The rest fails with

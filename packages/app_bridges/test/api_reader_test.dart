@@ -656,6 +656,49 @@ void main() {
     );
   });
 
+  test('only whole telephone numbers are taken from what a bridge says', () {
+    List<String> numbers(Object? identifiers) =>
+        known.person({'id': '1', 'identifiers': identifiers})!.numbers;
+    expect(numbers(['tel:+4915550100200']), ['+4915550100200']);
+    // As people write them, which no bridge known to us does.
+    expect(numbers(['tel:+49 1555 0100-200']), ['+4915550100200']);
+    for (final none in <Object?>[
+      null,
+      7,
+      'tel:+4915550100200',
+      {'0': 'tel:+4915550100200'},
+      <Object?>[],
+      [null, 7, <Object?>[], <String, Object?>{}],
+      ['+4915550100200', '4915550100200', 'TEL:+4915550100200'],
+      ['tel:4915550100200', 'tel:015550100200', 'tel:004915550100200'],
+      ['mailto:lena@example.org', 'signal:lena.01', 'https://example.org/+491'],
+      ['tel:', 'tel:+', 'tel:+1', 'tel:+0155501002', 'tel:+12345678901234567'],
+      // A zero too many, an extension, and digits of another script.
+      ['tel:+49015550100200', 'tel:+4915550100200;ext=1'],
+      ['tel:+49155501002\u0660\u0660'],
+      // Much too long.
+      ['tel:+4915550100200${' ' * 100}', 'tel:+${'1' * 1000000}'],
+    ]) {
+      expect(numbers(none), isEmpty);
+    }
+  });
+
+  test('of many numbers a few are taken, each once', () {
+    List<String> numbers(List<Object?> identifiers) =>
+        known.person({'id': '1', 'identifiers': identifiers})!.numbers;
+    expect(
+      numbers(['tel:+4915550100200', 'tel:+49 1555 0100200', 'tel:+15550100']),
+      ['+4915550100200', '+15550100'],
+    );
+    final many = [for (var i = 0; i < 100000; i++) 'tel:+49155501${i + 1000}'];
+    expect(numbers(many), hasLength(3));
+    // What comes late is not looked at.
+    expect(
+      numbers([for (var i = 0; i < 20; i++) 'lid:$i', 'tel:+4915550100200']),
+      isEmpty,
+    );
+  });
+
   test('anything at all is read without an exception', () {
     final random = Random(1);
     Object? anything(int depth) => switch (random.nextInt(depth > 3 ? 6 : 9)) {
@@ -704,6 +747,7 @@ void main() {
 const _words = [
   'type',
   'id',
+  'identifiers',
   'name',
   'text',
   'login_id',

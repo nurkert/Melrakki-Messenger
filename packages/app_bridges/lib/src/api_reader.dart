@@ -9,6 +9,7 @@ import 'fail_reason.dart';
 import 'reply_reader.dart' show isPlainId;
 import 'safe_pattern.dart';
 import 'sign_in.dart';
+import 'telephone_number.dart' show numberToSend;
 import 'web_page.dart';
 
 typedef Json = Map<String, Object?>;
@@ -219,6 +220,8 @@ final class ApiReader {
   static const _maxFields = 30;
   static const _maxOptions = 500;
   static const _maxPeople = 20000;
+  static const _maxIdentifiers = 20;
+  static const _maxNumbers = 3;
   static const _maxPictures = 4;
   static const _maxScript = 256 * 1024;
 
@@ -369,7 +372,21 @@ final class ApiReader {
       name: _name(json['name']) ?? _name(other) ?? BridgeText(id),
       user: _person(json['mxid']),
       chat: _room(json['dm_room_mxid']),
+      numbers: _numbers(others),
     );
+  }
+
+  /// Of what a bridge knows somebody by only the telephone numbers with their
+  /// country. The framework writes each as an address, such as
+  /// `tel:+4915550100200`, beside those of mail and user names.
+  static List<String> _numbers(Object? list) {
+    if (list is! List) return const [];
+    final numbers = <String>{
+      for (final one in list.take(_maxIdentifiers))
+        if (one is String && one.length <= 40 && one.startsWith('tel:+'))
+          ?numberToSend(one.substring('tel:'.length)),
+    };
+    return List.unmodifiable(numbers.take(_maxNumbers));
   }
 
   CreatedGroup? group(Json json) {
