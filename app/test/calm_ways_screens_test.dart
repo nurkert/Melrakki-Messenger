@@ -5,6 +5,7 @@
 // to that folder.
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/lanes/lane_graph.dart';
+import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,6 +57,14 @@ void main() {
           expect(tester.takeException(), isNull);
           expect(find.byType(AppWaySign), findsOneWidget);
           await app.picture('$look-off', isCut: true);
+          app.account.timelines['whatsapp']!.typing = [
+            Person(calmContact('whatsapp'), 'Lena'),
+          ];
+          await app.settle();
+          expect(find.byType(AppWritingBubble), findsOneWidget);
+          await app.picture('$look-writing', isCut: true);
+          app.account.timelines['whatsapp']!.typing = const [];
+          await app.settle();
           if (!hasMedia) {
             await app.tap(find.byType(AppWayFoldButton));
             expect(app.content.read(openSwitchesProvider), isTrue);
@@ -76,6 +85,11 @@ void main() {
           expect(find.byType(AppWaySign), findsNothing);
           expect(tester.takeException(), isNull);
           await app.picture('$look-on', isCut: true);
+          app.account.timelines['whatsapp']!.typing = [
+            Person(calmContact('whatsapp'), 'Lena'),
+          ];
+          await app.settle();
+          await app.picture('$look-on-writing', isCut: true);
         },
       );
     }

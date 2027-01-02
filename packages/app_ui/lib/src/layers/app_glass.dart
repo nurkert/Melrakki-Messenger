@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:math' as math;
-import 'dart:ui' as ui show Gradient;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/widgets.dart';
@@ -189,8 +188,8 @@ class AppScrollEdge extends StatelessWidget {
 }
 
 /// Lies between what scrolls and the fixed elements at the top, behind which it
-/// goes away: blurred and covered by the ground as far down as those reach and a
-/// little further, and only then running out.
+/// goes away: blurred and covered by the ground down to a hard edge a little
+/// below those. There is no line: with nothing behind it nobody sees it.
 ///
 /// What cannot be seen cannot be pressed either: behind the fixed elements the
 /// layer takes every touch.
@@ -213,8 +212,8 @@ class AppTopEdge extends StatelessWidget {
   /// glowing bar, and a thin cover would leave it there.
   final bool isOverBubbles;
 
-  /// It is over so far below the fixed elements.
-  static const reach = AppEdge.below + AppEdge.run;
+  /// What scrolls begins so far below the fixed elements.
+  static const reach = AppEdge.below + AppEdge.rest;
 
   /// A row that begins so far below them, with some room of its own at its top,
   /// can be read.
@@ -234,20 +233,13 @@ class AppTopEdge extends StatelessWidget {
     ],
   );
 
-  /// In even steps, without a corner at the beginning or the end: a corner in
-  /// the course of a black bubble looks like an edge.
-  static final _fade = [
-    for (var i = 8; i >= 0; i--)
-      Curves.easeInOut.transform(math.pow(i / 8, 0.7).toDouble()),
-  ];
-
   Widget _layer(BuildContext context) {
     final theme = AppTheme.of(context);
     final color = ground ?? theme.colors.window;
-    final whole = covered + AppEdge.below;
+    final height = covered + AppEdge.below;
     if (theme.reduceTransparency) {
       return Container(
-        height: whole,
+        height: height,
         decoration: BoxDecoration(
           color: color,
           border: Border(bottom: BorderSide(color: theme.colors.separator)),
@@ -255,86 +247,20 @@ class AppTopEdge extends StatelessWidget {
       );
     }
     final blur = isOverBubbles ? AppEdge.bubbleBlur : AppEdge.blur;
-    final height = whole + AppEdge.run;
-    // From where on it covers how much.
-    final cover = isOverBubbles
-        ? [
-            for (final (i, part) in _fade.indexed)
-              (
-                covered + reach * i / (_fade.length - 1),
-                AppEdge.bubbleVeil * part,
-              ),
-          ]
-        : [
-            for (final (at, part) in const [
-              (0.0, 1.0),
-              (0.35, 0.62),
-              (0.7, 0.18),
-              (1.0, 0.0),
-            ])
-              (
-                whole + AppEdge.run * at,
-                (theme.isDark ? AppEdge.veilDark : AppEdge.veilLight) * part,
-              ),
-          ];
+    final veil = isOverBubbles
+        ? AppEdge.bubbleVeil
+        : theme.isDark
+        ? AppEdge.veilDark
+        : AppEdge.veilLight;
     return SizedBox(
+      width: double.infinity,
       height: height,
-      child: Stack(
-        children: [
-          // One blur that runs out by a mask, or its end would be seen as a
-          // line. Not two: each of them costs as much as all of the list.
-          Positioned.fill(
-            child: ClipRect(
-              child: BackdropFilter.grouped(
-                filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-                child: CustomPaint(
-                  painter: isOverBubbles
-                      // Over before the cover is, which hides what it spreads.
-                      ? _Mask(covered + reach * 0.4, covered + reach * 0.9)
-                      : _Mask(whole + AppEdge.run * 0.45, height),
-                ),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [for (final (at, _) in cover) at / height],
-                  colors: [
-                    for (final (_, part) in cover)
-                      color.withValues(alpha: part),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
+      child: ClipRect(
+        child: BackdropFilter.grouped(
+          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+          child: ColoredBox(color: color.withValues(alpha: veil)),
+        ),
       ),
     );
   }
-}
-
-/// Leaves what the layer around it holds as it is down to [from] and nothing of
-/// it from [to] on.
-class _Mask extends CustomPainter {
-  const _Mask(this.from, this.to);
-
-  final double from, to;
-
-  @override
-  void paint(Canvas canvas, Size size) => canvas.drawRect(
-    Offset.zero & size,
-    Paint()
-      ..blendMode = BlendMode.dstIn
-      ..shader = ui.Gradient.linear(Offset(0, from), Offset(0, to), const [
-        Color(0xFF000000),
-        Color(0x00000000),
-      ]),
-  );
-
-  @override
-  bool shouldRepaint(_Mask old) => from != old.from || to != old.to;
 }

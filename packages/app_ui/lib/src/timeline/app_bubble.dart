@@ -14,12 +14,12 @@ import '../input/app_text_input.dart' show isTouchPlatform;
 import '../lanes/app_lane_gutter.dart';
 import '../lanes/lane_colors.dart';
 import '../layers/app_overlap.dart';
+import '../people/app_readers.dart';
 import '../reactions/app_reactions.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 import '../touch/app_haptics.dart';
 import '../touch/app_swipe_to_reply.dart';
-import 'app_beside.dart';
 import 'app_bubble_corner.dart';
 import 'app_bubble_shape.dart';
 import 'app_formatted_text.dart';
@@ -142,7 +142,6 @@ class AppBubble extends StatefulWidget {
     this.card,
     this.corner = const AppBubbleCorner(),
     this.isInGroup = false,
-    this.readers,
     this.reactions,
     this.gapAbove = 0,
     this.footer,
@@ -222,9 +221,6 @@ class AppBubble extends StatefulWidget {
   /// Whether more than one person writes to the user here. Their messages may be
   /// a little wider then.
   final bool isInGroup;
-
-  /// Who has read up to here, at the free side. They take what the bubble leaves.
-  final Widget? readers;
 
   /// Lies on the lower edge.
   final Widget? reactions;
@@ -459,6 +455,28 @@ class _AppBubbleState extends State<AppBubble> {
     ).contains(at);
   }
 
+  /// Whether a finger [at] this point of the screen means who has read it. Their
+  /// pictures are small, so the corner around them counts too.
+  bool _isAtReaders(Offset at) {
+    RenderBox? found;
+    void visit(Element element) {
+      if (element.widget is AppReaders) {
+        found = element.findRenderObject() as RenderBox?;
+      }
+      if (found == null) element.visitChildElements(visit);
+    }
+
+    _look.currentContext?.visitChildElements(visit);
+    final box = found;
+    if (box == null || !box.hasSize) return false;
+    final pictures = box.localToGlobal(Offset.zero) & box.size;
+    return Rect.fromCenter(
+      center: pictures.center,
+      width: math.max(pictures.width, AppControlSizes.touch),
+      height: AppControlSizes.touch,
+    ).contains(at);
+  }
+
   void _setMouse(bool value) {
     if (_hasMouse != value) setState(() => _hasMouse = value);
   }
@@ -550,6 +568,15 @@ class _AppBubbleState extends State<AppBubble> {
                 ..gestureSettings = settings
                 ..onTap = onSender,
             ),
+          // The pictures themselves take a mouse, see [AppReaders].
+          if (isTouchPlatform)
+            if (widget.corner.readers?.onPressed case final onReaders?)
+              _ReadersTap: GestureRecognizerFactoryWithHandlers<_ReadersTap>(
+                () => _ReadersTap(_isAtReaders),
+                (tap) => tap
+                  ..gestureSettings = settings
+                  ..onTap = onReaders,
+              ),
         },
         child: bubble,
       ),
@@ -618,21 +645,19 @@ class _AppBubbleState extends State<AppBubble> {
                 (widget.isInGroup && !isMine ? 0.87 : 0.78);
             final widest = math.max(0, math.min(math.min(share, room), 460));
             final isRight = isMine == _isLtr(context);
-            final beside = AppBeside(
-              bubble: isTouchPlatform
+            final within = ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: widest.toDouble()),
+              child: isTouchPlatform
                   ? AppOverlap(below: AppBubble._reach, child: spoken)
                   : spoken,
-              widest: widest.toDouble(),
-              readers: widget.readers,
-              isFlipped: isRight,
             );
             // A finger never brings the tools.
-            if (isTouchPlatform || widget.tools.isEmpty) return beside;
+            if (isTouchPlatform || widget.tools.isEmpty) return within;
             return Row(
               mainAxisSize: MainAxisSize.min,
               textDirection: isRight ? TextDirection.rtl : TextDirection.ltr,
               children: [
-                Flexible(child: beside),
+                Flexible(child: within),
                 ?shownTools(),
               ],
             );
@@ -674,6 +699,10 @@ class _SenderTap extends TapGestureRecognizer {
   @override
   bool isPointerAllowed(PointerDownEvent event) =>
       _isAt(event.position) && super.isPointerAllowed(event);
+}
+
+class _ReadersTap extends _SenderTap {
+  _ReadersTap(super.isAt);
 }
 
 /// What an [AppBubble] looks like, without anything that can be done with it.
@@ -875,6 +904,7 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
                 child: ExcludeSemantics(
                   child: AppCornerText(
                     widget.bubble.corner,
+                    isAlone: true,
                     color: colors.textMuted,
                   ),
                 ),
@@ -1116,7 +1146,11 @@ class _OnPicture extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          child: AppCornerText(corner, color: theme.colors.onColor),
+          child: AppCornerText(
+            corner,
+            color: theme.colors.onColor,
+            isAlone: true,
+          ),
         ),
       ),
     );

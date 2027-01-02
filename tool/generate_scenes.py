@@ -244,9 +244,12 @@ def gradient(e):
     return f"Gradient.linear(const Offset({x1}, {y1}), const Offset({x2}, {y2}), const [{colors}], const [{stops}])"
 
 
+EYE = "#111827"
+
+
 def mark():
     """The bubble with the sleeping fox, without sky and glow: every part as (path, colour or gradient, alpha, width of
-    a line or None, whether it is cut at the bubble). And the bubble, and the tail in it."""
+    a line or None, whether it is cut at the bubble, whether it is an eye). And the bubble, and the tail in it."""
     root = ET.parse(ROOT / "brand/app-icon.svg").getroot()
     ids = {e.get("id"): e for e in root.iter() if e.get("id")}
     out = []
@@ -276,9 +279,13 @@ def mark():
                 if link and m != matrix(None):
                     sys.exit("a gradient in the mark of app-icon.svg is moved, which nobody draws")
                 out.append((path, gradient(ids[link[1]]) if link else hexed(paint), float(e.get("opacity", 1)),
-                            width, is_inside))
+                            width, is_inside,
+                            # The eyes are what is dark and leans: the scenes put them where the head has them.
+                            style.get("fill") == EYE and e.get("transform") is not None))
 
     draw(ids["mark"], {}, False)
+    if len({str(path) for path, *_, is_eye in out if is_eye}) != 2:
+        sys.exit("the mark in app-icon.svg has other eyes now")
     return out, commands(ids["bubble"].get("d")), commands(ids["tail-side"].get("d"))
 
 
@@ -335,10 +342,11 @@ def render():
             f"const markBounds = Rect.fromLTRB({', '.join(map(number, (left, top, right, bottom)))});",
             "", "/// The sleeping fox in its bubble, in the order in which it is drawn.",
             "final mark = <MarkPart>["]
-    for path, paint, alpha, width, is_inside in drawn:
+    for path, paint, alpha, width, is_inside, is_eye in drawn:
         color = f"color: const Color({paint})" if paint.startswith("0x") else f"gradient: {paint}"
         extra = (f", alpha: {alpha}" if alpha != 1 else "") + (f", width: {number(width)}" if width else "")
-        out.append(f"MarkPart({dart(path)}, {color}{extra}{', isInside: true' if is_inside else ''}),")
+        out.append(f"MarkPart({dart(path)}, {color}{extra}{', isInside: true' if is_inside else ''}"
+                   f"{', isEye: true' if is_eye else ''}),")
     out.append("];")
     a, b, c, d, e, f = frame
     out += ["", "/// From the head of the fox, in which it turns, to the scene.",

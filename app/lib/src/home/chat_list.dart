@@ -15,6 +15,7 @@ import '../chats/session_providers.dart';
 import '../identity/identity_note.dart';
 import '../mail/mail_checker.dart';
 import '../mail/mail_providers.dart';
+import '../mail/mail_pull.dart';
 import '../mail/mail_selection.dart';
 import '../mail/mail_spam_note.dart';
 import '../mail/mail_tidy_dialog.dart';
@@ -503,6 +504,28 @@ class _Chats extends ConsumerStatefulWidget {
 class _ChatsState extends ConsumerState<_Chats> {
   final _nodes = <String, FocusNode>{};
 
+  /// The line at the top, which begins with the newest whenever somebody comes
+  /// back to the app.
+  final _top = ScrollController();
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onShow: () {
+        if (_top.hasClients) _top.jumpTo(0);
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _top.dispose();
+    super.dispose();
+  }
+
   /// The rows of the last time, and those of them that close their gap now, by
   /// their ID.
   var _rows = <Object>[];
@@ -792,7 +815,9 @@ class _ChatsState extends ConsumerState<_Chats> {
           },
           child: AppPinnedRow(
             padding: const EdgeInsets.symmetric(horizontal: 8),
-            onMove: move,
+            // At the top the newest message decides.
+            onMove: place == KeptPlace.end ? move : null,
+            controller: place == KeptPlace.top ? _top : null,
             items: items,
           ),
         ),
@@ -879,20 +904,18 @@ class _ChatsState extends ConsumerState<_Chats> {
             !isTouchPlatform ||
                 ref.watch(mailNowProvider.select((m) => m.accounts.isEmpty))
             ? null
-            : () => ref
-                  .read(mailDeskProvider)!
-                  .refresh()
-                  .timeout(AppDurations.wait),
+            : () => lookForMail(ref, texts),
+        head: widget.covered.top,
         top: _covered.top,
         releaseText: texts.pullRelease,
         lookingText: texts.pullLooks,
-        doneText: texts.pullDone,
-        builder: (context, room) => _ListOfChats(
+        failedText: texts.pullFailed,
+        builder: (context, hold) => _ListOfChats(
           controller: widget.scroll,
           covered: _covered,
-          physics: isTouchPlatform ? AppPull.physics : null,
+          physics: isTouchPlatform ? hold.physics : null,
           slivers: [
-            SliverToBoxAdapter(child: SizedBox(height: _covered.top + room)),
+            AppPullRoom(hold: hold, above: _covered.top),
             if (rows.isEmpty && atTop.isEmpty && atEnd.isEmpty && quiet.isEmpty)
               SliverPadding(
                 padding: const EdgeInsets.symmetric(

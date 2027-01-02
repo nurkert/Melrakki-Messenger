@@ -175,6 +175,11 @@ final mailWrites = <String, MailWrite>{
   ),
   'saveVerdict': (_, box) =>
       box.saveVerdict(1, SenderVerdict(VerdictResult.failed, checked: start)),
+  'saveVerdictAfter': (_, box) => box.saveVerdictAfter(
+    null,
+    1,
+    SenderVerdict(VerdictResult.failed, checked: start),
+  ),
   'forgetVerdicts': (_, box) => box.checks.forgetVerdicts(),
   'wakeResting': (_, box) => box.checks.wakeResting(),
   'rest': (_, box) => box.checks.rest(2),

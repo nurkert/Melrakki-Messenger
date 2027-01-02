@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
@@ -8,24 +9,26 @@ import '../icons/app_icon.dart';
 import '../icons/icon_data.dart';
 import '../icons/icons.g.dart';
 import '../layers/app_overlap.dart';
+import '../people/app_readers.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 
 /// How far an own message is. All signs are equally wide, so nothing moves when
 /// one takes the place of another.
-enum AppBubbleSign {
-  waiting,
-  sent,
-
-  /// Also at the service behind the chat.
-  arrived,
-  problem,
-}
+enum AppBubbleSign { waiting, sent, problem }
 
 /// Time and state of a message, in the lower corner of its bubble.
 @immutable
 final class AppBubbleCorner {
-  const AppBubbleCorner({this.mark, this.onMark, this.time, this.sign});
+  const AppBubbleCorner({
+    this.mark,
+    this.onMark,
+    this.time,
+    this.sign,
+    this.readHere,
+    this.places = 0,
+    this.keepsPlaces = false,
+  });
 
   /// Said about the words, such as "edited", and what a press on it opens.
   final String? mark;
@@ -35,164 +38,354 @@ final class AppBubbleCorner {
   final String? time;
   final AppBubbleSign? sign;
 
+  /// In the place of [sign], except of one that waits or warns.
+  final AppReadHere? readHere;
+
+  /// How many readers can come, three at most. There is room for them on the
+  /// line of the corner, so that the bubble never gets higher for them.
+  final int places;
+
+  /// Whether that room is there from the beginning, empty. Then nothing at all
+  /// moves when they come: the words of an own message begin where its bubble
+  /// does, at the side that would give way.
+  final bool keepsPlaces;
+
   bool get isEmpty => mark == null && time == null && sign == null;
+
+  /// What stands beside the time.
+  AppReadHere? get readers =>
+      sign == AppBubbleSign.waiting || sign == AppBubbleSign.problem
+      ? null
+      : readHere;
 }
 
 /// An [AppBubbleCorner] as it looks in the [color] of its bubble.
-class AppCornerText extends StatelessWidget {
-  const AppCornerText(this.corner, {super.key, required this.color});
+class AppCornerText extends StatefulWidget {
+  const AppCornerText(
+    this.corner, {
+    super.key,
+    required this.color,
+    this.isAlone = false,
+  });
 
   final AppBubbleCorner corner;
   final Color color;
 
+  /// Not at the end of a text, so that nothing has to keep its place.
+  final bool isAlone;
+
+  /// Between the sign and the time.
+  static const _gap = 4.0;
+
+  /// The letters beside it: whoever needs those large needs a sign too.
+  static double _signOf(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(AppTextSizes.caption);
+
+  /// A face needs a little more, and still makes no line higher.
+  static double _faceOf(BuildContext context) => _signOf(context) * 4 / 3;
+
+  /// How much wider it can become than it is now.
+  double spareIn(BuildContext context) {
+    final AppBubbleCorner(:places, :keepsPlaces, :readers, :sign) = corner;
+    if (isAlone || keepsPlaces || places == 0) return 0;
+    final now = readers?.people.length ?? (sign == null ? 0 : 1);
+    if (now >= places) return 0;
+    final size = _faceOf(context);
+    return AppReaders.widthOf(places, size) -
+        AppReaders.widthOf(now, size) +
+        (now == 0 ? _gap : 0);
+  }
+
+  @override
+  State<AppCornerText> createState() => _AppCornerTextState();
+}
+
+class _AppCornerTextState extends State<AppCornerText>
+    with SingleTickerProviderStateMixin {
+  /// Null where nothing has changed: most never do.
+  AnimationController? _fade;
+
+  /// What goes meanwhile.
+  AppBubbleCorner? _before;
+
+  static (AppBubbleSign?, String?) _lookOf(AppBubbleCorner corner) =>
+      (corner.readers == null ? corner.sign : null, corner.readers?.names);
+
+  @override
+  void didUpdateWidget(AppCornerText old) {
+    super.didUpdateWidget(old);
+    final (from, to) = (_lookOf(old.corner), _lookOf(widget.corner));
+    // A clock that becomes a check mark does so at once.
+    if (from == to || from.$1 != null && to.$1 != null) return;
+    final duration = AppTheme.of(context).duration(AppDurations.base);
+    if (duration == Duration.zero) return;
+    _before = old.corner;
+    final fade = _fade ??= AnimationController(vsync: this)
+      ..addStatusListener((status) {
+        if (status.isCompleted) setState(() => _before = null);
+      });
+    fade.duration = duration;
+    unawaited(fade.forward(from: 0));
+  }
+
+  @override
+  void dispose() {
+    _fade?.dispose();
+    super.dispose();
+  }
+
+  static AppIconData? _iconOf(AppBubbleSign? sign) => switch (sign) {
+    AppBubbleSign.waiting => AppIcons.clock,
+    AppBubbleSign.sent => AppIcons.check,
+    AppBubbleSign.problem => AppIcons.warning,
+    null => null,
+  };
+
+  /// As a widget, which only what changes or has faces needs.
+  Widget? _signOf(AppBubbleCorner corner, double face) {
+    final color = widget.color;
+    if (corner.readers case final readers?) {
+      return AppReaders(readers, size: face, color: color);
+    }
+    return switch (_iconOf(corner.sign)) {
+      null => null,
+      final icon => Padding(
+        padding: EdgeInsets.all(face / 8),
+        child: AppIcon(icon, size: face * 3 / 4, color: color),
+      ),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
-    final AppBubbleCorner(:mark, :onMark, :time, :sign) = corner;
+    final corner = widget.corner;
+    final AppBubbleCorner(:mark, :onMark, :time, :sign, :places) = corner;
     final style = theme
-        .text(AppTextSizes.caption, color: color)
+        .text(AppTextSizes.caption, color: widget.color)
         .copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
-    final hasState = time != null || sign != null;
-    final state = _WithSign(
-      icon: switch (sign) {
-        AppBubbleSign.waiting => AppIcons.clock,
-        AppBubbleSign.sent => AppIcons.check,
-        AppBubbleSign.arrived => AppIcons.checks,
-        AppBubbleSign.problem => AppIcons.warning,
-        null => null,
-      },
-      color: color,
-      child: Text(time ?? '', style: style),
+    final face = AppCornerText._faceOf(context);
+    final readers = corner.readers;
+    final before = _before;
+    final isKept = corner.keepsPlaces && !widget.isAlone;
+    final count = math.max(
+      readers?.people.length ?? (sign == null ? 0 : 1),
+      isKept ? places : 0,
     );
-    if (mark == null) return state;
-    final said = Text(mark, style: style);
-    return Wrap(
-      alignment: WrapAlignment.end,
-      spacing: 6,
-      children: [
-        if (onMark == null)
-          said
-        else
-          MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onMark,
-              child: said,
+    Widget? beside = before == null && readers == null
+        ? null
+        : _signOf(corner, face);
+    if (before != null) {
+      beside = Stack(
+        alignment: AlignmentDirectional.centerEnd,
+        clipBehavior: Clip.none,
+        children: [
+          if (_signOf(before, face) case final gone?)
+            FadeTransition(
+              opacity: ReverseAnimation(_fade!),
+              child: IgnorePointer(child: gone),
             ),
-          ),
-        if (hasState) state,
-      ],
+          if (beside != null) FadeTransition(opacity: _fade!, child: beside),
+        ],
+      );
+    }
+    final clock = Text(time ?? '', style: style);
+    return _WithSign(
+      icon: beside == null ? _iconOf(sign) : null,
+      color: widget.color,
+      size: AppCornerText._signOf(context),
+      room: count == 0
+          ? 0
+          : AppReaders.widthOf(count, face) + AppCornerText._gap,
+      face: face,
+      time: mark == null
+          ? clock
+          : Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 6,
+              children: [
+                _mark(Text(mark, style: style), onMark),
+                if (time != null) clock,
+              ],
+            ),
+      beside: beside,
     );
   }
+
+  static Widget _mark(Widget said, VoidCallback? onMark) => onMark == null
+      ? said
+      : MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onMark,
+            child: said,
+          ),
+        );
 }
 
-/// A time with a sign behind it. There is one at every bubble, so it is a single
-/// object and not a row of them.
-class _WithSign extends SingleChildRenderObjectWidget {
+enum _CornerPart { time, beside }
+
+/// A time, and what is said before it, with a sign in front. Its end is the end
+/// of the bubble: so the time never moves, whatever the sign becomes, and where
+/// there is none the eye sees no gap. There is one at every bubble, so it is a single object and not a row
+/// of them, and a sign that is no picture is only painted.
+class _WithSign
+    extends SlottedMultiChildRenderObjectWidget<_CornerPart, RenderBox> {
   const _WithSign({
     required this.icon,
     required this.color,
-    required super.child,
+    required this.size,
+    required this.room,
+    required this.face,
+    required this.time,
+    this.beside,
   });
 
   final AppIconData? icon;
   final Color color;
 
-  /// As high as the letters beside it: whoever needs those large needs it too.
-  static double _sizeOf(BuildContext context) =>
-      MediaQuery.textScalerOf(context).scale(AppTextSizes.caption);
+  /// Of the [icon], and of a picture in its place.
+  final double size, face;
+
+  /// Before the time.
+  final double room;
+  final Widget time;
+  final Widget? beside;
 
   @override
-  _RenderWithSign createRenderObject(BuildContext context) => _RenderWithSign(
-    icon,
-    color,
-    _sizeOf(context),
-    isRtl: Directionality.of(context) == TextDirection.rtl,
-  );
+  Iterable<_CornerPart> get slots => _CornerPart.values;
+
+  @override
+  Widget? childForSlot(_CornerPart slot) => switch (slot) {
+    _CornerPart.time => time,
+    _CornerPart.beside => beside,
+  };
+
+  @override
+  _RenderWithSign createRenderObject(BuildContext context) =>
+      _RenderWithSign()
+        ..update(this, isRtl: Directionality.of(context) == TextDirection.rtl);
 
   @override
   void updateRenderObject(BuildContext context, _RenderWithSign renderObject) =>
       renderObject.update(
-        icon,
-        color,
-        _sizeOf(context),
+        this,
         isRtl: Directionality.of(context) == TextDirection.rtl,
       );
 }
 
-class _RenderWithSign extends RenderShiftedBox {
-  _RenderWithSign(this._icon, this._color, this._size, {required this._isRtl})
-    : super(null);
-
+class _RenderWithSign extends RenderBox
+    with SlottedContainerRenderObjectMixin<_CornerPart, RenderBox> {
   AppIconData? _icon;
-  Color _color;
-  bool _isRtl;
+  Color _color = const Color(0x00000000);
+  double _size = 0, _face = 0, _room = 0;
+  bool _isRtl = false;
 
-  double _size;
-
-  void update(
-    AppIconData? icon,
-    Color color,
-    double size, {
-    required bool isRtl,
-  }) {
-    if ((icon == null) != (_icon == null) || isRtl != _isRtl || size != _size) {
+  void update(_WithSign next, {required bool isRtl}) {
+    if (next.room != _room || next.face != _face || isRtl != _isRtl) {
       markNeedsLayout();
     }
-    _size = size;
-    _icon = icon;
-    _color = color;
+    _icon = next.icon;
+    _color = next.color;
+    _size = next.size;
+    _face = next.face;
+    _room = next.room;
     _isRtl = isRtl;
     markNeedsPaint();
   }
 
-  double get _room => _icon == null ? 0 : _size + 3;
+  RenderBox get _time => childForSlot(_CornerPart.time)!;
+  RenderBox? get _beside => childForSlot(_CornerPart.beside);
+
+  BoxConstraints _forTime(BoxConstraints box) =>
+      box.loosen().deflate(EdgeInsets.only(left: _room));
 
   @override
   double computeMinIntrinsicWidth(double height) =>
-      super.computeMinIntrinsicWidth(height) + _room;
+      _time.getMinIntrinsicWidth(height) + _room;
 
   @override
   double computeMaxIntrinsicWidth(double height) =>
-      super.computeMaxIntrinsicWidth(height) + _room;
+      _time.getMaxIntrinsicWidth(height) + _room;
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      _time.getMinIntrinsicHeight(math.max(0, width - _room));
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      _time.getMaxIntrinsicHeight(math.max(0, width - _room));
+
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) =>
+      _time.getDistanceToActualBaseline(baseline);
+
+  @override
+  double? computeDryBaseline(BoxConstraints box, TextBaseline baseline) =>
+      _time.getDryBaseline(_forTime(box), baseline);
 
   @override
   Size computeDryLayout(BoxConstraints constraints) {
-    final words = child!.getDryLayout(
-      constraints.loosen().deflate(EdgeInsets.only(left: _room)),
-    );
-    return constraints.constrain(Size(words.width + _room, words.height));
+    final time = _time.getDryLayout(_forTime(constraints));
+    return constraints.constrain(Size(time.width + _room, time.height));
   }
 
   @override
   void performLayout() {
-    final child = this.child!
-      ..layout(
-        constraints.loosen().deflate(EdgeInsets.only(left: _room)),
-        parentUsesSize: true,
-      );
+    final time = _time..layout(_forTime(constraints), parentUsesSize: true);
     size = constraints.constrain(
-      Size(child.size.width + _room, child.size.height),
+      Size(time.size.width + _room, time.size.height),
     );
-    (child.parentData! as BoxParentData).offset = Offset(_isRtl ? _room : 0, 0);
+    (time.parentData! as BoxParentData).offset = Offset(_isRtl ? 0 : _room, 0);
+    if (_beside case final beside?) {
+      // As high as it likes: it is a little higher than the letters, and no
+      // line may become so for it.
+      beside.layout(const BoxConstraints(), parentUsesSize: true);
+      final end = size.width - _room + AppCornerText._gap;
+      (beside.parentData! as BoxParentData).offset = Offset(
+        _isRtl ? end : size.width - end - beside.size.width,
+        (size.height - beside.size.height) / 2,
+      );
+    }
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    super.paint(context, offset);
+    for (final child in children) {
+      context.paintChild(
+        child,
+        offset + (child.parentData! as BoxParentData).offset,
+      );
+    }
     final icon = _icon;
     if (icon == null) return;
-    final place = Offset(
-      _isRtl ? 0 : size.width - _size,
-      (size.height - _size) / 2,
-    );
+    // In the middle of where a picture would be.
+    final end = size.width - _room + AppCornerText._gap + (_face - _size) / 2;
     paintAppIcon(
       context.canvas,
       icon,
-      offset + place & Size.square(_size),
+      offset +
+              Offset(
+                _isRtl ? end : size.width - end - _size,
+                (size.height - _size) / 2,
+              ) &
+          Size.square(_size),
       _color,
     );
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    for (final child in [?_beside, _time]) {
+      final isHit = result.addWithPaintOffset(
+        offset: (child.parentData! as BoxParentData).offset,
+        position: position,
+        hitTest: (result, at) => child.hitTest(result, position: at),
+      );
+      if (isHit) return true;
+    }
+    return false;
   }
 }
 
@@ -289,7 +482,15 @@ class AppTextWithCorner
       RenderTextWithCorner(
         isRtl: Directionality.of(context) == TextDirection.rtl,
         scale: MediaQuery.textScalerOf(context).scale(1),
+        spare: _spareOf(corner, context),
       );
+
+  static double _spareOf(Widget? corner, BuildContext context) =>
+      switch (corner) {
+        AppCornerText() => corner.spareIn(context),
+        ExcludeSemantics(:final child) => _spareOf(child, context),
+        _ => 0,
+      };
 
   @override
   void updateRenderObject(
@@ -297,12 +498,26 @@ class AppTextWithCorner
     RenderTextWithCorner renderObject,
   ) => renderObject
     ..isRtl = Directionality.of(context) == TextDirection.rtl
-    ..scale = MediaQuery.textScalerOf(context).scale(1);
+    ..scale = MediaQuery.textScalerOf(context).scale(1)
+    ..spare = _spareOf(corner, context);
 }
 
 class RenderTextWithCorner extends RenderBox
     with SlottedContainerRenderObjectMixin<AppCornerSlot, RenderBox> {
-  RenderTextWithCorner({required this._isRtl, required this._scale});
+  RenderTextWithCorner({
+    required this._isRtl,
+    required this._scale,
+    this._spare = 0,
+  });
+
+  /// How much wider the corner can become. A line that has no room for that has
+  /// none for the corner either, so that nobody who reads makes a row higher.
+  double _spare;
+  set spare(double value) {
+    if (_spare == value) return;
+    _spare = value;
+    markNeedsLayout();
+  }
 
   bool _isRtl;
   set isRtl(bool value) {
@@ -426,7 +641,7 @@ class RenderTextWithCorner extends RenderBox
     if (corner != null) {
       final (left, right) = _lastLine();
       final whole = (_isRtl ? words.width - left : right) + gap + state.width;
-      fits = whole <= constraints.maxWidth;
+      fits = whole + _spare <= constraints.maxWidth;
       if (fits) least = whole;
     }
     size = constraints.constrain(

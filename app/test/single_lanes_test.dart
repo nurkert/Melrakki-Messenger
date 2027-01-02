@@ -1422,25 +1422,22 @@ void main() {
 
   group('where the other person is', () {
     testWidgets('is said with one lane, by a report only', (tester) async {
-      final all = talk(4);
+      final all = talk(4)..add(say('Mine', thread: roots['Hut'], who: anna));
       await open(tester, all, isDirect: true);
       lanes().showOnly(tabOf('Hut'));
       await app.settle();
-      final mark = find.textContaining('has read up to here');
+      final mark = find.byType(AppReaders);
       expect(mark, findsNothing);
-      final seen = all.lastWhere((m) => m.threadId == roots['Hut']);
+      final seen = all.lastWhere((m) => m.threadId == roots['Hut'] && m.isMine);
       timeline.seenUpToOf = {null: all.first.id};
       await app.settle();
       expect(mark, findsNothing);
       timeline.seenUpToOf = {null: all.first.id, roots['Hut']: seen.id};
       await app.settle();
+      // In the corner of that message, and not below it.
       expect(mark, findsOneWidget);
-      expect(
-        tester.getTopLeft(mark).dy,
-        greaterThan(
-          tester.getBottomLeft(bubble((seen.content as TextContent).text)).dy,
-        ),
-      );
+      final text = (seen.content as TextContent).text;
+      expect(find.descendant(of: bubble(text), matching: mark), findsOneWidget);
       lanes().showAll();
       await app.settle();
       expect(mark, findsNothing);
@@ -1454,7 +1451,7 @@ void main() {
       };
       lanes().showOnly(tabOf('Hut'));
       await app.settle();
-      expect(find.textContaining('has read up to here'), findsNothing);
+      expect(find.byType(AppReaders), findsNothing);
     }, variant: _mac);
   });
 

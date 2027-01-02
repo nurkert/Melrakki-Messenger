@@ -470,4 +470,44 @@ void main() {
       AppIcons.whatsapp,
     );
   });
+
+  testWidgets('what somebody is writing has the light of its service too', (
+    tester,
+  ) async {
+    final app = await openCalm(tester);
+    final colors = AppTheme.of(tester.element(find.byType(AppTimelineView)))
+        .colors;
+    AppWriting? writing() => tester
+        .widgetList<AppWritingBubble>(find.byType(AppWritingBubble))
+        .firstOrNull
+        ?.writing;
+    double orb() => tester
+        .getTopLeft(
+          find.byWidgetPredicate(
+            (w) => w is CustomPaint && w.painter is AppWritingOrb,
+          ),
+        )
+        .dx;
+    void write(String way, {bool isOn = true}) =>
+        app.account.timelines[way]!.typing = [
+          if (isOn) Person(calmContact(way), 'Lena'),
+        ];
+    write('whatsapp');
+    await app.settle();
+    expect(writing()?.way, colors.whatsapp);
+    final atEdge = orb();
+    write('signal');
+    await app.settle();
+    // Two at once are said by their names alone.
+    expect(writing()?.way, isNull);
+    expect(_plain(writing()?.words), 'WhatsApp · Signal');
+    write('signal', isOn: false);
+    await app.run(AppAction.toggleGraph);
+    expect(writing()?.way, isNull);
+    // At the edge like the bubbles of others, with the lines and without.
+    expect(orb() - atEdge, _list(tester).lanes!.room);
+    app.content.read(hiddenWaysProvider.notifier).hide('whatsapp');
+    await app.settle();
+    expect(writing(), isNull);
+  });
 }

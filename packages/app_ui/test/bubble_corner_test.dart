@@ -251,7 +251,8 @@ void main() {
 
       expect(
         await width(AppBubbleSign.sent) - await width(null),
-        closeTo(AppTextSizes.caption * scale + 3, 0.01),
+        // A picture in its place is a third larger, and there is a gap.
+        closeTo(AppTextSizes.caption * scale * 4 / 3 + 4, 0.01),
       );
     }
   });
@@ -340,51 +341,188 @@ void main() {
     expect(pressed, ['mark', 'link']);
   });
 
-  testWidgets(
-    'readers never change a bubble',
-    (tester) async {
-      Widget bubble({Widget? readers, required bool mine}) => _around(
-        SizedBox(
-          width: 360,
-          child: AppBubble(
-            text: 'word ' * 12,
-            isMine: mine,
-            readers: readers,
-            semanticLabel: 'x',
+  group('who has read up to a message', () {
+    Widget bubble(
+      String text, {
+      required bool mine,
+      int readers = 0,
+      int places = AppReaders.most,
+      AppBubbleSign? sign,
+      VoidCallback? onPressed,
+    }) => AppBubble(
+      text: text,
+      isMine: mine,
+      corner: AppBubbleCorner(
+        time: '12:30 PM',
+        sign: mine ? sign ?? AppBubbleSign.sent : null,
+        places: places,
+        keepsPlaces: mine,
+        readHere: readers == 0
+            ? null
+            : AppReadHere(
+                [for (var i = 0; i < readers; i++) AppReader('$i', 'P$i')],
+                names: 'Read by all',
+                onPressed: onPressed,
+              ),
+      ),
+      semanticLabel: 'x',
+    );
+    final pictures = find.byType(AppReaders);
+
+    for (final direction in TextDirection.values) {
+      testWidgets('makes no row higher and moves no word, ${direction.name}', (
+        tester,
+      ) async {
+        for (final mine in [true, false]) {
+          for (final scale in [1.0, 2.0]) {
+            for (var length = 1; length < 60; length += 2) {
+              final text = 'We meet at the lake ' * 3;
+              Future<(Rect, Rect, Size)> places(int readers) async {
+                await tester.pumpWidget(
+                  _around(
+                    SizedBox(
+                      width: 330,
+                      child: DefaultTextStyle(
+                        style: const TextStyle(fontFamily: 'Inter'),
+                        child: bubble(
+                          text.substring(0, length).trim(),
+                          mine: mine,
+                          readers: readers,
+                        ),
+                      ),
+                    ),
+                    width: 330,
+                    scale: scale,
+                    direction: direction,
+                  ),
+                );
+                await tester.pumpAndSettle();
+                final words = _paragraph(tester);
+                return (
+                  words.localToGlobal(Offset.zero) & words.size,
+                  tester.getRect(find.text('12:30 PM')),
+                  tester.getSize(find.byType(AppBubble)),
+                );
+              }
+
+              final (words, time, row) = await places(0);
+              final end = tester.getRect(find.byType(AppBubbleLook));
+              for (final readers in [1, 2, 3, 9]) {
+                final reason = '$mine $scale $length $readers';
+                final (wordsNow, timeNow, rowNow) = await places(readers);
+                expect(wordsNow.size, words.size, reason: reason);
+                expect(rowNow.height, row.height, reason: reason);
+                final now = tester.getRect(find.byType(AppBubbleLook));
+                if (mine) {
+                  // Nothing at all.
+                  expect(wordsNow, words, reason: reason);
+                  expect(timeNow, time, reason: reason);
+                  expect(now, end, reason: reason);
+                } else {
+                  // It gets wider at its free side.
+                  final isLtr = direction == TextDirection.ltr;
+                  expect(
+                    isLtr ? wordsNow.left : wordsNow.right,
+                    isLtr ? words.left : words.right,
+                    reason: reason,
+                  );
+                }
+                final shown = tester.getRect(pictures);
+                expect(shown.overlaps(timeNow), isFalse, reason: reason);
+                expect(now.contains(shown.topLeft), isTrue, reason: reason);
+                expect(now.contains(shown.bottomRight), isTrue, reason: reason);
+              }
+            }
+          }
+        }
+      });
+    }
+
+    testWidgets('are three at most, and then a number', (tester) async {
+      for (final (readers, faces, more) in [
+        (1, 1, null),
+        (3, 3, null),
+        (4, 2, '+2'),
+        (12, 2, '+10'),
+      ]) {
+        await tester.pumpWidget(
+          _around(bubble('x', mine: false, readers: readers)),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(of: pictures, matching: find.byType(AppAvatar)),
+          findsNWidgets(faces),
+        );
+        final number = find.textContaining('+');
+        expect(number, more == null ? findsNothing : findsOneWidget);
+        if (more != null) expect(find.text(more), findsOneWidget);
+      }
+    });
+
+    testWidgets('never hides that it waits or did not go', (tester) async {
+      for (final sign in [AppBubbleSign.waiting, AppBubbleSign.problem]) {
+        await tester.pumpWidget(
+          _around(bubble('x', mine: true, readers: 2, sign: sign)),
+        );
+        expect(pictures, findsNothing);
+      }
+    });
+
+    testWidgets('fades in where the check mark was, once', (tester) async {
+      await tester.pumpWidget(_around(bubble('x', mine: true)));
+      expect(tester.hasRunningAnimations, isFalse);
+      await tester.pumpWidget(_around(bubble('x', mine: true, readers: 1)));
+      await tester.pump(AppDurations.base ~/ 2);
+      expect(
+        tester
+            .widget<FadeTransition>(
+              find
+                  .ancestor(of: pictures, matching: find.byType(FadeTransition))
+                  .first,
+            )
+            .opacity
+            .value,
+        inExclusiveRange(0, 1),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(AppCornerText),
+          matching: find.byType(FadeTransition),
+        ),
+        findsNothing,
+      );
+      // One that scrolls into view is there at once.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(_around(bubble('x', mine: true, readers: 1)));
+      expect(pictures, findsOneWidget);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('has room for a finger', (tester) async {
+      var pressed = 0;
+      await tester.pumpWidget(
+        _around(
+          Padding(
+            padding: const EdgeInsets.all(40),
+            child: bubble(
+              'x',
+              mine: true,
+              readers: 1,
+              onPressed: () => pressed++,
+            ),
           ),
         ),
       );
-      for (final mine in [true, false]) {
-        await tester.pumpWidget(bubble(mine: mine));
-        final look = find.byType(AppBubbleLook);
-        final before = tester.getRect(look);
-        final row = tester.getSize(find.byType(AppBubble));
-        await tester.pumpWidget(
-          bubble(
-            mine: mine,
-            readers: AppReaders(
-              isBefore: mine,
-              people: [for (var i = 0; i < 9; i++) (id: '$i', name: '$i')],
-              label: 'read',
-              names: 'read',
-              onPressed: () {},
-            ),
-          ),
-        );
-        expect(tester.getRect(look), before);
-        expect(tester.getSize(find.byType(AppBubble)), row);
-        final readers = tester.getRect(
-          find.byWidgetPredicate((w) => w is AppAvatar && w.size == 16).first,
-        );
-        expect(readers.overlaps(before), isFalse);
-        expect(readers.bottom, closeTo(before.bottom, 0.01));
-      }
-    },
-    variant: const TargetPlatformVariant({
-      TargetPlatform.iOS,
-      TargetPlatform.linux,
-    }),
-  );
+      final middle = tester.getCenter(pictures);
+      await tester.tapAt(middle);
+      expect(pressed, 1);
+      await tester.tapAt(middle + const Offset(14, -8));
+      expect(pressed, 2);
+      await tester.tapAt(middle + const Offset(60, 0));
+      expect(pressed, 2);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+  });
 
   testWidgets('only the sticker lights up, not its name and time', (
     tester,

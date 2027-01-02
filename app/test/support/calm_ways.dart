@@ -35,13 +35,19 @@ Future<AppTester> openCalm(
 }) async {
   final app = await AppTester.create(tester);
   await app.createVault();
-  Message say(String way, int minute, String text, {bool isMine = false}) =>
-      message(
-        text,
-        sender: isMine ? anna : calmContact(way),
-        name: isMine ? 'Anna' : 'Lena',
-        time: at(minute),
-      );
+  Message say(
+    String way,
+    int minute,
+    String text, {
+    bool isMine = false,
+    bool isRead = false,
+  }) => message(
+    text,
+    sender: isMine ? anna : calmContact(way),
+    name: isMine ? 'Anna' : 'Lena',
+    time: at(minute),
+    readBy: [if (isRead) ReadReceipt(Person(calmContact(way), 'Lena'), at(61))],
+  );
   final whatsapp = [
     for (var i = 0; i < more; i++) say('whatsapp', i * 2 - 200, 'Earlier $i'),
     say('whatsapp', 2, 'Are we still going on Friday?'),
@@ -53,6 +59,7 @@ Future<AppTester> openCalm(
       'The one at seven gets us there before the snow. I have looked at the '
           'map again, and the way up is open.',
       isMine: true,
+      isRead: true,
     ),
     say('whatsapp', 40, 'I bring the soup'),
   ];
@@ -60,7 +67,7 @@ Future<AppTester> openCalm(
     for (var i = 0; i < more; i++) say('signal', i * 2 - 199, 'Before $i'),
     say('signal', 20, 'The key is under the third stone'),
     say('signal', 21, 'Do not tell Ben'),
-    say('signal', 24, 'My lips are sealed', isMine: true),
+    say('signal', 24, 'My lips are sealed', isMine: true, isRead: true),
     say('signal', 44, 'See you at the platform', isMine: true),
   ];
   final media = !hasMedia

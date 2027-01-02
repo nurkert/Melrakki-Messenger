@@ -102,7 +102,6 @@ export 'src/reactions/app_reactions.dart';
 export 'src/scene/app_curled_fox.dart';
 export 'src/scene/app_northern_lights.dart';
 export 'src/theme/app_theme.dart' hide inFixedWidth;
-export 'src/timeline/app_beside.dart';
 export 'src/timeline/app_bubble.dart';
 export 'src/timeline/app_bubble_corner.dart';
 export 'src/timeline/app_bubble_shape.dart'
@@ -118,6 +117,7 @@ export 'src/timeline/app_sticker.dart';
 export 'src/timeline/app_timeline_view.dart';
 export 'src/timeline/app_voice_message.dart';
 export 'src/timeline/app_way_light.dart';
+export 'src/timeline/app_writing_bubble.dart';
 export 'src/tokens.g.dart';
 export 'src/touch/app_haptics.dart';
 export 'src/touch/app_keyboard_space.dart';

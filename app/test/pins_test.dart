@@ -28,6 +28,7 @@ void main() {
     WidgetTester tester, {
     int count = 5,
     List<String> pins = const [],
+    List<String> ends = const [],
     Size size = desktop,
     Locale locale = const Locale('en'),
     double textScale = 1,
@@ -42,6 +43,7 @@ void main() {
             'c$i',
             name: 'Chat $i',
             pinOrder: pins.contains('c$i') ? pins.indexOf('c$i') << 20 : null,
+            endOrder: ends.contains('c$i') ? ends.indexOf('c$i') << 20 : null,
             last: message('text $i'),
           ),
       ],
@@ -55,7 +57,14 @@ void main() {
     return app;
   }
 
-  /// The IDs at the top, as they are seen: from the start to the end of a line,
+  /// Another device keeps [id] at the end, behind [after].
+  Future<void> toEnd(AppTester app, String id, {required String? after}) =>
+      app.account.keep(
+        KeptPlace.end,
+        app.account.orderAt(KeptPlace.end).place(id, after: after),
+      );
+
+  /// The IDs at the top or the end, as they are seen: from the start to the end of a line,
   /// and then down.
   List<String> seen(WidgetTester tester) {
     final tiles = [
@@ -130,9 +139,66 @@ void main() {
   ScrollPosition scroll(WidgetTester tester) =>
       tester.widget<CustomScrollView>(chats()).controller!.position;
 
-  testApp('stand first, in their order, whatever happens in them', (
+  testApp('stand first, and the one with the newest message before all', (
     tester,
   ) async {
+    // The later ones have the newer messages.
+    final app = await open(tester, pins: ['c0', 'c2', 'c1']);
+    expect(seen(tester), ['c2', 'c1', 'c0']);
+    app.account.chats = [
+      chat('c0', name: 'Chat 0', last: message('now')),
+      ...app.account.chats.where((c) => c.id != 'c0'),
+    ];
+    await app.settle();
+    expect(seen(tester), ['c0', 'c2', 'c1']);
+    // Nobody moves them by hand.
+    await tester.tap(tile('Chat 2'), buttons: kSecondaryButton);
+    await app.settle();
+    expect(find.text('Remove from the top'), findsOneWidget);
+    expect(find.textContaining('Move forward'), findsNothing);
+    expect(find.textContaining('Move back'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await app.settle();
+    final mouse = await tester.startGesture(
+      tester.getCenter(tile('Chat 0')),
+      kind: PointerDeviceKind.mouse,
+    );
+    for (var i = 0; i < 10; i++) {
+      await mouse.moveBy(const Offset(15, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await mouse.up();
+    await app.settle();
+    expect(seen(tester), ['c0', 'c2', 'c1']);
+    expect(app.account.calls.where((c) => c.startsWith('pin')), isEmpty);
+  });
+
+  testApp('the line begins with the newest when the app comes back', (
+    tester,
+  ) async {
+    final app = await open(
+      tester,
+      count: 12,
+      size: phone,
+      pins: [for (var i = 0; i < 8; i++) 'c$i'],
+    );
+    expect(tester.getTopLeft(tile('Chat 7')).dx, lessThan(20));
+    await tester.drag(tile('Chat 6'), const Offset(-500, 0));
+    await app.settle();
+    expect(tester.getTopLeft(tile('Chat 7')).dx, lessThan(-100));
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await app.settle();
+    expect(tester.getTopLeft(tile('Chat 7')).dx, inInclusiveRange(0, 20));
+  }, platform: TargetPlatform.linux);
+
+  testApp('stand there whatever else happens in them', (tester) async {
     final app = await open(tester, pins: ['c3', 'c1']);
     expect(seen(tester), ['c3', 'c1']);
     expect(row('Chat 1'), findsNothing, reason: 'nobody is there twice');
@@ -164,19 +230,19 @@ void main() {
     await app.settle();
   });
 
-  testApp('the menu keeps one at the top and moves it, with undo', (
+  testApp('the menu keeps one at the end and moves it, with undo', (
     tester,
   ) async {
-    final app = await open(tester, pins: ['c0']);
+    final app = await open(tester, ends: ['c0']);
     Future<void> choose(Finder on, String entry) async {
       await tester.tap(on, buttons: kSecondaryButton);
       await app.settle();
       await app.tap(find.text(entry));
     }
 
-    await choose(row('Chat 2'), 'Keep at the top');
+    await choose(row('Chat 2'), 'Keep at the end');
     expect(seen(tester), ['c0', 'c2']);
-    expect(find.text('Stays at the top'), findsOneWidget);
+    expect(find.text('Stays at the end'), findsOneWidget);
     await tester.tap(tile('Chat 2'), buttons: kSecondaryButton);
     await app.settle();
     expect(find.text('Move back'), findsNothing);
@@ -185,7 +251,7 @@ void main() {
     expect(find.text('Place 1 of 2'), findsOneWidget);
     await app.tap(find.text('Undo'));
     expect(seen(tester), ['c0', 'c2']);
-    await choose(tile('Chat 0'), 'Remove from the top');
+    await choose(tile('Chat 0'), 'Remove from the end');
     expect(seen(tester), ['c2']);
     expect(row('Chat 0'), findsOneWidget);
     await app.tap(find.text('Undo'));
@@ -209,9 +275,9 @@ void main() {
   });
 
   testApp('works by keys alone, and the keyboard goes along', (tester) async {
-    final app = await open(tester, pins: ['c0', 'c1']);
+    final app = await open(tester, ends: ['c0', 'c1']);
     await tabTo(app, 'c3');
-    await press(app, AppAction.pinChat);
+    await app.run(AppAction.endChat);
     expect(seen(tester), ['c0', 'c1', 'c3']);
     expect(focused(app), 'c3');
     await press(app, AppAction.pinnedChatForward);
@@ -227,7 +293,7 @@ void main() {
     await press(app, AppAction.pinnedChatForward);
     await press(app, AppAction.pinnedChatBack);
     expect(seen(tester), ['c0', 'c1', 'c3']);
-    await press(app, AppAction.pinChat);
+    await app.run(AppAction.endChat);
     expect(seen(tester), ['c0', 'c1']);
     expect(focused(app), 'c3', reason: 'it is a row again');
     expect(row('Chat 3'), findsOneWidget);
@@ -237,16 +303,16 @@ void main() {
     'works by the keys of a Mac as well',
     platform: TargetPlatform.macOS,
     (tester) async {
-      final app = await open(tester, pins: ['c0']);
+      final app = await open(tester, ends: ['c0']);
       await tabTo(app, 'c3');
-      await press(app, AppAction.pinChat, system: KeySystem.apple);
+      await app.run(AppAction.endChat);
       await press(app, AppAction.pinnedChatForward, system: KeySystem.apple);
       expect(seen(tester), ['c3', 'c0']);
     },
   );
 
   testApp('the menu gives the keyboard back to the chat', (tester) async {
-    final app = await open(tester, pins: ['c0', 'c1']);
+    final app = await open(tester, ends: ['c0', 'c1']);
     await tabTo(app, 'c3');
     Future<void> choose(Finder on, String entry) async {
       await tester.tap(on, buttons: kSecondaryButton);
@@ -254,18 +320,18 @@ void main() {
       await app.tap(find.text(entry));
     }
 
-    await choose(row('Chat 3'), 'Keep at the top');
+    await choose(row('Chat 3'), 'Keep at the end');
     expect(focused(app), 'c3');
     await choose(tile('Chat 3'), 'Move forward');
     expect(focused(app), 'c3');
-    await choose(tile('Chat 3'), 'Remove from the top');
+    await choose(tile('Chat 3'), 'Remove from the end');
     expect(focused(app), 'c3');
   });
 
   testApp('a menu does what it says, whatever comes in meanwhile', (
     tester,
   ) async {
-    final app = await open(tester, pins: ['c0', 'c1']);
+    final app = await open(tester, ends: ['c0', 'c1']);
     Future<void> menu(Finder on) async {
       await tester.tap(on, buttons: kSecondaryButton);
       await app.settle();
@@ -273,18 +339,18 @@ void main() {
 
     // Another device was first.
     await menu(row('Chat 2'));
-    await app.account.pin('c2', after: 'c0');
+    await toEnd(app, 'c2', after: 'c0');
     await app.settle();
-    await app.tap(find.text('Keep at the top'));
+    await app.tap(find.text('Keep at the end'));
     expect(seen(tester), ['c0', 'c2', 'c1']);
     await menu(tile('Chat 2'));
     await app.account.unpin('c2');
     await app.settle();
-    await app.tap(find.text('Remove from the top'));
+    await app.tap(find.text('Remove from the end'));
     expect(seen(tester), ['c0', 'c1']);
     // Its row went, and its place in the list with it.
     await menu(row('Chat 3'));
-    await app.account.pin('c3', after: null);
+    await toEnd(app, 'c3', after: null);
     await app.settle();
     await app.tap(find.text('About this chat'));
     expect(find.byType(AppDialog), findsOneWidget);
@@ -292,7 +358,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await app.settle();
     // The chat itself went.
-    for (final entry in ['Move back', 'Remove from the top']) {
+    for (final entry in ['Move back', 'Remove from the end']) {
       final chats = app.account.chats;
       await menu(tile('Chat 3'));
       app.account.chats = [...chats.where((c) => c.id != 'c3')];
@@ -308,7 +374,7 @@ void main() {
   testApp('undo brings none back that another device has let go', (
     tester,
   ) async {
-    final app = await open(tester, pins: ['c0', 'c1', 'c2']);
+    final app = await open(tester, ends: ['c0', 'c1', 'c2']);
     await tabTo(app, 'c2');
     await press(app, AppAction.pinnedChatForward);
     expect(seen(tester), ['c0', 'c2', 'c1']);
@@ -320,7 +386,7 @@ void main() {
     await tabTo(app, 'c1');
     await press(app, AppAction.pinnedChatForward);
     await app.account.unpin('c0');
-    await app.account.pin('c4', after: 'c1');
+    await toEnd(app, 'c4', after: 'c1');
     await app.settle();
     await press(app, AppAction.undo);
     expect(seen(tester), ['c1', 'c4']);
@@ -416,7 +482,7 @@ void main() {
     testApp('drags one to another place, and the others make room', (
       tester,
     ) async {
-      final app = await open(tester, pins: ['c0', 'c1', 'c2', 'c3']);
+      final app = await open(tester, ends: ['c0', 'c1', 'c2', 'c3']);
       final mouse = await drag(
         tester,
         'Chat 0',
@@ -424,10 +490,10 @@ void main() {
       );
       await app.settle();
       expect(seen(tester), ['c1', 'c0', 'c2', 'c3']);
-      expect(app.account.calls.where((c) => c.startsWith('pin')), isEmpty);
+      expect(app.account.calls.where((c) => c.startsWith('end')), isEmpty);
       await mouse.up();
       await app.settle();
-      expect(app.account.calls.last, 'pin c0 c1');
+      expect(app.account.calls.last, 'end c0 c1');
       expect(seen(tester), ['c1', 'c0', 'c2', 'c3']);
       expect(content(app).read(openChatProvider), isNull, reason: 'no press');
       await app.tap(find.text('Undo'));
@@ -435,19 +501,19 @@ void main() {
     });
 
     testApp('lets go where it was, and nothing is done', (tester) async {
-      final app = await open(tester, pins: ['c0', 'c1']);
+      final app = await open(tester, ends: ['c0', 'c1']);
       final at = tester.getCenter(tile('Chat 0'));
       final mouse = await drag(tester, 'Chat 0', at + const Offset(0, 30));
       await mouse.up();
       await app.settle();
-      expect(app.account.calls.where((c) => c.startsWith('pin')), isEmpty);
+      expect(app.account.calls.where((c) => c.startsWith('end')), isEmpty);
       expect(tester.getCenter(tile('Chat 0')), at);
     });
 
     testApp('loses one that goes meanwhile, and keeps one that stays', (
       tester,
     ) async {
-      final app = await open(tester, pins: ['c0', 'c1', 'c2']);
+      final app = await open(tester, ends: ['c0', 'c1', 'c2']);
       final to = tester.getCenter(tile('Chat 2'));
       var mouse = await drag(tester, 'Chat 0', to);
       await app.account.unpin('c0');
@@ -457,7 +523,7 @@ void main() {
       await app.settle();
       expect(seen(tester), ['c1', 'c2']);
       mouse = await drag(tester, 'Chat 1', to);
-      await app.account.pin('c4', after: 'c2');
+      await toEnd(app, 'c4', after: 'c2');
       await app.settle();
       await mouse.up();
       await app.settle();
@@ -466,7 +532,7 @@ void main() {
     });
 
     testApp('ends with the lock', (tester) async {
-      final app = await open(tester, pins: ['c0', 'c1', 'c2']);
+      final app = await open(tester, ends: ['c0', 'c1', 'c2']);
       final mouse = await drag(
         tester,
         'Chat 0',
@@ -476,16 +542,16 @@ void main() {
       await mouse.moveBy(const Offset(5, 5));
       await mouse.up();
       await app.settle();
-      expect(app.account.calls.where((c) => c.startsWith('pin')), isEmpty);
+      expect(app.account.calls.where((c) => c.startsWith('end')), isEmpty);
     });
   });
 
   group('a finger', () {
     testApp('rests for the menu, and drags when it moves', (tester) async {
-      final app = await open(tester, size: phone, pins: ['c0', 'c1', 'c2']);
+      final app = await open(tester, size: phone, ends: ['c0', 'c1', 'c2']);
       await tester.longPress(tile('Chat 1'));
       await app.settle();
-      expect(find.text('Remove from the top'), findsOneWidget);
+      expect(find.text('Remove from the end'), findsOneWidget);
       await tester.tapAt(const Offset(5, 300));
       await app.settle();
 
@@ -505,7 +571,7 @@ void main() {
       await finger.up();
       await app.settle();
       expect(seen(tester), ['c2', 'c0', 'c1']);
-      expect(find.text('Remove from the top'), findsNothing);
+      expect(find.text('Remove from the end'), findsNothing);
     }, platform: TargetPlatform.iOS);
 
     testApp('that moves at once scrolls', (tester) async {
@@ -569,7 +635,7 @@ void main() {
   });
 
   testApp('what fails is said, and nothing moves', (tester) async {
-    final app = await open(tester, pins: ['c0', 'c1']);
+    final app = await open(tester, ends: ['c0', 'c1']);
     await tabTo(app, 'c1');
     app.account.failure = AccountFailure.unexpected;
     await press(app, AppAction.pinnedChatForward);
@@ -626,12 +692,12 @@ void main() {
     final semantics = tester.ensureSemantics();
     final app = await open(
       tester,
-      pins: ['c0', 'c1'],
+      ends: ['c0', 'c1'],
       prepare: (account) => account
         ..changeChat('c1', unread: 2, notices: ChatNotices.none)
         ..storedDrafts[anna] = {'c0': const Draft('half a thought')},
     );
-    expect(find.bySemanticsLabel('Chats at the top'), findsOneWidget);
+    expect(find.bySemanticsLabel('Chats at the end'), findsOneWidget);
     final node = tester.getSemantics(tile('Chat 1'));
     final data = node.getSemanticsData();
     expect(
@@ -652,8 +718,8 @@ void main() {
     };
     expect(labels, {
       'Delete',
-      'Mark as read', 'Unmute', 'Remove from the top', 'Move forward', //
-      'Keep at the end', 'Move to quiet chats', 'Rename', 'About this chat',
+      'Mark as read', 'Unmute', 'Remove from the end', 'Move forward', //
+      'Keep at the top', 'Rename', 'About this chat',
     });
     tester.binding.performSemanticsAction(
       SemanticsActionEvent(

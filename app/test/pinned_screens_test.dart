@@ -94,25 +94,6 @@ void main() {
       }
       await app.picture('top-1-${look.name}');
       final tile = find.widgetWithText(AppPinnedTile, 'Harz in January');
-      final to = tester.getCenter(find.widgetWithText(AppPinnedTile, 'Mira'));
-
-      final pointer = await tester.startGesture(
-        tester.getCenter(tile),
-        kind: isDesktop ? PointerDeviceKind.mouse : PointerDeviceKind.touch,
-      );
-      if (!isDesktop) await tester.pump(const Duration(milliseconds: 600));
-      for (var i = 1; i <= 6; i++) {
-        await pointer.moveTo(
-          Offset.lerp(tester.getCenter(tile), to, i / 6)! + const Offset(8, 10),
-        );
-        await tester.pump(const Duration(milliseconds: 40));
-      }
-      await app.picture('top-2-${look.name}');
-      await app.settle();
-      await pointer.up();
-      await app.settle();
-      await app.picture('top-3-${look.name}');
-
       await tester.ensureVisible(tile);
       await app.settle();
       if (isDesktop) {
@@ -121,13 +102,13 @@ void main() {
         await tester.longPress(tile);
       }
       await app.settle();
-      await app.picture('top-4-${look.name}');
+      await app.picture('top-2-${look.name}');
       await app.tap(find.text(t('About this chat', 'Über diese Unterhaltung')));
       await app.tester.ensureVisible(
         find.text(t('Remove from the top', 'Nicht mehr oben halten')),
       );
       await app.settle();
-      await app.picture('top-5-${look.name}', isCut: true);
+      await app.picture('top-3-${look.name}', isCut: true);
     }, variant: platform);
 
     testWidgets('end ${look.name}', (tester) async {
